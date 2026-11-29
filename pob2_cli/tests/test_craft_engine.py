@@ -645,3 +645,41 @@ def test_bellman_actionless_dead_end_state_retains_high_cost(
     assert values[dead_end] == pytest.approx(1e6)
     assert policy[start].lever_name == "DirectGoal"
     assert values[start] == pytest.approx(50.0)
+
+
+def test_mdp_five_target_policy_iteration_converges_without_premature_restart(
+    engine: ModPoolEngine, solver: CraftMdpSolver
+) -> None:
+    """5-target MDP must not stall on iter 1 with Restart-locked _INF_COST or blown-up tolerance."""
+    from pob2_cli.craft.mdp_transitions import MdpState
+
+    base = engine.resolve_base("Amethyst Ring")
+    target_names = [
+        "T2 Maximum Life",
+        "T2 Maximum Mana",
+        "T2 Fire Resistance",
+        "T2 Cold Resistance",
+        "T2 Lightning Resistance",
+    ]
+    targets = tuple(engine.resolve_target("Rings", t, ilvl=82) for t in target_names)
+    pb = PriceBook.build({})
+    fresh = MdpState(ItemRarity.NORMAL, 0, 0, 0, False, False, False, False)
+
+    policy, values, iters = solver._solve_bellman(fresh, base, 82, targets, pb, 2.0)
+    assert iters > 1
+    assert policy[fresh].kind != "restart"
+    assert 0.0 < values[fresh] < 1e9
+
+    plan = solver.plan_craft(
+        base="Amethyst Ring",
+        ilvl=82,
+        target_mods=target_names,
+        base_cost_ex=2.0,
+        n_sims=120,
+        seed=42,
+    )
+    assert plan.mdp_iterations > 1
+    assert 0.0 < plan.expected_cost_ex < 1e9
+    assert len(plan.policy_steps) >= 2
+    assert plan.policy_steps[0].action != "Restart (Fresh Base)"
+    assert plan.policy_steps[1].action != "Restart (Fresh Base)"

@@ -110,6 +110,7 @@ class CraftMdpSolver:
             active_ids.append(sid)
             raw_actions[sid] = acts
             c_list: list[tuple[int, float, int, float, tuple[tuple[int, float], ...]]] = []
+            init_ai = -1
             for ai, a in enumerate(acts):
                 trans: list[tuple[int, float]] = []
                 missing_cost = 0.0
@@ -120,8 +121,10 @@ class CraftMdpSolver:
                     else:
                         trans.append((ni, p))
                 c_list.append((ai, a.cost_ex + missing_cost, len(a.omens), a.cost_ex, tuple(trans)))
+                if init_ai < 0 and a.kind != "restart" and missing_cost == 0.0:
+                    init_ai = ai
             compiled_actions[sid] = c_list
-            policy_idx[sid] = 0
+            policy_idx[sid] = init_ai if init_ai >= 0 else 0
 
         start_id = state_idx[start_key]
         non_start_rev = [sid for sid in reversed(active_ids) if sid != start_id]
@@ -221,7 +224,7 @@ class CraftMdpSolver:
                         best_q = q
                         best_no = n_om
                         best_rc = raw_c
-                tol = 1e-6 if cur_q < 1.0 else cur_q * 1e-5
+                tol = 1e-6 if cur_q < 1.0 else 1e-5 * min(cur_q, 1e6)
                 if best_ai != cur_ai and (cur_q - best_q) > tol:
                     policy_idx[sid] = best_ai
                     changed = True
