@@ -88,7 +88,7 @@ def test_real_pob2_cli_passes_arch_lint_with_zero_ghost_units() -> None:
 
 def test_agents_md_under_60_lines_and_uv_lock_valid() -> None:
     agents_lines = (_POB2_ROOT / "AGENTS.md").read_text(encoding="utf-8").splitlines()
-    assert len(agents_lines) < 60, f"pob2_cli/AGENTS.md has {len(agents_lines)} lines (must be <60)"
+    assert len(agents_lines) < 60, f"python/pob2_cli/AGENTS.md has {len(agents_lines)} lines (must be <60)"
     lock = tomllib.loads((_POB2_ROOT / "uv.lock").read_text(encoding="utf-8"))
     names = [pkg.get("name") for pkg in lock.get("package", [])]
     assert "pob24agents" in names

@@ -1,4 +1,4 @@
-"""Release asset names, packaging, checksums and verification (pob_cli/packaging/release_tools.py)."""
+"""Release asset names, packaging, checksums and verification (python/pob_cli/packaging/release_tools.py)."""
 
 from __future__ import annotations
 
@@ -14,14 +14,14 @@ from types import ModuleType
 import pytest
 from ed25519_sign import TEST_PUBLIC_KEY, sign_sums_text
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[3]
 VERSION = "0.9.0"
 KEYS = (TEST_PUBLIC_KEY,)
 
 
 @pytest.fixture(scope="module")
 def rt() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("release_tools", REPO / "pob_cli" / "packaging" / "release_tools.py")
+    spec = importlib.util.spec_from_file_location("release_tools", REPO / "python" / "pob_cli" / "packaging" / "release_tools.py")
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -215,7 +215,7 @@ def test_shim_installs_pob4agents_under_the_old_name(rt: ModuleType, tmp_path: P
     assert data["name"] == "pob-cli"
     assert data["version"] == VERSION
     assert data["dependencies"] == ["pob4agents==0.9.0"]
-    main = tomllib.loads((REPO / "pob_cli" / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    main = tomllib.loads((REPO / "python" / "pob_cli" / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     assert main["name"] == "pob4agents"
     # pob4agents owns the `pob` launcher; uninstalling the alias must not delete it.
     assert "pob" in main["scripts"] and "scripts" not in data
@@ -325,8 +325,8 @@ def test_package_data_ships_every_bundled_data_and_lua_file() -> None:
     import fnmatch
     import tomllib
 
-    pkg = REPO / "pob_cli" / "src" / "pob_cli"
-    cfg = tomllib.loads((REPO / "pob_cli" / "pyproject.toml").read_text(encoding="utf-8"))
+    pkg = REPO / "python" / "pob_cli" / "src" / "pob_cli"
+    cfg = tomllib.loads((REPO / "python" / "pob_cli" / "pyproject.toml").read_text(encoding="utf-8"))
     patterns = cfg["tool"]["setuptools"]["package-data"]["pob_cli"]
     shipped = [
         f"{sub}/{p.name}"

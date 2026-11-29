@@ -15,7 +15,7 @@ from pob_cli.cli import main
 from pob_cli.locale_cfg import set_active_lang
 from pob_cli.updater import changelog
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[3]
 
 EXPECTED_WELCOME_ZH = """本插件由b站@流放降临-某雷 维护，永久免费开源，喜欢的话来点个star或者关注吧！
 项目地址：https://github.com/exilemoulei/pob4agents

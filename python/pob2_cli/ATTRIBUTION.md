@@ -1,6 +1,6 @@
 # Attribution & Third-Party Notices (`pob24agents` / `pob2_cli`)
 
-`pob24agents` (`pob2_cli/`) is licensed under **GNU General Public License v3.0 only (`GPL-3.0-only`)**.
+`pob24agents` (`python/pob2_cli/`) is licensed under **GNU General Public License v3.0 only (`GPL-3.0-only`)**.
 See the repository root `LICENSE` for the full text of the GNU General Public License version 3.
 
 ---
@@ -17,8 +17,8 @@ See the repository root `LICENSE` for the full text of the GNU General Public Li
     enforcement and clean-room Bellman policy iteration.
   - Path of Exile 2 `0.5.5` verified mechanics fact cards (`mechanics_facts.json`) and version-drift guardrails.
   - Pure-stdlib `poe.ninja` Protobuf / `NDIC\x02` decoding and waystone regex reference designs.
-- **Compliance Note**: `pob2_cli/` carries no code from AGPL-3.0 or unlicensed third-party repositories, and
-  no `poe2brain`-derived code is copied back into `pob_cli/` (`GPL-3.0-or-later`).
+- **Compliance Note**: `python/pob2_cli/` carries no code from AGPL-3.0 or unlicensed third-party repositories, and
+  no `poe2brain`-derived code is copied back into `python/pob_cli/` (`GPL-3.0-or-later`).
 
 ---
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Adapted in part from lifan-builds/poe2brain (GPL-3.0-only; see pob2_cli/ATTRIBUTION.md).
+# Adapted in part from lifan-builds/poe2brain (GPL-3.0-only; see python/pob2_cli/ATTRIBUTION.md).
 """Static PoE2 0.5.5 base item tag specs, ZH base aliases, and crafting lever catalog."""
 
 from __future__ import annotations

@@ -55,7 +55,7 @@ def test_runtime_dir_resolution_installed_and_frozen(
     assert updater.get_runtime_dir() == env_home / ".runtime"
     monkeypatch.delenv("POB_HOME")
 
-    # 4. Frozen binary (PyInstaller) never uses source checkout parents[3]; uses OS user data dir
+    # 4. Frozen binary (PyInstaller) never uses source checkout parents[5]; uses OS user data dir
     fake_appdata = tmp_path / "LocalAppData"
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     if sys.platform == "win32":

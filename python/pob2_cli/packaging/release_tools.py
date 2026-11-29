@@ -8,7 +8,7 @@ Pure-PoE2 release contracts:
     with ``pob2.exe`` (Windows) or ``pob2`` (macOS/Linux) at archive root.
   - POSIX runtime tarballs are ``pob24agents-runtime-<version>-<platform>.tar.gz``.
   - ``SHA256SUMS.txt`` is signed into ``SHA256SUMS.txt.sig`` (Ed25519) and verified via
-    ``pob2_cli/src/pob2_cli/updater/signature.py``.
+    ``python/pob2_cli/src/pob2_cli/updater/signature.py``.
 """
 
 from __future__ import annotations
@@ -344,7 +344,7 @@ def verify(
         sums_bytes = (asset_dir / SUMS_NAME).read_bytes()
         mod = signature_module()
         if keys is None and not mod.RELEASE_PUBLIC_KEYS:
-            problems.append("no release public key in pob2_cli/src/pob2_cli/updater/signature.py")
+            problems.append("no release public key in python/pob2_cli/src/pob2_cli/updater/signature.py")
         elif not mod.verify_sums(sums_bytes, sig.read_text(encoding="ascii"), keys):
             problems.append(f"{SIG_NAME} does not verify {SUMS_NAME} against release public keys")
     for name in sorted(present - {SUMS_NAME, SIG_NAME}):

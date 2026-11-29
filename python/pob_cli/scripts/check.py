@@ -2,10 +2,10 @@
 """Deterministic lint, architecture-DAG, and offline test gate for `pob_cli`.
 
 Modes:
-  python pob_cli/scripts/check.py             # ruff + arch-lint + isolated offline pytest (>=905 passed, <=25 skipped)
-  python pob_cli/scripts/check.py --min-passed 1331 --max-skipped 8  # CI ratchet for a POSIX real-engine run
-  python pob_cli/scripts/check.py --fast      # ruff + AST arch-lint only (<3s)
-  python pob_cli/scripts/check.py --self-test # mutation checks in %TEMP% proving every rule fires
+  python python/pob_cli/scripts/check.py             # ruff + arch-lint + isolated offline pytest (>=905 passed, <=25 skipped)
+  python python/pob_cli/scripts/check.py --min-passed 1331 --max-skipped 8  # CI ratchet for a POSIX real-engine run
+  python python/pob_cli/scripts/check.py --fast      # ruff + AST arch-lint only (<3s)
+  python python/pob_cli/scripts/check.py --self-test # mutation checks in %TEMP% proving every rule fires
 """
 
 from __future__ import annotations
@@ -304,7 +304,7 @@ def main(argv: list[str] | None = None) -> int:
     failed = False
     if not ruff_ok:
         failed = True
-        print("FAIL [ruff] ruff check reported lint violations | Fix: run `python -m ruff check pob_cli/src pob_cli/scripts pob_cli/packaging pob_cli/tests`")
+        print("FAIL [ruff] ruff check reported lint violations | Fix: run `python -m ruff check python/pob_cli/src python/pob_cli/scripts python/pob_cli/packaging python/pob_cli/tests`")
         if ruff_out:
             print(ruff_out)
     if violations:
@@ -334,7 +334,10 @@ def main(argv: list[str] | None = None) -> int:
     min_passed = args.min_passed if args.min_passed is not None else MIN_PASSED_TESTS
     max_skipped = args.max_skipped if args.max_skipped is not None else MAX_SKIPPED_TESTS
     if not explicit_ratchet:
-        tier, max_skipped = _engine_tier(pob_cli_root.parent)
+        repo_root = (
+            pob_cli_root.parent.parent if pob_cli_root.parent.name == "python" else pob_cli_root.parent
+        )
+        tier, max_skipped = _engine_tier(repo_root)
         print(
             f"INFO: {tier}: offline gate allows up to {max_skipped} skipped tests"
             + ("" if tier != "no engine" else " (run `pob bootstrap` to exercise the real-engine tests)")

@@ -37,7 +37,7 @@ REAL_ENGINE = find_runnable_engine()
 HAS_REAL_POB_330 = REAL_ENGINE is not None and (
     (REAL_ENGINE / "PoE1" / "TreeData" / "3_30").is_dir() or (REAL_ENGINE / "TreeData" / "3_30").is_dir()
 )
-EXAMPLE_CODE_PATH = Path(__file__).resolve().parents[2] / "examples" / "builds" / "dark_bargain_ci_skeleton_330_clean.code.txt"
+EXAMPLE_CODE_PATH = Path(__file__).resolve().parents[3] / "examples" / "builds" / "dark_bargain_ci_skeleton_330_clean.code.txt"
 
 
 class _FakeTreeWorker:

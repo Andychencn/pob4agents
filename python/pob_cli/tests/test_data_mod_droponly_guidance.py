@@ -83,7 +83,7 @@ def test_query_multi_and_skill_docs_codify_trade_ground_truth_and_offline_fallba
     assert multi["results"]["minion gems"]["dropOnlyReason"] == "excluded-by-slot-table"
     assert '--stat "+# to Level of Socketed Minion Gems>=2"' in (multi["results"]["Citaqualotl"].get("hint") or "")
 
-    repo_root = Path(__file__).resolve().parents[2]
+    repo_root = Path(__file__).resolve().parents[3]
     skill_md = (repo_root / "skills" / "pob" / "SKILL.md").read_text(encoding="utf-8")
     trade_ref = (repo_root / "skills" / "pob" / "references" / "trade-and-bench.md").read_text(encoding="utf-8")
     for doc in (skill_md, trade_ref):

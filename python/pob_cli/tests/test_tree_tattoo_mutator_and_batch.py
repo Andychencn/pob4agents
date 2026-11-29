@@ -22,7 +22,7 @@ from pob_cli.mutators import apply_tree_tattoo, run_batch, run_sweep
 
 REAL_ENGINE = find_runnable_engine()
 HAS_REAL_POB = REAL_ENGINE is not None
-EXAMPLE_CODE_PATH = Path(__file__).resolve().parents[2] / "examples" / "builds" / "dark_bargain_ci_skeleton_330_clean.code.txt"
+EXAMPLE_CODE_PATH = Path(__file__).resolve().parents[3] / "examples" / "builds" / "dark_bargain_ci_skeleton_330_clean.code.txt"
 
 
 def _sample_catalog() -> dict[str, dict[str, Any]]:

@@ -16,10 +16,10 @@ from pob_cli import game_data as gd
 from pob_cli.cli import main
 from pob_cli.formatters import format_game_data
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-PKG_ROOT = REPO_ROOT / "pob_cli" / "src" / "pob_cli"
+REPO_ROOT = Path(__file__).resolve().parents[3]
+PKG_ROOT = REPO_ROOT / "python" / "pob_cli" / "src" / "pob_cli"
 DATA_DIR = PKG_ROOT / "data"
-SCRIPTS_DIR = REPO_ROOT / "pob_cli" / "scripts"
+SCRIPTS_DIR = REPO_ROOT / "python" / "pob_cli" / "scripts"
 
 
 def test_third_party_notices_and_packaging_configuration() -> None:
@@ -30,10 +30,10 @@ def test_third_party_notices_and_packaging_configuration() -> None:
     assert "MIT License" in txt
     assert "Alexander Drozdov" in txt
 
-    pyproject = (REPO_ROOT / "pob_cli" / "pyproject.toml").read_text(encoding="utf-8")
+    pyproject = (REPO_ROOT / "python" / "pob_cli" / "pyproject.toml").read_text(encoding="utf-8")
     assert "data/*.json.gz" in pyproject
 
-    spec_text = (REPO_ROOT / "pob_cli" / "packaging" / "pob.spec").read_text(encoding="utf-8")
+    spec_text = (REPO_ROOT / "python" / "pob_cli" / "packaging" / "pob.spec").read_text(encoding="utf-8")
     assert ".json.gz" in spec_text
 
     drops_gz = DATA_DIR / "apt_item_drops.json.gz"

@@ -14,10 +14,10 @@ from pob_cli import cli_trade as ct
 from pob_cli import trade_query as tq
 from pob_cli.cli import main
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-PKG_ROOT = REPO_ROOT / "pob_cli" / "src" / "pob_cli"
+REPO_ROOT = Path(__file__).resolve().parents[3]
+PKG_ROOT = REPO_ROOT / "python" / "pob_cli" / "src" / "pob_cli"
 DATA_DIR = PKG_ROOT / "data"
-SCRIPTS_DIR = REPO_ROOT / "pob_cli" / "scripts"
+SCRIPTS_DIR = REPO_ROOT / "python" / "pob_cli" / "scripts"
 
 
 def test_apt_bundle_total_size_cap_and_notices() -> None:

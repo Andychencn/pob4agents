@@ -15,7 +15,7 @@ from engine_paths import find_runnable_engine
 from pob_cli.bridge_client import BridgeWorker
 
 ENGINE = find_runnable_engine()
-EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "builds"
+EXAMPLE = Path(__file__).resolve().parents[3] / "examples" / "builds"
 pytestmark = pytest.mark.skipif(ENGINE is None, reason="no runnable engine")
 
 

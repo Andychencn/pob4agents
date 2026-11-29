@@ -34,7 +34,7 @@ def cmd_ground(
     for w in res.warnings:
         lines.append(f"> [WARN/{w['ruleId']}] {w['warning']} (Source: {w.get('sourceRef', '-')})")
     if not res.cards:
-        lines.append("- 未命中已核查机制卡片；未证实规则隔离见 `pob2_cli/docs/unverified-mechanics.md`。")
+        lines.append("- 未命中已核查机制卡片；未证实规则隔离见 `python/pob2_cli/docs/unverified-mechanics.md`。")
     for c in res.cards:
         lines.append(f"\n#### {c.title} (`{c.slug}` · {c.category})")
         lines.append(f"- **0.5.5 现行机制**: {c.poe2_live_rule}")

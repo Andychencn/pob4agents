@@ -13,7 +13,7 @@ from ed25519_sign import TEST_PUBLIC_KEY, public_key, sign, sign_sums_text
 
 from pob_cli.updater import signature
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[3]
 
 # RFC 8032 section 7.1, TEST 1..3: (secret key, public key, message, signature), all hex.
 RFC_VECTORS = [
@@ -102,7 +102,7 @@ def _openssl_signs_ed25519() -> bool:
 def test_openssl_signatures_verify(tmp_path: Path) -> None:
     import importlib.util
 
-    spec = importlib.util.spec_from_file_location("release_tools", REPO / "pob_cli" / "packaging" / "release_tools.py")
+    spec = importlib.util.spec_from_file_location("release_tools", REPO / "python" / "pob_cli" / "packaging" / "release_tools.py")
     assert spec is not None and spec.loader is not None
     rt = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(rt)

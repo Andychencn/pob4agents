@@ -23,7 +23,7 @@ from pob_cli.rebalance.steps_craft_harvest import parse_stat_contributions
 
 REAL_ENGINE = find_runnable_engine()
 HAS_REAL_POB = REAL_ENGINE is not None
-EXAMPLE_CODE_PATH = Path(__file__).resolve().parents[2] / "examples" / "builds" / "dark_bargain_ci_skeleton_330_clean.code.txt"
+EXAMPLE_CODE_PATH = Path(__file__).resolve().parents[3] / "examples" / "builds" / "dark_bargain_ci_skeleton_330_clean.code.txt"
 
 
 class _FakeRebalanceWorker:

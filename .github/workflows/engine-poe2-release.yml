@@ -44,10 +44,10 @@ jobs:
           enable-cache: false
 
       - name: Install package and dev tools from the lockfile
-        run: uv sync --project pob2_cli --locked --extra dev --no-editable --active
+        run: uv sync --project python/pob2_cli --locked --extra dev --no-editable --active
 
       - name: Build standalone Windows x64 binary (PyInstaller)
-        run: pyinstaller --noconfirm --clean pob2_cli/packaging/pob2.spec
+        run: pyinstaller --noconfirm --clean python/pob2_cli/packaging/pob2.spec
 
       - name: Bootstrap live slim PoB2 engine
         env:
@@ -95,7 +95,7 @@ jobs:
         env:
           POB2_ENGINE_DIR: ${{ runner.temp }}/pob2-win-rt/engine
         run: |
-          python pob2_cli/scripts/check.py
+          python python/pob2_cli/scripts/check.py
           if ($LASTEXITCODE -ne 0) { throw "pob2 check.py full gate failed (exit $LASTEXITCODE)" }
 
   posix:
@@ -129,7 +129,7 @@ jobs:
           enable-cache: false
 
       - name: Install package and dev tools from the lockfile
-        run: uv sync --project pob2_cli --locked --extra dev --no-editable --active
+        run: uv sync --project python/pob2_cli --locked --extra dev --no-editable --active
 
       - name: Put Homebrew OpenSSL 3 first on PATH (macOS)
         if: runner.os == 'macOS'
@@ -137,8 +137,8 @@ jobs:
 
       - name: Build native POSIX LuaJIT 2460b3f + lua-utf8 runtime
         run: |
-          chmod +x pob2_cli/packaging/build_posix_runtime.sh
-          ./pob2_cli/packaging/build_posix_runtime.sh runtime-dist
+          chmod +x python/pob2_cli/packaging/build_posix_runtime.sh
+          ./python/pob2_cli/packaging/build_posix_runtime.sh runtime-dist
 
       - name: End-to-end live PoB2 bootstrap & headless CLI verification
         env:
@@ -171,4 +171,4 @@ jobs:
         env:
           POB2_ENGINE_DIR: ${{ runner.temp }}/pob2-e2e-rt/engine
         run: |
-          python3 pob2_cli/scripts/check.py
+          python3 python/pob2_cli/scripts/check.py

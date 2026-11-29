@@ -16,7 +16,7 @@ from pob_cli.formatters.build_md import (
 )
 from pob_cli.formatters.diagnose_md import format_diagnose_markdown
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 def _make_empty_stripped() -> dict[str, list[str]]:

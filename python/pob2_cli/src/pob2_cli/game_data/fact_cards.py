@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Adapted in part from lifan-builds/poe2brain (GPL-3.0-only; see pob2_cli/ATTRIBUTION.md).
+# Adapted in part from lifan-builds/poe2brain (GPL-3.0-only; see python/pob2_cli/ATTRIBUTION.md).
 """Provenance-enforced PoE2 0.5.5 mechanics fact cards and <15ms `pob2 ground` query engine (L1)."""
 
 from __future__ import annotations
@@ -172,7 +172,7 @@ def validate_fact_provenance(card: FactCard) -> None:
     if not src or not _PROVENANCE_PATTERN.search(src):
         raise MissingProvenanceError(
             f"FactCard {card.slug!r} lacks a verifiable PoB2 Lua / PoE2DB / Patch Notes source_ref: {src!r}. "
-            "Quarantine unverified rules in pob2_cli/docs/unverified-mechanics.md."
+            "Quarantine unverified rules in python/pob2_cli/docs/unverified-mechanics.md."
         )
     if not (card.patch_verified or "").strip():
         raise MissingProvenanceError(f"FactCard {card.slug!r} is missing patch_verified.")

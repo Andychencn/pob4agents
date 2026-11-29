@@ -12,8 +12,8 @@ on:
     branches: ["main"]
     paths:
       - ".github/workflows/release-poe2.yml"
-      - "pob2_cli/packaging/**"
-      - "pob2_cli/pyproject.toml"
+      - "python/pob2_cli/packaging/**"
+      - "python/pob2_cli/pyproject.toml"
       - "install-poe2.ps1"
       - "install-poe2.sh"
 
@@ -55,7 +55,7 @@ jobs:
         run: |
           set -euo pipefail
           version_re='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
-          read_version() { git show "$1:pob2_cli/src/pob2_cli/__init__.py" | sed -nE 's/^__version__ = "([^"]+)"$/\1/p'; }
+          read_version() { git show "$1:python/pob2_cli/src/pob2_cli/__init__.py" | sed -nE 's/^__version__ = "([^"]+)"$/\1/p'; }
           sha="$(git rev-parse HEAD)"
           version="$(read_version "$sha")"
           if [ "$REF_TYPE" = tag ]; then
@@ -117,10 +117,10 @@ jobs:
           enable-cache: false
 
       - name: Install build tools from the lockfile
-        run: uv sync --project pob2_cli --locked --extra dev --no-editable --active
+        run: uv sync --project python/pob2_cli --locked --extra dev --no-editable --active
 
       - name: Build wheel and sdist
-        run: python -m build pob2_cli --outdir dist-python
+        run: python -m build python/pob2_cli --outdir dist-python
 
       - name: Check wheel installs and runs pob2
         run: |
@@ -162,10 +162,10 @@ jobs:
           enable-cache: false
 
       - name: Install package and build tools from the lockfile
-        run: uv sync --project pob2_cli --locked --extra dev --no-editable --active
+        run: uv sync --project python/pob2_cli --locked --extra dev --no-editable --active
 
       - name: Build standalone pob2.exe (PyInstaller onedir)
-        run: pyinstaller --noconfirm --clean pob2_cli/packaging/pob2.spec
+        run: pyinstaller --noconfirm --clean python/pob2_cli/packaging/pob2.spec
 
       - name: Smoke-test standalone pob2.exe (including frozen _daemon spawn)
         env:
@@ -201,7 +201,7 @@ jobs:
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          python pob2_cli/packaging/release_tools.py pack-windows --dist dist/pob2 --out dist-windows --version $env:VERSION
+          python python/pob2_cli/packaging/release_tools.py pack-windows --dist dist/pob2 --out dist-windows --version $env:VERSION
           if ($LASTEXITCODE -ne 0) { throw "release_tools.py pack-windows failed" }
 
       - name: Upload Windows assets
@@ -258,15 +258,15 @@ jobs:
           enable-cache: false
 
       - name: Install package and build tools from the lockfile
-        run: uv sync --project pob2_cli --locked --extra dev --no-editable --active
+        run: uv sync --project python/pob2_cli --locked --extra dev --no-editable --active
 
       - name: Build the LuaJIT 2460b3f + lua-utf8 runtime from pinned sources
-        run: bash pob2_cli/packaging/build_posix_runtime.sh runtime-dist
+        run: bash python/pob2_cli/packaging/build_posix_runtime.sh runtime-dist
 
       - name: Build standalone pob2 with the runtime inside (PyInstaller onedir)
         env:
           POB2_BUNDLE_RUNTIME: runtime-dist
-        run: pyinstaller --noconfirm --clean pob2_cli/packaging/pob2.spec
+        run: pyinstaller --noconfirm --clean python/pob2_cli/packaging/pob2.spec
 
       - name: Smoke-test standalone pob2
         shell: bash
@@ -302,7 +302,7 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
           PLATFORM: ${{ matrix.platform }}
         run: |
-          python pob2_cli/packaging/release_tools.py pack-posix --dist dist/pob2 --runtime runtime-dist \
+          python python/pob2_cli/packaging/release_tools.py pack-posix --dist dist/pob2 --runtime runtime-dist \
             --out dist-posix --version "$VERSION" --platform "$PLATFORM"
 
       - name: Upload ${{ matrix.platform }} assets
@@ -335,7 +335,7 @@ jobs:
           merge-multiple: true
 
       - name: Write SHA256SUMS.txt
-        run: python pob2_cli/packaging/release_tools.py sums --dir release-assets
+        run: python python/pob2_cli/packaging/release_tools.py sums --dir release-assets
 
       - name: Dry run - sign with a throwaway key and verify the file set
         if: needs.prepare.outputs.dry_run == 'true'
@@ -343,7 +343,7 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           set -euo pipefail
-          tools=pob2_cli/packaging/release_tools.py
+          tools=python/pob2_cli/packaging/release_tools.py
           key="$RUNNER_TEMP/throwaway-signing-key.pem"
           trap 'rm -f "$key"' EXIT
           python "$tools" keygen --out "$key" > /dev/null
@@ -387,7 +387,7 @@ jobs:
           SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
         run: |
           set -euo pipefail
-          tools=pob2_cli/packaging/release_tools.py
+          tools=python/pob2_cli/packaging/release_tools.py
           if [ -z "$SIGNING_KEY" ]; then
             echo "::error::The RELEASE_SIGNING_KEY secret is not set in the release environment; releases must be signed."
             exit 1
@@ -448,7 +448,7 @@ jobs:
       - name: Create or refresh the draft release
         run: |
           set -euo pipefail
-          python pob2_cli/packaging/release_tools.py notes --version "$VERSION" > "$RUNNER_TEMP/notes.md"
+          python python/pob2_cli/packaging/release_tools.py notes --version "$VERSION" > "$RUNNER_TEMP/notes.md"
           state="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo none)"
           if [ "$state" = false ]; then
             echo "::error::$TAG is already published; releases are never replaced."
@@ -475,7 +475,7 @@ jobs:
         run: |
           set -euo pipefail
           gh release download "$TAG" --dir "$RUNNER_TEMP/uploaded"
-          python pob2_cli/packaging/release_tools.py verify --dir "$RUNNER_TEMP/uploaded" --version "$VERSION"
+          python python/pob2_cli/packaging/release_tools.py verify --dir "$RUNNER_TEMP/uploaded" --version "$VERSION"
 
       - name: Publish (never hijack /releases/latest)
         # PoE2 releases ALWAYS pass --latest=false so PoE1's /releases/latest channel stays isolated.
@@ -589,7 +589,7 @@ jobs:
           zip="pob24agents-$VERSION-windows-x64.zip"
           sha="$(awk -v f="$zip" '$2 == f || $2 == "*" f { print $1 }' "$RUNNER_TEMP/SHA256SUMS.txt")"
           [ -n "$sha" ] || { echo "::error::$zip is missing from SHA256SUMS.txt"; exit 1; }
-          python3 pob2_cli/packaging/release_tools.py update-scoop --manifest bucket/pob2.json --version "$VERSION" --sha256 "$sha"
+          python3 python/pob2_cli/packaging/release_tools.py update-scoop --manifest bucket/pob2.json --version "$VERSION" --sha256 "$sha"
           if git diff --quiet -- bucket/pob2.json; then
             echo "bucket/pob2.json already points at $TAG."
             exit 0

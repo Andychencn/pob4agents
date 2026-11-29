@@ -27,7 +27,7 @@ from pob_cli.guardrails import (
 REAL_POB_DIR = find_engine_data()
 HAS_REAL_POB = REAL_POB_DIR is not None
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 def _extract_json(output: str) -> dict[str, Any]:

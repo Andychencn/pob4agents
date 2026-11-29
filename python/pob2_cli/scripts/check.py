@@ -2,9 +2,9 @@
 """Deterministic lint, architecture-DAG, spec-sync, isolation, and test ratchet gate for ``pob2_cli``.
 
 Modes:
-  python pob2_cli/scripts/check.py             # ruff + arch-lint + isolated pytest (env-aware ratchet)
-  python pob2_cli/scripts/check.py --fast      # ruff + AST arch/spec-sync/isolation/leak lint (<3s)
-  python pob2_cli/scripts/check.py --self-test # mutation proof in %TEMP% that every rule fires
+  python python/pob2_cli/scripts/check.py             # ruff + arch-lint + isolated pytest (env-aware ratchet)
+  python python/pob2_cli/scripts/check.py --fast      # ruff + AST arch/spec-sync/isolation/leak lint (<3s)
+  python python/pob2_cli/scripts/check.py --self-test # mutation proof in %TEMP% that every rule fires
 """
 
 from __future__ import annotations
@@ -425,7 +425,7 @@ def main(argv: list[str] | None = None) -> int:
     failed = False
     if not ruff_ok:
         failed = True
-        print("FAIL [ruff] ruff check reported lint violations | Fix: run `python -m ruff check --config pob2_cli/pyproject.toml pob2_cli/src pob2_cli/scripts pob2_cli/packaging pob2_cli/tests`")
+        print("FAIL [ruff] ruff check reported lint violations | Fix: run `python -m ruff check --config python/pob2_cli/pyproject.toml python/pob2_cli/src python/pob2_cli/scripts python/pob2_cli/packaging python/pob2_cli/tests`")
         if ruff_out:
             print(ruff_out)
     if violations:

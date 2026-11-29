@@ -291,4 +291,6 @@ def seed_from_legacy_dir(legacy_dir: Path, target_dir: Path) -> bool:
 
 def detect_source_checkout_root() -> Path | None:
     pkg = detect_checkout_pkg_root()
-    return pkg.parent if pkg is not None else None
+    if pkg is None:
+        return None
+    return pkg.parent.parent if pkg.parent.name == "python" else pkg.parent

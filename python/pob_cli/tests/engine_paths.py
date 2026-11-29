@@ -17,7 +17,7 @@ from pathlib import Path
 
 from pob_cli.updater import is_valid_engine_dir
 
-CHECKOUT_ROOT = Path(__file__).resolve().parents[2]
+CHECKOUT_ROOT = Path(__file__).resolve().parents[3]
 LEGACY_SEED_NAME = "PobTools[20261102]"
 
 

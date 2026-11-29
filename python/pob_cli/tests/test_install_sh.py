@@ -23,7 +23,7 @@ from pathlib import Path
 import pytest
 from ed25519_sign import TEST_PUBLIC_KEY, sign_sums_text
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[3]
 TAG = "v9.9.9"
 GH = "https://github.com/exilemoulei/pob4agents/releases"
 

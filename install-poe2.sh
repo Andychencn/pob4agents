@@ -11,7 +11,7 @@ set -euo pipefail
 
 REPO="exilemoulei/pob4agents"
 # Release signing keys: base64 raw Ed25519 public keys, strictly matching RELEASE_PUBLIC_KEYS in
-# pob2_cli/src/pob2_cli/updater/signature.py.
+# python/pob2_cli/src/pob2_cli/updater/signature.py.
 RELEASE_PUBLIC_KEYS=(fvwea+k3NZ54EzRFCoMYgvZLy3XTkKGXxo2UPmsNZIM=)
 TAG_PATTERN='^poe2-v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
 
@@ -389,8 +389,8 @@ main() {
   source="$(resolve_release_source "$cli_source")"
 
   if [ -n "${POB2_BRANCH:-}" ]; then
-    say "Installing $REPO@$POB2_BRANCH (pob2_cli) from source."
-    install_python_package "git+https://github.com/$REPO.git@$POB2_BRANCH#subdirectory=pob2_cli"
+    say "Installing $REPO@$POB2_BRANCH (python/pob2_cli) from source."
+    install_python_package "git+https://github.com/$REPO.git@$POB2_BRANCH#subdirectory=python/pob2_cli"
     return
   fi
 

@@ -13,7 +13,7 @@ from engine_paths import find_engine_data
 
 from pob_cli import analyzer, cli, comparator, formatters, game_data, guardrails
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 REAL_POB_DIR = find_engine_data()
 HAS_REAL_POB = REAL_POB_DIR is not None
 

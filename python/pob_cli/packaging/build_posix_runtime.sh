@@ -17,7 +17,7 @@ OUT_DIR="${1:-./posix-runtime}"
 mkdir -p "$OUT_DIR/bin"
 OUT_DIR="$(cd "$OUT_DIR" && pwd)"
 
-# Keep these four equal to POSIX_* in pob_cli/src/pob_cli/updater/constants.py (a test checks).
+# Keep these four equal to POSIX_* in python/pob_cli/src/pob_cli/updater/constants.py (a test checks).
 LUAJIT_COMMIT="2460b3ff93a1c955de3d62cfc825de7d68dc272e"
 LUAJIT_SHA256="5c52d06876d86aa199f9b8cdc65f6f9ac086fdfa8a4489ebf8dc4516e194550b"
 LUAUTF8_TAG="0.1.6"
@@ -112,7 +112,7 @@ LUA_CPATH="$OUT_DIR/bin/?.so;;" "$OUT_DIR/bin/luajit" -e '
   print("OK: LuaJIT=" .. jit.version .. " utf8=ok zlib=" .. ffi.string(z.zlibVersion()))
 '
 
-# Same format as runtime_pin() in pob_cli/src/pob_cli/updater/posix_runtime.py (a test checks).
+# Same format as runtime_pin() in python/pob_cli/src/pob_cli/updater/posix_runtime.py (a test checks).
 printf 'luajit=%s lua-utf8=%s\n' "$LUAJIT_COMMIT" "$LUAUTF8_TAG" > "$OUT_DIR/bin/runtime.stamp"
 
 ls -lh "$OUT_DIR/bin/luajit" "$OUT_DIR/bin/lua-utf8.so" "$OUT_DIR/bin/runtime.stamp"

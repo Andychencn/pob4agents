@@ -1,4 +1,4 @@
-"""Generate/refresh `pob_cli/src/pob_cli/data/bench_costs.json`.
+"""Generate/refresh `python/pob_cli/src/pob_cli/data/bench_costs.json`.
 
 Authoritative mod text, Prefix/Suffix affix classification, mod group, level,
 applicable PoB item types, and zh-rCN translations are ALWAYS read from local
@@ -22,7 +22,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
-# Allow running directly as `python pob_cli/scripts/update_bench_costs.py`
+# Allow running directly as `python python/pob_cli/scripts/update_bench_costs.py`
 _SRC_DIR = Path(__file__).resolve().parent.parent / "src"
 if str(_SRC_DIR) not in sys.path:
     sys.path.insert(0, str(_SRC_DIR))

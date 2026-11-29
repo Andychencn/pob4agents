@@ -10,7 +10,7 @@ pob downloads during `pob bootstrap` when it runs from Python rather than a stan
 
 `SHA256SUMS.txt.sig` is the Ed25519 signature of `SHA256SUMS.txt` (base64), made with OpenSSL from the
 `RELEASE_SIGNING_KEY` secret and checked against the public keys in
-`pob_cli/src/pob_cli/updater/signature.py`, the same check pob and install.ps1 run.
+`python/pob_cli/src/pob_cli/updater/signature.py`, the same check pob and install.ps1 run.
 
 Tags and standalone archives carry the version as written (`0.9.0-rc.1`); wheel and sdist names carry
 its PEP 440 form (`0.9.0rc1`), because that is what `python -m build` writes (release_formats.py).
@@ -464,7 +464,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Private key: {args.out} (keep it offline; never commit it)")
         print(f"Public key:  {public_key}")
         print("1. Add the PEM file's full text as the secret RELEASE_SIGNING_KEY of the `release` environment.")
-        print("2. Add the public key to RELEASE_PUBLIC_KEYS in pob_cli/src/pob_cli/updater/signature.py")
+        print("2. Add the public key to RELEASE_PUBLIC_KEYS in python/pob_cli/src/pob_cli/updater/signature.py")
         print("   and to the key lists in install.ps1 and install.sh, in a commit released before the key signs.")
     elif args.cmd == "verify":
         platforms = [p for p in args.platforms.split(",") if p]
