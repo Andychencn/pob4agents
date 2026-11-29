@@ -27,3 +27,12 @@ release-assets/
 
 # Internal working notes (not published)
 docs/internal/
+
+# TypeScript / Node / pnpm build & dependency artifacts
+node_modules/
+.pnpm-store/
+*.tsbuildinfo
+*/dist/
+apps/*/dist/
+packages/*/dist/
+tools/*/dist/

@@ -1,0 +1,299 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, it } from "node:test";
+import { runCli } from "../src/cli.js";
+import { runArchLint } from "../src/runner.js";
+
+function withTempWorkspace(
+  files: Readonly<Record<string, string>>,
+  fn: (rootDir: string) => void,
+): void {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob4agents-arch-lint-"));
+  try {
+    for (const [relPath, content] of Object.entries(files)) {
+      const fullPath = path.join(rootDir, relPath);
+      fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+      fs.writeFileSync(fullPath, content, "utf8");
+    }
+    fn(rootDir);
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+}
+
+function makeManifest(
+  name: string,
+  deps: Readonly<Record<string, string>> = {},
+  devDeps: Readonly<Record<string, string>> = {},
+): string {
+  return `${JSON.stringify({ name, version: "0.1.0", dependencies: deps, devDependencies: devDeps }, null, 2)}\n`;
+}
+
+describe("arch-lint all 7 rules", () => {
+  it("passes on a clean compliant monorepo fixture", () => {
+    withTempWorkspace(
+      {
+        "packages/schema/package.json": makeManifest("@pob4agents/schema", { zod: "4.0.0" }),
+        "packages/schema/src/index.ts":
+          'export const GAME = "poe2" as const;\nexport interface Envelope { readonly ok: boolean; }\n',
+        "packages/schema/test/schema.test.ts":
+          'import assert from "node:assert/strict";\nimport { describe, it } from "node:test";\nimport { GAME } from "@pob4agents/schema";\ndescribe("s", () => { it("ok", () => { assert.equal(GAME, "poe2"); }); });\n',
+        "packages/core/package.json": makeManifest("@pob4agents/core", {
+          "@pob4agents/schema": "workspace:*",
+        }),
+        "packages/core/src/index.ts":
+          'import { GAME } from "@pob4agents/schema";\nexport const label: string = GAME;\n',
+        "packages/lua-bridge/package.json": makeManifest("@pob4agents/lua-bridge", {
+          "@pob4agents/schema": "workspace:*",
+          "@pob4agents/core": "workspace:*",
+          koffi: "2.15.0",
+        }),
+        "packages/lua-bridge/src/index.ts":
+          'import koffi from "koffi";\nexport const loaded = Boolean(koffi);\n',
+        "apps/pob2-cli/package.json": makeManifest("@pob4agents/pob2-cli", {
+          "@pob4agents/core": "workspace:*",
+          "@pob4agents/lua-bridge": "workspace:*",
+        }),
+        "apps/pob2-cli/src/index.ts":
+          'import { label } from "@pob4agents/core";\nexport const cliTitle = label;\n',
+        "tools/data-pipeline/package.json": makeManifest("@pob4agents/data-pipeline"),
+        "tools/data-pipeline/fixtures/trade2_meta/intl_leagues.json": '{"result":[]}\n',
+      },
+      (rootDir) => {
+        const report = runArchLint(rootDir);
+        assert.equal(report.ok, true, JSON.stringify(report.violations, null, 2));
+        assert.equal(report.violations.length, 0);
+        assert.equal(runCli(["--root", rootDir]), 0);
+      },
+    );
+  });
+
+  it("Rule 1 (dag): rejects disallowed package.json deps, TS imports, app->tools, and relative escapes", () => {
+    withTempWorkspace(
+      {
+        "packages/schema/package.json": makeManifest("@pob4agents/schema", {
+          "@pob4agents/core": "workspace:*",
+        }),
+        "packages/schema/src/index.ts":
+          'import { x } from "@pob4agents/core";\nexport const y = x;\n',
+        "packages/core/package.json": makeManifest("@pob4agents/core"),
+        "packages/core/src/index.ts":
+          'import { a } from "../../craft/src/index.js";\nexport const x = a;\n',
+        "packages/craft/package.json": makeManifest("@pob4agents/craft"),
+        "packages/craft/src/index.ts": "export const a = 1;\n",
+        "apps/pob2-cli/package.json": makeManifest("@pob4agents/pob2-cli", {
+          "@pob4agents/arch-lint": "workspace:*",
+        }),
+        "apps/pob2-cli/src/index.ts": 'export { runArchLint } from "@pob4agents/arch-lint";\n',
+        "tools/arch-lint/package.json": makeManifest("@pob4agents/arch-lint"),
+        "tools/arch-lint/src/index.ts": "export const runArchLint = () => true;\n",
+      },
+      (rootDir) => {
+        const report = runArchLint(rootDir);
+        assert.equal(report.ok, false);
+        const dagViolations = report.violations.filter((v) => v.rule === "dag");
+        assert.ok(dagViolations.length >= 5, JSON.stringify(dagViolations, null, 2));
+        assert.ok(
+          dagViolations.some((v) => v.file === "packages/schema/package.json"),
+          "expected manifest DAG violation for schema -> core",
+        );
+        assert.ok(
+          dagViolations.some((v) => v.file === "packages/schema/src/index.ts"),
+          "expected import DAG violation for schema -> core",
+        );
+        assert.ok(
+          dagViolations.some((v) => v.file === "packages/core/src/index.ts"),
+          "expected relative escape DAG violation",
+        );
+        assert.ok(
+          dagViolations.some((v) => v.file === "apps/pob2-cli/package.json"),
+          "expected app -> tools manifest violation",
+        );
+        assert.ok(
+          dagViolations.some((v) => v.file === "apps/pob2-cli/src/index.ts"),
+          "expected app -> tools re-export violation",
+        );
+        assert.equal(runCli(["--root", rootDir]), 1);
+      },
+    );
+  });
+
+  it("Rule 2 (isomorphic): rejects node:* and bare Node builtins in schema/core/craft/solvers", () => {
+    withTempWorkspace(
+      {
+        "packages/schema/package.json": makeManifest("@pob4agents/schema"),
+        "packages/schema/src/bad_node.ts":
+          'import fs from "node:fs";\nexport const exists = Boolean(fs);\n',
+        "packages/core/package.json": makeManifest("@pob4agents/core"),
+        "packages/core/src/bad_bare.ts": 'import path from "path";\nexport const sep = path.sep;\n',
+        "packages/craft/package.json": makeManifest("@pob4agents/craft"),
+        "packages/craft/test/bad_test.test.ts":
+          'import os from "node:os";\nexport const home = os.tmpdir();\n',
+        "packages/solvers/package.json": makeManifest("@pob4agents/solvers"),
+        "packages/solvers/src/bad_dyn.ts":
+          'export async function load() { return import("crypto"); }\n',
+      },
+      (rootDir) => {
+        const report = runArchLint(rootDir);
+        const isoViolations = report.violations.filter((v) => v.rule === "isomorphic");
+        assert.equal(isoViolations.length, 4, JSON.stringify(isoViolations, null, 2));
+      },
+    );
+  });
+
+  it("Rule 3 (koffi-owner): forbids koffi outside packages/lua-bridge and allows it inside lua-bridge", () => {
+    withTempWorkspace(
+      {
+        "packages/lua-bridge/package.json": makeManifest("@pob4agents/lua-bridge", {
+          koffi: "2.15.0",
+        }),
+        "packages/lua-bridge/src/ok.ts": 'import koffi from "koffi";\nexport const k = koffi;\n',
+        "packages/analyzer/package.json": makeManifest("@pob4agents/analyzer", {
+          koffi: "2.15.0",
+        }),
+        "packages/analyzer/src/bad.ts": 'import koffi from "koffi";\nexport const k = koffi;\n',
+        "apps/pob2-cli/package.json": makeManifest("@pob4agents/pob2-cli"),
+        "apps/pob2-cli/src/bad.ts": 'export async function f() { return import("koffi"); }\n',
+      },
+      (rootDir) => {
+        const report = runArchLint(rootDir);
+        const koffiViolations = report.violations.filter((v) => v.rule === "koffi-owner");
+        assert.equal(koffiViolations.length, 3, JSON.stringify(koffiViolations, null, 2));
+        assert.ok(koffiViolations.every((v) => !v.file.startsWith("packages/lua-bridge/")));
+      },
+    );
+  });
+
+  it("Rule 4 (type-safety): rejects explicit any, suppression comments, and unsafe casts while allowing as const", () => {
+    const directiveIgnore = ["//", " @", "ts-ignore"].join("");
+    const directiveExpect = ["/*", " @", "ts-expect-error */"].join("");
+    const badSource = [
+      directiveIgnore,
+      `export const badAny: ${"any"} = 1;`,
+      directiveExpect,
+      `export const badAs = (1 ${"as"} unknown);`,
+      `export const badAngle = <number>1;`,
+      'export const goodConst = ["a", "b"] as const;',
+      "",
+    ].join("\n");
+
+    withTempWorkspace(
+      {
+        "packages/core/package.json": makeManifest("@pob4agents/core"),
+        "packages/core/src/types.ts": badSource,
+      },
+      (rootDir) => {
+        const report = runArchLint(rootDir);
+        const tsViolations = report.violations.filter((v) => v.rule === "type-safety");
+        assert.equal(tsViolations.length, 5, JSON.stringify(tsViolations, null, 2));
+      },
+    );
+  });
+
+  it("Rule 5 (code-budget): rejects oversized source files and functions >200 lines", () => {
+    const longFnBody = Array.from({ length: 205 }, (_, i) => `  const v${i} = ${i};`).join("\n");
+    const longFnFile = `export function hugeFn(): number {\n${longFnBody}\n  return 0;\n}\n`;
+    const manyLinesFile = `${Array.from({ length: 655 }, (_, i) => `export const c${i} = ${i};`).join("\n")}\n`;
+
+    withTempWorkspace(
+      {
+        "packages/core/package.json": makeManifest("@pob4agents/core"),
+        "packages/core/src/long_fn.ts": longFnFile,
+        "packages/core/src/many_lines.ts": manyLinesFile,
+      },
+      (rootDir) => {
+        const report = runArchLint(rootDir);
+        const budgetViolations = report.violations.filter((v) => v.rule === "code-budget");
+        assert.ok(
+          budgetViolations.some((v) => v.file === "packages/core/src/long_fn.ts"),
+          "expected function line-count violation",
+        );
+        assert.ok(
+          budgetViolations.some((v) => v.file === "packages/core/src/many_lines.ts"),
+          "expected file line-count violation",
+        );
+      },
+    );
+  });
+
+  it("Rule 6 (asset-ssot): rejects .lua files, duplicate PoE2 static data bundles, and symlinks", () => {
+    withTempWorkspace(
+      {
+        "packages/lua-bridge/package.json": makeManifest("@pob4agents/lua-bridge"),
+        "packages/lua-bridge/src/bridge.lua": "return {}\n",
+        "packages/craft/package.json": makeManifest("@pob4agents/craft"),
+        "packages/craft/data/modsview_weights.json.gz": "fake-gzip",
+        "packages/craft/data/custom.json": "{}\n",
+        "tools/data-pipeline/package.json": makeManifest("@pob4agents/data-pipeline"),
+        "tools/data-pipeline/fixtures/trade2_meta/intl_items.json": '{"result":[]}\n',
+      },
+      (rootDir) => {
+        const targetDir = path.join(rootDir, "external_target");
+        fs.mkdirSync(targetDir, { recursive: true });
+        const linkPath = path.join(rootDir, "packages/lua-bridge/linked_dir");
+        let createdLink = false;
+        try {
+          fs.symlinkSync(targetDir, linkPath, process.platform === "win32" ? "junction" : "dir");
+          createdLink = true;
+        } catch {
+          createdLink = false;
+        }
+
+        const report = runArchLint(rootDir);
+        const assetViolations = report.violations.filter((v) => v.rule === "asset-ssot");
+        assert.ok(
+          assetViolations.some((v) => v.file === "packages/lua-bridge/src/bridge.lua"),
+          "expected .lua violation",
+        );
+        assert.ok(
+          assetViolations.some((v) => v.file === "packages/craft/data/modsview_weights.json.gz"),
+          "expected static data bundle violation",
+        );
+        assert.ok(
+          assetViolations.some((v) => v.file === "packages/craft/data/custom.json"),
+          "expected packages/**/data/*.json violation",
+        );
+        assert.ok(
+          !assetViolations.some((v) => v.file.startsWith("tools/data-pipeline/fixtures/")),
+          "tool fixtures must remain allowed",
+        );
+        if (createdLink) {
+          assert.ok(
+            assetViolations.some((v) => v.file === "packages/lua-bridge/linked_dir"),
+            "expected symlink violation",
+          );
+        }
+      },
+    );
+  });
+
+  it("Rule 7 (no-local-paths): rejects Windows drive paths and POSIX home paths", () => {
+    const fakeWinPath = ["C:", "Users", "alice", "repo"].join("/");
+    const fakeDrivePath = ["F:", "poe", "build.xml"].join("/");
+    const fakePosixPath = ["", "home", "alice", "repo", "file.ts"].join("/");
+
+    withTempWorkspace(
+      {
+        "packages/core/package.json": makeManifest("@pob4agents/core"),
+        "packages/core/src/paths.ts": [
+          `export const p1 = "${fakeWinPath}";`,
+          `export const p2 = "${fakeDrivePath}";`,
+          `export const p3 = "${fakePosixPath}";`,
+          'export const okUrl = "https://www.pathofexile.com/trade2/search";',
+          "",
+        ].join("\n"),
+      },
+      (rootDir) => {
+        const report = runArchLint(rootDir);
+        const pathViolations = report.violations.filter((v) => v.rule === "no-local-paths");
+        assert.equal(pathViolations.length, 3, JSON.stringify(pathViolations, null, 2));
+        assert.deepEqual(
+          pathViolations.map((v) => v.line),
+          [1, 2, 3],
+        );
+      },
+    );
+  });
+});

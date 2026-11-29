@@ -1,0 +1,184 @@
+# PoE2 Frozen CLI & JSON Schema Contract (Python Oracle vs TypeScript CLI)
+
+This document is the single source of truth shared between the **Python Oracle (`python/pob2_cli`)** and the **TypeScript CLI (`apps/pob2-cli`)**. Every command, flag, environment variable, error code, JSON envelope, and algorithm invariant below is normative.
+
+---
+
+## 1. Environment Variables (`POB2_*` ONLY — NEVER `POB_*`)
+
+| Variable | Purpose | Default / Security Rule |
+|---|---|---|
+| `POB2_ENGINE_DIR` | Engine root containing `PoE2/lua51.dll` and `Data/bridge/bridge.lua` | `%LOCALAPPDATA%/pob24agents/engine` |
+| `POB2_ASSETS_DIR` | Directory containing PoE2 SSOT `lua/` and `data/` assets | `<repo>/python/pob2_cli/src/pob2_cli` |
+| `POB2_LUA_DIR` | Directory containing Lua bridge scripts (`headless_runner.lua`, etc.) | `<POB2_ASSETS_DIR>/lua` |
+| `POB2_RUNTIME_DIR` | Daemon state/log directory | `<repo>/.runtime/<track>` or `%LOCALAPPDATA%/pob24agents` |
+| `POB2_META_FIXTURE_DIR` | Offline Trade2 meta directory (`{intl,tw,cn}_{leagues,items,stats}.json`) | `<repo>/tools/data-pipeline/fixtures/trade2_meta` |
+| `POB2_CN_POESESSID` | Optional CN Trade2 session cookie for `inspect --price --realm cn` L1 lookup | Sent **ONLY** to `https://poe.game.qq.com` (or loopback `POB2_CN_TRADE_BASE_URL`). **NEVER** logged, printed, or returned in JSON |
+| `POB2_CN_TRADE_BASE_URL` | Optional loopback-only (`http://127.0.0.1:<port>`) CN Trade2 base URL for deterministic HTTP 401 -> L0 tests | Reject non-loopback overrides when `POB2_CN_POESESSID` is set |
+
+---
+
+## 2. Global Flags, JSON Envelope, `--fields`, Exit Codes
+
+### 2.1 Global Flags
+- `--json`: emit single JSON object to stdout.
+- `--fields <a.b,c.d>`: case-insensitive dot-path projection preserving top-level `"ok"` and `"game"`, supporting list element traversal (`items.name` projects `name` across list elements). Unknown path exits `1` with `code: "POE2-INVALID-FIELD"`.
+- `--version`: prints `<name> <version> (poe2)` (or `{"ok":true,"game":"poe2","name":"<name>","version":"<version>"}` with `--json`), exits `0`.
+- `--help`: prints usage summary, exits `0`.
+
+### 2.2 JSON Envelope & Exit Codes
+Success:
+```json
+{ "ok": true, "game": "poe2", "...": "..." }
+```
+Error (emitted to stdout when `--json` is passed):
+```json
+{
+  "ok": false,
+  "game": "poe2",
+  "errorKind": "InvalidField | CrossGameBlock | InvalidArgs | DaemonError | InternalError",
+  "code": "POE2-...",
+  "error": "Human-readable description"
+}
+```
+Exit codes: `0` success; `1` usage / validation / field / cross-game error; `5` daemon / host / internal error.
+
+---
+
+## 3. Gate 1 — Windows `lua51.dll` Host & Hidden Persistent Daemon
+
+### 3.1 `_lua-host [--dll <path>] <runner_lua> <game_dir> <bridge_lua>`
+- Preload sibling CRT DLLs (`vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll`) and `SetDllDirectoryW(<engine>/PoE2)` before loading `lua51.dll`.
+- Bind 15 C symbols: `luaL_newstate`, `luaL_openlibs`, `lua_close`, `luaL_loadbuffer`, `lua_pcall`, `lua_getfield`, `lua_setfield`, `lua_createtable`, `lua_rawseti`, `lua_pushlstring`, `lua_pushboolean`, `lua_type` (`4`=string, `5`=table), `lua_tolstring`, `lua_gettop`, `lua_settop` (`LUA_GLOBALSINDEX = -10002`).
+- Set globals before running `headless_runner.lua`: `arg = {[0]=runner_lua, [1]=game_dir, [2]=bridge_lua}`, `__POB2_WIN_LUA_HOST = true`, `__POB_WIN_LUA_HOST = true`, `__POB_LUA_DIR = <posix_path>`.
+
+### 3.2 `_daemon --runtime-dir <dir> --engine-dir <dir> --lua-dir <dir>`
+- Spawn flags: `CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB` (`0x08000000 | 0x01000000`) + `SW_HIDE`. On `ERROR_ACCESS_DENIED (5)` retry without `CREATE_BREAKAWAY_FROM_JOB`. **NEVER** use `DETACHED_PROCESS` (`0x00000008`).
+- Bind `127.0.0.1:0`, authenticate `POST /rpc` via `X-PoB2-Token`, persist `<runtime-dir>/daemon_poe2.json`:
+  `{"game":"poe2","pid":1234,"host":"127.0.0.1","port":54321,"token":"...","started_at":"...","pob_dir":"..."}`.
+
+### 3.3 Core Daemon Subcommands
+- `status [--no-start] --json`:
+  `{ok, game:"poe2", pid, alive, winLuaHost:true, stateFile, engineDir, main:{alive, hasLoadedBuild, buildInfo, hello}}`
+- `load <xml-file-or-code> [--target main] --json`:
+  Reject PoE1 `<PathOfBuilding>` XML with exit `1` and `code: "POE2-CROSS-GAME-BLOCK"`. Accept `<PathOfBuilding2>` XML or share code; return `{ok, game:"poe2", loaded:true, target, sourceLabel, buildInfo}`.
+- `summary [--target main] [--fields ...] --json`:
+  `{ok, game:"poe2", build:{level,classId,className,ascendClassName,treeVersion,points}, primaryDpsKey, primaryDps, totalEhp, life, spirit, offence, defence, warnings}`.
+  Golden reference values on sample build XML: `level=92`, `classId=9`, `className="Mercenary"`, `ascendClassName="Gemling Legionnaire"`, `treeVersion="0_5"`, `primaryDpsKey="CombinedDPS"`, `primaryDps≈123729.47` (`<= 0.1%` tolerance), `totalEhp≈10702.30`, `life=2409`, `spirit=160`, `FireResist=-10`, `ColdResist=4`, `LightningResist=-50`, `ChaosResist=75`.
+- `diagnose [--target main] [--overcap 15] [--chaos-floor 0] --json`:
+  `{ok, game:"poe2", summary, audit:{resistances:{policy:"cap_plus_overcap_buffer_no_equalization", overcapTargetPct, elements, allElementalCapped, issues}, dehydration}, findings}`. Never equalize Fire/Cold/Lightning resists.
+- `stop --json`:
+  `{ok, game:"poe2", stopped:true|false}`.
+
+---
+
+## 4. Gate 2 — Map Device Tablet (`tablet plan | inspect`)
+
+### 4.1 Three-Layer Anti-`1.0`-Rot Dynamic Metadata
+1. **Layer 1 (3-Realm Metadata Store)**:
+   - Realms: `intl` (`https://www.pathofexile.com`), `tw` (`https://pathofexile.tw`), `cn` (`https://poe.game.qq.com`).
+   - Offline fixture layout (`POB2_META_FIXTURE_DIR`): `{realm}_leagues.json`, `{realm}_items.json`, `{realm}_stats.json` (bundled in `tools/data-pipeline/fixtures/trade2_meta/`).
+   - Auto-discover normal tablet bases (`!entry.flags?.unique` matching `Tablet|碑牌|石板`) and unique tablets (`entry.flags?.unique === true`) from `{realm}_items.json`.
+   - Canonical base order: `Irradiated Tablet`, `Breach Tablet`, `Ritual Tablet`, `Delirium Tablet`, `Expedition Tablet`, `Abyss Tablet`, `Overseer Tablet`, `Temple Tablet`.
+   - Default league = first entry in `{realm}_leagues.json` (`result[0].id`).
+2. **Layer 2 (Cross-Realm `stat_id` Identity)**:
+   - Always resolve semantic intent regexes against `intl_stats.json` `explicit` entries (plus `pseudo.pseudo_number_of_uses_remaining`) to obtain `stat_id`, then look up localized text in `{realm}_stats.json` by identical `stat_id`. Deduplicate duplicate `stat_id` rows (`in Area` vs `in Map`).
+   - Normative semantic intent regexes (case-insensitive against `intl` `explicit` text):
+     - `monster_effectiveness`: `^monsters have #% increased effectiveness$`
+     - `pack_size`: `#% increased pack size in map`
+     - `extra_random_mods`: `map has # additional random modifier`
+     - `unique_extra_mod`: `unique monsters have # additional rare modifier`
+     - `experience`: `#% increased experience gain`
+     - `magic_monsters`: `map has #% increased magic monsters`
+     - `rare_monsters`: `map has #% increased number of rare monsters`
+     - `waystone_quantity`: `#% increased quantity of waystones found in map`
+     - `breach_wombgifts`: `#% increased quantity of wombgifts found in map`
+     - `breach_hiveblood`: `#% increased quantity of hiveblood found in map`
+     - `breach_density`: `breaches.*increased (monster density|pack size)`
+     - `breach_rare_eff`: `#% increased effectiveness of rare breach monsters`
+     - `ritual_extra_reroll`: `ritual altars.*allow rerolling favours an additional time`
+     - `ritual_omen`: `ritual favours.*increased chance to be omens`
+     - `ritual_zero_reroll`: `favours rerolled.*cost no tribute`
+     - `ritual_tribute`: `monsters sacrificed at ritual altars.*increased tribute`
+     - `abyss_extra`: `area contains # additional abysses|area contains an additional abyss`
+     - `abyss_desecrated`: `#% increased chance for desecrated currency from abysses`
+     - `abyss_double_rewards`: `abyss pits.*twice as likely to have rewards`
+     - `abyss_depths`: `abysses.*increased chance to lead to an abyssal depths`
+     - `delirium_pause`: `slaying rare monsters.*pauses the delirium mirror timer`
+     - `delirium_splinters`: `#% increased stack size of simulacrum splinters`
+     - `delirium_duration`: `delirium fog.*lasts # additional seconds`
+     - `expedition_duplicate_runic`: `duplicate runic monsters`
+     - `expedition_logbooks`: `#% increased quantity of expedition logbooks`
+     - `expedition_verisium`: `additional verisium remnant`
+     - `boss_rarity`: `#% increased rarity of items dropped by map bosses`
+     - `boss_quantity`: `#% increased quantity of items dropped by map bosses`
+     - `boss_waystones`: `#% increased quantity of waystones dropped by map bosses`
+     - `temple_crystal`: `#% chance to gain an additional crystal from vaal beacons`
+     - `temple_pack_size`: `#% increased pack size for monsters around vaal beacons`
+     - `temple_rare_chests`: `#% increased chance vaal beacon chests are rare`
+     - `safe_shrine`: `contains an additional shrine`
+     - `safe_strongbox`: `contains an additional strongbox`
+3. **Layer 3 (`1.0` Zero-Match Drift Circuit Breaker)**:
+   - If any required tablet base is absent from `{realm}_items.json` OR any strategy semantic stat resolves to 0 matches in `intl_stats.json`:
+     - Set `fallbackApplied: true`.
+     - Append descriptive warning(s) to `driftWarnings` (non-empty array).
+     - Populate `candidateStats` with up to 10 remaining explicit map/tablet stats as safe candidates.
+     - **NEVER** emit unresolved or fabricated `stat_id` filters into `queryPayload`. If the primary base vanished, drop `type` filter and keep `category: { option: "map.tablet" }`.
+
+### 4.2 `tablet plan`
+```text
+tablet plan --strategy <breach|ritual|abyss|delirium|expedition|boss|temple|xp|safe>
+            [--realm intl|tw|cn] [--waystone-mods N] [--budget starter|mid|endgame]
+            [--build-summary <path-or-json>] [--unique <name>] [--min-uses N]
+            [--offline] [--json] [--fields ...]
+```
+- **Slot Unlock Rule**: `waystoneMods <= 2 -> 1`, `3..5 -> 2`, `>= 6 -> 3`. Default `waystoneMods = 6`.
+- **Full-Charge Protection (`pseudo.pseudo_number_of_uses_remaining`)**:
+  - Default `minUsesApplied = 10` for normal bases and 6 normal uniques (`Clear Skies`, `Cruel Hegemony`, `Forgotten By Time`, `Freedom of Faith`, `Season of the Hunt`, `Wraeclast Besieged`).
+  - **4 1-use full-charge uniques** (`Mastered Domain`, `The Grand Project`, `Visions of Paradise`, `Unforeseen Consequences`) auto-lock `minUsesApplied = 1` (unless `--min-uses` explicitly overrides).
+- **Trade2 Query & URL**:
+  - `queryPayload.query.status.option = "securable"`.
+  - `queryPayload.query.stats` ALWAYS includes `{"type":"and","filters":[{"id":"pseudo.pseudo_number_of_uses_remaining","value":{"min":minUsesApplied}}]}` plus resolved strategy stat filters.
+  - `tradeUrl`: `<realmBase>/trade2/search/poe2/<urlEncode(league)>?q=<urlEncode(compactJSON(queryPayload))>`.
+- **Build Amplifier Warnings (`--build-summary`)**:
+  - `RANDOM_MODS_BRICK_RISK` (`critical`), `ABYSS_LOW_CHAOS_RES` (`critical`), `BOSS_LOW_MAX_HIT` (`critical`), `BREACH_EFFECTIVENESS_SURGE` (`warning`), `XP_UNSAFE_AMPLIFIERS` (`warning`).
+
+### 4.3 `tablet inspect`
+```text
+tablet inspect (--text "<ctrl+c>" | --file <path>)
+               [--realm intl|tw|cn] [--reforge-uses u1,u2,u3] [--reforge-mixed-base]
+               [--price] [--offline] [--json] [--fields ...]
+```
+- **Ctrl+C Parsing (EN / TW / CN + Legacy `* Precursor Tablet`)**: normalize `* Precursor Tablet` -> `* Tablet` and map localized TW/CN base names.
+- **Reverse-Roll Audit (`reverseRollAudit`)**: `Wraeclast Besieged`, `Clear Skies`, `Freedom of Faith`.
+- **3-to-1 Reforge Math (`reforgeAudit`)**: `sumUses = u1 + u2 + u3`, `outUses = min(10, sumUses)`, `wastedUses = max(0, sumUses - 10)`. Classifications: `<8 -> UNDERFILLED`, `9..11 -> GOLDEN_RECOVERY`, `>=15 -> WASTED_CHARGES`, `8 | 12..14 -> ACCEPTABLE`.
+- **Verdict Enum**: `KEEP_OR_SELL` | `UPGRADE_CANDIDATE` | `REFORGE_FODDER` | `RUN_TO_DRAIN`.
+- **R-10 Weight Disclosure**: `weightDisclosure` MUST explicitly note `DropChance=1` weights are undisclosed and zero crafting probabilities are fabricated whenever `verdict == "UPGRADE_CANDIDATE"`.
+- **CN L1 Pricing (`--price`)**: on HTTP `401`, auto-degrade to `{tier:"L0", authFallback:true, httpStatus:401, tradeUrl, note:"..."}` and NEVER echo `POE2_CN_POESESSID` in logs, errors, or JSON.
+
+---
+
+## 5. Gate 3 — Three-Realm `<=50`-Char Regex Compressor
+
+### 5.1 Commands
+```text
+tablet regex --strategy <S> [--realm intl|tw|cn] [--bench-iterations N] [--offline] [--json] [--fields ...]
+regex waystone --avoid <b1,b2,...> [--min-quant N] [--min-pack N] [--realm intl|tw|cn] [--bench-iterations N] [--offline] [--json] [--fields ...]
+```
+
+### 5.2 Shared Greedy Set-Cover & `gteIntRegex(N)` Invariants
+1. **Universe**:
+   - `regex waystone`: loaded from `tools/golden-parity/fixtures/builds/waystone_bricks.json` (`bricks` + `decoys` per `realm`).
+   - `tablet regex`: target explicit stats for `strategy` in `{realm}_stats.json` vs all other map/tablet explicit stats as `decoys`.
+2. **Candidate Substrings**: lowercase literal segments matching `[a-z\u4e00-\u9fff ]+` appearing in **zero** `decoys`.
+3. **Greedy Set-Cover**: maximize `newlyCoveredCount / (runeLen(s) + 1)` (tie-break: smaller `runeLen`, earliest uncovered target index, lexicographical `s`).
+4. **Integer Range Regex `gteIntRegex(N)`**: exact match for every decimal integer `>= N`.
+5. **Hard `<= 50`-Rune Budget**: `charCount = runeCount(regex)` MUST satisfy `charCount <= 50`. Omit lowest-priority items into `omittedTargets` with `truncated: true` rather than exceeding `50` runes.
+
+---
+
+## 6. Parity Harness Targets (Python Oracle vs TypeScript CLI)
+
+- **Python Oracle**: `python/pob2_cli` (`uv run --project python/pob2_cli pob2` or `.venv/Scripts/pob2.exe`)
+- **TypeScript Candidate**: `apps/pob2-cli` (`node apps/pob2-cli/dist/src/cli/index.js` or packaged SEA binary)
+- Both tracks are verified against `tools/golden-parity/fixtures/tablets/manifest.json`, `tools/data-pipeline/fixtures/trade2_meta/drifted_1_0/`, `tools/golden-parity/fixtures/builds/sample_summary_risky.json`, and `tools/golden-parity/fixtures/builds/waystone_bricks.json`.

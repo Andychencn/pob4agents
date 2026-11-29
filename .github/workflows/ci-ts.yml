@@ -1,0 +1,84 @@
+name: CI (PoE2 TypeScript)
+
+on:
+  push:
+    branches: ["main", "p4a2dev"]
+    paths:
+      - "packages/**"
+      - "apps/**"
+      - "tools/**"
+      - "pnpm-workspace.yaml"
+      - "pnpm-lock.yaml"
+      - "package.json"
+      - "tsconfig*.json"
+      - "biome.json"
+      - ".npmrc"
+      - ".github/workflows/ci-ts.yml"
+  pull_request:
+    branches: ["main", "p4a2dev"]
+    paths:
+      - "packages/**"
+      - "apps/**"
+      - "tools/**"
+      - "pnpm-workspace.yaml"
+      - "pnpm-lock.yaml"
+      - "package.json"
+      - "tsconfig*.json"
+      - "biome.json"
+      - ".npmrc"
+      - ".github/workflows/ci-ts.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-ts-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: TS Monorepo (${{ matrix.label }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            node: "22"
+            label: Linux-x64, Node 22 floor
+          - os: ubuntu-latest
+            node: "24"
+            label: Linux-x64, Node 24
+          - os: windows-latest
+            node: "24"
+            label: Windows-x64, Node 24
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js ${{ matrix.node }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: "pnpm"
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run Biome lint & format check
+        run: pnpm lint
+
+      - name: Run architecture lint gate
+        run: pnpm arch-lint
+
+      - name: Run TypeScript composite build & typecheck
+        run: pnpm typecheck
+
+      - name: Run unit tests
+        run: pnpm test

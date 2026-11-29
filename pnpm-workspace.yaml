@@ -1,0 +1,20 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+  - "tools/*"
+
+shamefullyHoist: false
+strictPeerDependencies: true
+
+catalog:
+  "@biomejs/biome": 2.6.9
+  "@types/node": ^24.19.4
+  esbuild: ^0.28.2
+  koffi: ^3.3.8
+  postject: 1.0.0-alpha.6
+  typescript: ~6.0.3
+  zod: ^4.6.7
+
+allowBuilds:
+  esbuild: true
+  koffi: false
