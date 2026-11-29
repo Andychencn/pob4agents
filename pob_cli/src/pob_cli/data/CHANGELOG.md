@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.11.1
+
+### 中文
+
+本次为小版本，主要修 bug：
+1. `pob tree prune` 不再把血魔法、苦行者这类「抽掉之后回蓝/回血转负」的关键天赋当成安全分支推荐（守护进程里的 CWS 循环也会被识别为不可动）。
+2. `pob tree prune` 现在按最坏情况下的 DPS/EHP 损失排序，损失过大的分支直接标为不安全，不再给一个笼统的「安全」结论。
+3. 修了守护进程在提前回 4xx 时没有排空小请求体的问题。
+4. 新增 `pob changelog`：首装或升级后可以直接看更新说明（中英双语，随包内置，不联网）。
+
+### English
+
+This is a small release focused on bug fixes:
+1. `pob tree prune` no longer recommends keystones such as Blood Magic or The Agnostic as SAFE when removing them turns net mana/life regen negative (a Cast when Stunned loop is now recognised as untouchable too).
+2. `pob tree prune` now ranks branches by worst-case DPS/EHP loss and flags large losses as unsafe instead of returning a blanket "safe" verdict.
+3. Fixed the daemon not draining small request bodies before an early 4xx response.
+4. Added `pob changelog`: read the release notes right after a fresh install or an upgrade (bilingual, bundled in the package, no network).
+
 ## v0.11.0
 
 ### 中文

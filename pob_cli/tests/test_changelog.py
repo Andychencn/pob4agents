@@ -64,19 +64,19 @@ def test_pob_changelog_cli_lang_resolution_and_relay_framing(
     assert res_zh.exit_code == 0, res_zh.output
     assert "--- BEGIN USER RELEASE NOTES ---" in res_zh.output
     assert "--- END USER RELEASE NOTES ---" in res_zh.output
-    assert "0.11 新增功能" in res_zh.output
+    assert "本次为小版本" in res_zh.output
 
     # Explicit --lang en overrides config/default
     res_en = runner.invoke(main, ["changelog", "--lang", "en"])
     assert res_en.exit_code == 0, res_en.output
     assert "Below are the author's release notes for the user." in res_en.output
-    assert "0.11 What's New" in res_en.output
+    assert "This is a small release focused on bug fixes" in res_en.output
 
     # Persisted `pob lang en` config is respected
     set_active_lang("en", tmp_path)
     res_cfg = runner.invoke(main, ["changelog"])
     assert res_cfg.exit_code == 0, res_cfg.output
-    assert "0.11 What's New" in res_cfg.output
+    assert "This is a small release focused on bug fixes" in res_cfg.output
 
     # POB_LANG overrides config.json
     monkeypatch.setenv("POB_LANG", "zh-TW")
@@ -86,10 +86,10 @@ def test_pob_changelog_cli_lang_resolution_and_relay_framing(
     assert data["lang"] == "zh-TW"
     assert data["installed"] == __version__
     assert data["since"] is None
-    assert data["versions"] == ["0.11.0"]
-    assert data["truncated"] is False
+    assert data["versions"] == ["0.11.1"]
+    assert data["truncated"] is True  # default limit is 1, CHANGELOG holds more entries
     assert data["releasesUrl"] == changelog.RELEASES_URL
-    assert "0.11 新增功能" in data["text"]
+    assert "本次为小版本" in data["text"]
 
 
 def test_pob_changelog_since_filtering_limit_and_truncation(monkeypatch: pytest.MonkeyPatch) -> None:
