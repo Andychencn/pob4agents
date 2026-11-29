@@ -20,8 +20,10 @@ We aim to acknowledge reports within 7 days and to ship a fix or mitigation in t
 
 ## Scope
 
-In scope: the `pob` CLI and daemon in `pob_cli/`, the install scripts (`install.ps1`, `install.sh`),
-the Scoop manifest in `bucket/`, the bundled skill, and the release workflows.
+In scope: the `pob` CLI and daemon in `python/pob_cli/`, the `pob2` CLI and daemon in
+`python/pob2_cli/` and `apps/pob2-cli/` (plus `packages/`), the install scripts
+(`install.ps1`, `install.sh`, `install-poe2.ps1`, `install-poe2.sh`), the Scoop manifests
+in `bucket/`, the bundled skills, and the release workflows.
 
 Out of scope: Path of Building itself, PobTools, poe.ninja, poedb, the official trade site, and other
 third-party services the CLI talks to. Report those to their maintainers.

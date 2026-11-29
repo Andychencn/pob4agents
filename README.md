@@ -106,7 +106,7 @@
   - [**@restartgr**](https://github.com/restartgr)（[PR #2](https://github.com/exilemoulei/pob4agents/pull/2)、[PR #4](https://github.com/exilemoulei/pob4agents/pull/4)、[PR #6](https://github.com/exilemoulei/pob4agents/pull/6)）：面板“去水”分析、`--keep` 条件保留、构筑恢复校验、错误退出码与中英文文档润色。
   - [**@Capoouo**](https://github.com/Capoouo)（[PR #3](https://github.com/exilemoulei/pob4agents/pull/3)、[PR #30](https://github.com/exilemoulei/pob4agents/pull/30)）：永恒珠宝种子搜索、候选筛选及繁体中文输入等审计修复。
   - [**@luyahan**](https://github.com/luyahan)（[PR #31](https://github.com/exilemoulei/pob4agents/pull/31)）：公共基础模块重构与去重。
-- **参与贡献**：请先读 [CONTRIBUTING.md](CONTRIBUTING.md)。
+- **参与贡献**：请先读 [CONTRIBUTING.md](CONTRIBUTING.md)；参与 PoE2 TypeScript Monorepo（`p4a2dev`）开发请直接看 [docs/poe2-ts-contributor-guide.md](docs/poe2-ts-contributor-guide.md)。
 - **开源协议**：**GNU General Public License v3.0（GPL-3.0）**，详见 [LICENSE](LICENSE)。
 
 ---
@@ -183,7 +183,7 @@ pob status
   # 或 pip install pob4agents
   ```
 - **GitHub Releases 便携包**：前往 [Releases 最新正式版](https://github.com/exilemoulei/pob4agents/releases/latest) 下载对应平台压缩包（附 `SHA256SUMS.txt` 与 Ed25519 签名 `SHA256SUMS.txt.sig`），解压后将含 `pob` 的目录加入 `PATH`。
-- **macOS / Linux 源码编译兜底**：若预编译运行时不适配当前系统，可用 [`pob_cli/packaging/build_posix_runtime.sh`](pob_cli/packaging/build_posix_runtime.sh) 编译。
+- **macOS / Linux 源码编译兜底**：若预编译运行时不适配当前系统，可用 [`python/pob_cli/packaging/build_posix_runtime.sh`](python/pob_cli/packaging/build_posix_runtime.sh) 编译。
 
 ### 常用排障环境变量与仓库文档
 
@@ -191,6 +191,6 @@ pob status
 - 文档总目录：[`docs/README.md`](docs/README.md)
 - 全部子命令与参数：[`docs/guides/commands.md`](docs/guides/commands.md)
 - 交易搜索与工艺台细则：[`docs/guides/trade.md`](docs/guides/trade.md)
-- 架构与贡献指南：[`CONTRIBUTING.md`](CONTRIBUTING.md)、[`AGENTS.md`](AGENTS.md)
+- 架构与贡献指南：[`CONTRIBUTING.md`](CONTRIBUTING.md)、[`AGENTS.md`](AGENTS.md)、[`docs/poe2-ts-contributor-guide.md`](docs/poe2-ts-contributor-guide.md)
 
 </details>

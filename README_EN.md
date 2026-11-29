@@ -102,7 +102,7 @@ Paste it directly to your agent and ask it to save it to your local `POESESSID` 
   - [**@restartgr**](https://github.com/restartgr) ([PR #2](https://github.com/exilemoulei/pob4agents/pull/2), [PR #4](https://github.com/exilemoulei/pob4agents/pull/4), [PR #6](https://github.com/exilemoulei/pob4agents/pull/6)): PoB inflation audit, `--keep` condition retention, restore verification, exit codes, and bilingual doc polish.
   - [**@Capoouo**](https://github.com/Capoouo) ([PR #3](https://github.com/exilemoulei/pob4agents/pull/3), [PR #30](https://github.com/exilemoulei/pob4agents/pull/30)): Timeless Jewel seed search, candidate prefiltering, and audit / Traditional Chinese input fixes.
   - [**@luyahan**](https://github.com/luyahan) ([PR #31](https://github.com/exilemoulei/pob4agents/pull/31)): shared helper module deduplication and refactoring.
-- **Contributing**: please read [CONTRIBUTING.md](CONTRIBUTING.md) first.
+- **Contributing**: please read [CONTRIBUTING.md](CONTRIBUTING.md) first; for the PoE2 TypeScript monorepo (`p4a2dev`), see [docs/poe2-ts-contributor-guide.md](docs/poe2-ts-contributor-guide.md).
 - **License**: **GNU General Public License v3.0 (GPL-3.0)** — see [LICENSE](LICENSE).
 
 ---
@@ -179,7 +179,7 @@ For every subsequent Path of Exile 1 build conversation, you must load and follo
   # or: pip install pob4agents
   ```
 - **GitHub Releases portable archives**: download the archive for your OS from the [latest Release](https://github.com/exilemoulei/pob4agents/releases/latest) (ships with `SHA256SUMS.txt` and Ed25519 signature `SHA256SUMS.txt.sig`), extract it, and add the directory containing `pob` to `PATH`.
-- **macOS / Linux source-build fallback**: if the prebuilt runtime does not fit the host, compile with [`pob_cli/packaging/build_posix_runtime.sh`](pob_cli/packaging/build_posix_runtime.sh).
+- **macOS / Linux source-build fallback**: if the prebuilt runtime does not fit the host, compile with [`python/pob_cli/packaging/build_posix_runtime.sh`](python/pob_cli/packaging/build_posix_runtime.sh).
 
 ### Troubleshooting Env Vars & Repository Docs
 
@@ -187,6 +187,6 @@ For every subsequent Path of Exile 1 build conversation, you must load and follo
 - Documentation index: [`docs/README.md`](docs/README.md)
 - Full CLI command reference: [`docs/guides/commands.md`](docs/guides/commands.md)
 - Trade search & crafting bench guide: [`docs/guides/trade.md`](docs/guides/trade.md)
-- Architecture & contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md), [`AGENTS.md`](AGENTS.md)
+- Architecture & contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md), [`AGENTS.md`](AGENTS.md), [`docs/poe2-ts-contributor-guide.md`](docs/poe2-ts-contributor-guide.md)
 
 </details>
