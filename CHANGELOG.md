@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.11.2
+
+### 中文
+
+本次为小版本，包含一个新特性和若干修复：
+1. 新增「按需更新日志」：版本说明可以标记为需要告知用户，升级后第一次正常命令会一次性显示，且只显示一次；常规修 bug 的小版保持静默。`pob changelog` 新增 `--announced-only` 与 `--mark-seen`，`--json` 输出带 `announced` 字段；`pob self-update`、`install.ps1`、`install.sh` 升级时按同一规则处理，没标记就不弹任何东西。想彻底关掉提示可设 `POB_NO_CHANGELOG_NOTICE=1`。
+2. `pob timeless`：并发上限提到 8 路并加了内存护栏（约 1.3 GB/引擎，超出自动降到安全值）；新增 `--notable` 纯查表即时筛选与 `--lut-only`，可先把候选种子按 Notable 权重秒筛，再交给无头 PoB 精算；`--mod` 的帮助文案纠偏，明确它只给珠宝自身加词缀、不做 Notable 过滤。
+3. `pob trade` 全线的 `--mode` 锁定 Instant Buyout（`securable`），不再产出 In-Person 私聊模式的结果。
+4. `pob map-regex` 改为用无头 PoB 对整套构筑做词缀模拟，按实际影响判定安全词缀，不再只看单条词缀。
+5. 新增离线的最低兼容 PoB 版本校验（当前 `2.69.0`）：本地引擎版本过低时直接给出明确提示，而不是静默算出错误的数值。
+
+### English
+
+This is a small release focused on bug fixes, plus one new feature:
+1. Added opt-in release notes: a version entry can be marked for announcement and is shown once, on the first normal command after an upgrade; routine bug-fix releases stay silent. `pob changelog` gains `--announced-only` and `--mark-seen`, and `--json` now reports `announced` per entry; `pob self-update`, `install.ps1` and `install.sh` follow the same rule on upgrades and print nothing when no entry is marked. Set `POB_NO_CHANGELOG_NOTICE=1` to disable the notice entirely.
+2. `pob timeless`: the worker ceiling is raised to 8 with a memory guardrail (about 1.3 GB per engine; higher values are clamped), plus a new `--notable` instant lookup-table screening and `--lut-only` so candidate seeds are ranked by notable weight before headless PoB runs; the `--mod` help text now says plainly that it only adds mods to the jewel itself and is not a notable filter.
+3. `pob trade` locks `--mode` to Instant Buyout (`securable`) across the board; in-person listings are no longer returned.
+4. `pob map-regex` now judges affixes with headless PoB affix simulations against the whole build instead of looking at single mods.
+5. Added an offline minimum compatible PoB version check (currently `2.69.0`): a too-old local engine gets an explicit hint instead of silently wrong numbers.
+
 ## v0.11.1
 
 ### 中文
