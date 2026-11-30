@@ -32,6 +32,9 @@ const WATERMARK_EXCLUDED_COMMANDS: ReadonlySet<string> = new Set([
   "_daemon",
   "serve",
   "stop",
+  "export",
+  "import",
+  "save",
 ]);
 
 export interface ChangelogEnvOptions {
@@ -122,15 +125,14 @@ function readFileIfPresent(filePath: string): string | null {
   }
 }
 
-export function loadBundledChangelogMarkdown(options: ChangelogEnvOptions = {}): string {
+function readBundledChangelogMarkdownIfPresent(options: ChangelogEnvOptions = {}): string | null {
   const env = options.env ?? process.env;
   try {
     const assets = locatePoe2Assets({
       assetsDir: options.assetsDir,
       env,
     });
-    const content = readFileIfPresent(path.join(assets.dataDir, CHANGELOG_ASSET_FILENAME));
-    return content ?? "";
+    return readFileIfPresent(path.join(assets.dataDir, CHANGELOG_ASSET_FILENAME));
   } catch {
     const explicitAssetsDir = options.assetsDir?.trim() || env.POB2_ASSETS_DIR?.trim();
     if (explicitAssetsDir !== undefined && explicitAssetsDir.length > 0) {
@@ -150,8 +152,12 @@ export function loadBundledChangelogMarkdown(options: ChangelogEnvOptions = {}):
         return fallback;
       }
     }
-    return "";
+    return null;
   }
+}
+
+export function loadBundledChangelogMarkdown(options: ChangelogEnvOptions = {}): string {
+  return readBundledChangelogMarkdownIfPresent(options) ?? "";
 }
 
 function requireOptionValue(flag: string, value: string | undefined): string {
@@ -264,6 +270,35 @@ export function executeChangelogCommand(
   return { payload, json: parsed.json };
 }
 
+function hasMachineOrQuietFlag(argv: readonly string[]): boolean {
+  for (let i = 0; i < argv.length; i += 1) {
+    const token = argv[i];
+    if (token === undefined) {
+      continue;
+    }
+    if (token === "--") {
+      break;
+    }
+    const low = token.toLowerCase();
+    if (
+      low === "--json" ||
+      low === "--quiet" ||
+      low === "-q" ||
+      low === "-o" ||
+      low === "--out" ||
+      low.startsWith("--out=") ||
+      low === "--compact" ||
+      low === "--format=json"
+    ) {
+      return true;
+    }
+    if (low === "--format" && argv[i + 1]?.toLowerCase() === "json") {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function shouldRunStartupChangelogNotice(
   cmd: string | undefined,
   argv: readonly string[],
@@ -275,7 +310,7 @@ export function shouldRunStartupChangelogNotice(
   if (WATERMARK_EXCLUDED_COMMANDS.has(cmd)) {
     return false;
   }
-  if (argv.includes("--json") || argv.includes("--quiet") || argv.includes("-q")) {
+  if (hasMachineOrQuietFlag(argv)) {
     return false;
   }
   return true;
@@ -308,13 +343,11 @@ export function consumeStartupChangelogNotice(options: StartupChangelogOptions):
     return null;
   }
 
-  writeSeenVersion(runtimeDir, currentVersion);
-
-  const markdown = loadBundledChangelogMarkdown({
+  const markdown = readBundledChangelogMarkdownIfPresent({
     env,
     assetsDir: options.assetsDir,
   });
-  if (markdown.trim().length === 0) {
+  if (markdown === null) {
     return null;
   }
 
@@ -326,9 +359,11 @@ export function consumeStartupChangelogNotice(options: StartupChangelogOptions):
     lang: options.lang ?? resolveDefaultChangelogLang(env),
     announcedOnly: true,
   });
-  if (payload.notes.length === 0 || payload.text.trim().length === 0) {
-    return null;
-  }
+  const notice =
+    payload.notes.length > 0 && payload.text.trim().length > 0
+      ? formatChangelogText(payload)
+      : null;
 
-  return formatChangelogText(payload);
+  writeSeenVersion(runtimeDir, currentVersion);
+  return notice;
 }

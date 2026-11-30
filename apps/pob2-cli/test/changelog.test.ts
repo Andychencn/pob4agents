@@ -14,6 +14,7 @@ import {
   readSeenVersion,
   resolveRuntimeDir,
   runCli,
+  shouldRunStartupChangelogNotice,
   writeSeenVersion,
 } from "@pob4agents/pob2-cli";
 import { createSuccessEnvelopeSchema } from "@pob4agents/schema";
@@ -239,15 +240,58 @@ describe("@pob4agents/pob2-cli changelog and startup watermark", () => {
       assert.equal(jsonRun.stdout.includes(CHANGELOG_BEGIN_MARKER), false);
       assert.equal(readSeenVersion(sandbox.runtimeDir), "0.1.0");
 
-      for (const excluded of [["--help"], ["--version"], ["changelog"], ["assets", "--quiet"]]) {
+      const clRes = captureCli(["changelog"], sandbox.env, "0.1.2");
+      assert.equal(clRes.code, 0);
+      assert.equal(readSeenVersion(sandbox.runtimeDir), "0.1.0");
+
+      for (const excluded of [
+        ["--help"],
+        ["--version"],
+        ["assets", "--quiet"],
+        ["assets", "--compact"],
+        ["assets", "-o", "out.txt"],
+        ["assets", "--out", "out.txt"],
+        ["assets", "--out=out.txt"],
+      ]) {
         const res = captureCli(excluded, sandbox.env, "0.1.2");
         assert.equal(res.code, 0);
+        assert.equal(res.stdout.includes(CHANGELOG_BEGIN_MARKER), false);
         assert.equal(readSeenVersion(sandbox.runtimeDir), "0.1.0");
       }
+
+      for (const cmd of ["export", "import", "save"]) {
+        assert.equal(shouldRunStartupChangelogNotice(cmd, [cmd], 0), false);
+      }
+      assert.equal(shouldRunStartupChangelogNotice("assets", ["assets", "--compact"], 0), false);
+      assert.equal(shouldRunStartupChangelogNotice("assets", ["assets", "-o", "x"], 0), false);
+      assert.equal(shouldRunStartupChangelogNotice("assets", ["assets", "--out=x"], 0), false);
 
       const nextNonJson = captureCli(["assets"], sandbox.env, "0.1.2");
       assert.equal(nextNonJson.code, 0);
       assert.ok(nextNonJson.stdout.includes(CHANGELOG_BEGIN_MARKER));
+      assert.equal(readSeenVersion(sandbox.runtimeDir), "0.1.2");
+    } finally {
+      sandbox.cleanup();
+    }
+  });
+
+  it("does not advance watermark when bundled CHANGELOG.md is missing on disk", () => {
+    const sandbox = createSandbox();
+    try {
+      writeSeenVersion(sandbox.runtimeDir, "0.1.0");
+      const first = captureCli(["assets"], sandbox.env, "0.1.2");
+      assert.equal(first.code, 0);
+      assert.equal(first.stdout.includes(CHANGELOG_BEGIN_MARKER), false);
+      assert.equal(readSeenVersion(sandbox.runtimeDir), "0.1.0");
+
+      fs.writeFileSync(
+        path.join(sandbox.assetsDir, "data", "CHANGELOG.md"),
+        FIXTURE_CHANGELOG,
+        "utf8",
+      );
+      const second = captureCli(["assets"], sandbox.env, "0.1.2");
+      assert.equal(second.code, 0);
+      assert.ok(second.stdout.includes(CHANGELOG_BEGIN_MARKER));
       assert.equal(readSeenVersion(sandbox.runtimeDir), "0.1.2");
     } finally {
       sandbox.cleanup();

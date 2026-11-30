@@ -196,6 +196,23 @@ def test_watermark_lifecycle_unit(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
         is None
     )
     assert seen_file.read_text(encoding="utf-8").strip() == "0.1.0"
+    monkeypatch.delenv("POB2_NO_CHANGELOG_NOTICE", raising=False)
+
+    # 6. Missing bundled CHANGELOG.md does NOT advance watermark on upgrade
+    monkeypatch.setattr(cl, "bundled_changelog_path", lambda: tmp_path / "missing_CHANGELOG.md")
+    assert cl.consume_startup_changelog_notice(current_version="0.1.2", runtime_dir=tmp_path, lang="en") is None
+    assert seen_file.read_text(encoding="utf-8").strip() == "0.1.0"
+
+    # 7. Formatting failure leaves watermark untouched (write happens AFTER format succeeds)
+    def _fail_format(*_a: object, **_kw: object) -> str:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(cl, "format_changelog_text", _fail_format)
+    with pytest.raises(RuntimeError, match="boom"):
+        cl.consume_startup_changelog_notice(
+            current_version="0.1.2", runtime_dir=tmp_path, lang="en", entries=entries
+        )
+    assert seen_file.read_text(encoding="utf-8").strip() == "0.1.0"
 
 
 def test_cli_startup_hook_respects_json_quiet_errors_and_env(
@@ -218,11 +235,27 @@ def test_cli_startup_hook_respects_json_quiet_errors_and_env(
     assert cl.BEGIN_RELEASE_NOTES_MARKER not in r_json.stdout
     assert seen_file.read_text(encoding="utf-8").strip() == "0.0.9"
 
-    # Root --json before subcommand also skips notice & keeps watermark
+    # Root --json, --compact, and --out/-o also skip notice & keep watermark
     r_root_json = runner.invoke(cli.main, ["--json", "about"])
     assert r_root_json.exit_code == 0, r_root_json.output
     assert json.loads(r_root_json.stdout)["ok"] is True
     assert seen_file.read_text(encoding="utf-8").strip() == "0.0.9"
+
+    r_compact = runner.invoke(cli.main, ["--compact", "about"])
+    assert r_compact.exit_code == 0, r_compact.output
+    assert cl.BEGIN_RELEASE_NOTES_MARKER not in r_compact.stdout
+    assert seen_file.read_text(encoding="utf-8").strip() == "0.0.9"
+
+    out_file = tmp_path / "about_out.txt"
+    r_out = runner.invoke(cli.main, ["--out", str(out_file), "about"])
+    assert r_out.exit_code == 0, r_out.output
+    assert cl.BEGIN_RELEASE_NOTES_MARKER not in r_out.stdout
+    assert seen_file.read_text(encoding="utf-8").strip() == "0.0.9"
+
+    assert cli._args_request_machine_output(["-o", "x.txt"]) is True
+    assert cli._args_request_machine_output(["--out=x.txt"]) is True
+    assert cli._args_request_machine_output(["--compact"]) is True
+    assert {"export", "import", "save"} <= cli._QUIET_CHANGELOG_SUBCOMMANDS
 
     # 2. Quiet subcommand (`changelog` without --mark-seen) does NOT advance watermark
     r_quiet = runner.invoke(cli.main, ["changelog", "--since", "0.1.0"])
