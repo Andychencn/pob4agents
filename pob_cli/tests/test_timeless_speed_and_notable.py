@@ -323,6 +323,22 @@ def test_parse_notable_specs_all_formats_and_errors(tmp_path: Path) -> None:
         notable_catalog.parse_notable_specs(["nonexistent_xyz_mod"], "Elegant Hubris", gd)
 
 
+def test_parse_notable_specs_follows_live_zh_rename(tmp_path: Path) -> None:
+    gd = _build_synthetic_game_dir(tmp_path)
+    p = gd.parent / "Data/poe1/zh-rCN/Z-Timeless_Jewel.json"
+    d = json.loads(p.read_text(encoding="utf-8"))
+    d["entries"]["Brutal Execution"] = "残酷处决"
+    p.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    notable_catalog._load_zh_name_maps.cache_clear()
+    notable_catalog._load_catalog_cached.cache_clear()
+    zh = notable_catalog.load_legion_catalog(gd).by_id["eternal_notable_crit_2"].display_zh("zh-CN")
+    assert zh == "残酷处决"
+    specs, _ = notable_catalog.parse_notable_specs([f"{zh}:10"], "Elegant Hubris", gd)
+    assert [(s.id, s.primary_weight) for s in specs] == [("eternal_notable_crit_2", 10.0)]
+    with pytest.raises(ValueError, match="No Elegant Hubris notable matched"):
+        notable_catalog.parse_notable_specs(["残暴处决:10"], "Elegant Hubris", gd)
+
+
 def test_flat_and_gv_lut_scan_scoring_scope_and_constraints(tmp_path: Path) -> None:
     gd, tree = _build_synthetic_game_dir(tmp_path), _synthetic_tree_nodes()
     eh_seeds, gv_seeds = list(range(2000, 2081, 20)), list(range(100, 105))
@@ -589,26 +605,31 @@ def test_real_engine_p1_notable_lut_speed_and_prng_parity() -> None:
     code, xml = _make_socket_61834_build_code(engine_root)
     game_dir = engine_root / "PoE1"
 
-    notables_pob = [
-        "eternal_notable_crit_2, 10, 0, 0",
-        "eternal_notable_rarity_1, 5, 0, 0",
-        "eternal_notable_shock_2, 3, 0, 0",
-        "eternal_notable_dodge_1, 1, 0, 0",
-    ]
-    notables_zh = ["残暴处决:10", "魔力保留效能:5", "避免感电:3", "避免元素异常:1"]
+    cat = notable_catalog.load_legion_catalog(game_dir)
+    eh = cat.entries_for_jewel("Elegant Hubris")
+    by_id, fold = {e.id: e for e in eh}, notable_catalog.fold_han
+    zh_keys = [k for e in eh for k in {fold(z).lower() for z in (e.name_zh_cn, e.name_zh_tw) if z}]
+    pool = [e for e in sorted(eh, key=lambda x: x.id) if (z := e.display_zh("zh-CN")) and zh_keys.count(fold(z).lower()) == 1]
+    used, notables_pob, notables_zh = set(), [], []
+    for tid, w in (("eternal_notable_crit_2", 10), ("eternal_notable_rarity_1", 5), ("eternal_notable_shock_2", 3), ("eternal_notable_dodge_1", 1)):
+        ent = by_id[tid]
+        zh = ent.display_zh("zh-CN")
+        if zh_keys and (not zh or zh_keys.count(fold(zh).lower()) != 1):
+            ent = next(c for c in pool if c.id not in used)
+            zh = ent.display_zh("zh-CN")
+        used.add(ent.id)
+        assert not zh_keys or zh
+        notables_pob.append(f"{ent.id}, {w}, 0, 0")
+        notables_zh.append(f"{zh or ent.dn}:{w}")
 
-    # Stage 1 + Stage 2 on Elegant Hubris socket 61834 Caspiro
     res_pob = timeless.search(
         code, xml, 61834, "Elegant Hubris", conqueror="Caspiro",
         notables=notables_pob, notable_scope="radius", lut_candidates=10, top=5, pob_dir=engine_root,
     )
     assert res_pob["notableScan"]["lutSeconds"] < perf_budget(0.2)
-    assert res_pob["calculated"] == 10
-    assert len(res_pob["outcomes"]) == 5
-    assert res_pob["outcomes"][0]["lutScore"] > 0
-    assert res_pob["outcomes"][0]["notableHits"]
+    assert res_pob["calculated"] == 10 and len(res_pob["outcomes"]) == 5
+    assert res_pob["outcomes"][0]["lutScore"] > 0 and res_pob["outcomes"][0]["notableHits"]
 
-    # Chinese query produces identical top seeds and LUT scores
     res_zh = timeless.search(
         code, xml, 61834, "优雅的狂妄", conqueror="Caspiro",
         notables=notables_zh, notable_scope="radius", lut_only=True, top=5, pob_dir=engine_root,
@@ -618,7 +639,6 @@ def test_real_engine_p1_notable_lut_speed_and_prng_parity() -> None:
     )
     assert res_zh["notableScan"]["lutSeconds"] < perf_budget(0.2)
 
-    # Verify pure-Python flat LUT matches LuaJIT PRNG scanner seed-for-seed on real engine!
     from pob_cli.bridge_client import BridgeWorker
 
     w = BridgeWorker("timeless_prng_parity", pob_dir=engine_root)
@@ -628,30 +648,25 @@ def test_real_engine_p1_notable_lut_speed_and_prng_parity() -> None:
         tree_nodes = (w.get_cached_tree_data(st.get("treeVersion")) or {}).get("nodes") or {}
         alloc = {int(x) for x in (st.get("allocatedNodes") or [])}
         eh_seeds = list(timeless.load_jewels(game_dir)["Elegant Hubris"]["seeds"])
-        specs, catalog = notable_catalog.parse_notable_specs(notables_pob, "Elegant Hubris", game_dir)
+        specs, _ = notable_catalog.parse_notable_specs(notables_pob, "Elegant Hubris", game_dir)
         scope = notable_scan.collect_socket_radius_nodes(
             61834, 5, tree_nodes=tree_nodes, allocated_set=alloc, granted_names=set(),
             conquered_ids=set(), tree_version=str(st.get("treeVersion") or ""), notable_scope="radius",
         )
-        py_scan = notable_scan.scan_notables_for_socket(
-            jewel_name="Elegant Hubris", seeds=eh_seeds, socket=61834, raw_notables=notables_pob,
-            game_dir=game_dir, tree_nodes=tree_nodes, allocated_set=alloc, notable_scope="radius", top_k=10,
+        scan_kw: dict[str, Any] = dict(
+            jewel_name="Elegant Hubris", seeds=eh_seeds, socket=61834,
+            game_dir=game_dir, tree_nodes=tree_nodes, allocated_set=alloc, notable_scope="radius",
         )
-        lua_scan = notable_scan._scan_via_prng_rpc(
-            w, "Elegant Hubris", 5, eh_seeds, specs, catalog, scope, 10, "zh-CN"
-        )
-        assert lua_scan is not None
-        assert lua_scan["matchedSeeds"] == py_scan["matchedSeeds"]
+        py_scan = notable_scan.scan_notables_for_socket(raw_notables=notables_pob, top_k=10, **scan_kw)
+        lua_scan = notable_scan._scan_via_prng_rpc(w, "Elegant Hubris", 5, eh_seeds, specs, cat, scope, 10, "zh-CN")
+        assert lua_scan is not None and lua_scan["matchedSeeds"] == py_scan["matchedSeeds"]
         assert [(c["seed"], c["lutScore"]) for c in lua_scan["candidates"]] == [
             (c["seed"], c["lutScore"]) for c in py_scan["candidates"]
         ]
-        # Zero-weight required filter parity between Python flat LUT and LuaJIT PRNG
-        zr_specs, _ = notable_catalog.parse_notable_specs(["eternal_notable_crit_2, 0, 0, required"], "Elegant Hubris", game_dir)
-        py_zr = notable_scan.scan_notables_for_socket(
-            jewel_name="Elegant Hubris", seeds=eh_seeds, socket=61834, raw_notables=["eternal_notable_crit_2, 0, 0, required"],
-            game_dir=game_dir, tree_nodes=tree_nodes, allocated_set=alloc, notable_scope="radius", top_k=5,
-        )
-        lua_zr = notable_scan._scan_via_prng_rpc(w, "Elegant Hubris", 5, eh_seeds, zr_specs, catalog, scope, 5, "zh-CN")
+        zr_raw = ["eternal_notable_crit_2, 0, 0, required"]
+        zr_specs, _ = notable_catalog.parse_notable_specs(zr_raw, "Elegant Hubris", game_dir)
+        py_zr = notable_scan.scan_notables_for_socket(raw_notables=zr_raw, top_k=5, **scan_kw)
+        lua_zr = notable_scan._scan_via_prng_rpc(w, "Elegant Hubris", 5, eh_seeds, zr_specs, cat, scope, 5, "zh-CN")
         assert lua_zr is not None and py_zr["matchedSeeds"] > 0 and lua_zr["matchedSeeds"] == py_zr["matchedSeeds"]
         assert [c["seed"] for c in lua_zr["candidates"]] == [c["seed"] for c in py_zr["candidates"]]
     finally:
