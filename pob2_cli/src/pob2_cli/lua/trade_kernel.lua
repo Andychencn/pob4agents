@@ -9,6 +9,9 @@ local json_obj, now_ms, get_build = H.json_obj, H.now_ms, H.get_build
 local M = { _cached_tqg = nil, _labels = nil }
 
 local FRAME_GUARD = 50000
+-- Bounds for trade_eval_items: the CLI sends batches of 10; direct RPC callers get the same ceiling.
+local MAX_EVAL_ITEMS = 50
+local MAX_ITEM_TEXT = 16384
 
 
 local function find_power_stat(stat_name)
@@ -183,6 +186,7 @@ local function generate_query(build, slot, slot_name, params)
 	return {
 		slotName = slot_name,
 		equippedItem = item and (item.name or item.title) or json_obj({}),
+		equippedBase = item and item.baseName or nil,
 		stat = power_stat.stat,
 		ehpWeight = ehp_weight,
 		queryJson = captured_json or "",
@@ -216,6 +220,104 @@ local function handle_trade_generate_query(params)
 	return res
 end
 
-M.rpc_handlers = { trade_generate_query = handle_trade_generate_query }
+-- PoB2's own ratio (TradeQueryGenerator.WeightedRatioOutputs) through the cached generator instance, so the
+-- evaluation uses the exact weighting of the trade tab without reaching into the engine's class table.
+local function weighted_ratio(build, base_out, new_out, stat_weights)
+	local tqg = M._cached_tqg or get_generator(build, nil)
+	local fn = tqg and tqg.WeightedRatioOutputs
+	if type(fn) ~= "function" then
+		error("PoB2 TradeQueryGenerator.WeightedRatioOutputs is unavailable in this PoB2 version", 0)
+	end
+	return fn(base_out, new_out, stat_weights)
+end
+
+local function finite(v)
+	v = tonumber(v)
+	return v ~= nil and v == v and v ~= math.huge and v ~= -math.huge
+end
+
+-- Percent change, or nil when either side is missing/NaN/infinite (e.g. an "unkillable" EHP):
+-- reporting 0% there would read as "no change" while the build actually loses its infinite EHP.
+local function pct_delta(base, new)
+	if not (finite(base) and finite(new)) then return nil end
+	base, new = tonumber(base), tonumber(new)
+	if base == 0 then return nil end
+	return (new - base) / math.abs(base) * 100
+end
+
+-- The DPS column always reports damage (FullDPS when the build has it, else CombinedDPS), whatever --stat
+-- the score uses; with --stat TotalEHP it would otherwise silently show an EHP change as "DPS".
+local function dps_key(base_out)
+	-- Pick the metric once from the base so both sides of the percentage use the same stat.
+	if finite(base_out.FullDPS) and (base_out.FullDPS or 0) > 0 then return "FullDPS" end
+	return "CombinedDPS"
+end
+
+-- PoB2 TradeQuery:GetResultEvaluation: swap each listing into the slot and compare outputs.
+local function eval_items(build, slot_name, params)
+	local power_stat, stat_weights = build_stat_weights(build, params)
+	local calc_func, base_out = build.calcsTab:GetMiscCalculator()
+	local base_score = weighted_ratio(build, base_out, base_out, stat_weights)
+	local results = {}
+	local items = type(params.items) == "table" and params.items or {}
+	if #items > MAX_EVAL_ITEMS then
+		error(string.format("trade_eval_items accepts at most %d items per call (got %d)", MAX_EVAL_ITEMS, #items), 0)
+	end
+	for _, entry in ipairs(items) do
+		if #tostring(entry.itemText or "") > MAX_ITEM_TEXT then
+			error(string.format("trade_eval_items item text exceeds %d characters", MAX_ITEM_TEXT), 0)
+		end
+	end
+	for i, entry in ipairs(items) do
+		local row = { id = entry.id, valid = false }
+		local ok_i, item = pcall(H.make_obj, "Item", tostring(entry.itemText or ""))
+		if not ok_i or not (item and item.base) then
+			row.reason = "unparsed"
+		elseif not build.itemsTab:IsItemValidForSlot(item, slot_name) then
+			row.reason = "invalid_for_slot"
+		else
+			local ok_c, out = pcall(calc_func, { repSlotName = slot_name, repItem = item })
+			if not ok_c or type(out) ~= "table" then
+				row.reason = "calc_failed"
+			else
+				row.valid = true
+				row.scoreDelta = weighted_ratio(build, base_out, out, stat_weights) - base_score
+				local key = dps_key(base_out)
+				row.dpsPct = pct_delta(base_out[key], out[key])
+				row.ehpPct = pct_delta(base_out.TotalEHP, out.TotalEHP)
+				if row.ehpPct == nil then row.ehpUnknown = finite(base_out.TotalEHP) and "new_infinite" or "base_infinite" end
+			end
+		end
+		results[i] = row
+	end
+	return {
+		slotName = slot_name,
+		stat = power_stat.stat,
+		-- PoB2 scores an infinite base EHP as 0, so the EHP weight silently stops counting.
+		baseEhpInfinite = not finite(base_out.TotalEHP),
+		results = results,
+	}
+end
+
+local function handle_trade_eval_items(params)
+	params = type(params) == "table" and params or {}
+	local build = get_build()
+	local slot_name = params.slotName
+	if type(slot_name) ~= "string" or slot_name == "" then
+		error("trade_eval_items requires slotName", 0)
+	end
+	local auto_groups = (params.stat == nil or params.stat == "") and full_dps_groups(build) or nil
+	if not auto_groups then return eval_items(build, slot_name, params) end
+	local ok, res = pcall(function()
+		set_full_dps(build, auto_groups, true)
+		return eval_items(build, slot_name, params)
+	end)
+	set_full_dps(build, auto_groups, false)
+	if not ok then error(res, 0) end
+	res.autoFullDps = true
+	return res
+end
+
+M.rpc_handlers = { trade_generate_query = handle_trade_generate_query, trade_eval_items = handle_trade_eval_items }
 
 return M
