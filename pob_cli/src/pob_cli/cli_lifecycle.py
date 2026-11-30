@@ -303,9 +303,16 @@ def cmd_status(as_json: bool, compact: bool, out_path: str | None) -> None:
     from .daemon import emit_stderr_update_alert
     from .formatters import render_table
     from .guardrails import get_auth_env_status
+    from .updater import MIN_COMPATIBLE_POB_VERSION, apply_min_compat_to_status
 
     res = invoke_daemon("status")
-    upd = res.get("updateStatus") or {}
+    m = res.get("main", {})
+    m_hello = m.get("hello") or {}
+    upd_raw = res.get("updateStatus") if isinstance(res.get("updateStatus"), dict) else {}
+    pob_ver_raw = upd_raw.get("localPobVersion") or m_hello.get("pobVersion")
+    apply_min_compat_to_status(res, pob_ver_raw)
+    upd = res["updateStatus"]
+    below_min = bool(upd.get("belowMinCompatible"))
     if str(upd.get("state") or "").startswith("degraded_") or res.get("updateWarning"):
         emit_stderr_update_alert(upd)
 
@@ -313,10 +320,8 @@ def cmd_status(as_json: bool, compact: bool, out_path: str | None) -> None:
         _emit_json(res, compact=compact, out_path=out_path)
         return
 
-    m = res.get("main", {})
-    m_hello = m.get("hello") or {}
-
-    pob_ver = upd.get("localPobVersion") or m_hello.get("pobVersion") or "-"
+    pob_ver = pob_ver_raw or "-"
+    min_ver = upd.get("minCompatiblePobVersion") or MIN_COMPATIBLE_POB_VERSION
     tools_ver = upd.get("pobToolsVersion") or "-"
     data_ver = upd.get("dataVersion") or "-"
     upd_state = upd.get("state") or "-"
@@ -364,9 +369,10 @@ def cmd_status(as_json: bool, compact: bool, out_path: str | None) -> None:
         f"POE_CN_COOKIE={'set' if auth.get('poeCnCookie') else 'unset'}\n"
     )
     lang_lbl = res.get("lang") or "-"
+    pob_lbl = f"{pob_ver}` (below min `{min_ver}`)" if below_min else f"{pob_ver}`"
     header = (
         f"Daemon PID: `{res.get('pid')}` | Uptime: `{res.get('uptimeSec')}s` | "
-        f"PoB: `{pob_ver}` | PobTools: `{tools_ver}` | Data: `{data_ver}` | Lang: `{lang_lbl}` | Update: `{upd_state}`\n"
+        f"PoB: `{pob_lbl} | PobTools: `{tools_ver}` | Data: `{data_ver}` | Lang: `{lang_lbl}` | Update: `{upd_state}`\n"
     )
     body = header + auth_line + render_table(["Slot", "State", "Class", "Ascendancy", "Level", "Undo/Redo"], rows)
     _emit_text(_prepend_warning(body, res), out_path=out_path)
