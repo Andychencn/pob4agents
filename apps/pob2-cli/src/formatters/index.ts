@@ -19,6 +19,7 @@ export function formatHelpText(version: string): string {
     "  pob2 --help [--json]        Show this help message",
     "  pob2 --version [--json]     Show CLI version and runtime info",
     "  pob2 assets [--json]        Locate PoE2 SSOT lua/data assets",
+    "  pob2 changelog [flags]      Show bundled bilingual release notes",
     "  pob2 _lua-host <args...>    Run hidden Windows LuaJIT host bridge",
     "",
   ].join("\n");

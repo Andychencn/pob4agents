@@ -1,4 +1,22 @@
-export { CLI_VERSION, type CliIo, runCli } from "./cli/index.js";
+export {
+  CHANGELOG_ASSET_FILENAME,
+  CHANGELOG_SEEN_FILENAME,
+  type ChangelogEnvOptions,
+  consumeStartupChangelogNotice,
+  executeChangelogCommand,
+  isChangelogNoticeDisabled,
+  loadBundledChangelogMarkdown,
+  type ParsedChangelogArgs,
+  parseChangelogArgs,
+  readSeenVersion,
+  resolveDefaultChangelogLang,
+  resolveRuntimeDir,
+  resolveSeenFilePath,
+  type StartupChangelogOptions,
+  shouldRunStartupChangelogNotice,
+  writeSeenVersion,
+} from "./cli/changelog.js";
+export { CLI_VERSION, type CliIo, type CliRunOptions, runCli } from "./cli/index.js";
 export { type DaemonConfig, type DaemonStatus, getDaemonStubStatus } from "./daemon/index.js";
 export { formatEnvelope, formatHelpText } from "./formatters/index.js";
 export {

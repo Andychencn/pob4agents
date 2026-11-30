@@ -160,6 +160,12 @@ TS 侧严禁手写相对路径硬拼，统一调用 `@pob4agents/lua-bridge` 导
 > - **禁止重复拷贝**：禁止把 `.lua` 或 PoE2 静态数据包复制到 `packages/`、`apps/`、`tools/`（`tools/data-pipeline/fixtures/` 与 `tools/golden-parity/fixtures/` 中的轻量对拍测试夹具除外）。
 > - Phase 2 正式切换时，统一用 `git mv` 将该目录一次性迁至 `shared/poe2/`，届时只需更新 `asset_locator.ts` 的默认相对路径常量。
 
+### 更新说明（`<!-- announce -->`）与首启水位契约
+
+- **默认静默、显式播报**：`data/CHANGELOG.md` 中各版本区块默认静默（`announced: false`）；仅当版本区块内包含独立一行 `<!-- announce -->` 注释标记时，才会在升级后的首次非 JSON 命令末尾播报一次。
+- **水位文件与运行目录**：CLI 在运行目录（`POB2_RUNTIME_DIR`，默认 Windows `%LOCALAPPDATA%/pob24agents`、POSIX `~/.local/share/pob24agents`）维护 `changelog_seen.txt`；全新安装首启静默写入当前版本，同版本快路径不读 `CHANGELOG.md`，跨版本升级仅筛选 `(seen, current]` 中带 `<!-- announce -->` 的条目。
+- **静默与机读隔离**：设置 `POB2_NO_CHANGELOG_NOTICE=1`（或 `true` / `yes`）可关闭启动播报；`--json`、`--quiet`/`-q`、`changelog`、`--help`、`--version`、`_lua-host`、`_daemon`、`serve`、`stop` 及非零退出命令既不输出播报，也不推进水位。
+
 ---
 
 ## 5. 日常开发命令速查

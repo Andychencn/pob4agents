@@ -1,0 +1,334 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {
+  AppError,
+  buildChangelogPayload,
+  type ChangelogLang,
+  type ChangelogPayload,
+  compareSemver,
+  EXIT_CODES,
+  formatChangelogText,
+  normalizeChangelogLang,
+  parseChangelogLang,
+  parseSemverTuple,
+} from "@pob4agents/core";
+import { locatePoe2Assets } from "@pob4agents/lua-bridge";
+
+export const CHANGELOG_SEEN_FILENAME = "changelog_seen.txt";
+export const CHANGELOG_ASSET_FILENAME = "CHANGELOG.md";
+
+const DISABLED_FLAG_VALUES: ReadonlySet<string> = new Set(["1", "true", "yes"]);
+
+const WATERMARK_EXCLUDED_COMMANDS: ReadonlySet<string> = new Set([
+  "--help",
+  "-h",
+  "help",
+  "--version",
+  "-v",
+  "version",
+  "changelog",
+  "_lua-host",
+  "_daemon",
+  "serve",
+  "stop",
+]);
+
+export interface ChangelogEnvOptions {
+  readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
+  readonly runtimeDir?: string | undefined;
+  readonly assetsDir?: string | undefined;
+}
+
+export interface StartupChangelogOptions extends ChangelogEnvOptions {
+  readonly currentVersion: string;
+  readonly lang?: ChangelogLang | undefined;
+}
+
+export interface ParsedChangelogArgs {
+  readonly since?: string | undefined;
+  readonly lang?: ChangelogLang | undefined;
+  readonly limit?: number | undefined;
+  readonly announcedOnly: boolean;
+  readonly markSeen: boolean;
+  readonly json: boolean;
+}
+
+export function resolveRuntimeDir(
+  env: Readonly<NodeJS.ProcessEnv> = process.env,
+  platform: NodeJS.Platform = process.platform,
+  homeDir: string = os.homedir(),
+): string {
+  const override = env.POB2_RUNTIME_DIR?.trim();
+  if (override !== undefined && override.length > 0) {
+    return path.resolve(override);
+  }
+  if (platform === "win32") {
+    const localAppData = env.LOCALAPPDATA?.trim();
+    if (localAppData !== undefined && localAppData.length > 0) {
+      return path.join(localAppData, "pob24agents");
+    }
+    return path.join(homeDir, "AppData", "Local", "pob24agents");
+  }
+  const xdgDataHome = env.XDG_DATA_HOME?.trim();
+  if (xdgDataHome !== undefined && xdgDataHome.length > 0) {
+    return path.join(xdgDataHome, "pob24agents");
+  }
+  return path.join(homeDir, ".local", "share", "pob24agents");
+}
+
+export function resolveSeenFilePath(runtimeDir: string): string {
+  return path.join(runtimeDir, CHANGELOG_SEEN_FILENAME);
+}
+
+export function isChangelogNoticeDisabled(env: Readonly<NodeJS.ProcessEnv> = process.env): boolean {
+  const raw = env.POB2_NO_CHANGELOG_NOTICE?.trim().toLowerCase();
+  return raw !== undefined && DISABLED_FLAG_VALUES.has(raw);
+}
+
+export function resolveDefaultChangelogLang(
+  env: Readonly<NodeJS.ProcessEnv> = process.env,
+): ChangelogLang {
+  return normalizeChangelogLang(env.POB2_LANG);
+}
+
+export function readSeenVersion(runtimeDir: string): string | null {
+  try {
+    const raw = fs.readFileSync(resolveSeenFilePath(runtimeDir), "utf8").trim();
+    return raw.length > 0 ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeSeenVersion(runtimeDir: string, version: string): boolean {
+  try {
+    fs.mkdirSync(runtimeDir, { recursive: true });
+    fs.writeFileSync(resolveSeenFilePath(runtimeDir), `${version.trim()}\n`, "utf8");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function readFileIfPresent(filePath: string): string | null {
+  try {
+    if (!fs.existsSync(filePath)) {
+      return null;
+    }
+    return fs.readFileSync(filePath, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+export function loadBundledChangelogMarkdown(options: ChangelogEnvOptions = {}): string {
+  const env = options.env ?? process.env;
+  try {
+    const assets = locatePoe2Assets({
+      assetsDir: options.assetsDir,
+      env,
+    });
+    const content = readFileIfPresent(path.join(assets.dataDir, CHANGELOG_ASSET_FILENAME));
+    return content ?? "";
+  } catch {
+    const explicitAssetsDir = options.assetsDir?.trim() || env.POB2_ASSETS_DIR?.trim();
+    if (explicitAssetsDir !== undefined && explicitAssetsDir.length > 0) {
+      const fallback = readFileIfPresent(
+        path.join(path.resolve(explicitAssetsDir), "data", CHANGELOG_ASSET_FILENAME),
+      );
+      if (fallback !== null) {
+        return fallback;
+      }
+    }
+    const explicitDataDir = env.POB2_DATA_DIR?.trim();
+    if (explicitDataDir !== undefined && explicitDataDir.length > 0) {
+      const fallback = readFileIfPresent(
+        path.join(path.resolve(explicitDataDir), CHANGELOG_ASSET_FILENAME),
+      );
+      if (fallback !== null) {
+        return fallback;
+      }
+    }
+    return "";
+  }
+}
+
+function requireOptionValue(flag: string, value: string | undefined): string {
+  if (value === undefined || value.trim().length === 0) {
+    throw new AppError("POE2-INVALID-ARGS", "InvalidArgs", `Option '${flag}' requires a value.`, {
+      exitCode: EXIT_CODES.INVALID_ARGS,
+    });
+  }
+  return value;
+}
+
+export function parseChangelogArgs(args: readonly string[]): ParsedChangelogArgs {
+  let since: string | undefined;
+  let lang: ChangelogLang | undefined;
+  let limit: number | undefined;
+  let announcedOnly = false;
+  let markSeen = false;
+  let json = false;
+
+  for (let i = 0; i < args.length; i += 1) {
+    const token = args[i];
+    if (token === undefined) {
+      continue;
+    }
+    if (token === "--json") {
+      json = true;
+      continue;
+    }
+    if (token === "--announced-only") {
+      announcedOnly = true;
+      continue;
+    }
+    if (token === "--mark-seen") {
+      markSeen = true;
+      continue;
+    }
+    if (token === "--since" || token.startsWith("--since=")) {
+      const val =
+        token === "--since"
+          ? requireOptionValue("--since", args[++i])
+          : token.slice("--since=".length);
+      since = requireOptionValue("--since", val);
+      continue;
+    }
+    if (token === "--lang" || token.startsWith("--lang=")) {
+      const rawLang =
+        token === "--lang"
+          ? requireOptionValue("--lang", args[++i])
+          : token.slice("--lang=".length);
+      const parsed = parseChangelogLang(requireOptionValue("--lang", rawLang));
+      if (parsed === null) {
+        throw new AppError(
+          "POE2-INVALID-ARGS",
+          "InvalidArgs",
+          `Unsupported --lang '${rawLang}'. Expected one of: zh-CN, zh-TW, en.`,
+          { exitCode: EXIT_CODES.INVALID_ARGS },
+        );
+      }
+      lang = parsed;
+      continue;
+    }
+    if (token === "--limit" || token.startsWith("--limit=")) {
+      const rawLimit =
+        token === "--limit"
+          ? requireOptionValue("--limit", args[++i])
+          : token.slice("--limit=".length);
+      const trimmed = requireOptionValue("--limit", rawLimit).trim();
+      if (!/^\d+$/.test(trimmed)) {
+        throw new AppError(
+          "POE2-INVALID-ARGS",
+          "InvalidArgs",
+          `Invalid --limit '${rawLimit}'. Expected a positive integer.`,
+          { exitCode: EXIT_CODES.INVALID_ARGS },
+        );
+      }
+      limit = Number.parseInt(trimmed, 10);
+      continue;
+    }
+    throw new AppError("POE2-INVALID-ARGS", "InvalidArgs", `Unknown changelog option: ${token}`, {
+      exitCode: EXIT_CODES.INVALID_ARGS,
+      hint: "Supported flags: --since <ver>, --lang <zh-CN|zh-TW|en>, --limit <n>, --announced-only, --mark-seen, --json",
+    });
+  }
+
+  return { since, lang, limit, announcedOnly, markSeen, json };
+}
+
+export function executeChangelogCommand(
+  args: readonly string[],
+  currentVersion: string,
+  options: ChangelogEnvOptions = {},
+): { readonly payload: ChangelogPayload; readonly json: boolean } {
+  const env = options.env ?? process.env;
+  const parsed = parseChangelogArgs(args);
+  const markdown = loadBundledChangelogMarkdown(options);
+  const payload = buildChangelogPayload({
+    installed: currentVersion,
+    markdown,
+    since: parsed.since,
+    lang: parsed.lang ?? resolveDefaultChangelogLang(env),
+    limit: parsed.limit,
+    announcedOnly: parsed.announcedOnly,
+  });
+
+  if (parsed.markSeen) {
+    const runtimeDir = options.runtimeDir ?? resolveRuntimeDir(env);
+    writeSeenVersion(runtimeDir, currentVersion);
+  }
+
+  return { payload, json: parsed.json };
+}
+
+export function shouldRunStartupChangelogNotice(
+  cmd: string | undefined,
+  argv: readonly string[],
+  exitCode: number,
+): boolean {
+  if (exitCode !== EXIT_CODES.OK || cmd === undefined) {
+    return false;
+  }
+  if (WATERMARK_EXCLUDED_COMMANDS.has(cmd)) {
+    return false;
+  }
+  if (argv.includes("--json") || argv.includes("--quiet") || argv.includes("-q")) {
+    return false;
+  }
+  return true;
+}
+
+export function consumeStartupChangelogNotice(options: StartupChangelogOptions): string | null {
+  const env = options.env ?? process.env;
+  if (isChangelogNoticeDisabled(env)) {
+    return null;
+  }
+
+  const currentVersion = options.currentVersion.trim();
+  if (parseSemverTuple(currentVersion) === null) {
+    return null;
+  }
+
+  const runtimeDir = options.runtimeDir ?? resolveRuntimeDir(env);
+  const seen = readSeenVersion(runtimeDir);
+  if (seen === null) {
+    writeSeenVersion(runtimeDir, currentVersion);
+    return null;
+  }
+
+  if (parseSemverTuple(seen) === null) {
+    writeSeenVersion(runtimeDir, currentVersion);
+    return null;
+  }
+
+  if (compareSemver(currentVersion, seen) <= 0) {
+    return null;
+  }
+
+  writeSeenVersion(runtimeDir, currentVersion);
+
+  const markdown = loadBundledChangelogMarkdown({
+    env,
+    assetsDir: options.assetsDir,
+  });
+  if (markdown.trim().length === 0) {
+    return null;
+  }
+
+  const payload = buildChangelogPayload({
+    installed: currentVersion,
+    markdown,
+    since: seen,
+    upTo: currentVersion,
+    lang: options.lang ?? resolveDefaultChangelogLang(env),
+    announcedOnly: true,
+  });
+  if (payload.notes.length === 0 || payload.text.trim().length === 0) {
+    return null;
+  }
+
+  return formatChangelogText(payload);
+}
