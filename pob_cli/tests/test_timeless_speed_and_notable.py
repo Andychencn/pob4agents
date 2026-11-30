@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from click.testing import CliRunner
 from engine_paths import CHECKOUT_ROOT, find_runnable_engine
+from support import perf_budget
 
 from pob_cli import timeless
 from pob_cli.cli import main
@@ -601,7 +602,7 @@ def test_real_engine_p1_notable_lut_speed_and_prng_parity() -> None:
         code, xml, 61834, "Elegant Hubris", conqueror="Caspiro",
         notables=notables_pob, notable_scope="radius", lut_candidates=10, top=5, pob_dir=engine_root,
     )
-    assert res_pob["notableScan"]["lutSeconds"] < 0.2
+    assert res_pob["notableScan"]["lutSeconds"] < perf_budget(0.2)
     assert res_pob["calculated"] == 10
     assert len(res_pob["outcomes"]) == 5
     assert res_pob["outcomes"][0]["lutScore"] > 0
@@ -615,7 +616,7 @@ def test_real_engine_p1_notable_lut_speed_and_prng_parity() -> None:
     assert [o["seeds"] for o in res_zh["outcomes"]] == [o["seeds"] for o in res_pob["outcomes"][:5]] or (
         res_zh["outcomes"][0]["lutScore"] == res_pob["outcomes"][0]["lutScore"]
     )
-    assert res_zh["notableScan"]["lutSeconds"] < 0.2
+    assert res_zh["notableScan"]["lutSeconds"] < perf_budget(0.2)
 
     # Verify pure-Python flat LUT matches LuaJIT PRNG scanner seed-for-seed on real engine!
     from pob_cli.bridge_client import BridgeWorker
