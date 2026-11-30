@@ -51,13 +51,13 @@ pob2 instill lookup "<kw>" | pob2 instill bridge "<emotion>"  # Ordered [Slot 1-
 pob2 rune rank --slot S [--type T] [--base B] [--shaman] | pob2 rune inspect "<name>" # `--type` auto-maps unique slots (armour/Focus/Shield/Buckler/Quiver); pass `--slot` for weapons/rings
 pob2 fix-gaps [--overcap 20] [--chaos-target 0] [--apply]     # 5-stage zero-buy attribute & res cap/overcap solver
 pob2 spirit [--budget 220] [--apply]                          # Discrete Spirit deficit rescue or forward buff knapsack
-pob2 trade link --slot S [--league L] [--budget N --currency exalted|divine] [--status securable|online|any] [--min-weight W] [--no-check]
-#   PoB2 weights (total DPS of all enabled skills if none ticked for Full DPS) -> trade2 `?q=` link sorted by weight (no minimum by default);
+pob2 trade link --slot S [--league L] [--budget N --currency exalted|divine] [--min-weight W] [--no-check]
+#   Instant Buyout (securable) locked; PoB2 weights (all enabled skills if none ticked for Full DPS) -> trade2 `?q=` link sorted by weight;
 #   an anonymous count search first checks listings exist. Open in a browser logged in to pathofexile.com.
 #   Network: league lookup (no --league) + count check (no --no-check); `--league L --no-check` stays local.
 #   Generation runs in the daemon and blocks other calls on that slot until done (seconds; longer on big builds).
 pob2 trade recommend --slot S [--league L] [--budget N --currency exalted|divine] [--ehp-weight 0.5] [--fetch 20] [--limit 5]
-#   PoB2's logged-in trade flow: needs POB2_POESESSID in the environment (never argv). trade2 sorts by PoB2 weight,
+#   Logged-in Instant Buyout (securable) flow: needs POB2_POESESSID in env (never argv). trade2 sorts by PoB2 weight,
 #   the top --fetch listings are swapped into the slot and evaluated in PoB2 -> upgrades + best listing per base.
 #   It picks among those top --fetch only (say so; it is not the whole market). The cookie goes only to
 #   pathofexile.com (keep POB2_PROXY trusted). Evaluation runs in batches of 10 and holds the daemon slot meanwhile.

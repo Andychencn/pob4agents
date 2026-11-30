@@ -333,3 +333,89 @@ def test_md_cell_keeps_marketplace_text_inside_one_table_cell() -> None:
     from pob2_cli.trade import md_cell
 
     assert md_cell("Foo | Bar\n<b>x</b>") == "Foo \\| Bar &lt;b&gt;x&lt;/b&gt;"
+
+
+@pytest.mark.parametrize("bad_status", ["available", "onlineleague", "online", "any", None])
+def test_trade_client_search_hard_locks_securable_status(bad_status: str | None) -> None:
+    sent: list[JsonObj] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(req.content))
+        return httpx.Response(200, json={"id": "q", "result": [], "total": 0})
+
+    raw: JsonObj = {"query": {} if bad_status is None else {"status": {"option": bad_status}}}
+    before = json.dumps(raw)
+    with _client(httpx.MockTransport(handler)) as client:
+        client.search("Standard", raw)
+    assert sent[0]["query"]["status"] == {"option": "securable"}  # type: ignore[index]
+    assert json.dumps(raw) == before  # caller payload untouched
+
+
+def test_weighted_search_retries_keep_securable_status() -> None:
+    statuses: list[object] = []
+
+    class FakeClient:
+        def search(self, league: str, body: JsonObj) -> JsonObj:
+            statuses.append(body["query"]["status"])  # type: ignore[index]
+            n = len(body["query"]["stats"][0]["filters"])  # type: ignore[index]
+            if n > 6:
+                raise QueryTooComplexError("too complex")
+            return {"id": "ok", "result": [], "total": 0}
+
+    many: JsonObj = json.loads(json.dumps(_POB_QUERY))
+    many["query"]["status"] = {"option": "any"}  # type: ignore[index]
+    many["query"]["stats"][0]["filters"] = [  # type: ignore[index]
+        {"id": f"explicit.stat_{i}", "value": {"weight": 1}} for i in range(20)
+    ]
+    res = _weighted_search(FakeClient(), "Standard", many)  # type: ignore[arg-type]
+    assert res["id"] == "ok"
+    assert statuses == [{"option": "securable"}] * 3
+
+
+@pytest.mark.parametrize("status_val", ["online", "available", "onlineleague", "any", "securable"])
+def test_trade_recommend_cli_rejects_status_option(status_val: str) -> None:
+    result = CliRunner().invoke(
+        trade_group, ["recommend", "--slot", "Helmet", "--league", "Standard", "--status", status_val]
+    )
+    assert result.exit_code != 0
+    assert "--status" in result.output
+
+
+def test_trade_recommend_cli_locks_securable_and_empty_hint_has_no_status(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import pob2_cli.cli_trade as cli_trade
+
+    monkeypatch.delenv("POB2_POE_COOKIE", raising=False)
+    monkeypatch.setenv("POB2_POESESSID", "abc")
+    poisoned: JsonObj = json.loads(json.dumps(_POB_QUERY))
+    poisoned["query"]["status"] = {"option": "online"}  # type: ignore[index]
+    seen_searches: list[JsonObj] = []
+
+    def fake_rpc(target: str, method: str, params: JsonObj) -> JsonObj:
+        if method == "trade_generate_query":
+            return {
+                "queryJson": json.dumps(poisoned),
+                "stat": "FullDPS",
+                "ehpWeight": 0.5,
+                "equippedItem": "Starter Staff",
+                "equippedBase": "Chiming Staff",
+            }
+        return {"baseEhpInfinite": False, "results": [{"id": "abc123", "valid": True, "scoreDelta": -0.2}]}
+
+    def fake_search(self: Trade2Client, league: str, body: JsonObj) -> JsonObj:
+        seen_searches.append(json.loads(json.dumps(body)))
+        return {"id": "QID", "total": 1, "result": ["abc123"]}
+
+    def fake_fetch(self: Trade2Client, ids: list[str], query_id: str) -> list[JsonObj]:
+        return [_ENTRY]
+
+    monkeypatch.setattr(cli_trade, "_kernel_rpc", fake_rpc)
+    monkeypatch.setattr(Trade2Client, "search", fake_search)
+    monkeypatch.setattr(Trade2Client, "fetch", fake_fetch)
+
+    res = CliRunner().invoke(trade_group, ["recommend", "--slot", "Weapon 1", "--league", "Standard"])
+    assert res.exit_code == 0, res.output
+    assert seen_searches[0]["query"]["status"] == {"option": "securable"}  # type: ignore[index]
+    assert "--status" not in res.output
+    assert "securable" in res.output

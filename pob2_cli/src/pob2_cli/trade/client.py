@@ -12,7 +12,7 @@ import httpx
 
 from ..errors import DaemonRequestError
 from ..updater import USER_AGENT, resolve_proxy
-from .query import TRADE2_BASE_URL, TRADE2_REALM, JsonObj, as_list, as_obj
+from .query import TRADE2_BASE_URL, TRADE2_REALM, JsonObj, as_list, as_obj, lock_securable_query
 
 MAX_FETCH_IDS = 10
 DEFAULT_MAX_WAIT_SEC = 30.0
@@ -187,7 +187,10 @@ class Trade2Client:
 
     def search(self, league: str, body: JsonObj) -> JsonObj:
         return self._request(
-            "POST", f"/api/trade2/search/{TRADE2_REALM}/{quote(league, safe='')}", "search", body=body
+            "POST",
+            f"/api/trade2/search/{TRADE2_REALM}/{quote(league, safe='')}",
+            "search",
+            body=lock_securable_query(body),
         )
 
     def fetch(self, ids: Iterable[str], query_id: str) -> list[JsonObj]:

@@ -21,7 +21,6 @@ from .guardrails import normalize_poe2_equipment_slot
 from .trade import (
     PRICE_CURRENCIES,
     SESSION_HINT,
-    STATUS_OPTIONS,
     JsonObj,
     ListingRow,
     QueryTooComplexError,
@@ -35,6 +34,7 @@ from .trade import (
     count_candidates,
     drop_session_env,
     fetch_current_league,
+    lock_securable_query,
     md_cell,
     pct_label,
     price_label,
@@ -59,7 +59,7 @@ def _render_link_md(res: JsonObj) -> str:
             if (skills := as_list(res.get("fullDpsSkills")))
             else []
         ),
-        f"- [在浏览器打开（需登录官网）]({res['url']})：trade2 按 PoB2 权重从高到低排序",
+        f"- [在浏览器打开（需登录官网）]({res['url']})：trade2 按 PoB2 权重从高到低排序（仅一口价 securable）",
         "",
         "| 词缀 | 权重 |",
         "|---|---|",
@@ -87,7 +87,7 @@ def _weighted_filter_count(body: JsonObj) -> int:
 
 @pob2_group("trade")
 def trade_group() -> None:
-    """PoE2 trade2 links weighted by PoB2 (never logs in, buys, or touches the game client)."""
+    """PoE2 Instant Buyout (securable) trade2 links and upgrades weighted by PoB2."""
 
 
 @trade_group.command("link")
@@ -104,13 +104,6 @@ def trade_group() -> None:
     default=0.5,
     show_default=True,
     help="Extra TotalEHP weight (0 = DPS only).",
-)
-@click.option(
-    "--status",
-    type=click.Choice(STATUS_OPTIONS),
-    default="securable",
-    show_default=True,
-    help="Listing status (securable = instant buyout).",
 )
 @click.option(
     "--budget", type=click.FloatRange(min=0, min_open=True), default=None, help="Maximum listing price."
@@ -150,7 +143,6 @@ def cmd_trade_link(
     league: str | None,
     stat: str | None,
     ehp_weight: float,
-    status: str,
     budget: float | None,
     currency: str,
     max_filters: int,
@@ -159,11 +151,11 @@ def cmd_trade_link(
     target: str,
     as_json: bool,
 ) -> None:
-    """Build a trade2 link that runs PoB2's weighted-sum search for upgrades to the equipped `--slot`.
+    """Build an Instant Buyout (securable) trade2 weighted-sum search link for the equipped `--slot`.
 
     Same as PoB2's trade tab without an OAuth token: open the link in a browser logged in to pathofexile.com
-    and trade2 sorts listings by PoB2's weights. Before printing it, one anonymous count search checks that
-    listings with PoB2's top mods exist (no credentials are ever sent).
+    and trade2 sorts Instant Buyout (securable) listings by PoB2's weights. Before printing it, one anonymous
+    count search checks that listings with PoB2's top mods exist (no credentials are ever sent).
     """
     canon_slot = normalize_poe2_equipment_slot(slot, command="trade link")
     eff_league, league_warning = (league, None) if league else fetch_current_league()
@@ -186,7 +178,7 @@ def cmd_trade_link(
         )
     except ValueError as exc:
         raise DaemonRequestError(f"PoB2 could not generate a trade query for {canon_slot}: {exc}") from exc
-    apply_trade_filters(body, status=status, budget=budget, currency=currency)
+    apply_trade_filters(body, budget=budget, currency=currency)
     warnings = [league_warning] if league_warning else []
     candidates: int | None = None
     if not no_check:
@@ -194,7 +186,7 @@ def cmd_trade_link(
         warnings += [check_warning] if check_warning else []
         if candidates == 0:
             warnings.append(
-                "匿名校验没找到带前 6 高权重词缀的挂单，链接可能为空：检查赛季（--league）、预算（--budget）或状态（--status）。"
+                "匿名校验没找到带前 6 高权重词缀的一口价（securable）挂单，链接可能为空：检查赛季（--league）或预算（--budget）。"
             )
     payload = stamp_game(
         {
@@ -273,16 +265,17 @@ _RETRY_FILTERS: tuple[int, ...] = (12, 6)
 
 
 def _weighted_search(client: Trade2Client, league: str, body: JsonObj) -> JsonObj:
-    """Server-side weighted search; retry with fewer weighted mods when trade2 says it is too complex."""
-    groups = [as_obj(g) for g in as_list(as_obj(body.get("query")).get("stats"))]
+    """Server-side weighted search (locked to ``securable``); retry with fewer weighted mods if too complex."""
+    locked = lock_securable_query(body)
+    groups = [as_obj(g) for g in as_list(as_obj(locked.get("query")).get("stats"))]
     filters = as_list(groups[0].get("filters")) if groups else []
     sizes = [n for n in _RETRY_FILTERS if n < len(filters)]
     for attempt in range(len(sizes) + 1):
         if attempt:
             groups[0]["filters"] = filters[: sizes[attempt - 1]]
-            as_obj(body["query"])["stats"] = groups
+            as_obj(locked["query"])["stats"] = groups
         try:
-            return client.search(league, body)
+            return client.search(league, locked)
         except QueryTooComplexError:
             if attempt == len(sizes):
                 raise
@@ -293,7 +286,7 @@ def _render_recommend_md(res: JsonObj, rows: list[ListingRow], by_base: list[Lis
     lines = [
         f"### PoE2 装备推荐：{res['slot']}（{res['league']}）",
         f"- 当前装备：{res.get('equippedItem') or '-'}（底子 {res.get('equippedBase') or '-'}）",
-        f"- 流程同 PoB2 登录后：trade2 按 PoB2 权重排序 → 取前 {res.get('evaluated') or 0} 件 → "
+        f"- 流程同 PoB2 登录后：trade2 仅检索一口价（securable）按 PoB2 权重排序 → 取前 {res.get('evaluated') or 0} 件 → "
         f"每件换上用 PoB2 实算 `{res['stat']}` + TotalEHP×{res['ehpWeight']}",
         f"- 命中 {res.get('total') or 0} 件；只在权重前 {res.get('evaluated') or 0} 件里挑，不是全站最优，"
         f"其中 {res.get('upgrades') or 0} 件比现在更好；[打开这次搜索]({res['searchUrl']})",
@@ -351,13 +344,6 @@ def _render_recommend_md(res: JsonObj, rows: list[ListingRow], by_base: list[Lis
     help="Extra TotalEHP weight.",
 )
 @click.option(
-    "--status",
-    type=click.Choice(STATUS_OPTIONS),
-    default="securable",
-    show_default=True,
-    help="Listing status.",
-)
-@click.option(
     "--budget", type=click.FloatRange(min=0, min_open=True), default=None, help="Maximum listing price."
 )
 @click.option(
@@ -384,7 +370,6 @@ def cmd_trade_recommend(
     league: str | None,
     stat: str | None,
     ehp_weight: float,
-    status: str,
     budget: float | None,
     currency: str,
     fetch: int,
@@ -392,12 +377,12 @@ def cmd_trade_recommend(
     target: str,
     as_json: bool,
 ) -> None:
-    """Recommend trade2 upgrades for the equipped `--slot`, the way PoB2's trade tab does when logged in.
+    """Recommend Instant Buyout (securable) trade2 upgrades for the equipped `--slot`.
 
-    trade2 runs PoB2's weighted-sum query and sorts by it; only the top `--fetch` listings are swapped into the
-    slot and evaluated in PoB2 (best of those, not of the whole market). Needs POB2_POESESSID (or a full
-    POB2_POE_COOKIE) in the environment, never on the command line; it is sent only to pathofexile.com, so do
-    not route POB2_PROXY through a proxy you do not trust.
+    trade2 runs PoB2's weighted-sum query locked to Instant Buyout (`securable`) and sorts by weight; only
+    the top `--fetch` listings are swapped into the slot and evaluated in PoB2 (best of those, not of the
+    whole market). Needs POB2_POESESSID (or a full POB2_POE_COOKIE) in the environment, never on the command
+    line; it is sent only to pathofexile.com, so do not route POB2_PROXY through a proxy you do not trust.
     """
     canon_slot = normalize_poe2_equipment_slot(slot, command="trade recommend")
     with Trade2Client() as client:
@@ -419,7 +404,7 @@ def cmd_trade_recommend(
             body = weighted_body(as_obj(json.loads(str(gen["queryJson"]))), max_filters=35)
         except ValueError as exc:
             raise DaemonRequestError(f"PoB2 could not generate a trade query for {canon_slot}: {exc}") from exc
-        apply_trade_filters(body, status=status, budget=budget, currency=currency)
+        apply_trade_filters(body, budget=budget, currency=currency)
         found = _weighted_search(client, eff_league, body)
         ids = [str(i) for i in as_list(found.get("result"))]
         entries = client.fetch(ids[:fetch], str(found.get("id") or ""))

@@ -8,12 +8,18 @@ from urllib.parse import unquote
 
 import httpx
 import pytest
+from click.testing import CliRunner
 
+import pob2_cli.cli_trade as cli_trade
+from pob2_cli.cli_trade import trade_group
 from pob2_cli.trade import (
+    LOCKED_STATUS,
+    STATUS_OPTIONS,
     JsonObj,
     apply_trade_filters,
     candidate_count_body,
     count_candidates,
+    count_search_body,
     fetch_current_league,
     pick_current_league,
     weighted_body,
@@ -63,20 +69,21 @@ def test_weighted_body_trims_and_drops_empty_groups_and_engine() -> None:
     assert len(_POB_QUERY["query"]["stats"][0]["filters"]) == 3  # type: ignore[index]  # input untouched
 
 
-def test_apply_trade_filters_sets_status_and_budget() -> None:
-    body = apply_trade_filters(
-        weighted_body(_POB_QUERY, max_filters=3), status="online", budget=5, currency="divine"
-    )
+def test_apply_trade_filters_locks_securable_and_sets_budget() -> None:
+    assert LOCKED_STATUS == "securable"
+    assert STATUS_OPTIONS == ("securable",)
+    body = weighted_body(_POB_QUERY, max_filters=3)
+    body["query"]["status"] = {"option": "online"}  # type: ignore[index]
+    apply_trade_filters(body, budget=5, currency="divine")
     query = body["query"]
-    assert query["status"] == {"option": "online"}  # type: ignore[index]
+    assert query["status"] == {"option": "securable"}  # type: ignore[index]
     assert query["filters"]["trade_filters"]["filters"]["price"] == {"option": "divine", "max": 5}  # type: ignore[index]
     assert query["filters"]["type_filters"]["filters"]["category"] == {"option": "armour.helmet"}  # type: ignore[index]
 
 
 def test_apply_trade_filters_without_budget_adds_no_price() -> None:
-    body = apply_trade_filters(
-        weighted_body(_POB_QUERY, max_filters=3), status="securable", budget=None, currency="exalted"
-    )
+    body = apply_trade_filters(weighted_body(_POB_QUERY, max_filters=3), budget=None, currency="exalted")
+    assert body["query"]["status"] == {"option": "securable"}  # type: ignore[index]
     assert "trade_filters" not in body["query"]["filters"]  # type: ignore[index,operator]
 
 
@@ -143,14 +150,12 @@ def test_weighted_body_keeps_explicit_min_weight() -> None:
 
 
 def test_candidate_count_body_requires_one_of_top_mods_and_keeps_filters() -> None:
-    weighted = apply_trade_filters(
-        weighted_body(_POB_QUERY, max_filters=3), status="online", budget=2, currency="divine"
-    )
+    weighted = apply_trade_filters(weighted_body(_POB_QUERY, max_filters=3), budget=2, currency="divine")
     body = candidate_count_body(weighted, top_mods=2)
     (group,) = body["query"]["stats"]  # type: ignore[index]
     assert group["type"] == "count" and group["value"] == {"min": 1}
     assert [f["id"] for f in group["filters"]] == ["explicit.stat_3299347043", "explicit.stat_3372524247"]
-    assert body["query"]["status"] == {"option": "online"}  # type: ignore[index]
+    assert body["query"]["status"] == {"option": "securable"}  # type: ignore[index]
     assert body["query"]["filters"]["trade_filters"]["filters"]["price"]["max"] == 2  # type: ignore[index]
     assert weighted["query"]["stats"][0]["type"] == "weight"  # type: ignore[index]  # input untouched
 
@@ -164,6 +169,7 @@ def test_count_candidates_reports_total_and_errors() -> None:
 
     assert count_candidates("Runes", {"query": {}}, transport=httpx.MockTransport(ok)) == (37, None)
     assert seen[0].url.path == "/api/trade2/search/poe2/Runes"
+    assert json.loads(seen[0].content)["query"]["status"] == {"option": "securable"}
     assert "cookie" not in seen[0].headers and "authorization" not in seen[0].headers
 
     def too_complex(req: httpx.Request) -> httpx.Response:
@@ -171,3 +177,80 @@ def test_count_candidates_reports_total_and_errors() -> None:
 
     total, warning = count_candidates("Runes", {"query": {}}, transport=httpx.MockTransport(too_complex))
     assert total is None and warning and "too complex" in warning
+
+
+@pytest.mark.parametrize("bad_status", ["available", "onlineleague", "online", "any", None])
+def test_all_query_builders_hard_lock_securable_status(bad_status: str | None) -> None:
+    poisoned: JsonObj = json.loads(json.dumps(_POB_QUERY))
+    if bad_status is None:
+        poisoned["query"].pop("status", None)  # type: ignore[union-attr]
+    else:
+        poisoned["query"]["status"] = {"option": bad_status}  # type: ignore[index]
+
+    assert weighted_body(poisoned, max_filters=3)["query"]["status"] == {"option": "securable"}  # type: ignore[index]
+    assert count_search_body(poisoned, top_mods=2, min_count=1, sort_by_price=True)["query"]["status"] == {  # type: ignore[index]
+        "option": "securable"
+    }
+    assert candidate_count_body(poisoned, top_mods=2)["query"]["status"] == {"option": "securable"}  # type: ignore[index]
+
+    url = weighted_search_url("Standard", poisoned)
+    decoded = _decode(url, "https://www.pathofexile.com/trade2/search/poe2/Standard?q=")
+    assert decoded["query"]["status"] == {"option": "securable"}  # type: ignore[index]
+
+    sent: list[JsonObj] = []
+
+    def capture(req: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(req.content))
+        return httpx.Response(200, json={"id": "q", "total": 1, "result": []})
+
+    total, warning = count_candidates("Standard", poisoned, transport=httpx.MockTransport(capture))
+    assert (total, warning) == (1, None)
+    assert sent[0]["query"]["status"] == {"option": "securable"}  # type: ignore[index]
+
+
+@pytest.mark.parametrize("status_val", ["online", "available", "onlineleague", "any", "securable"])
+def test_trade_link_cli_rejects_status_option(status_val: str) -> None:
+    result = CliRunner().invoke(
+        trade_group, ["link", "--slot", "Helmet", "--league", "Standard", "--status", status_val]
+    )
+    assert result.exit_code != 0
+    assert "--status" in result.output
+
+
+def test_trade_link_cli_locks_securable_and_empty_hint_has_no_status_relaxation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    poisoned: JsonObj = json.loads(json.dumps(_POB_QUERY))
+    poisoned["query"]["status"] = {"option": "available"}  # type: ignore[index]
+    seen_count_bodies: list[JsonObj] = []
+
+    def fake_daemon_call(endpoint: str, payload: JsonObj, *, timeout: float = 0) -> JsonObj:
+        return {
+            "queryJson": json.dumps(poisoned),
+            "stat": "FullDPS",
+            "ehpWeight": 0.5,
+            "equippedItem": "Old Helm",
+            "filters": [],
+        }
+
+    def fake_count(league: str, body: JsonObj) -> tuple[int | None, str | None]:
+        seen_count_bodies.append(body)
+        return 0, None
+
+    monkeypatch.setattr(cli_trade, "daemon_call_cli", fake_daemon_call)
+    monkeypatch.setattr(cli_trade, "count_candidates", fake_count)
+
+    res_json = CliRunner().invoke(trade_group, ["link", "--slot", "Helmet", "--league", "Standard", "--json"])
+    assert res_json.exit_code == 0, res_json.output
+    data = json.loads(res_json.output)
+    assert data["body"]["query"]["status"] == {"option": "securable"}
+    decoded = _decode(data["url"], "https://www.pathofexile.com/trade2/search/poe2/Standard?q=")
+    assert decoded["query"]["status"] == {"option": "securable"}  # type: ignore[index]
+    assert seen_count_bodies[0]["query"]["status"] == {"option": "securable"}  # type: ignore[index]
+    assert data["warnings"]
+    assert all("--status" not in w for w in data["warnings"])
+
+    res_md = CliRunner().invoke(trade_group, ["link", "--slot", "Helmet", "--league", "Standard"])
+    assert res_md.exit_code == 0, res_md.output
+    assert "--status" not in res_md.output
+    assert "securable" in res_md.output

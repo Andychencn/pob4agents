@@ -14,7 +14,8 @@ from ..updater import USER_AGENT, resolve_proxy
 
 TRADE2_BASE_URL = "https://www.pathofexile.com"
 TRADE2_REALM = "poe2"
-STATUS_OPTIONS: tuple[str, ...] = ("securable", "available", "onlineleague", "online", "any")
+LOCKED_STATUS = "securable"
+STATUS_OPTIONS: tuple[str, ...] = (LOCKED_STATUS,)
 PRICE_CURRENCIES: tuple[str, ...] = ("exalted", "divine", "chaos")
 _PERMANENT_LEAGUES = frozenset({"standard", "hardcore"})
 
@@ -31,12 +32,21 @@ def as_list(value: object) -> list[object]:
     return cast(list[object], value) if isinstance(value, list) else []
 
 
+def lock_securable_query(body: JsonObj) -> JsonObj:
+    """Return a copy of ``body`` with ``query.status`` hard-locked to Instant Buyout (``securable``)."""
+    locked = copy.deepcopy(body)
+    query = as_obj(locked.get("query"))
+    query["status"] = {"option": LOCKED_STATUS}
+    locked["query"] = query
+    return locked
+
+
 def _stat_groups(body: JsonObj) -> list[JsonObj]:
     return [as_obj(g) for g in as_list(as_obj(body.get("query")).get("stats"))]
 
 
 def weighted_body(pob_query: JsonObj, *, max_filters: int, min_weight: float | None = None) -> JsonObj:
-    """PoB2's weighted-sum query trimmed to ``max_filters``, sorted by weight.
+    """PoB2's weighted-sum query trimmed to ``max_filters``, sorted by weight, locked to ``securable``.
 
     PoB2's own minimum (half the equipped item's weighted gain) can exceed anything on sale when one
     slot carries the build, and a browser link cannot lower it like PoB2's API search does, so the
@@ -53,6 +63,7 @@ def weighted_body(pob_query: JsonObj, *, max_filters: int, min_weight: float | N
         raise ValueError(f"PoB2 query has no weighted stat group first (found: {found})")
     groups[0]["filters"] = as_list(groups[0].get("filters"))[: max(1, max_filters)]
     groups[0]["value"] = {"min": min_weight} if min_weight is not None else {}
+    query["status"] = {"option": LOCKED_STATUS}
     query["stats"] = groups
     body["sort"] = {"statgroup.0": "desc"}
     return body
@@ -73,11 +84,11 @@ def top_mod_ids(weighted: JsonObj, count: int) -> list[str]:
 
 
 def count_search_body(weighted: JsonObj, *, top_mods: int, min_count: int, sort_by_price: bool) -> JsonObj:
-    """Anonymous-safe search: same filters/status, listings with ``min_count`` of the top weighted mods.
+    """Anonymous-safe search: same filters, locked to ``securable``, listings with ``min_count`` top mods.
 
     Sorted by price, or by the single highest-weighted mod so strong items come first.
     """
-    body = copy.deepcopy(weighted)
+    body = lock_securable_query(weighted)
     query = as_obj(body.get("query"))
     ids = top_mod_ids(weighted, top_mods)
     picked: list[object] = [{"id": i} for i in ids]
@@ -89,7 +100,7 @@ def count_search_body(weighted: JsonObj, *, top_mods: int, min_count: int, sort_
 
 
 def candidate_count_body(weighted: JsonObj, *, top_mods: int = 6) -> JsonObj:
-    """Anonymous-safe check: same filters/status, listings with at least one of the top weighted mods."""
+    """Anonymous-safe check: same filters, locked to ``securable``, listings with >=1 of the top weighted mods."""
     return count_search_body(weighted, top_mods=top_mods, min_count=1, sort_by_price=True)
 
 
@@ -99,12 +110,13 @@ def count_candidates(
     """``(total, warning)`` from one anonymous trade2 search; ``total`` is None when the check could not run."""
     proxy = None if transport is not None else resolve_proxy(None)
     url = f"{TRADE2_BASE_URL}/api/trade2/search/{TRADE2_REALM}/{quote(league, safe='')}"
+    locked = lock_securable_query(body)
     problem = ""
     payload: JsonObj = {}
     try:
         with httpx.Client(timeout=timeout, transport=transport, proxy=proxy or None) as client:
             resp = client.post(
-                url, json=body, headers={"User-Agent": USER_AGENT, "Accept": "application/json"}
+                url, json=locked, headers={"User-Agent": USER_AGENT, "Accept": "application/json"}
             )
             payload = as_obj(resp.json())
             if resp.status_code != 200:
@@ -118,11 +130,11 @@ def count_candidates(
     return total, None
 
 
-def apply_trade_filters(body: JsonObj, *, status: str, budget: float | None, currency: str) -> JsonObj:
-    """Set listing status and optional max price on a trade2 body (in place)."""
+def apply_trade_filters(body: JsonObj, *, budget: float | None, currency: str) -> JsonObj:
+    """Hard-lock Instant Buyout (``securable``) status and optional max price on a trade2 body (in place)."""
     query = as_obj(body.get("query"))
     body["query"] = query
-    query["status"] = {"option": status}
+    query["status"] = {"option": LOCKED_STATUS}
     if budget is not None and budget > 0:
         filters = as_obj(query.get("filters"))
         trade = as_obj(filters.get("trade_filters"))
@@ -139,7 +151,7 @@ def weighted_search_url(league: str, body: JsonObj) -> str:
 
     Opened in a logged-in browser, trade2 runs the weighted sum and sorts by it server-side.
     """
-    query = json.dumps(body, ensure_ascii=False, separators=(",", ":"))
+    query = json.dumps(lock_securable_query(body), ensure_ascii=False, separators=(",", ":"))
     return (
         f"{TRADE2_BASE_URL}/trade2/search/{TRADE2_REALM}/{quote(league, safe='')}?q={quote(query, safe='')}"
     )
@@ -180,6 +192,7 @@ def fetch_current_league(
 
 
 __all__ = [
+    "LOCKED_STATUS",
     "PRICE_CURRENCIES",
     "STATUS_OPTIONS",
     "JsonObj",
@@ -190,6 +203,7 @@ __all__ = [
     "count_candidates",
     "count_search_body",
     "fetch_current_league",
+    "lock_securable_query",
     "pick_current_league",
     "top_mod_ids",
     "weighted_body",
