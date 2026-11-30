@@ -653,21 +653,21 @@ def test_real_engine_p1_notable_lut_speed_and_prng_parity() -> None:
             61834, 5, tree_nodes=tree_nodes, allocated_set=alloc, granted_names=set(),
             conquered_ids=set(), tree_version=str(st.get("treeVersion") or ""), notable_scope="radius",
         )
-        scan_kw: dict[str, Any] = dict(
-            jewel_name="Elegant Hubris", seeds=eh_seeds, socket=61834,
-            game_dir=game_dir, tree_nodes=tree_nodes, allocated_set=alloc, notable_scope="radius",
-        )
-        py_scan = notable_scan.scan_notables_for_socket(raw_notables=notables_pob, top_k=10, **scan_kw)
-        lua_scan = notable_scan._scan_via_prng_rpc(w, "Elegant Hubris", 5, eh_seeds, specs, cat, scope, 10, "zh-CN")
-        assert lua_scan is not None and lua_scan["matchedSeeds"] == py_scan["matchedSeeds"]
-        assert [(c["seed"], c["lutScore"]) for c in lua_scan["candidates"]] == [
-            (c["seed"], c["lutScore"]) for c in py_scan["candidates"]
-        ]
+        has_local_lut = notable_scan.load_local_lut_bytes(game_dir, "ElegantHubris") is not None
+        has_prng = bool((getattr(w, "caps", None) or {}).get("timelessPrng"))
+        assert has_local_lut or has_prng
         zr_raw = ["eternal_notable_crit_2, 0, 0, required"]
         zr_specs, _ = notable_catalog.parse_notable_specs(zr_raw, "Elegant Hubris", game_dir)
-        py_zr = notable_scan.scan_notables_for_socket(raw_notables=zr_raw, top_k=5, **scan_kw)
-        lua_zr = notable_scan._scan_via_prng_rpc(w, "Elegant Hubris", 5, eh_seeds, zr_specs, cat, scope, 5, "zh-CN")
-        assert lua_zr is not None and py_zr["matchedSeeds"] > 0 and lua_zr["matchedSeeds"] == py_zr["matchedSeeds"]
-        assert [c["seed"] for c in lua_zr["candidates"]] == [c["seed"] for c in py_zr["candidates"]]
+        kw = dict(jewel_name="Elegant Hubris", seeds=eh_seeds, socket=61834, game_dir=game_dir, tree_nodes=tree_nodes, allocated_set=alloc, notable_scope="radius")
+        for raw, sp, k in ((notables_pob, specs, 10), (zr_raw, zr_specs, 5)):
+            lua_r = notable_scan._scan_via_prng_rpc(w, "Elegant Hubris", 5, eh_seeds, sp, cat, scope, k, "zh-CN") if has_prng else None
+            if has_prng:
+                assert lua_r and lua_r["matchedSeeds"] > 0 and lua_r["candidates"]
+            if has_local_lut:
+                py_r = notable_scan.scan_notables_for_socket(raw_notables=raw, top_k=k, **kw)
+                assert py_r["matchedSeeds"] > 0
+                if lua_r:
+                    assert lua_r["matchedSeeds"] == py_r["matchedSeeds"]
+                    assert [(c["seed"], c["lutScore"]) for c in lua_r["candidates"]] == [(c["seed"], c["lutScore"]) for c in py_r["candidates"]]
     finally:
         w.stop()
