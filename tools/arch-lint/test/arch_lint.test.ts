@@ -278,16 +278,23 @@ describe("arch-lint all 7 rules", () => {
         "packages/core/src/bad_globals.ts": [
           'import cp from "node:child_process";',
           'import clip from "clipboardy";',
+          'import clipBare from "clipboard";',
+          'import napiClip from "@napi-rs/clipboard";',
           "export const env = process.env;",
           "export const buf = Buffer.from('a');",
           "export const dir = __dirname;",
           "export const nav = navigator.clipboard;",
-          "export const refs = [cp, clip];",
+          "export const refs = [cp, clip, clipBare, napiClip];",
           "",
         ].join("\n"),
         "packages/craft/package.json": makeManifest("@pob4agents/craft"),
-        "packages/craft/src/clean.ts":
-          "export const ok = (processName: string) => ({ process: processName });\n",
+        "packages/craft/src/clipboard_parser.ts":
+          "export const parseClipboardText = (raw: string) => raw.trim();\n",
+        "packages/craft/src/clean.ts": [
+          'import { parseClipboardText } from "./clipboard_parser.js";',
+          "export const ok = (processName: string) => ({ process: parseClipboardText(processName) });",
+          "",
+        ].join("\n"),
         "packages/craft/test/fixtures_ok.test.ts": [
           'import assert from "node:assert/strict";',
           'import fs from "node:fs";',
@@ -318,9 +325,25 @@ describe("arch-lint all 7 rules", () => {
         );
         assert.ok(
           isoViolations.some(
-            (v) => v.file === "packages/core/src/bad_globals.ts" && v.message.includes("clipboard"),
+            (v) =>
+              v.file === "packages/core/src/bad_globals.ts" && v.message.includes("'clipboardy'"),
           ),
-          "expected clipboard import violation",
+          "expected clipboardy import violation",
+        );
+        assert.ok(
+          isoViolations.some(
+            (v) =>
+              v.file === "packages/core/src/bad_globals.ts" && v.message.includes("'clipboard'"),
+          ),
+          "expected bare clipboard package violation",
+        );
+        assert.ok(
+          isoViolations.some(
+            (v) =>
+              v.file === "packages/core/src/bad_globals.ts" &&
+              v.message.includes("'@napi-rs/clipboard'"),
+          ),
+          "expected scoped @napi-rs/clipboard import violation",
         );
         assert.ok(
           isoViolations.some(

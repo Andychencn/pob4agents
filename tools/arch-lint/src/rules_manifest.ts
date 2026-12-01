@@ -24,9 +24,12 @@ const DEP_SECTIONS = [
 const INTERNAL_SCOPE = "@pob4agents/";
 const LAYER_PACKAGE_SET: ReadonlySet<string> = new Set(Object.keys(PACKAGE_DAG_ALLOWLIST));
 const FORBIDDEN_CLIPBOARD_PACKAGE_RE =
-  /(?:^|\/)(?:clipboard|clipboardy|copy-paste|node-clipboard|pbcopy|xclip|wl-clipboard)/i;
+  /(?:^|\/)(?:clipboard|clipboardy|copy-paste|node-clipboardy?|pbcopy|xclip|wl-clipboard)(?:$|\/)/i;
 
 export function isClipboardPackageSpecifier(specifier: string): boolean {
+  if (specifier.startsWith(".") || specifier.startsWith(INTERNAL_SCOPE)) {
+    return false;
+  }
   return FORBIDDEN_CLIPBOARD_PACKAGE_RE.test(specifier);
 }
 
