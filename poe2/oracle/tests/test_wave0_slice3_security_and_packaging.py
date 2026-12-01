@@ -705,3 +705,5 @@ def test_change_list_names_only_this_products_commits(tmp_path: Path) -> None:
     assert "own product change" in notes and "own installer change" in notes, notes
     assert "other product change" not in notes and "before the tag" not in notes, notes
     assert rt.change_list(None) == ""
+    with pytest.raises(SystemExit, match="nosuchtag"):
+        rt.change_list("nosuchtag", "HEAD", repo=repo)

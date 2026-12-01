@@ -45,21 +45,25 @@ SUMS_NAME = "SHA256SUMS.txt"
 SIG_NAME = "SHA256SUMS.txt.sig"
 _HERE = Path(__file__).resolve().parent
 # A release's change list covers this product only; the repository also holds the other game's product.
-PRODUCT_PATHS = ("poe1", "install.sh", "install.ps1", "bucket/pob.json")
+# The Scoop manifest is left out: its bump for a release lands after that release's tag.
+PRODUCT_PATHS = ("poe1", "install.sh", "install.ps1")
 
 
 def change_list(since: str | None, until: str = "HEAD", repo: Path = _HERE.parents[2]) -> str:
     """The `### Changes` section: this product's commits in `since..until`, newest first."""
     if not since:
         return ""
-    log = subprocess.run(
+    proc = subprocess.run(
         ["git", "log", "--no-merges", "--format=- %s (%h)", f"{since}..{until}", "--", *PRODUCT_PATHS],
         cwd=repo,
         capture_output=True,
         text=True,
         encoding="utf-8",
-        check=True,
-    ).stdout.strip()
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise SystemExit(f"git log {since}..{until} failed: {proc.stderr.strip()}")
+    log = proc.stdout.strip()
     return f"\n### Changes since {since}\n\n{log or '- No pob changes.'}\n"
 
 SIGNATURE_MODULE = _HERE.parent / "src" / "pob_cli" / "updater" / "signature.py"

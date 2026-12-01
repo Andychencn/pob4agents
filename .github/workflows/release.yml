@@ -627,10 +627,8 @@ jobs:
           set -euo pipefail
           # The previous release of this product bounds the change list; GitHub's generated notes
           # would mix in the other game's pull requests.
-          prev_tag="$(git tag -l 'v[0-9]*' --sort=-v:refname | awk -v cur="$TAG" 'found { print; exit } $0 == cur { found = 1 }' || true)"
-          if [ -z "$prev_tag" ]; then
-            prev_tag="$(git tag -l 'v[0-9]*' --sort=-v:refname | grep -vxF "$TAG" | head -n 1 || true)"
-          fi
+          # versionsort.suffix sorts v1.0.0-rc.1 below v1.0.0; the first tag of the product has no previous one.
+          prev_tag="$(git -c versionsort.suffix=- tag -l 'v[0-9]*' --sort=-v:refname | awk -v cur="$TAG" 'found { print; exit } $0 == cur { found = 1 }' || true)"
           python poe1/cli/packaging/release_tools.py notes --version "$VERSION" --since "$prev_tag" --until "$TAG" > "$RUNNER_TEMP/notes.md"
           state="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo none)"
           if [ "$state" = false ]; then
@@ -640,6 +638,7 @@ jobs:
             gh release view "$TAG" --json assets --jq '.assets[].name' | while read -r name; do
               [ -f "release-assets/$name" ] || gh release delete-asset "$TAG" "$name" --yes
             done
+            gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
           else
             pre=()
             if [ "$PRERELEASE" = true ]; then pre=(--prerelease); fi
