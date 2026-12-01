@@ -69,7 +69,20 @@ jobs:
           git fetch --no-tags --force origin main:refs/remotes/origin/main
           git fetch --tags --force origin
           git push "$GITCODE_REMOTE" refs/remotes/origin/main:refs/heads/main
-          git push --tags "$GITCODE_REMOTE"
+          # `git push --tags` fails the whole sync once any tag already exists on GitCode
+          # ("! [rejected] ... (already exists)"), so push only the tags it does not have yet.
+          # Existing tags are never overwritten or force-pushed.
+          git ls-remote --tags --refs "$GITCODE_REMOTE" | awk '{print $2}' | sort \
+            > "$RUNNER_TEMP/gitcode_tags.txt"
+          pushed=0
+          while IFS= read -r tag; do
+            if grep -qxF "refs/tags/$tag" "$RUNNER_TEMP/gitcode_tags.txt"; then
+              continue
+            fi
+            git push "$GITCODE_REMOTE" "refs/tags/$tag"
+            pushed=$((pushed + 1))
+          done < <(git tag)
+          echo "Pushed $pushed new tag(s) to GitCode."
 
       - name: Set up Python for release asset sync
         if: >-
