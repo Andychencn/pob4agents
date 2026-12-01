@@ -32,7 +32,7 @@ Each game's `AGENTS.md` lists the rest (fast gates, self-tests, parity, builds) 
 
 ## Repo-wide conventions
 
-- **Code budgets (no ignore pragmas):** source files `<= 650` lines and `<= 24,000` bytes (counted with CRLF); test files `<= 1,000` lines and `<= 38,000` bytes; functions `<= 200` lines. Split before the limit rather than raising it.
+- **Code budgets (no ignore pragmas):** source files `<= 650` lines and `<= 24,000` bytes (counted with CRLF), functions `<= 200` lines. PoE2 also holds test files to `<= 1,000` lines and `<= 38,000` bytes. Split before the limit rather than raising it.
 - **Hygiene:** never commit local machine paths (drive letters, user homes), scratch notes (`*_SPEC.md`, `*_PLAN.md`, `PROGRESS.md`), engine binaries, real player share codes, or cookies and tokens.
 - **Generated files** (lockfiles, `bucket/*.json`, generated tables and data) change only through their generator or package manager.
 - **Docs move with the code** in the same change. When a doc and the code disagree, the code wins.
