@@ -1,6 +1,6 @@
 # Documentation
 
-Everything about the PoE1 `pob` CLI beyond the top-level README lives here. When a doc and the code disagree, the code wins.
+Everything about the PoE1 `pob` CLI beyond its README lives here. When a doc and the code disagree, the code wins.
 
 ## Architecture & Contributor Guides
 
@@ -30,7 +30,7 @@ Plans written before or during a piece of work, in Chinese. They record why thin
 
 | File | Purpose |
 |---|---|
-| [../../README.md](../../README.md) / [../../README_EN.md](../../README_EN.md) | User docs: install, what an agent does with it, and the setup guide an agent follows |
+| [../README.md](../README.md) / [../README_EN.md](../README_EN.md) | User docs: install, what an agent does with it, and the setup guide an agent follows |
 | [../../CONTRIBUTING.md](../../CONTRIBUTING.md) | Where a new contributor starts: points to AGENTS.md, the architecture guide, the PR template and SECURITY.md |
 | [../../AGENTS.md](../../AGENTS.md) | Repo router for agents and people; `CLAUDE.md` imports it. The PoE1 guide is [../AGENTS.md](../AGENTS.md) |
 | [../cli/src/pob_cli/skill/SKILL.md](../cli/src/pob_cli/skill/SKILL.md) | PoE1 cross-harness agent skill (deployed by `pob setup`), with topic references in [../cli/src/pob_cli/skill/references/](../cli/src/pob_cli/skill/references/) |

@@ -10,6 +10,8 @@ Headless Path of Building CLIs for AI agents, one product per game. Each game is
 
 Each game's `AGENTS.md` holds its own rules, and `poe2/oracle/AGENTS.md` adds the oracle's. Read the one for the code you touch; this file holds only what is repo-wide.
 
+> **Installing or using a product?** Start at [poe1/README_EN.md](poe1/README_EN.md) or [poe2/README_EN.md](poe2/README_EN.md).
+>
 > **Analyzing a build as a user?** Use `pob` via [poe1/cli/src/pob_cli/skill/SKILL.md](poe1/cli/src/pob_cli/skill/SKILL.md) or `pob2` via [poe2/skill/SKILL.md](poe2/skill/SKILL.md); no need to read source.
 
 ## Gates

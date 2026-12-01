@@ -51,6 +51,8 @@ ROOT_ENTRIES = frozenset(
 
 PRODUCT_FILES = {
     "poe1": (
+        "README.md",
+        "README_EN.md",
         "AGENTS.md",
         "CLAUDE.md",
         "CHANGELOG.md",
@@ -60,6 +62,8 @@ PRODUCT_FILES = {
         "cli/NOTICES.md",
     ),
     "poe2": (
+        "README.md",
+        "README_EN.md",
         "AGENTS.md",
         "CLAUDE.md",
         "skill/SKILL.md",

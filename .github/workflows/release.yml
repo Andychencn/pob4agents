@@ -115,6 +115,8 @@ jobs:
               "poe1/cli/src/pob_cli/data/CHANGELOG.md",
               "README.md",
               "README_EN.md",
+              "poe1/README.md",
+              "poe1/README_EN.md",
               "SECURITY.md",
               "CONTRIBUTING.md",
               "AGENTS.md",

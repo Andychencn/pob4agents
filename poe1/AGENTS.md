@@ -39,6 +39,7 @@ Releases are cut by bumping `__version__` in `cli/src/pob_cli/__init__.py` and p
 - `cli/LICENSE` (the GPL text) and `cli/NOTICES.md` (third-party notices): inside the project so the wheel (`license-files`) and the frozen build both ship them.
 - `cli/src/pob_cli/skill/`: the agent skill (`SKILL.md`, `references/`). It lives in the package so the wheel and the frozen build ship it, and `pob setup` deploys that copy to `skills/pob` under `.claude`, `.agents` and `.dsh`.
 - `docs/`: [docs/README.md](docs/README.md) indexes the guides (`docs/guides/`) and design notes (`docs/design/`, historical, in Chinese).
+- `README.md` (Chinese), `README_EN.md`: user docs, including the setup guide an agent follows to install `pob`.
 - `CHANGELOG.md`: release notes, byte-identical to the packaged copy (`test_changelog.py`).
 - `examples/`: sample builds.
 - At the root, for PoE1: `install.ps1`, `install.sh` (one-line installers) and `bucket/pob.json` (the Scoop manifest, updated by `release.yml`). Workflows: `ci.yml` (PRs, engine-less), `engine-pr.yml`, `engine.yml` (real engine: nightly via `engine-nightly.yml`, on dispatch, as the release gate), `release.yml`.
@@ -55,7 +56,7 @@ Releases are cut by bumping `__version__` in `cli/src/pob_cli/__init__.py` and p
 - **Tests.** Unit tests run offline on fakes. Real-engine tests skip when no engine is found. With no `--min-passed/--max-skipped` flags, `check.py` picks floors for the machine and prints an INFO line; against a bootstrapped engine, pass the flags defined in `.github/workflows/engine.yml` (each OS skips the tests written for the other). Feature PRs and bugfixes never edit the ratchets in `engine.yml` or `engine-pr.yml`; they are raised once before a release, to avoid cross-PR merge collisions. Timing assertions scale with `POB_TEST_PERF_SLACK`.
 - **Chinese text.** The display language defaults to Simplified (`zh-CN`) and can be switched to Traditional (`zh-TW`) or English with `pob lang` / `POB_LANG`, while queries and slang are mostly Simplified. Compare Chinese labels only after `game_data.fold_han`, and fall back to the English name from `game_data.english_for_zh`. Keep `--json` fields English; localize only human output.
 - **Exit codes are a contract:** `1` for a bad request (including `pob trade` usage errors, same-slot `compare`/`borrow`/`tree diff`, and strict field-type or pre-run validation failures in `pob batch` and mutation RPCs), `5` for a daemon or engine fault with a clean `Error: ...` line, `0`..`6` for trade (`2` = no results, `3` = cookie required, `4` = rate-limited). Agents branch on them.
-- **Docs that move with a command or flag:** `docs/guides/commands.md`, both READMEs (`README.md` in Chinese, `README_EN.md`) and the skill's `SKILL.md` when it touches a recipe. A new doc goes into `docs/` and its index.
+- **Docs that move with a command or flag:** `docs/guides/commands.md`, both READMEs here (`README.md` in Chinese, `README_EN.md`) and the skill's `SKILL.md` when it touches a recipe. A new doc goes into `docs/` and its index.
 - **Signing keys.** `updater/signature.py`, `install.ps1` and `install.sh` each hold the release public keys; keep the three lists equal (`test_release_signature.py`). Source tarballs a build downloads are pinned by SHA-256.
 
 ## Commits
