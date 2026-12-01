@@ -92,12 +92,12 @@ describe("Gate 1 Loopback Daemon (serve, status, stop, auth, slots, protocol poi
     const env = { POB2_RUNTIME_DIR: runtimeDir, POB2_NO_CHANGELOG_NOTICE: "1" };
 
     try {
-      // 1. status --no-start when stopped returns structured alive=false
+      // 1. status --no-start when stopped returns structured alive=false and exits 5 (daemon stopped)
       const stoppedStatus = await captureCli(["status", "--no-start", "--json"], {
         runtimeDir,
         env,
       });
-      assert.equal(stoppedStatus.code, 0, stoppedStatus.stdout);
+      assert.equal(stoppedStatus.code, 5, stoppedStatus.stdout);
       const parsedStopped = DaemonStatusOutputSchema.parse(JSON.parse(stoppedStatus.stdout));
       assert.equal(parsedStopped.alive, false);
       assert.equal(parsedStopped.pid, null);

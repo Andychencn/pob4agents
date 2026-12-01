@@ -210,7 +210,7 @@ describe("#TG-TS1 bare inline guard and zero-echo --clipboard", () => {
 });
 
 describe("#TG-TS5 pob2 setup offline skill deployment", () => {
-  it("deploys skills/pob2/ (SKILL.md + references/*.md) to all 4 standard directories", async () => {
+  it("defaults to workspace-only (home untouched), deploys all 4 dirs on --all with .bak backup on differing global files", async () => {
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-setup-test-"));
     const workspaceDir = path.join(tmpRoot, "ws");
     const homeDir = path.join(tmpRoot, "home");
@@ -219,6 +219,7 @@ describe("#TG-TS5 pob2 setup offline skill deployment", () => {
     fs.mkdirSync(homeDir, { recursive: true });
 
     try {
+      // 1. Default setup is workspace-only (home dirs untouched)
       const res = await captureCli(["setup", "--workspace", workspaceDir, "--json"], {
         homeDir,
         runtimeDir,
@@ -228,10 +229,13 @@ describe("#TG-TS5 pob2 setup offline skill deployment", () => {
       const parsed: unknown = JSON.parse(res.stdout);
       assert.equal(Reflect.get(Object(parsed), "ok"), true);
       assert.equal(Reflect.get(Object(parsed), "game"), "poe2");
+      assert.equal(Reflect.get(Object(parsed), "ssotAssetsReady"), true);
 
-      const expectedDirs = [
+      const wsDirs = [
         path.join(workspaceDir, ".dsh", "skills", "pob2"),
         path.join(workspaceDir, ".agents", "skills", "pob2"),
+      ];
+      const homeDirs = [
         path.join(homeDir, ".dsh", "skills", "pob2"),
         path.join(homeDir, ".agents", "skills", "pob2"),
       ];
@@ -242,7 +246,41 @@ describe("#TG-TS5 pob2 setup offline skill deployment", () => {
         path.join("references", "trade-and-tablets.md"),
       ];
 
-      for (const dir of expectedDirs) {
+      for (const dir of wsDirs) {
+        for (const rel of expectedFiles) {
+          const full = path.join(dir, rel);
+          assert.ok(fs.existsSync(full), `expected deployed workspace skill file: ${full}`);
+          assert.ok(fs.readFileSync(full, "utf8").length > 20);
+        }
+      }
+      for (const dir of homeDirs) {
+        assert.equal(fs.existsSync(dir), false, `default setup must not touch global dir: ${dir}`);
+      }
+
+      // 2. Pre-seed a differing global SKILL.md, then run `setup --all` -> creates .bak backup
+      const existingGlobalSkill = path.join(homeDir, ".agents", "skills", "pob2", "SKILL.md");
+      fs.mkdirSync(path.dirname(existingGlobalSkill), { recursive: true });
+      fs.writeFileSync(existingGlobalSkill, "# custom user skill v0\n", "utf8");
+
+      const allRes = await captureCli(["setup", "--workspace", workspaceDir, "--all", "--json"], {
+        homeDir,
+        runtimeDir,
+        env: { POB2_RUNTIME_DIR: runtimeDir },
+      });
+      assert.equal(allRes.code, 0, allRes.stdout + allRes.stderr);
+      const allObj: unknown = JSON.parse(allRes.stdout);
+      const backedUp = Reflect.get(Object(allObj), "backedUpFiles");
+      assert.ok(Array.isArray(backedUp), "expected backedUpFiles array on --all overwrite");
+      assert.ok(
+        backedUp.includes(`${existingGlobalSkill}.bak`),
+        `missing backup in ${JSON.stringify(backedUp)}`,
+      );
+      assert.equal(
+        fs.readFileSync(`${existingGlobalSkill}.bak`, "utf8"),
+        "# custom user skill v0\n",
+      );
+
+      for (const dir of [...wsDirs, ...homeDirs]) {
         for (const rel of expectedFiles) {
           const full = path.join(dir, rel);
           assert.ok(fs.existsSync(full), `expected deployed skill file: ${full}`);

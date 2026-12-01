@@ -1,18 +1,141 @@
 import { performance } from "node:perf_hooks";
-import { AppError, EXIT_CODES, parseCsvTokens } from "@pob4agents/core";
+import { AppError, EXIT_CODES, foldHan, GAME_ID, parseCsvTokens } from "@pob4agents/core";
 import {
   compileStarterVendorRegex,
   compileWaystoneRegex,
   parseRealm,
   RELIC_R10_DISCLOSURE,
+  type Realm,
   reconstructRelicPlacements,
   type StarterCurrency,
   solveRelicPool,
+  type WaystoneBrickEntry,
+  type WaystoneBricksDoc,
 } from "@pob4agents/solvers";
 import { parseIntFlag, parseSubFlags } from "../args.js";
 import { loadRelicPoolDoc, loadWaystoneBricks } from "../data_loader.js";
 import { emitCommandOutput } from "../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
+
+const WAYSTONE_BRICK_ALIAS_FALLBACKS: Readonly<Record<string, readonly string[]>> = {
+  no_regen: ["无法回复", "无法再生", "不能回复", "不回", "無回", "cannot_regen", "no-regen"],
+  less_recovery: ["回复降低", "更少回复", "恢复率", "总降", "recovery", "less-recovery"],
+  minus_max_res: ["最大抗性", "抗性上限", "减最大抗", "减上限", "max_res", "max-res"],
+  ele_pen: ["元素穿透", "抗性穿透", "穿透", "ele-pen", "penetration"],
+  crit_multi: ["暴击伤害", "爆伤", "crit-multi", "crit"],
+  temporal_chains: ["时空锁链", "時空鎖鏈", "temp_chains", "temp-chains"],
+  ele_weakness: ["元素要害", "ele-weakness"],
+  extra_chaos: ["额外混沌", "混沌伤害", "extra-chaos"],
+  monster_speed: ["怪物速度", "攻速移速", "monster-speed"],
+  burning_ground: ["点燃地面", "燃烧地面", "burning-ground", "ignited_ground"],
+  shocked_ground: ["感电地面", "shocked-ground"],
+  chilled_ground: ["冰缓地面", "冰緩地面", "chilled-ground"],
+  ailment_threshold: ["异常门槛", "异常状态阈值", "異常門檻", "ailment-threshold"],
+  less_armour: ["更少护甲", "护甲总降", "less-armour", "less_armor"],
+  less_evasion: ["更少闪避", "闪避总降", "less-evasion"],
+  random_mods: ["随机词缀", "额外词缀", "random-mods"],
+  monster_stun_buildup: ["晕眩积累", "怪物晕眩积累", "眩晕积累", "stun_buildup", "stun-buildup"],
+  stun_buildup: ["晕眩积累", "怪物晕眩积累", "眩晕积累", "monster_stun_buildup", "stun"],
+  abyss_invulnerable: ["深渊", "深渊无伤", "深渊怪物无伤", "abyss", "abyss-invulnerable"],
+  abyss_no_damage: ["深渊", "深渊无伤", "深渊怪物无伤", "abyss-no-damage"],
+  monster_crit: ["怪物暴击", "暴击率", "monster-crit"],
+  armor_break: ["破甲", "护甲破坏", "armor-break"],
+  cooldown_recovery: ["冷却回复", "冷却恢复", "cooldown-recovery"],
+  enfeeble: ["衰弱", "衰弱诅咒"],
+  vulnerability: ["脆弱", "脆弱诅咒"],
+};
+
+function readEntryAliases(entry: WaystoneBrickEntry): readonly string[] {
+  const out = new Set<string>();
+  const rawAliases = Object.getOwnPropertyDescriptor(entry, "aliases")?.value;
+  if (Array.isArray(rawAliases)) {
+    for (const item of rawAliases) {
+      if (typeof item === "string" && item.trim().length > 0) {
+        out.add(item.trim());
+      }
+    }
+  }
+  for (const fallback of WAYSTONE_BRICK_ALIAS_FALLBACKS[entry.key] ?? []) {
+    out.add(fallback);
+  }
+  return [...out];
+}
+
+function getBrickRealmText(entry: WaystoneBrickEntry, realm: Realm): string {
+  if (realm === "cn") return entry.cn;
+  if (realm === "tw") return entry.tw;
+  return entry.intl;
+}
+
+function resolveWaystoneAvoidTokens(
+  tokens: readonly string[],
+  bricksDoc: WaystoneBricksDoc,
+): string[] {
+  const out: string[] = [];
+  for (const rawTok of tokens) {
+    const tok = rawTok.trim();
+    if (tok.length === 0) {
+      continue;
+    }
+    const low = tok.toLowerCase();
+    const folded = foldHan(low);
+    const exact = bricksDoc.bricks.find((b) => b.key.toLowerCase() === low);
+    if (exact !== undefined) {
+      out.push(exact.key);
+      continue;
+    }
+    const byAlias = bricksDoc.bricks.find((b) =>
+      readEntryAliases(b).some((al) => {
+        const alLow = al.toLowerCase();
+        return alLow === low || foldHan(alLow) === folded;
+      }),
+    );
+    if (byAlias !== undefined) {
+      out.push(byAlias.key);
+      continue;
+    }
+    const byText = bricksDoc.bricks.find((b) => {
+      const en = b.intl.toLowerCase();
+      const cn = foldHan(b.cn.toLowerCase());
+      const tw = foldHan(b.tw.toLowerCase());
+      return en.includes(low) || cn.includes(folded) || tw.includes(folded);
+    });
+    out.push(byText !== undefined ? byText.key : tok);
+  }
+  return out;
+}
+
+function emitWaystoneBrickList(
+  ctx: CliCommandContext,
+  bricksDoc: WaystoneBricksDoc,
+  realm: Realm,
+): number {
+  const bricks = bricksDoc.bricks.map((entry) => ({
+    key: entry.key,
+    statId: entry.statId,
+    text: getBrickRealmText(entry, realm),
+    intl: entry.intl,
+    tw: entry.tw,
+    cn: entry.cn,
+    aliases: readEntryAliases(entry),
+  }));
+  const payload = {
+    ok: true,
+    game: GAME_ID,
+    realm,
+    version: bricksDoc.version,
+    count: bricks.length,
+    bricks,
+  };
+  const lines = [
+    `### PoE2 Waystone Bricks (${bricks.length} keys | realm=${realm} | ${bricksDoc.version})`,
+    ...bricks.map(
+      (b) =>
+        `- \`${b.key}\`: ${b.text}${b.aliases.length > 0 ? ` (aliases: ${b.aliases.slice(0, 4).join(", ")})` : ""}`,
+    ),
+  ];
+  return emitCommandOutput(ctx, payload, lines.join("\n"));
+}
 
 function parseStarterCurrency(raw: string | undefined): StarterCurrency | undefined {
   if (raw === undefined) {
@@ -34,6 +157,7 @@ function handleRegexWaystone(ctx: CliCommandContext, args: readonly string[]): n
   const parsed = parseSubFlags(
     args,
     {
+      booleans: ["--list", "--list-bricks"],
       strings: [
         "--avoid",
         "--min-quant",
@@ -51,7 +175,17 @@ function handleRegexWaystone(ctx: CliCommandContext, args: readonly string[]): n
   if (!realmRes.ok) {
     throw realmRes.error;
   }
-  const avoidKeys = parseCsvTokens(parsed.strings.get("--avoid"));
+  const bricksDoc = loadWaystoneBricks({
+    bricksPath: parsed.strings.get("--bricks-file") ?? ctx.options.bricksPath,
+    cwd: ctx.cwd,
+    env: ctx.env,
+  });
+
+  if (parsed.booleans.get("--list") === true || parsed.booleans.get("--list-bricks") === true) {
+    return emitWaystoneBrickList(ctx, bricksDoc, realmRes.value);
+  }
+
+  const rawAvoidTokens = parseCsvTokens(parsed.strings.get("--avoid"));
   const minQuant = parseIntFlag(parsed.strings.get("--min-quant"), "--min-quant", { min: 0 });
   const minPack = parseIntFlag(parsed.strings.get("--min-pack"), "--min-pack", { min: 0 });
   const maxChars = parseIntFlag(parsed.strings.get("--max-chars"), "--max-chars", {
@@ -65,20 +199,19 @@ function handleRegexWaystone(ctx: CliCommandContext, args: readonly string[]): n
     { min: 1, max: 100_000 },
   );
 
-  if (avoidKeys.length === 0 && minQuant === undefined && minPack === undefined) {
+  if (rawAvoidTokens.length === 0 && minQuant === undefined && minPack === undefined) {
     throw new AppError(
       "POE2-INVALID-ARGS",
       "InvalidArgs",
-      "regex waystone requires --avoid <b1,b2,...> and/or --min-quant / --min-pack.",
-      { exitCode: EXIT_CODES.INVALID_ARGS },
+      "regex waystone requires --avoid <b1,b2,...>, --min-quant / --min-pack, or --list.",
+      {
+        exitCode: EXIT_CODES.INVALID_ARGS,
+        hint: "Run 'pob2 regex waystone --list --realm <intl|tw|cn>' to view all valid brick keys.",
+      },
     );
   }
 
-  const bricksDoc = loadWaystoneBricks({
-    bricksPath: parsed.strings.get("--bricks-file") ?? ctx.options.bricksPath,
-    cwd: ctx.cwd,
-    env: ctx.env,
-  });
+  const avoidKeys = resolveWaystoneAvoidTokens(rawAvoidTokens, bricksDoc);
 
   const t0 = performance.now();
   let res = compileWaystoneRegex({
@@ -90,7 +223,14 @@ function handleRegexWaystone(ctx: CliCommandContext, args: readonly string[]): n
     maxChars,
   });
   if (!res.ok) {
-    throw res.error;
+    throw new AppError(res.error.code, res.error.category, res.error.message, {
+      exitCode: res.error.exitCode,
+      hint:
+        res.error.hint ??
+        "Run 'pob2 regex waystone --list --realm <intl|tw|cn>' to inspect all valid brick keys and aliases.",
+      ...(res.error.details !== undefined ? { details: res.error.details } : {}),
+      cause: res.error,
+    });
   }
   if (benchIterations !== undefined && benchIterations > 1) {
     for (let i = 1; i < benchIterations; i += 1) {
@@ -296,8 +436,9 @@ export function registerRegexAndRelicCommands(registry: CliCommandRegistry): voi
       {
         name: "waystone",
         usage:
-          "--avoid <b1,b2,...> [--min-quant N] [--min-pack N] [--realm intl|tw|cn] [--bench-iterations N]",
-        summary: "Compile <=50-rune decoy-safe Waystone brick filter with exact gteIntRegex(N).",
+          "[--list|--list-bricks] [--avoid <b1,b2,...>] [--min-quant N] [--min-pack N] [--realm intl|tw|cn] [--bench-iterations N]",
+        summary:
+          "List brick keys or compile <=50-rune decoy-safe Waystone filter with exact gteIntRegex(N).",
       },
       {
         name: "starter",

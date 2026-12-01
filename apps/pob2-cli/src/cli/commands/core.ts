@@ -16,6 +16,7 @@ import { parseSubFlags } from "../args.js";
 import { executeChangelogCommand } from "../changelog.js";
 import { emitCommandOutput, emitPlainText } from "../output.js";
 import { handleSetupCommand } from "../setup.js";
+import { assertPackagedAssetsHealth, resolveEffectiveAssetsDir } from "../ssot_assets.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
 
 function handleVersionCommand(ctx: CliCommandContext): number {
@@ -162,18 +163,39 @@ function handleChangelogCommand(ctx: CliCommandContext): number {
 
 function handleAssetsCommand(ctx: CliCommandContext): number {
   parseSubFlags(ctx.subArgs, {}, "assets");
-  const assets = locatePoe2Assets({
+  const effectiveAssetsDir = resolveEffectiveAssetsDir({
     assetsDir: ctx.options.assetsDir,
+    cwd: ctx.cwd,
+    env: ctx.env,
+  });
+  const health = assertPackagedAssetsHealth({
+    assetsDir: effectiveAssetsDir,
+    metaDir: ctx.options.metaDir,
+    bricksPath: ctx.options.bricksPath,
+    cwd: ctx.cwd,
+    env: ctx.env,
+  });
+  const assets = locatePoe2Assets({
+    assetsDir: effectiveAssetsDir,
     startDir: ctx.cwd,
     env: ctx.env,
   });
   const md = [
-    `PoE2 SSOT Assets (source=${assets.source}):`,
+    `PoE2 SSOT Assets (source=${assets.source}, ssotAssetsReady=${String(health.ssotAssetsReady)}):`,
     `- Root: ${assets.assetsRoot}`,
     `- Lua: ${assets.luaDir}`,
     `- Data: ${assets.dataDir}`,
+    `- Trade2 Meta: ${health.groups.trade2Meta.path ?? "(missing)"}`,
   ].join("\n");
-  return emitCommandOutput(ctx, { ...assets }, md);
+  return emitCommandOutput(
+    ctx,
+    {
+      ...assets,
+      ssotAssetsReady: health.ssotAssetsReady,
+      assetsHealth: health,
+    },
+    md,
+  );
 }
 
 export function registerCoreCommands(registry: CliCommandRegistry): void {
@@ -223,8 +245,9 @@ export function registerCoreCommands(registry: CliCommandRegistry): void {
 
   registry.register({
     name: "setup",
-    summary: "Deploy bundled skills/pob2/ offline to workspace and global agent directories.",
-    usage: "[--workspace <dir>] [--global-only | --workspace-only] [--json]",
+    summary:
+      "Deploy bundled skills/pob2/ offline (workspace-only by default; pass --global or --all for home dirs).",
+    usage: "[--workspace <dir>] [--workspace-only | --global | --global-only | --all] [--json]",
     handler: handleSetupCommand,
   });
 }

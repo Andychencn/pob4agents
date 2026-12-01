@@ -15,9 +15,11 @@ import {
   resolveEngineRoot,
   setActiveLang,
 } from "@pob4agents/updater";
+import { resolveEffectiveAssetsDir, resolveSchemaErrorCode } from "../cli/ssot_assets.js";
 import { CpuWorkerPool } from "../workers/cpu_pool.js";
 import { registerAnalysisRpcHandlers } from "./handlers_analysis.js";
 import { registerRebalanceRuneRpcHandlers } from "./handlers_rebalance_rune.js";
+import { augmentPostLoadFixups, buildLoadFixupExtras, mergeUniqueWarnings } from "./load_fixups.js";
 import {
   removeDaemonStateIfOwned,
   resolveDaemonIdleSec,
@@ -57,9 +59,19 @@ function readOptionalBoolean(
   return typeof val === "boolean" ? val : undefined;
 }
 
+const BRIDGE_RPC_SLOT_EXEMPT_METHODS: ReadonlySet<string> = new Set([
+  "version",
+  "import_code",
+  "load_xml",
+  "new_build",
+  "set_locale",
+  "set_translate",
+]);
+
 export class DaemonManager implements DaemonRpcHost {
   readonly runtimeDir: string;
   readonly engineDir: string;
+  readonly assetsDir: string | undefined;
   readonly luaDir: string | undefined;
   readonly dataDir: string | undefined;
   readonly token: string;
@@ -88,6 +100,7 @@ export class DaemonManager implements DaemonRpcHost {
       options.engineDir ??
         resolveEngineRoot(this.runtimeDir, { env: this.env, platform: this.platform }),
     );
+    this.assetsDir = resolveEffectiveAssetsDir({ assetsDir: options.assetsDir, env: this.env });
     this.luaDir = options.luaDir !== undefined ? path.resolve(options.luaDir) : undefined;
     this.dataDir = options.dataDir !== undefined ? path.resolve(options.dataDir) : undefined;
     this.token = options.token;
@@ -116,6 +129,7 @@ export class DaemonManager implements DaemonRpcHost {
         clientOptions: {
           engineDir: this.engineDir,
           runtimeDir: this.runtimeDir,
+          assetsDir: this.assetsDir,
           luaDir: this.luaDir,
           dataDir: this.dataDir,
           env: this.env,
@@ -163,6 +177,39 @@ export class DaemonManager implements DaemonRpcHost {
 
   getSlotRecord(rawSlot?: string | null): DaemonSlotRecord {
     return this.ensureSlotRecord(rawSlot);
+  }
+
+  hasLoadedSlot(rawSlot?: string | null): boolean {
+    const slotName = normalizeSlotName(rawSlot);
+    const rec = this.slots.get(slotName);
+    if (rec !== undefined && rec.committedCode !== null) {
+      return true;
+    }
+    return (
+      this.bridgePool?.hasSlot(slotName) === true &&
+      this.bridgePool.getSlot(slotName).hasLoadedBuild
+    );
+  }
+
+  requireLoadedSlot(rawSlot?: string | null): DaemonSlotRecord {
+    const slotName = normalizeSlotName(rawSlot);
+    const rec = this.slots.get(slotName);
+    const clientLoaded =
+      this.bridgePool?.hasSlot(slotName) === true &&
+      this.bridgePool.getSlot(slotName).hasLoadedBuild;
+    if (!clientLoaded && (rec === undefined || rec.committedCode === null)) {
+      throw new AppError(
+        resolveSchemaErrorCode("POE2-NO-BUILD", "POE2-INVALID-ARGS"),
+        "InvalidArgs",
+        `Build slot '${slotName}' has no build loaded. Run 'pob2 load <source> --target ${slotName}' first.`,
+        {
+          exitCode: EXIT_CODES.INVALID_ARGS,
+          hint: `Load a PoE2 build into slot '${slotName}' first: pob2 load <source> --target ${slotName}`,
+          details: { slot: slotName, hasLoadedBuild: false },
+        },
+      );
+    }
+    return rec ?? this.ensureSlotRecord(slotName);
   }
 
   loadIntoSlot(params: Readonly<Record<string, unknown>>): Promise<Record<string, unknown>> {
@@ -324,20 +371,37 @@ export class DaemonManager implements DaemonRpcHost {
       : { ...parseBuildInfoFromXml(resolved.xml) };
     let notes = extractNotesFromXmlFallback(resolved.xml);
     let fixupWarnings: readonly string[] = [];
+    let loadExtras: Record<string, unknown> = {};
 
     if (this.bridgePool !== null) {
       await this.bridgePool.runOnSlot(target, async (client) => {
-        await client.call("import_code", { code: resolved.code, mode: "replace" });
+        const impRes = await client.call("import_code", { code: resolved.code, mode: "replace" });
         const fixups = await applyPostLoadFixups({
           call: (m, p) => client.call(m, p ?? {}),
           caps: client.getCaps(),
         });
-        fixupWarnings = fixups.warnings;
         notes = fixups.notes;
-        const info = await client.call("get_build_info", {});
-        buildInfo = info;
-        client.recordLoadedBuild(resolved.code, info);
+        buildInfo = await client.call("get_build_info", {});
+        const aug = await augmentPostLoadFixups({
+          resolvedXml: resolved.xml,
+          ascendClassName: readOptionalString(buildInfo, "ascendClassName") ?? "",
+          existingWarnings: fixups.warnings,
+          existingFixups: fixups.fixups,
+          callBridge: (m, p) => client.call(m, p ?? {}),
+        });
+        fixupWarnings = aug.fixupWarnings;
+        loadExtras = buildLoadFixupExtras(aug, impRes);
+        client.recordLoadedBuild(resolved.code, buildInfo);
       });
+    } else {
+      const aug = await augmentPostLoadFixups({
+        resolvedXml: resolved.xml,
+        ascendClassName: readOptionalString(buildInfo, "ascendClassName") ?? "",
+        existingWarnings: [],
+        existingFixups: [],
+      });
+      fixupWarnings = aug.fixupWarnings;
+      loadExtras = buildLoadFixupExtras(aug, null);
     }
 
     this.pushUndoSnapshot(rec);
@@ -346,7 +410,7 @@ export class DaemonManager implements DaemonRpcHost {
     rec.buildInfo = buildInfo;
     rec.rev += 1;
 
-    const allWarnings = [...resolved.warnings, ...fixupWarnings];
+    const allWarnings = mergeUniqueWarnings(resolved.warnings, fixupWarnings);
     return {
       ok: true,
       game: GAME_ID,
@@ -361,6 +425,7 @@ export class DaemonManager implements DaemonRpcHost {
       notes,
       importWarnings: resolved.warnings,
       fixupWarnings,
+      ...loadExtras,
       ...(allWarnings.length > 0 ? { warnings: allWarnings } : {}),
     };
   }
@@ -370,7 +435,7 @@ export class DaemonManager implements DaemonRpcHost {
     params: Readonly<Record<string, unknown>>,
   ): Promise<Record<string, unknown>> {
     const target = normalizeSlotName(readOptionalString(params, "target"));
-    const rec = this.ensureSlotRecord(target);
+    const rec = this.requireLoadedSlot(target);
     const fromStack = direction === "undo" ? rec.undoStack : rec.redoStack;
     const toStack = direction === "undo" ? rec.redoStack : rec.undoStack;
     const nextEntry = fromStack.pop();
@@ -448,14 +513,6 @@ export class DaemonManager implements DaemonRpcHost {
   private async handleBridgeRpc(
     params: Readonly<Record<string, unknown>>,
   ): Promise<Record<string, unknown>> {
-    if (this.bridgePool === null) {
-      throw new AppError(
-        "POE2-ENGINE-NOT-FOUND",
-        "EngineUnavailable",
-        `No valid PoB2 LuaJIT engine found at '${this.engineDir}'. Run 'pob2 bootstrap' first.`,
-        { exitCode: EXIT_CODES.ENGINE_UNAVAILABLE },
-      );
-    }
     const target = normalizeSlotName(readOptionalString(params, "target"));
     const method = readOptionalString(params, "method");
     if (method === undefined || method.trim().length === 0) {
@@ -464,6 +521,17 @@ export class DaemonManager implements DaemonRpcHost {
       });
     }
     validateRpcMethod(method);
+    if (!BRIDGE_RPC_SLOT_EXEMPT_METHODS.has(method)) {
+      this.requireLoadedSlot(target);
+    }
+    if (this.bridgePool === null) {
+      throw new AppError(
+        "POE2-ENGINE-NOT-FOUND",
+        "EngineUnavailable",
+        `No valid PoB2 LuaJIT engine found at '${this.engineDir}'. Run 'pob2 bootstrap' first.`,
+        { exitCode: EXIT_CODES.ENGINE_UNAVAILABLE },
+      );
+    }
     const rpcParams = isRecord(params.params) ? params.params : {};
     const result = await this.bridgePool.runOnSlot(target, (client) =>
       client.call(method, rpcParams),

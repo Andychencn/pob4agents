@@ -14,6 +14,7 @@ import { parseIntFlag, parseSubFlags } from "../args.js";
 import { loadRuneInstillCatalog, parseJsonOrFile } from "../data_loader.js";
 import { emitCommandOutput } from "../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
+import { extractOfflineFixGapsFromXml, loadOfflineBuildInput } from "./rebalance_xml.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -149,7 +150,7 @@ async function handleFixGapsCommand(ctx: CliCommandContext): Promise<number> {
     ctx.subArgs,
     {
       booleans: ["--apply"],
-      strings: ["--build-summary", "--target", "--overcap", "--chaos-target"],
+      strings: ["--build", "--build-summary", "--target", "--overcap", "--chaos-target"],
     },
     "fix-gaps",
   );
@@ -167,7 +168,76 @@ async function handleFixGapsCommand(ctx: CliCommandContext): Promise<number> {
       fallback: 0,
     }) ?? 0;
   const applyFlag = parsed.booleans.get("--apply") === true;
+  const buildFlagRaw = parsed.strings.get("--build");
   const buildSummaryRaw = parsed.strings.get("--build-summary");
+
+  if (buildFlagRaw !== undefined && buildSummaryRaw !== undefined) {
+    throw new AppError(
+      "POE2-INVALID-ARGS",
+      "InvalidArgs",
+      "Use either --build or --build-summary, not both.",
+      { exitCode: EXIT_CODES.INVALID_ARGS },
+    );
+  }
+
+  if (buildFlagRaw !== undefined) {
+    if (applyFlag) {
+      throw new AppError(
+        "POE2-INVALID-ARGS",
+        "InvalidArgs",
+        "`--apply` commits edits to the running daemon slot and cannot be combined with offline `--build`.",
+        { exitCode: EXIT_CODES.INVALID_ARGS },
+      );
+    }
+    const loaded = loadOfflineBuildInput(buildFlagRaw, ctx.cwd);
+    const catalog = loadRuneInstillCatalog({
+      assetsDir: ctx.options.assetsDir,
+      cwd: ctx.cwd,
+      env: ctx.env,
+    });
+    if (loaded.kind === "json") {
+      const rawDoc: unknown = JSON.parse(loaded.rawText);
+      const snap = statSnapshotFromBuildSummary(rawDoc);
+      const report = solveFixGaps({
+        current: snap,
+        bareNet: snap,
+        slots: [],
+        attrNodes: [],
+        catalog,
+        overcapTarget,
+        chaosTarget,
+      });
+      return emitCommandOutput(
+        ctx,
+        { ...report, evalMode: "offline_summary", sourceLabel: loaded.sourceLabel, applied: false },
+        formatFixGapsMarkdown(report),
+      );
+    }
+    const extracted = extractOfflineFixGapsFromXml(loaded.rawText, catalog);
+    const report = solveFixGaps({
+      current: extracted.snap,
+      bareNet: extracted.snap,
+      slots: extracted.slots,
+      attrNodes: [],
+      catalog,
+      overcapTarget,
+      chaosTarget,
+    });
+    const warnings = extracted.warning !== null ? [extracted.warning] : [];
+    return emitCommandOutput(
+      ctx,
+      {
+        ...report,
+        evalMode: "offline_xml",
+        baselineSource: extracted.baselineSource,
+        sourceLabel: loaded.sourceLabel,
+        equippedSlotCount: extracted.slots.length,
+        ...(warnings.length > 0 ? { warnings } : {}),
+        applied: false,
+      },
+      formatFixGapsMarkdown(report),
+    );
+  }
 
   if (buildSummaryRaw !== undefined) {
     if (applyFlag) {
@@ -305,7 +375,7 @@ export function registerRebalanceCommands(registry: CliCommandRegistry): void {
     summary:
       "5-stage zero-buy PoE2 attribute & resistance cap+overcap gap solver (never equalizes resists).",
     usage:
-      "[--build-summary <path|json>] [--target <slot>] [--overcap 20] [--chaos-target 0] [--apply]",
+      "[--build <xml|json>] [--build-summary <path|json>] [--target <slot>] [--overcap 20] [--chaos-target 0] [--apply]",
     handler: handleFixGapsCommand,
   });
 

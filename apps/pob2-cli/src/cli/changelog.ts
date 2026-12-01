@@ -15,6 +15,7 @@ import {
   parseSemverTuple,
 } from "@pob4agents/core";
 import { isRunningAsSea, locatePoe2Assets } from "@pob4agents/lua-bridge";
+import { resolveEffectiveAssetsDir, resolvePackagedSsotRoot } from "./ssot_assets.js";
 
 export const CHANGELOG_SEEN_FILENAME = "changelog_seen.txt";
 export const CHANGELOG_ASSET_FILENAME = "CHANGELOG.md";
@@ -139,6 +140,15 @@ function readSeaChangelogIfPresent(): string | null {
     // Asset not embedded or not running inside SEA.
   }
   if (isRunningAsSea()) {
+    const packagedSsot = resolvePackagedSsotRoot();
+    if (packagedSsot !== undefined) {
+      const ssotChangelog = readFileIfPresent(
+        path.join(packagedSsot, "data", CHANGELOG_ASSET_FILENAME),
+      );
+      if (ssotChangelog !== null) {
+        return ssotChangelog;
+      }
+    }
     return readFileIfPresent(
       path.join(path.dirname(process.execPath), "assets", CHANGELOG_ASSET_FILENAME),
     );
@@ -160,7 +170,7 @@ function readBundledChangelogMarkdownIfPresent(options: ChangelogEnvOptions = {}
   }
   try {
     const assets = locatePoe2Assets({
-      assetsDir: options.assetsDir,
+      assetsDir: resolveEffectiveAssetsDir({ assetsDir: options.assetsDir, env }),
       env,
     });
     return readFileIfPresent(path.join(assets.dataDir, CHANGELOG_ASSET_FILENAME));

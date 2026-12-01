@@ -12,14 +12,150 @@ const APP_ROOT = path.resolve(__dirname, "..");
 const REPO_ROOT = path.resolve(APP_ROOT, "..", "..");
 const SEA_DIST = path.join(APP_ROOT, "dist", "sea");
 const SEA_ASSETS_DIST = path.join(SEA_DIST, "assets");
+const SEA_SSOT_DIST = path.join(SEA_ASSETS_DIST, "ssot");
 const SEA_MANIFEST_PATH = path.join(APP_ROOT, "sea-assets.json");
 
-function loadDeclaredSkillRelPaths() {
+function loadSeaManifest() {
   const raw = JSON.parse(fs.readFileSync(SEA_MANIFEST_PATH, "utf8"));
   if (!raw || typeof raw !== "object" || !Array.isArray(raw.skills)) {
     throw new Error(`Invalid sea-assets.json manifest at ${SEA_MANIFEST_PATH}`);
   }
-  return raw.skills.filter((item) => typeof item === "string" && item.length > 0);
+  const skills = raw.skills.filter((item) => typeof item === "string" && item.length > 0);
+  const ssot = raw.ssot && typeof raw.ssot === "object" ? raw.ssot : {};
+  return { skills, ssot };
+}
+
+function copyFilteredDir(srcDir, destDir, predicate, recursive = false) {
+  if (!fs.existsSync(srcDir) || !fs.statSync(srcDir).isDirectory()) {
+    throw new Error(`Missing required SSOT source directory: ${srcDir}`);
+  }
+  fs.mkdirSync(destDir, { recursive: true });
+  const copied = [];
+  const entries = fs.readdirSync(srcDir, { withFileTypes: true });
+  entries.sort((a, b) => a.name.localeCompare(b.name));
+  for (const entry of entries) {
+    const srcAbs = path.join(srcDir, entry.name);
+    const destAbs = path.join(destDir, entry.name);
+    if (entry.isDirectory()) {
+      if (recursive) {
+        copied.push(...copyFilteredDir(srcAbs, destAbs, predicate, true));
+      }
+      continue;
+    }
+    if (entry.isFile() && predicate(entry.name)) {
+      fs.copyFileSync(srcAbs, destAbs);
+      copied.push(path.relative(SEA_SSOT_DIST, destAbs).replace(/\\/g, "/"));
+    }
+  }
+  return copied;
+}
+
+function stageSsotRuntimeAssets(ssotCfg) {
+  fs.mkdirSync(SEA_SSOT_DIST, { recursive: true });
+
+  // 1. Lua scripts: python/pob2_cli/src/pob2_cli/lua/*.lua -> dist/sea/assets/ssot/lua/
+  const luaRel = typeof ssotCfg.lua === "string" ? ssotCfg.lua : "python/pob2_cli/src/pob2_cli/lua";
+  const luaSrc = path.join(REPO_ROOT, ...luaRel.split("/"));
+  const luaDest = path.join(SEA_SSOT_DIST, "lua");
+  const luaFiles = copyFilteredDir(luaSrc, luaDest, (name) => name.toLowerCase().endsWith(".lua"));
+
+  // 2. Data files: python/pob2_cli/src/pob2_cli/data/*.{json,json.gz} + CHANGELOG.md -> dist/sea/assets/ssot/data/
+  const dataRel =
+    typeof ssotCfg.data === "string" ? ssotCfg.data : "python/pob2_cli/src/pob2_cli/data";
+  const dataSrc = path.join(REPO_ROOT, ...dataRel.split("/"));
+  const dataDest = path.join(SEA_SSOT_DIST, "data");
+  const dataFiles = copyFilteredDir(dataSrc, dataDest, (name) => {
+    const low = name.toLowerCase();
+    return low.endsWith(".json") || low.endsWith(".json.gz") || name === "CHANGELOG.md";
+  });
+
+  // 3. Trade2 metadata fixtures (including drifted_1_0/ subdir) -> dist/sea/assets/ssot/trade2_meta/
+  const metaRel =
+    typeof ssotCfg.trade2_meta === "string"
+      ? ssotCfg.trade2_meta
+      : "tools/data-pipeline/fixtures/trade2_meta";
+  const metaSrc = path.join(REPO_ROOT, ...metaRel.split("/"));
+  const metaDest = path.join(SEA_SSOT_DIST, "trade2_meta");
+  const metaFiles = copyFilteredDir(
+    metaSrc,
+    metaDest,
+    (name) => name.toLowerCase().endsWith(".json"),
+    true,
+  );
+
+  // 4. Workloads (relic_pool_45.json) & Builds (waystone_bricks.json) -> dist/sea/assets/ssot/{workloads,builds}/
+  const singleFileSpecs = Array.isArray(ssotCfg.files)
+    ? ssotCfg.files
+    : [
+        {
+          src: "tools/golden-parity/fixtures/workloads/relic_pool_45.json",
+          dest: "workloads/relic_pool_45.json",
+        },
+        {
+          src: "tools/golden-parity/fixtures/builds/waystone_bricks.json",
+          dest: "builds/waystone_bricks.json",
+        },
+      ];
+  const workloadAndBuildFiles = [];
+  for (const spec of singleFileSpecs) {
+    if (!spec || typeof spec.src !== "string" || typeof spec.dest !== "string") {
+      continue;
+    }
+    const srcAbs = path.join(REPO_ROOT, ...spec.src.split("/"));
+    if (!fs.existsSync(srcAbs) || !fs.statSync(srcAbs).isFile()) {
+      throw new Error(`Missing required SSOT fixture file: ${spec.src}`);
+    }
+    const destAbs = path.join(SEA_SSOT_DIST, ...spec.dest.split("/"));
+    fs.mkdirSync(path.dirname(destAbs), { recursive: true });
+    fs.copyFileSync(srcAbs, destAbs);
+    workloadAndBuildFiles.push(spec.dest);
+  }
+
+  // Mandatory post-staging completeness check across ALL 4 SSOT asset groups
+  const requiredStaged = [
+    "lua/headless_runner.lua",
+    "data/mechanics_facts.json",
+    "data/modsview_weights.json.gz",
+    "data/rune_instill_catalog.json.gz",
+    "data/poe2_en_bases.json.gz",
+    "data/poe2_craft_l10n.json.gz",
+    "data/CHANGELOG.md",
+    "trade2_meta/intl_leagues.json",
+    "trade2_meta/intl_items.json",
+    "trade2_meta/intl_stats.json",
+    "trade2_meta/tw_leagues.json",
+    "trade2_meta/tw_items.json",
+    "trade2_meta/tw_stats.json",
+    "trade2_meta/cn_leagues.json",
+    "trade2_meta/cn_items.json",
+    "trade2_meta/cn_stats.json",
+    "trade2_meta/drifted_1_0/intl_stats.json",
+    "workloads/relic_pool_45.json",
+    "builds/waystone_bricks.json",
+  ];
+  const missingStaged = requiredStaged.filter(
+    (rel) => !fs.existsSync(path.join(SEA_SSOT_DIST, ...rel.split("/"))),
+  );
+  if (
+    missingStaged.length > 0 ||
+    luaFiles.length === 0 ||
+    dataFiles.length === 0 ||
+    metaFiles.length === 0 ||
+    workloadAndBuildFiles.length < 2
+  ) {
+    throw new Error(
+      `Incomplete SEA SSOT asset staging under ${SEA_SSOT_DIST}; missing: ${missingStaged.join(", ") || "empty asset group"}`,
+    );
+  }
+
+  return {
+    lua: luaFiles.length,
+    data: dataFiles.length,
+    trade2Meta: metaFiles.length,
+    workloadsAndBuilds: workloadAndBuildFiles.length,
+    totalFiles:
+      luaFiles.length + dataFiles.length + metaFiles.length + workloadAndBuildFiles.length,
+  };
 }
 
 function stageSeaAssets() {
@@ -30,8 +166,8 @@ function stageSeaAssets() {
   const bundledFiles = [];
 
   // Stage and register repo-root skills/pob2/** SSOT (without copying into tracked folders)
-  const skillRelPaths = loadDeclaredSkillRelPaths();
-  for (const relPosix of skillRelPaths) {
+  const manifest = loadSeaManifest();
+  for (const relPosix of manifest.skills) {
     const srcAbs = path.join(REPO_ROOT, ...relPosix.split("/"));
     if (!fs.existsSync(srcAbs)) {
       throw new Error(`Missing repo-root SSOT skill asset: ${relPosix}`);
@@ -60,7 +196,10 @@ function stageSeaAssets() {
     bundledFiles.push("CHANGELOG.md");
   }
 
-  return { seaAssetsMap, bundledFiles };
+  // Stage ALL 4 runtime SSOT asset groups into dist/sea/assets/ssot/
+  const ssotSummary = stageSsotRuntimeAssets(manifest.ssot);
+
+  return { seaAssetsMap, bundledFiles, ssotSummary };
 }
 
 function locateKoffiNativeAddon() {
@@ -129,7 +268,7 @@ async function main() {
   const koffiDistPath = path.join(SEA_DIST, "koffi.node");
   fs.copyFileSync(koffiAddonSrc, koffiDistPath);
 
-  const { seaAssetsMap, bundledFiles } = stageSeaAssets();
+  const { seaAssetsMap, bundledFiles, ssotSummary } = stageSeaAssets();
 
   const seaBlobPath = path.join(SEA_DIST, "sea-prep.blob");
   const seaConfigPath = path.join(SEA_DIST, "sea-config.json");
@@ -173,7 +312,7 @@ async function main() {
   });
 
   process.stdout.write(
-    `${JSON.stringify({ ok: true, sea: true, probe, bundledAssets: bundledFiles, files }, null, 2)}\n`,
+    `${JSON.stringify({ ok: true, sea: true, probe, bundledAssets: bundledFiles, ssotAssets: ssotSummary, files }, null, 2)}\n`,
   );
 }
 

@@ -11,7 +11,30 @@ import {
 } from "./changelog.js";
 import { createDefaultCommandRegistry } from "./commands/index.js";
 import { emitCliError } from "./output.js";
+import { resolveSchemaErrorCode } from "./ssot_assets.js";
 import type { CliCommandContext, CliCommandRegistry, CliIo, CliRunOptions } from "./types.js";
+
+interface LegacyMigrationRule {
+  readonly ruleId: string;
+  readonly message: string;
+  readonly hint: string;
+  readonly equivalentCommand: string;
+}
+
+const LEGACY_TOP_LEVEL_MIGRATIONS: Readonly<Record<string, LegacyMigrationRule>> = {
+  uniques: {
+    ruleId: "POE2_CLI_UNIQUES_TO_ITEM_DB",
+    message: "Removed top-level command 'pob2 uniques'. Use 'pob2 item db --slot <Slot>' instead.",
+    hint: "Use 'pob2 item db --slot <Slot>' instead of removed 'pob2 uniques'.",
+    equivalentCommand: "pob2 item db --slot <Slot>",
+  },
+  "rank-instill": {
+    ruleId: "POE2_CLI_RANK_INSTILL_TO_INSTILL_RANK",
+    message: "Removed top-level command 'pob2 rank-instill'. Use 'pob2 instill rank ...' instead.",
+    hint: "Use 'pob2 instill rank ...' instead of removed 'pob2 rank-instill'.",
+    equivalentCommand: "pob2 instill rank",
+  },
+};
 
 export const CLI_VERSION = "0.1.0";
 
@@ -102,6 +125,20 @@ export async function runCli(
   try {
     const def = registry.get(effectiveCommand);
     if (def === undefined) {
+      const migration = LEGACY_TOP_LEVEL_MIGRATIONS[effectiveCommand.toLowerCase()];
+      if (migration !== undefined) {
+        throw new AppError(
+          resolveSchemaErrorCode("POE2-CLI-MIGRATION", "POE2-INVALID-ARGS"),
+          "InvalidArgs",
+          migration.message,
+          {
+            exitCode: EXIT_CODES.INVALID_ARGS,
+            hint: migration.hint,
+            equivalentCommand: migration.equivalentCommand,
+            ruleId: migration.ruleId,
+          },
+        );
+      }
       throw new AppError(
         "POE2-INVALID-ARGS",
         "InvalidArgs",
