@@ -93,6 +93,66 @@ describe("@pob4agents/analyzer — CoW what-if, #TG-TS3 POE2-NO-OP, #34-B4, #14 
     await assert.rejects(() => whatIfConfig(worker, { level: 92 }), assertNoOpError);
     await assert.rejects(() => whatIfTree(worker, { treeNode: 9999 }), assertNoOpError);
 
+    // P1-2: Duplicate equip of already-equipped item (including clipboard headers / Unique ID / CRLF) -> POE2-NO-OP!
+    const dupBowClipboard = [
+      "Item Class: Bow",
+      "Rarity: Rare",
+      "Doom Bow",
+      "Warmonger Bow",
+      "Unique ID: deadbeef0123456789",
+      "Item ID: 99",
+      "--------",
+      "Sockets: S S",
+      "Implicits: 1",
+      "--------",
+      "+25% to Critical Hit Chance",
+      "150% increased Physical Damage",
+      "+90 to Maximum Life",
+      "+35% to Fire Resistance",
+    ].join("\r\n");
+    await assert.rejects(
+      () => whatIfEquip(worker, { slot: "Weapon 1", itemText: dupBowClipboard }),
+      assertNoOpError,
+    );
+    // Unequip already-empty slot & same weaponSwap -> POE2-NO-OP!
+    await assert.rejects(() => whatIfEquip(worker, { unequipSlot: "Ring 1" }), assertNoOpError);
+    await assert.rejects(() => whatIfEquip(worker, { weaponSwap: false }), assertNoOpError);
+
+    // P1-2: Already-allocated tree node MUST reject with POE2-NO-OP and NEVER silently deallocate!
+    await assert.rejects(() => whatIfTree(worker, { treeNode: 10 }), assertNoOpError);
+    await assert.rejects(() => whatIfTree(worker, { addNodes: [10, 40] }), assertNoOpError);
+    await assert.rejects(() => whatIfTree(worker, { removeNodes: [998, 999] }), assertNoOpError);
+    await assert.rejects(() => whatIfTree(worker, { allocMode: 0 }), assertNoOpError);
+
+    // Explicit removal of an allocated node succeeds cleanly in CoW and restores afterwards.
+    const explicitRemove = await whatIfTree(worker, { treeNode: 40, treeAction: "remove" });
+    assert.equal(explicitRemove.applied, false);
+    assert.equal(explicitRemove.ops[0]?.noOp, false);
+    const signedRemove = await runWhatIf(worker, { tree: { tree_node: -40 } });
+    assert.equal(signedRemove.ops[0]?.noOp, false);
+
+    // P1-2: Same-state skill gem / config / customMods / apply -> POE2-NO-OP!
+    await assert.rejects(
+      () =>
+        whatIfSkill(worker, {
+          gemGroup: 1,
+          gemIndex: 1,
+          gemLevel: 20,
+          gemQuality: 16,
+          gemEnabled: true,
+        }),
+      assertNoOpError,
+    );
+    await assert.rejects(
+      () => whatIfConfig(worker, { configKey: "enemyIsBoss", configValue: "Pinnacle" }),
+      assertNoOpError,
+    );
+    await assert.rejects(() => whatIfConfig(worker, { customMods: "" }), assertNoOpError);
+    await assert.rejects(
+      () => whatIfApply(worker, { config: { level: 92 }, tree: { tree_node: 10 } }),
+      assertNoOpError,
+    );
+
     // Undo/redo history must remain 100% untouched after rejected no-ops!
     assert.equal(history.getDepths().undoDepth, 0);
     assert.equal(history.getRevision(), 0);

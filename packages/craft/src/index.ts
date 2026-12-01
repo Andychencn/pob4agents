@@ -220,6 +220,7 @@ export {
 
 export type {
   BasePoolInspectionReport,
+  CraftedSlotSummary,
   InspectedMod,
   ItemInspectionReport,
 } from "./item_inspector.js";

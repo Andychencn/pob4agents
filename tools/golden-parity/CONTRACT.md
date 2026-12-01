@@ -44,7 +44,7 @@ Error (emitted to stdout when `--json` is passed):
 }
 ```
 Normative contract error codes (`@pob4agents/schema` `ERROR_CODES`):
-- Core & guardrails: `POE2-CROSS-GAME-BLOCK`, `POE2-LEGACY-PATCH-BLOCK`, `POE2-INVALID-FIELD`, `POE2-INVALID-SECTION`, `POE2-INVALID-SLOT`, `POE2-UNKNOWN-BASE`, `POE2-UNKNOWN-TARGET`, `POE2-CRAFTED-SLOT-LIMIT`, `POE2-REMOVED-LEVER`, `POE2-RATE-LIMITED`, `POE2-OFFLINE-BLOCKED`, `POE2-DRIFT-CIRCUIT-BREAKER`.
+- Core & guardrails: `POE2-CROSS-GAME-BLOCK`, `POE2-LEGACY-PATCH-BLOCK`, `POE2-INVALID-FIELD`, `POE2-INVALID-SECTION`, `POE2-INVALID-SLOT`, `POE2-NO-BUILD`, `POE2-CLI-MIGRATION`, `POE2-UNKNOWN-BASE`, `POE2-UNKNOWN-TARGET`, `POE2-CRAFTED-SLOT-LIMIT`, `POE2-REMOVED-LEVER`, `POE2-RATE-LIMITED`, `POE2-OFFLINE-BLOCKED`, `POE2-DRIFT-CIRCUIT-BREAKER`.
 - Token-Guard (`#TG-TS1 ~ #TG-TS4`): `POE2-INPUT-TOO-LARGE`, `POE2-INVALID-CLIPBOARD`, `POE2-RUNTIME-DIR-PERMISSION`, `POE2-BOOTSTRAP-PRECHECK-FAILED`, `POE2-NO-OP`.
 - Security & protocol poison: `POE2-UNAUTHORIZED`, `POE2-CROSS-GAME-HEADER`, `POE2-COOKIE-LEAK-BLOCK`, `POE2-ZIP-BOMB`, `POE2-PROTOCOL-NUL-BYTE`, `POE2-PROTOCOL-MAX-DEPTH`.
 
@@ -66,11 +66,11 @@ Exit codes: `0` success; `1` usage / validation / field / cross-game / token-gua
 
 ### 3.3 Core Daemon Subcommands
 - `status [--no-start] --json`:
-  `{ok, game:"poe2", pid, alive, winLuaHost:true, stateFile, engineDir, main:{alive, hasLoadedBuild, buildInfo, hello}}`
+  `{ok, game:"poe2", pid, alive, winLuaHost:true, stateFile, engineDir, main:{alive, hasLoadedBuild, buildInfo, hello}}`. When `--no-start` is passed and the daemon is stopped (`alive: false`), emit the status payload AND exit with code `5` (`ENGINE_UNAVAILABLE` / `DAEMON_ERROR`, matching Python Oracle).
 - `load <xml-file-or-code> [--target main] --json`:
-  Reject PoE1 `<PathOfBuilding>` XML with exit `1` and `code: "POE2-CROSS-GAME-BLOCK"`. Accept `<PathOfBuilding2>` XML or share code; return `{ok, game:"poe2", loaded:true, target, sourceLabel, buildInfo}`.
+  Reject PoE1 `<PathOfBuilding>` XML with exit `1` and `code: "POE2-CROSS-GAME-BLOCK"`. Accept `<PathOfBuilding2>` XML or share code; return `{ok, game:"poe2", loaded:true, target, sourceLabel, buildInfo, warnings}`.
 - `summary [--target main] [--fields ...] --json`:
-  `{ok, game:"poe2", build:{level,classId,className,ascendClassName,treeVersion,points}, primaryDpsKey, primaryDps, totalEhp, life, spirit, offence, defence, warnings}`.
+  Reading an unloaded build slot (e.g. `summary --target nosuchslot`) MUST fail-fast with exit `1` and `code: "POE2-NO-BUILD"` without creating a phantom slot or returning a Lv1 default Ranger. For loaded slots, emit `{ok, game:"poe2", build:{level,classId,className,ascendClassName,treeVersion,points:{used,total,ascendancyUsed,ascUsed,...}}, primaryDpsKey, primaryDps, totalEhp, life, spirit, offence, defence, warnings}`.
   Golden reference values on sample build XML: `level=92`, `classId=9`, `className="Mercenary"`, `ascendClassName="Gemling Legionnaire"`, `treeVersion="0_5"`, `primaryDpsKey="CombinedDPS"`, `primaryDps≈123729.47` (`<= 0.1%` tolerance), `totalEhp≈10702.30`, `life=2409`, `spirit=160`, `FireResist=-10`, `ColdResist=4`, `LightningResist=-50`, `ChaosResist=75`.
 - `diagnose [--target main] [--overcap 15] [--chaos-floor 0] --json`:
   `{ok, game:"poe2", summary, audit:{resistances:{policy:"cap_plus_overcap_buffer_no_equalization", overcapTargetPct, elements, allElementalCapped, issues}, dehydration}, findings}`. Never equalize Fire/Cold/Lightning resists.
@@ -197,8 +197,10 @@ Applies to all Trade2 surfaces (`pob2 trade link|recommend|shopping-list|apprais
 ### 5.1 Commands
 ```text
 tablet regex --strategy <S> [--realm intl|tw|cn] [--bench-iterations N] [--offline] [--json] [--fields ...]
-regex waystone --avoid <b1,b2,...> [--min-quant N] [--min-pack N] [--realm intl|tw|cn] [--bench-iterations N] [--offline] [--json] [--fields ...]
+regex waystone (--avoid <b1,b2,...> | --list) [--min-quant N] [--min-pack N] [--realm intl|tw|cn] [--bench-iterations N] [--offline] [--json] [--fields ...]
 ```
+- `regex waystone --avoid` accepts case-insensitive English brick IDs, CN/TW/EN aliases (e.g. `最大抗性`, `无法回复`, `怪物晕眩积累`, `深渊无伤`), and unique localized text substrings against the expanded PoE2 `0.5.5` brick catalog. `--list` / `--list-bricks` prints all supported keys, localized strings, and aliases.
+- Negation block syntax MUST remain `"!a|b"` (`!` inside quotes), matching official PoE1/PoE2 stash search and `poe.re`.
 
 ### 5.2 Shared Greedy Set-Cover & `gteIntRegex(N)` Invariants
 1. **Universe**:
@@ -227,9 +229,9 @@ The Python Oracle (`python/pob2_cli`) is frozen for stability during Phase 1. Th
 |---|---|---|---|
 | **`#TG-TS1`** | `packages/core`, `packages/schema`, `apps/pob2-cli` | Python accepts arbitrarily long bare inline CLI strings until OS argv limits fail. TS rejects bare inline inputs `> 4,096` Unicode codepoints with `exit 1`. | `checkInlineInputGuard(raw)` rejects `> 4,096`-char bare strings (excluding `@file`, `http(s)://`, `-`, or existing local file paths) with `POE2-INPUT-TOO-LARGE` (`exit 1`) and **ZERO echo** of input text. Cross-platform zero-`.node` `--clipboard` lives **exclusively in `apps/pob2-cli`** (Windows `CREATE_NO_WINDOW`, macOS/Linux distinguishes empty clipboard vs sandbox permission denial, validates PoB2 share code / XML / WeGame / official URL in memory, **zero echo** of clipboard contents on any error or log). |
 | **`#TG-TS2`** | `packages/core`, `packages/updater`, `packages/schema` | Python may raise unhandled permission/URL parse errors or stall on dead mirrors. TS enforces structured fail-fast diagnostics and crash-proof redaction. | 1) Catch `EACCES`/`EPERM`/`WinError 5` on `%LOCALAPPDATA%` / POSIX data dir and emit `POE2-RUNTIME-DIR-PERMISSION` directing `POB2_RUNTIME_DIR=<workspace-writable-dir>`.<br>2) `pob2 bootstrap` runs a `<= 5s` connectivity precheck before manifest fetches; failures emit `POE2-BOOTSTRAP-PRECHECK-FAILED` directing `POB2_PROXY`, `POB2_SOURCE=gitcode`, `POB2_GITHUB_MIRROR`, or `--from-dir`, explicitly forbidding agent-written downloaders or forged SHA-1.<br>3) `redactSecrets(text)` / `redactUrlCredentials(text)` uses `try/catch` + regex (`://[^/@\s]+@` -> `://***@`, `POESESSID=[A-Za-z0-9]+` -> `POESESSID=<REDACTED>`) and **NEVER calls bare `new URL()`**, so malformed ports (`:notaport`, `:99999`) never throw `TypeError`. |
-| **`#TG-TS3`** | `packages/analyzer`, `packages/core`, `packages/schema` | Frozen Python still returns `rc=0` on some no-op `what-if` paths (e.g. `set_skill_weapon_set` with `noOp: true`). TS intentionally tightens ALL silent no-op mutations to `exit 1`. | `what-if` empty `ops`, empty `variants`, 0-match mod edits, and `noOp: true` mutations (including `set_skill_weapon_set`) fail-fast with `exit 1` and `code: "POE2-NO-OP"`. Valid read-only baseline queries remain `exit 0`. |
+| **`#TG-TS3`** | `packages/analyzer`, `packages/core`, `packages/schema` | Frozen Python still returns `rc=0` on some no-op `what-if` paths (e.g. `set_skill_weapon_set` with `noOp: true`). TS intentionally tightens ALL silent no-op mutations to `exit 1`. | `what-if` empty `ops`, empty `variants`, 0-match mod edits, duplicate `equip` of an already-equipped item (normalized text / canonical `BuildRaw()` equality), duplicate `tree` allocation of already-allocated nodes (never silently toggling into a deallocation cascade unless explicit remove was requested) or removal of unallocated nodes, same-state `skill` / `config` / `customMods` / `weaponSwap` / `allocMode` edits, and any `noOp: true` bridge result MUST fail-fast with `exit 1` and `code: "POE2-NO-OP"`. Valid read-only baseline queries (`inspectBaseline`) remain `exit 0`. |
 | **`#TG-TS4`** | `packages/core`, `apps/pob2-cli` | Frozen Python prints unbounded human-readable text. TS adds an in-memory text output safety valve. | Human-readable text `>= 48,000` Unicode codepoints emits bounded preview + guidance to narrow with `--fields`/`--section`/`--slot`; 3rd repeat `> 8,000` codepoints on the same `(rev, commandKey)` folds to summary. **Three absolute invariants**: (1) count Unicode codepoints strictly (never split UTF-8 bytes or UTF-16 surrogates); (2) **NEVER alter `--json` output**; (3) **NEVER write spill files to disk or `%LOCALAPPDATA%`**. |
-| **`#TG-TS5`** | `apps/pob2-cli`, `tools/arch-lint` | Phase 2 SEA bundling & `pob2 setup` (not in frozen Python). | `apps/pob2-cli/scripts/build-sea.mjs` bundles repo-root `skills/pob2/` (`SKILL.md` + `references/*.md`), verified by `tools/arch-lint` `asset-ssot` (zero Phase 1 false positives). `pob2 setup` deploys offline to `<workspace>/.dsh/skills`, `<workspace>/.agents/skills`, `~/.dsh/skills`, `~/.agents/skills`. |
+| **`#TG-TS5`** | `apps/pob2-cli`, `tools/arch-lint` | Phase 2 SEA bundling & `pob2 setup` (not in frozen Python). | `apps/pob2-cli/scripts/build-sea.mjs` bundles repo-root `skills/pob2/` (`SKILL.md` + `references/*.md`) plus all 4 SSOT asset groups under `assets/ssot/`, verified by `tools/arch-lint` `asset-ssot`. Default `pob2 setup --workspace <dir>` deploys workspace-only (`<workspace>/.dsh/skills/pob2`, `<workspace>/.agents/skills/pob2`), leaving `HOME`/`USERPROFILE` untouched; passing `--all` deploys all 4 workspace + global paths (backing up differing existing global files to `.bak`). |
 
 ---
 

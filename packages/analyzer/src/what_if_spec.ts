@@ -19,6 +19,9 @@ export interface WhatIfMutationSpec {
   readonly weaponSwap?: boolean | undefined;
   readonly allocMode?: number | undefined;
   readonly treeNode?: number | undefined;
+  readonly addNodes?: readonly number[] | undefined;
+  readonly removeNodes?: readonly number[] | undefined;
+  readonly treeAction?: "add" | "remove" | undefined;
   readonly anointPreview?: boolean | undefined;
   readonly attributeNode?: number | undefined;
   readonly attribute?: string | number | undefined;
@@ -70,6 +73,14 @@ const FLAT_KEY_MAP: Readonly<Record<string, string>> = {
   tree_node: "treeNode",
   treeNode: "treeNode",
   node: "treeNode",
+  add_nodes: "addNodes",
+  addNodes: "addNodes",
+  add: "addNodes",
+  remove_nodes: "removeNodes",
+  removeNodes: "removeNodes",
+  remove: "removeNodes",
+  tree_action: "treeAction",
+  treeAction: "treeAction",
   anoint_preview: "anointPreview",
   anointPreview: "anointPreview",
   isolated_node: "anointPreview",
@@ -120,6 +131,14 @@ const TREE_KEYS: ReadonlySet<string> = new Set([
   "tree_node",
   "treeNode",
   "node",
+  "add_nodes",
+  "addNodes",
+  "add",
+  "remove_nodes",
+  "removeNodes",
+  "remove",
+  "tree_action",
+  "treeAction",
   "alloc_mode",
   "allocMode",
   "anoint_preview",
@@ -315,8 +334,57 @@ function mergeNestedDomains(raw: Readonly<Record<string, unknown>>): {
 function readOptNum(rec: Readonly<Record<string, unknown>>, key: string): number | undefined {
   const v = rec[key];
   if (typeof v === "number" && Number.isFinite(v)) return Math.trunc(v);
-  if (typeof v === "string" && /^-?\d+$/.test(v.trim())) return Number.parseInt(v.trim(), 10);
+  if (typeof v === "string" && /^[+-]?\d+$/.test(v.trim())) return Number.parseInt(v.trim(), 10);
   return undefined;
+}
+
+function parseNodeIdList(raw: unknown, fieldName: string): number[] | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  const tokens: unknown[] = Array.isArray(raw)
+    ? raw
+    : typeof raw === "string"
+      ? raw
+          .split(",")
+          .map((s) => s.trim())
+          .filter((s) => s.length > 0)
+      : [raw];
+  if (tokens.length === 0) {
+    throw makeNoOpError(`Empty \`${fieldName}\` array provided to \`what-if\` (POE2-NO-OP).`);
+  }
+  const out: number[] = [];
+  for (const tok of tokens) {
+    let parsed: number | undefined;
+    if (typeof tok === "number" && Number.isFinite(tok)) {
+      parsed = Math.abs(Math.trunc(tok));
+    } else if (typeof tok === "string" && /^[+-]?\d+$/.test(tok.trim())) {
+      parsed = Math.abs(Number.parseInt(tok.trim(), 10));
+    }
+    if (parsed === undefined || parsed <= 0) {
+      throw new AppError(
+        "POE2-INVALID-ARGS",
+        "InvalidArgs",
+        `Invalid passive node ID ${JSON.stringify(tok)} in \`${fieldName}\`.`,
+        { exitCode: EXIT_CODES.INVALID_ARGS },
+      );
+    }
+    if (!out.includes(parsed)) {
+      out.push(parsed);
+    }
+  }
+  return out;
+}
+
+function readTreeAction(raw: unknown): "add" | "remove" | undefined {
+  if (typeof raw !== "string") return undefined;
+  const low = raw.trim().toLowerCase();
+  if (low === "add" || low === "alloc" || low === "allocate") return "add";
+  if (low === "remove" || low === "dealloc" || low === "deallocate") return "remove";
+  throw new AppError(
+    "POE2-INVALID-ARGS",
+    "InvalidArgs",
+    `Invalid \`treeAction\` ${JSON.stringify(raw)}; expected 'add' or 'remove'.`,
+    { exitCode: EXIT_CODES.INVALID_ARGS },
+  );
 }
 
 function readOptBool(rec: Readonly<Record<string, unknown>>, key: string): boolean | undefined {
@@ -403,6 +471,26 @@ export function normalizeWhatIfSpec(raw: Readonly<Record<string, unknown>>): Wha
       : undefined;
   const modEdits = flat.modEdits !== undefined ? parseModEdits(flat.modEdits) : undefined;
 
+  const rawTreeNode = readOptNum(flat, "treeNode");
+  let treeNode: number | undefined;
+  let treeAction = readTreeAction(flat.treeAction);
+  if (rawTreeNode !== undefined) {
+    if (rawTreeNode < 0) {
+      treeNode = Math.abs(rawTreeNode);
+      treeAction = treeAction ?? "remove";
+    } else if (rawTreeNode > 0) {
+      treeNode = rawTreeNode;
+    }
+  }
+  const addNodes =
+    typeof flat.addNodes === "boolean" ? undefined : parseNodeIdList(flat.addNodes, "addNodes");
+  let removeNodes: number[] | undefined;
+  if (flat.removeNodes === true) {
+    treeAction = "remove";
+  } else if (typeof flat.removeNodes !== "boolean") {
+    removeNodes = parseNodeIdList(flat.removeNodes, "removeNodes");
+  }
+
   const spec: WhatIfMutationSpec = {
     ...(readOptBool(flat, "apply") !== undefined ? { apply: readOptBool(flat, "apply") } : {}),
     ...(readOptNum(flat, "level") !== undefined ? { level: readOptNum(flat, "level") } : {}),
@@ -415,9 +503,10 @@ export function normalizeWhatIfSpec(raw: Readonly<Record<string, unknown>>): Wha
     ...(readOptNum(flat, "allocMode") !== undefined
       ? { allocMode: readOptNum(flat, "allocMode") }
       : {}),
-    ...(readOptNum(flat, "treeNode") !== undefined
-      ? { treeNode: readOptNum(flat, "treeNode") }
-      : {}),
+    ...(treeNode !== undefined ? { treeNode } : {}),
+    ...(addNodes !== undefined ? { addNodes } : {}),
+    ...(removeNodes !== undefined ? { removeNodes } : {}),
+    ...(treeAction !== undefined ? { treeAction } : {}),
     ...(readOptBool(flat, "anointPreview") !== undefined
       ? { anointPreview: readOptBool(flat, "anointPreview") }
       : {}),

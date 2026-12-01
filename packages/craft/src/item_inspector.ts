@@ -59,6 +59,12 @@ export interface InspectedMod {
   readonly weightConfidence: WeightConfidence;
 }
 
+export interface CraftedSlotSummary {
+  readonly count: number;
+  readonly max: 1;
+  readonly occupied: boolean;
+}
+
 export interface ItemInspectionReport {
   readonly game: "poe2";
   readonly patch: string;
@@ -82,6 +88,7 @@ export interface ItemInspectionReport {
   readonly suffixes: readonly InspectedMod[];
   readonly implicits: readonly string[];
   readonly craftedModCount: number;
+  readonly craftedSlot: CraftedSlotSummary;
   readonly desecratedModCount: number;
   readonly fracturedCraftedLocked: boolean;
   readonly isLegal055: boolean;
@@ -474,6 +481,11 @@ export function inspectItemText(
     suffixes,
     implicits,
     craftedModCount: craftedCount,
+    craftedSlot: {
+      count: craftedCount,
+      max: 1,
+      occupied: craftedCount >= 1,
+    },
     desecratedModCount: desecratedCount,
     fracturedCraftedLocked: fracCraftLocked,
     isLegal055: legalityIssues.length === 0,

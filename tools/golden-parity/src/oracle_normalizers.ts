@@ -52,6 +52,16 @@ export function normalizeCraftInspect(json: unknown): Record<string, unknown> | 
   const maxSuffixes =
     typeof json.maxSuffixes === "number" ? json.maxSuffixes : (slots?.maxSuffixes ?? null);
 
+  const craftedSlot = isRecord(json.craftedSlot) ? json.craftedSlot : null;
+  const craftedModCount =
+    typeof json.craftedModCount === "number"
+      ? json.craftedModCount
+      : typeof craftedSlot?.count === "number"
+        ? craftedSlot.count
+        : typeof craftedSlot?.used === "number"
+          ? craftedSlot.used
+          : null;
+
   const whittling = isRecord(json.whittlingPreview) ? json.whittlingPreview : null;
   const whittlingTargetIds =
     whittling !== null
@@ -77,6 +87,7 @@ export function normalizeCraftInspect(json: unknown): Record<string, unknown> | 
     maxSuffixes,
     openPrefixes,
     openSuffixes,
+    craftedModCount,
     isLegal055: json.isLegal055 ?? null,
     prefixes: asArray(json.prefixes)
       .map(projectModSummary)

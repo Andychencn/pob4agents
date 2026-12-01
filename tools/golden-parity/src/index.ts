@@ -11,6 +11,13 @@ export {
   validateWaystoneRegexOutput,
 } from "./comparator.js";
 export { runGatesVerification } from "./gates_runner.js";
+export {
+  runGate3WaystoneChineseCheck,
+  runStage3LiveWhatIfNoOpCheck,
+  runStage3NoBuildSlotCheck,
+  runStage3SetupCheck,
+  type Stage3SetupCheckResult,
+} from "./gates_stage3.js";
 export { runGtFixturesVerification } from "./gt_fixtures_runner.js";
 export {
   buildTargetEnv,

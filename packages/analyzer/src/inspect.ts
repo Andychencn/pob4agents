@@ -27,10 +27,15 @@ import {
   resolveWorkerPobVersion,
 } from "./worker_adapter.js";
 
+export type BuildSummaryPoints = BuildPoints & {
+  readonly ascUsed?: number | undefined;
+};
+
 export interface BuildSummaryResult extends VersionStampMeta {
   readonly ok: true;
   readonly game: "poe2";
-  readonly build: BuildInfo & {
+  readonly build: Omit<BuildInfo, "points"> & {
+    readonly points?: number | BuildSummaryPoints | undefined;
     readonly classNameZh?: string | undefined;
     readonly ascendClassNameZh?: string | undefined;
   };
@@ -140,7 +145,7 @@ function toCoreStatsRecord(raw: unknown): Record<string, number | string> {
   return out;
 }
 
-function parseBuildPoints(rawPts: unknown): BuildPoints | undefined {
+function parseBuildPoints(rawPts: unknown): BuildSummaryPoints | undefined {
   if (!isRecord(rawPts)) {
     return undefined;
   }
@@ -168,7 +173,7 @@ function parseBuildPoints(rawPts: unknown): BuildPoints | undefined {
   return {
     used,
     ...(total >= 0 ? { total } : {}),
-    ...(ascUsed >= 0 ? { ascendancyUsed: ascUsed } : {}),
+    ...(ascUsed >= 0 ? { ascendancyUsed: ascUsed, ascUsed } : {}),
     ...(ascTotal >= 0 ? { ascendancyTotal: ascTotal } : {}),
     ...(ws1 >= 0 ? { weaponSet1Used: ws1 } : {}),
     ...(ws2 >= 0 ? { weaponSet2Used: ws2 } : {}),

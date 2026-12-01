@@ -12,6 +12,7 @@ import {
   validateTabletRegexOutput,
   validateWaystoneRegexOutput,
 } from "../src/comparator.js";
+import { runStage3NoBuildSlotCheck, runStage3SetupCheck } from "../src/gates_stage3.js";
 import {
   buildTargetEnv,
   createTempWorkDir,
@@ -26,11 +27,13 @@ import {
   runCommandAsync,
   runCommandSync,
 } from "../src/oracle.js";
+import { normalizeCraftInspect } from "../src/oracle_normalizers.js";
 import { runParityCli, runParitySuite, verifyGoldenFixtures } from "../src/run_parity.js";
 import {
   DPS_TOLERANCE_RATIO,
   GOLDEN_PRIMARY_DPS,
   INTENTIONAL_TIGHTENING_RULES,
+  type ParityTarget,
 } from "../src/types.js";
 
 describe("golden-parity fixtures, comparator, and Oracle/TS wiring", () => {
@@ -402,6 +405,95 @@ describe("golden-parity fixtures, comparator, and Oracle/TS wiring", () => {
       );
       assert.equal(resolveGtFixturesDir(undefined, {}), null);
       assert.equal(resolveGtFixturesDir(undefined, { POB2_GT_FIXTURES_DIR: tmpDir }), tmpDir);
+    } finally {
+      removeDirSafe(tmpDir);
+    }
+  });
+
+  it("enforces Stage 3 setup (--all 4-dir + default workspace-only), POE2-NO-BUILD, and craftedSlot normalization", async () => {
+    const pyInspect = normalizeCraftInspect({
+      ok: true,
+      game: "poe2",
+      craftedSlot: { used: 1, limit: 1 },
+    });
+    const tsInspect = normalizeCraftInspect({
+      ok: true,
+      game: "poe2",
+      craftedModCount: 1,
+      craftedSlot: { count: 1, max: 1, occupied: true },
+    });
+    assert.equal(pyInspect?.craftedModCount, 1);
+    assert.equal(tsInspect?.craftedModCount, 1);
+
+    const paths = resolveParityPaths(discoverRepoRoot());
+    const tmpDir = createTempWorkDir("pob2-parity-s3-mock-");
+    try {
+      const fakeEngine = path.join(tmpDir, "engine");
+      fs.mkdirSync(path.join(fakeEngine, "PoE2"), { recursive: true });
+      fs.writeFileSync(path.join(fakeEngine, "PoE2", "lua51.dll"), "stub", "utf8");
+
+      const mockScript = path.join(tmpDir, "mock_cli.mjs");
+      fs.writeFileSync(
+        mockScript,
+        `import fs from "node:fs";
+import path from "node:path";
+const args = process.argv.slice(2);
+const cmd = args[0];
+if (cmd === "setup") {
+  const wsIdx = args.indexOf("--workspace");
+  const ws = wsIdx >= 0 ? args[wsIdx + 1] : process.cwd();
+  const isAll = args.includes("--all");
+  const home = process.env.HOME || process.env.USERPROFILE || "";
+  const dirs = [
+    path.join(ws, ".dsh", "skills", "pob2"),
+    path.join(ws, ".agents", "skills", "pob2"),
+  ];
+  if (isAll) {
+    dirs.push(path.join(home, ".dsh", "skills", "pob2"), path.join(home, ".agents", "skills", "pob2"));
+  }
+  for (const d of dirs) {
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, "SKILL.md"), "# mock", "utf8");
+  }
+  console.log(JSON.stringify({ ok: true, game: "poe2", targets: dirs.map((dir) => ({ dir })) }));
+  process.exit(0);
+}
+if (cmd === "summary") {
+  console.log(JSON.stringify({ ok: false, game: "poe2", code: "POE2-NO-BUILD", error: "Build slot has no build loaded" }));
+  process.exit(1);
+}
+if (cmd === "stop") {
+  console.log(JSON.stringify({ ok: true, game: "poe2", stopped: false }));
+  process.exit(0);
+}
+process.exit(1);
+`,
+        "utf8",
+      );
+
+      const mockCandidate: ParityTarget = {
+        id: "candidate",
+        label: "Mock Stage 3 CLI",
+        ready: true,
+        runtimeDir: path.join(tmpDir, "rt"),
+        env: buildTargetEnv(paths, path.join(tmpDir, "rt")),
+        buildCommand: (cliArgs) => ({ bin: process.execPath, args: [mockScript, ...cliArgs] }),
+      };
+
+      const setupRes = await runStage3SetupCheck(paths, mockCandidate);
+      assert.equal(setupRes.stage3CliDetected, true);
+      assert.equal(setupRes.check.passed, true, setupRes.check.detail);
+
+      const registered = new Map<string, Set<string>>([["summary", new Set()]]);
+      const noBuildRes = await runStage3NoBuildSlotCheck(
+        paths,
+        mockCandidate,
+        registered,
+        { engineDir: fakeEngine },
+        true,
+      );
+      assert.equal(noBuildRes.skipped, false);
+      assert.equal(noBuildRes.passed, true, noBuildRes.detail);
     } finally {
       removeDirSafe(tmpDir);
     }

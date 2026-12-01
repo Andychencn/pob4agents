@@ -149,6 +149,7 @@ export {
   type AllocatedTreeResult,
   type BuildConfigResult,
   type BuildNotesResult,
+  type BuildSummaryPoints,
   type BuildSummaryResult,
   buildSummary,
   type EquippedItemsResult,
@@ -315,6 +316,10 @@ export {
   whatIfSkill,
   whatIfTree,
 } from "./what_if.js";
+export {
+  normalizeCanonicalBuildRaw,
+  normalizeItemTextForCompare,
+} from "./what_if_helpers.js";
 
 // ============================================================================
 // #14 Anti-1.0 Special Jewel Radar & #23/#18 Buy-vs-Craft / Craft For-Slot

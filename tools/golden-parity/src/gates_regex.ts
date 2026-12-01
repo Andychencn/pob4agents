@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { validateTabletRegexOutput, validateWaystoneRegexOutput } from "./comparator.js";
+import { runGate3WaystoneChineseCheck } from "./gates_stage3.js";
 import { extractExplicitStats } from "./gates_tablet.js";
 import { runCommandAsync, runWithConcurrency } from "./oracle.js";
 import { isRecord, type ParityCheckRecord, type ParityPaths, type ParityTarget } from "./types.js";
@@ -204,5 +205,6 @@ export async function runGate3RegexChecks(
   return [
     await runGate3TabletRegex(paths, candidate),
     await runGate3WaystoneRegex(paths, candidate),
+    await runGate3WaystoneChineseCheck(paths, candidate),
   ];
 }

@@ -159,6 +159,7 @@ export function solveFixGaps(input: SolveFixGapsInput): FixGapsReport {
     before: input.current,
     bareNet: bare,
     afterEstimated: after,
+    afterVerified: after,
     resistanceAuditAfter: auditResistances(after, overcapTarget, chaosTarget),
     stage1: s1,
     stage2: s2,
