@@ -262,6 +262,8 @@ def test_skill_md_budget() -> None:
     lines = text.splitlines()
     assert len(lines) <= 160, f"SKILL.md has {len(lines)} lines (>160)"
     assert len(raw) <= 6500, f"SKILL.md is {len(raw)} bytes (>6500)"
+    crlf_len = len(text.replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-8"))
+    assert crlf_len <= 6500, f"SKILL.md CRLF size is {crlf_len} bytes (>6500)"
     assert all(len(ln) <= 220 for ln in lines), "SKILL.md has a line > 220 chars"
     assert lines[0].strip() == "---"
     end_fm = lines.index("---", 1)

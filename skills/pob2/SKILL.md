@@ -3,32 +3,32 @@ name: pob-poe2
 description: PoE2 (流放之路2/降临) headless PoB2 (`pob2`): diagnose, audit, what-if, craft, securable trade2, WeGame, Spirit/instill/rune. 精魂 护符 涂灌 符文 做装 市集 预兆 渎灵 神圣化 Waystone Charm Omen.
 ---
 
-# PoE2 0.5.5+ Headless PoB2 Skill (`pob24agents`, command `pob2`)
+# PoE2 0.5.5+ Headless PoB2 (`pob2`)
 
-> **MANDATORY INPUT RED LINE**: **严禁将聊天框贴入的长导出码原样复写进文件**或拼入超长命令行参数（烧爆上下文 / 触发 `WinError 206`）。
-> 长导出码请引导用户改贴分享链接（`pobb.in`/`poe2db.tw`/`poe.ninja/poe2`/`maxroll`/WeGame）或自行存为本地文件后再传路径（`pob2 load build.xml`）。
+> **RED LINE**: **严禁将聊天框贴入的长导出码原样复写进文件**或拼入超长命令行参数（防 `WinError 206`）。
+> 长码请让用户改贴链接（`pobb.in`/`poe2db.tw`/`poe.ninja/poe2`/`maxroll`/WeGame）或本地文件路径（`pob2 load build.xml`）。
 > 单件装备文本可用 `--file -`（stdin）；严禁回显原文或 Cookie。
 
-## 1. Provenance, Isolation & PoE2 Domain Iron Laws
-1. **Measured Numbers Only**: Every DPS, EHP, max-hit, resistance, Spirit, and craft odd MUST come from `pob2` output. Never guess from memory or apply PoE1 rules.
-2. **PoE2 `0.5.5+` Rule Boundaries (Never Confuse With PoE1)**:
+## 1. Provenance, Isolation & PoE2 Rules
+1. **Measured Only**: Every DPS, EHP, max-hit, res, Spirit, and craft odd MUST come from `pob2` output; never guess or apply PoE1 rules.
+2. **PoE2 `0.5.5+` Rules (Not PoE1)**:
    - **Defenses**: Armour BEFORE Ele Res; 50% base Block cap; Deflection; Chaos **2x** vs ES; Bleed & Poison bypass ES.
-   - **Conversion & Quality**: Two-step final-type conversion only (no multi-stage scaling); Quality = **1% MORE**.
-   - **Skills & Spirit**: `gemFamily` 1-copy per skill; normal supports stack while Lineage (`isLineage`) & global reservation supports are 1-copy; Meta Energy replaces fixed trigger ticks.
+   - **Conversion/Quality**: Two-step final-type conversion only (no multi-stage); Quality = **1% MORE**.
+   - **Skills/Spirit**: `gemFamily` 1-copy/skill; normal supports stack, Lineage (`isLineage`) & global reservation supports 1-copy; Meta Energy replaces fixed trigger ticks.
    - **Loadout**: Spirit pool (`Spirit - SpiritUnreserved`), `Charm 1..3`, Dual Weapon Sets (`allocMode 0|1|2`, `set1`/`set2`).
    - **Crafting**: Max **1 `Crafted` mod slot** (fractured occupies it; `Desecrated` max 1). No Scouring, Alteration, Homogenising Omens, or Recombinator. `Sanctified` scales `0.78x-1.22x`.
-3. **Ground Uncertain Mechanics**: Call `pob2 ground "<kw>"` (`<15ms`, daemon-free) first; tag unmodeled mechanics **`[PoB2未模拟]`** instead of guessing.
-4. **Resistance Iron Law (Cap + Overcap, Never Equalize)**: Target cap + overcap headroom (`--overcap 20`, `--chaos-floor`/`--chaos-target`). **Never equalize** Fire/Cold/Lightning ("禁止三抗配平").
-5. **Trade2 `securable` Lock**: All `pob2 trade` links/searches hard-lock Instant Buyout (`status.option="securable"`). Never In-Person whispers or `--status` overrides.
-6. **`POB2_*` Env Isolation**: Use `POB2_POESESSID` (`POB2_POE_COOKIE`), `POB2_PROXY`, `POB2_RUNTIME_DIR`, `POB2_GITHUB_MIRROR`, `POB2_SOURCE`. Never pass cookies via argv or print secrets.
+3. **Ground Mechanics**: Run `pob2 ground "<kw>"` (`<15ms`, daemon-free) first; tag unmodeled mechanics **`[PoB2未模拟]`**.
+4. **Resists (Cap + Overcap, Never Equalize)**: Use `--overcap 20`, `--chaos-floor`/`--chaos-target`. **Never equalize** Fire/Cold/Lightning ("禁止三抗配平").
+5. **Trade2 `securable` Lock**: `pob2 trade` hard-locks Instant Buyout (`status.option="securable"`); no In-Person whispers or `--status` overrides.
+6. **`POB2_*` Env**: `POB2_POESESSID` (`POB2_POE_COOKIE`), `POB2_PROXY`, `POB2_RUNTIME_DIR`, `POB2_GITHUB_MIRROR`, `POB2_SOURCE`. Never pass cookies in argv or print secrets.
 
 ## 2. Core Workflow & Command Index
 Workflow: `load`/`import` -> `diagnose`/`audit` -> `what-if`/solvers -> `--apply` (`undo`/`redo`) -> `export`.
 
 ### Build I/O & Inspection (`--section` / `--fields` on core reads)
 ```powershell
-pob2 load <source> [--target main|ref]                 # URL, WeGame, local XML/code file
-pob2 import <source> [--load] [--xml-out out.xml]      # Decode/convert (incl. CN WeGame)
+pob2 load <source> [--target main|ref]            # URL, WeGame, local XML/code
+pob2 import <source> [--load] [--xml-out out.xml] # Decode/convert (incl. WeGame)
 pob2 diagnose [--target main] [--overcap 20] [--chaos-floor 0] [--node-power] [--section S] [--fields F]
 pob2 summary [--target main] [--section S] [--fields F]
 pob2 audit [--target main] [--overcap 20] [--chaos-floor 0]
@@ -38,7 +38,7 @@ pob2 items [--slot S] | pob2 skills | pob2 tree | pob2 config | pob2 notes
 pob2 export [--xml] | pob2 ground "<kw>" [--category C] [--limit 10]
 ```
 
-### CoW Zero-Residue What-If (Rolls back by default; `--apply` persists; `undo`/`redo` reverts)
+### CoW What-If (Rolls back by default; `--apply` persists; `undo`/`redo` reverts)
 ```powershell
 pob2 what-if equip --slot S (--item-text T | --item-file f | --unequip) [--weapon-swap true|false] [--apply]
 pob2 what-if tree --tree-node <id> [--alloc-mode 0|1|2] [--isolated-node] [--attribute-node <id> --attribute str|dex|int] [--apply]
@@ -71,16 +71,13 @@ pob2 update [--check] [--mirror URL] | pob2 stop | pob2 help --brief
 ```
 
 ## 3. Slot Contract, Output & Exit Codes
-- **Build vs Gear Slots**: `--target SLUG` selects daemon build slot (`main`, `ref`; default `POB2_SLOT`/`main`).
-  `--slot SLOT` selects gear slot (`Weapon 1..2`, `Weapon 1..2 Swap`, `Helmet`, `Body Armour`, `Gloves`, `Boots`, `Amulet`, `Ring 1..3`, `Belt`, `Flask 1..2`, `Charm 1..3`).
-- **Crafting Goals**: Always use repeatable `--want` (NEVER `--target`).
-- **Output**: Markdown default; `--json` (`--compact`, `--out <file>`); `--section`/`--fields` fails fast on unknown paths (exit `1`).
-- **Exit Codes**:
-  - `0`: Success.
-  - `1`: Request, parameter, guardrail, or invalid-field error (`--json`: structured JSON stdout, empty stderr).
-  - `5`: Local daemon/LuaJIT fault (`pob2 status`; recover via `pob2 stop` or `pob2 bootstrap`).
+- **Build vs Gear**: `--target SLUG` = build slot (`main`, `ref`; default `POB2_SLOT`/`main`).
+  `--slot SLOT` = gear (`Weapon 1..2`, `Weapon 1..2 Swap`, `Helmet`, `Body Armour`, `Gloves`, `Boots`, `Amulet`, `Ring 1..3`, `Belt`, `Flask 1..2`, `Charm 1..3`).
+- **Craft Goals**: Repeatable `--want` (NEVER `--target`).
+- **Output**: Markdown default; `--json` (`--compact`, `--out <file>`); invalid `--section`/`--fields` exits `1`.
+- **Exit Codes**: `0` OK; `1` request/param/guardrail/field error (`--json`: JSON stdout, empty stderr); `5` daemon/LuaJIT fault (`pob2 status`, recover: `pob2 stop` / `pob2 bootstrap`).
 
-## 4. Deep Reference Guides (Load On Demand)
+## 4. Reference Guides (Load On Demand)
 - Build I/O, CoW `what-if`, solvers, CN GitCode install & `POB2_RUNTIME_DIR`: `references/audit-and-whatif.md`
 - `pob2 item` & `pob2 craft` flags, PoE2 `0.5.5+` legality & clipboard rules: `references/craft-and-items.md`
 - `pob2 trade` (`--ehp-weight`, `securable`, `POB2_POESESSID` auth & scope): `references/trade.md`
