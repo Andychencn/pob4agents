@@ -1,4 +1,38 @@
 import { z } from "zod";
+import {
+  CraftInspectOutputSchema,
+  CraftOddsOutputSchema,
+  CraftPlanOutputSchema,
+  FactCardSchema,
+  HallucinationWarningSchema,
+  StaleBaseWarningSchema,
+  WhatIfOutputSchema,
+} from "./craft.js";
+import {
+  DaemonStateFileSchema,
+  DaemonStatusOutputSchema,
+  DiagnoseOutputSchema,
+  LoadOutputSchema,
+  ResistanceAuditSchema,
+  StopOutputSchema,
+  SummaryOutputSchema,
+} from "./daemon.js";
+import { ErrorEnvelopeSchema } from "./envelope.js";
+import { CliErrorEnvelopeSchema } from "./error.js";
+import { DataFingerprintSchema, SchemaDriftReportSchema } from "./fingerprint.js";
+import {
+  TabletInspectOutputSchema,
+  TabletPlanInputSchema,
+  TabletPlanOutputSchema,
+  TabletRegexOutputSchema,
+  WaystoneRegexOutputSchema,
+} from "./tablet.js";
+import {
+  Trade2AuthContextSchema,
+  Trade2PriceResultSchema,
+  Trade2QueryBodySchema,
+  Trade2SearchOutputSchema,
+} from "./trade.js";
 
 export type JsonSchemaTarget = "draft-2020-12" | "draft-7";
 
@@ -20,4 +54,46 @@ export function toJsonSchema(
     throw new Error("Zod toJSONSchema did not return a JSON object");
   }
   return raw;
+}
+
+export const SCHEMA_REGISTRY = {
+  ErrorEnvelope: ErrorEnvelopeSchema,
+  CliErrorEnvelope: CliErrorEnvelopeSchema,
+  DataFingerprint: DataFingerprintSchema,
+  SchemaDriftReport: SchemaDriftReportSchema,
+  DaemonStateFile: DaemonStateFileSchema,
+  DaemonStatusOutput: DaemonStatusOutputSchema,
+  LoadOutput: LoadOutputSchema,
+  SummaryOutput: SummaryOutputSchema,
+  ResistanceAudit: ResistanceAuditSchema,
+  DiagnoseOutput: DiagnoseOutputSchema,
+  StopOutput: StopOutputSchema,
+  Trade2AuthContext: Trade2AuthContextSchema,
+  Trade2QueryBody: Trade2QueryBodySchema,
+  Trade2PriceResult: Trade2PriceResultSchema,
+  Trade2SearchOutput: Trade2SearchOutputSchema,
+  TabletPlanInput: TabletPlanInputSchema,
+  TabletPlanOutput: TabletPlanOutputSchema,
+  TabletInspectOutput: TabletInspectOutputSchema,
+  TabletRegexOutput: TabletRegexOutputSchema,
+  WaystoneRegexOutput: WaystoneRegexOutputSchema,
+  StaleBaseWarning: StaleBaseWarningSchema,
+  CraftInspectOutput: CraftInspectOutputSchema,
+  CraftOddsOutput: CraftOddsOutputSchema,
+  CraftPlanOutput: CraftPlanOutputSchema,
+  WhatIfOutput: WhatIfOutputSchema,
+  HallucinationWarning: HallucinationWarningSchema,
+  FactCard: FactCardSchema,
+} as const;
+
+export type SchemaRegistryName = keyof typeof SCHEMA_REGISTRY;
+
+export function exportAllJsonSchemas(
+  options: ToJsonSchemaOptions = {},
+): Record<string, Record<string, unknown>> {
+  const out: Record<string, Record<string, unknown>> = {};
+  for (const [name, schema] of Object.entries(SCHEMA_REGISTRY)) {
+    out[name] = toJsonSchema(schema, options);
+  }
+  return out;
 }

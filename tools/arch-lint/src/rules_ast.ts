@@ -3,6 +3,7 @@ import path from "node:path";
 import ts from "typescript";
 import {
   extractInternalPackageName,
+  isClipboardPackageSpecifier,
   isInternalDependencyAllowed,
   isIsomorphicWorkspace,
   isKoffiOwnerWorkspace,
@@ -31,14 +32,39 @@ const BARE_NODE_BUILTINS: ReadonlySet<string> = new Set([
   "module",
   "stream",
   "util",
+  "zlib",
 ]);
 
+/**
+ * Node builtins allowed ONLY inside `test/**` of isomorphic packages for test runner &
+ * offline fixture loading (NEVER allowed in `src/**`; `node:os`, `node:child_process`,
+ * and `koffi` remain forbidden even in `test/**`).
+ */
 const ALLOWED_TEST_HARNESS_IMPORTS: ReadonlySet<string> = new Set([
   "node:test",
   "node:assert",
   "node:assert/strict",
   "assert",
   "assert/strict",
+  "node:fs",
+  "node:fs/promises",
+  "node:path",
+  "node:url",
+  "node:zlib",
+  "node:util",
+]);
+
+const FORBIDDEN_ISOMORPHIC_GLOBALS: ReadonlySet<string> = new Set([
+  "process",
+  "Buffer",
+  "__dirname",
+  "__filename",
+]);
+
+const FORBIDDEN_GLOBAL_THIS_PROPS: ReadonlySet<string> = new Set([
+  "process",
+  "Buffer",
+  "navigator",
 ]);
 
 const FORBIDDEN_TS_DIRECTIVE_RE = /@ts-(?:ignore|expect-error)\b/;
@@ -112,6 +138,48 @@ function describeFunctionNode(node: ts.FunctionLikeDeclaration): string {
     return parent.name.text;
   }
   return "<anonymous>";
+}
+
+function isNonReferenceIdentifier(node: ts.Identifier): boolean {
+  const parent = node.parent;
+  if (ts.isPropertyAccessExpression(parent) && parent.name === node) {
+    return true;
+  }
+  if (ts.isPropertyAssignment(parent) && parent.name === node) {
+    return true;
+  }
+  if (
+    (ts.isPropertySignature(parent) ||
+      ts.isMethodSignature(parent) ||
+      ts.isMethodDeclaration(parent) ||
+      ts.isGetAccessorDeclaration(parent) ||
+      ts.isSetAccessorDeclaration(parent) ||
+      ts.isPropertyDeclaration(parent) ||
+      ts.isEnumMember(parent) ||
+      ts.isParameter(parent) ||
+      ts.isVariableDeclaration(parent) ||
+      ts.isFunctionDeclaration(parent) ||
+      ts.isClassDeclaration(parent) ||
+      ts.isInterfaceDeclaration(parent) ||
+      ts.isTypeAliasDeclaration(parent) ||
+      ts.isTypeParameterDeclaration(parent) ||
+      ts.isBindingElement(parent)) &&
+    parent.name === node
+  ) {
+    return true;
+  }
+  if (ts.isLabeledStatement(parent) && parent.label === node) {
+    return true;
+  }
+  if (
+    ts.isImportSpecifier(parent) ||
+    ts.isImportClause(parent) ||
+    ts.isNamespaceImport(parent) ||
+    ts.isExportSpecifier(parent)
+  ) {
+    return true;
+  }
+  return false;
 }
 
 function collectImports(sf: ts.SourceFile): ExtractedImport[] {
@@ -246,6 +314,14 @@ function checkImportRules(
           message: `Isomorphic package '${ownerWs.name}' must not import '${spec}'.`,
           fix: "Keep L0/L1 pure isomorphic packages free of native FFI modules.",
         });
+      } else if (isClipboardPackageSpecifier(spec)) {
+        violations.push({
+          rule: "isomorphic",
+          file: relPosixPath,
+          line: imp.line,
+          message: `Isomorphic package '${ownerWs.name}' must not import clipboard module '${spec}'.`,
+          fix: "Keep OS clipboard access strictly inside apps/pob2-cli.",
+        });
       } else if (isNodeBuiltinSpecifier(spec)) {
         const allowedInTest = isTest && ALLOWED_TEST_HARNESS_IMPORTS.has(spec);
         if (!allowedInTest) {
@@ -305,6 +381,7 @@ export function checkCodeFileAst(
   const violations: ArchViolation[] = [];
   const isTs = isTypeScriptFile(relPosixPath);
   const isTest = isTestFilePath(relPosixPath);
+  const enforceIsomorphicGlobals = ownerWs !== null && isIsomorphicWorkspace(ownerWs) && !isTest;
   const scriptKind = isTs ? ts.ScriptKind.TS : ts.ScriptKind.JS;
   const sf = ts.createSourceFile(absPath, text, ts.ScriptTarget.Latest, true, scriptKind);
 
@@ -343,8 +420,44 @@ export function checkCodeFileAst(
     violations.push(...checkForbiddenComments(sf, text, relPosixPath));
   }
 
-  // Rule 4 (type-safety AST) & Rule 5 (function length budget)
+  // Rule 2 (isomorphic globals in src/), Rule 4 (type-safety AST) & Rule 5 (function length budget)
   function visit(node: ts.Node): void {
+    if (enforceIsomorphicGlobals && ownerWs !== null) {
+      if (
+        ts.isIdentifier(node) &&
+        FORBIDDEN_ISOMORPHIC_GLOBALS.has(node.text) &&
+        !isNonReferenceIdentifier(node)
+      ) {
+        violations.push({
+          rule: "isomorphic",
+          file: relPosixPath,
+          line: getLineNumber(sf, node.getStart(sf)),
+          message: `Isomorphic package '${ownerWs.name}' src/ must not reference Node/OS global '${node.text}'.`,
+          fix: "Keep packages/{schema,core,craft,solvers}/src free of process/Buffer/__dirname/__filename globals.",
+        });
+      } else if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression)) {
+        const objName = node.expression.text;
+        const propName = node.name.text;
+        if (objName === "navigator" && propName === "clipboard") {
+          violations.push({
+            rule: "isomorphic",
+            file: relPosixPath,
+            line: getLineNumber(sf, node.getStart(sf)),
+            message: `Isomorphic package '${ownerWs.name}' src/ must not access 'navigator.clipboard'.`,
+            fix: "Keep clipboard access strictly inside apps/pob2-cli.",
+          });
+        } else if (objName === "globalThis" && FORBIDDEN_GLOBAL_THIS_PROPS.has(propName)) {
+          violations.push({
+            rule: "isomorphic",
+            file: relPosixPath,
+            line: getLineNumber(sf, node.getStart(sf)),
+            message: `Isomorphic package '${ownerWs.name}' src/ must not access 'globalThis.${propName}'.`,
+            fix: "Inject platform capabilities via @pob4agents/core interfaces instead of reading host globals.",
+          });
+        }
+      }
+    }
+
     if (isTs) {
       if (node.kind === ts.SyntaxKind.AnyKeyword) {
         violations.push({

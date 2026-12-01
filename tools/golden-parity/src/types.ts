@@ -51,10 +51,55 @@ export interface NumericTolerance {
   readonly rel?: number;
 }
 
+export type TighteningId = "TG-TS1" | "TG-TS2" | "TG-TS3" | "TG-TS4" | "TG-TS5";
+
+/**
+ * Declares an intentional TS hardening contract (`#TG-TS1 ~ #TG-TS5`) where the TypeScript
+ * CLI is expected to tighten behavior (e.g. `exit 1` with a structured error code) compared
+ * against the frozen Python Oracle (`rc=0`), so parity verifies the tightened invariant
+ * instead of failing with a false `exit_code_mismatch`.
+ */
+export interface IntentionalTighteningRule {
+  readonly id: TighteningId;
+  readonly oracleExitCode: number;
+  readonly candidateExitCode: number;
+  readonly expectedCandidateCodes: readonly string[];
+  readonly requireZeroEchoOf?: string;
+  readonly description: string;
+}
+
+export const INTENTIONAL_TIGHTENING_RULES = {
+  TG_TS1_INLINE_INPUT_GUARD: {
+    id: "TG-TS1",
+    oracleExitCode: 0,
+    candidateExitCode: 1,
+    expectedCandidateCodes: ["POE2-INPUT-TOO-LARGE"],
+    description:
+      "Reject >4,096-char bare inline CLI inputs with POE2-INPUT-TOO-LARGE (exit 1) and zero input echo.",
+  },
+  TG_TS2_SANDBOX_AND_PRECHECK: {
+    id: "TG-TS2",
+    oracleExitCode: 0,
+    candidateExitCode: 1,
+    expectedCandidateCodes: ["POE2-RUNTIME-DIR-PERMISSION", "POE2-BOOTSTRAP-PRECHECK-FAILED"],
+    description:
+      "Emit structured POB2_RUNTIME_DIR permission escape guidance or 5s bootstrap precheck failure.",
+  },
+  TG_TS3_NO_OP_FAIL_FAST: {
+    id: "TG-TS3",
+    oracleExitCode: 0,
+    candidateExitCode: 1,
+    expectedCandidateCodes: ["POE2-NO-OP"],
+    description:
+      "Fail-fast exit 1 (POE2-NO-OP) on silent no-op what-if mutations such as empty ops or set_skill_weapon_set noOp:true.",
+  },
+} as const satisfies Readonly<Record<string, IntentionalTighteningRule>>;
+
 export interface CompareOptions {
   readonly ignoreKeys?: ReadonlySet<string>;
   readonly defaultNumericAbsTol?: number;
   readonly pathTolerances?: Readonly<Record<string, NumericTolerance>>;
+  readonly intentionalTightening?: IntentionalTighteningRule;
 }
 
 export interface ParityDiff {
@@ -65,7 +110,8 @@ export interface ParityDiff {
     | "type_mismatch"
     | "value_mismatch"
     | "array_length_mismatch"
-    | "exit_code_mismatch";
+    | "exit_code_mismatch"
+    | "tightening_violation";
   readonly oracleValue: unknown;
   readonly candidateValue: unknown;
   readonly detail: string;
@@ -74,6 +120,7 @@ export interface ParityDiff {
 export interface ParityComparisonResult {
   readonly passed: boolean;
   readonly diffs: readonly ParityDiff[];
+  readonly tighteningApplied?: TighteningId;
 }
 
 export interface ParityCheckRecord {

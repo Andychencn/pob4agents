@@ -31,6 +31,8 @@ export {
   DEFAULT_VOLATILE_KEYS,
   DPS_TOLERANCE_RATIO,
   GOLDEN_PRIMARY_DPS,
+  INTENTIONAL_TIGHTENING_RULES,
+  type IntentionalTighteningRule,
   type NumericTolerance,
   type ParityCheckRecord,
   type ParityComparisonResult,
@@ -39,4 +41,5 @@ export {
   type ParitySuiteReport,
   type ParityTarget,
   type ParityTrackId,
+  type TighteningId,
 } from "./types.js";

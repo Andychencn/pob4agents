@@ -23,6 +23,12 @@ const DEP_SECTIONS = [
 
 const INTERNAL_SCOPE = "@pob4agents/";
 const LAYER_PACKAGE_SET: ReadonlySet<string> = new Set(Object.keys(PACKAGE_DAG_ALLOWLIST));
+const FORBIDDEN_CLIPBOARD_PACKAGE_RE =
+  /(?:^|\/)(?:clipboard|clipboardy|copy-paste|node-clipboard|pbcopy|xclip|wl-clipboard)/i;
+
+export function isClipboardPackageSpecifier(specifier: string): boolean {
+  return FORBIDDEN_CLIPBOARD_PACKAGE_RE.test(specifier);
+}
 
 function extractDepNames(manifest: Record<string, unknown>, section: string): string[] {
   const block = manifest[section];
@@ -291,6 +297,16 @@ export function checkWorkspaceManifests(workspaces: readonly WorkspacePackage[])
             line: findLineForJsonKey(ws.manifestText, dep),
             message: `Isomorphic package '${ws.name}' must not depend on 'koffi'.`,
             fix: "Remove 'koffi' from package.json.",
+          });
+        }
+
+        if (isClipboardPackageSpecifier(dep) && isIsomorphicWorkspace(ws)) {
+          violations.push({
+            rule: "isomorphic",
+            file: ws.manifestRelPath,
+            line: findLineForJsonKey(ws.manifestText, dep),
+            message: `Isomorphic package '${ws.name}' must not depend on clipboard package '${dep}'.`,
+            fix: "Keep OS clipboard access strictly inside apps/pob2-cli with zero native .node deps.",
           });
         }
 

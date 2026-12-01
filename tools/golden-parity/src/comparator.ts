@@ -170,12 +170,78 @@ export function compareJsonValues(
   return { passed: diffs.length === 0, diffs };
 }
 
+function extractCandidateErrorCode(json: unknown): string | null {
+  if (!isRecord(json)) {
+    return null;
+  }
+  if (typeof json.code === "string" && json.code.length > 0) {
+    return json.code;
+  }
+  if (isRecord(json.error) && typeof json.error.code === "string" && json.error.code.length > 0) {
+    return json.error.code;
+  }
+  return null;
+}
+
 export function compareCommandResults(
   oracle: CommandRunResult,
   candidate: CommandRunResult,
   options: CompareOptions = {},
 ): ParityComparisonResult {
   const diffs: ParityDiff[] = [];
+
+  if (options.intentionalTightening !== undefined) {
+    const rule = options.intentionalTightening;
+    if (candidate.exitCode !== rule.candidateExitCode) {
+      diffs.push({
+        path: "$exitCode",
+        kind: "tightening_violation",
+        oracleValue: oracle.exitCode,
+        candidateValue: candidate.exitCode,
+        detail: `[${rule.id}] Intentional tightening requires candidate exitCode=${rule.candidateExitCode}, received ${candidate.exitCode}.`,
+      });
+    }
+    const envErrors = validateEnvelope(candidate.json, false);
+    for (const errMsg of envErrors) {
+      diffs.push({
+        path: "$envelope",
+        kind: "tightening_violation",
+        oracleValue: oracle.json,
+        candidateValue: candidate.json,
+        detail: `[${rule.id}] Candidate error envelope invalid: ${errMsg}`,
+      });
+    }
+    const actualCode = extractCandidateErrorCode(candidate.json);
+    if (actualCode === null || !rule.expectedCandidateCodes.includes(actualCode)) {
+      diffs.push({
+        path: "$.code",
+        kind: "tightening_violation",
+        oracleValue: rule.expectedCandidateCodes,
+        candidateValue: actualCode,
+        detail: `[${rule.id}] Expected candidate error code in [${rule.expectedCandidateCodes.join(", ")}], received '${String(actualCode)}'.`,
+      });
+    }
+    if (
+      rule.requireZeroEchoOf !== undefined &&
+      rule.requireZeroEchoOf.length > 0 &&
+      (candidate.stdout.includes(rule.requireZeroEchoOf) ||
+        candidate.stderr.includes(rule.requireZeroEchoOf))
+    ) {
+      diffs.push({
+        path: "$output",
+        kind: "tightening_violation",
+        oracleValue: "zero-echo",
+        candidateValue: "echo-detected",
+        detail: `[${rule.id}] Candidate echoed forbidden input substring in stdout/stderr.`,
+      });
+    }
+    return {
+      passed: diffs.length === 0,
+      diffs,
+      tighteningApplied: rule.id,
+    };
+  }
+
   if (oracle.exitCode !== candidate.exitCode) {
     diffs.push({
       path: "$exitCode",

@@ -83,7 +83,7 @@ export function verifyGoldenFixtures(paths: ParityPaths): ParityCheckRecord[] {
     });
   }
 
-  // 3. Workloads: craft_cases.json (3 cases), relic_pool_45.json (45 relics + exact dyadic density), chaos_payloads.json (20 cases)
+  // 3. Workloads: craft_cases.json (3 cases), relic_pool_45.json (45 relics + exact dyadic density), chaos_payloads.json (23 cases incl. #TG-TS1/#TG-TS2)
   try {
     const craftDoc = readJson(paths.craftCasesPath);
     const relicDoc = readJson(paths.relicPoolPath);
@@ -106,16 +106,37 @@ export function verifyGoldenFixtures(paths: ParityPaths): ParityCheckRecord[] {
       }
     }
 
+    const chaosById = new Map<string, Record<string, unknown>>();
+    for (const entry of chaosCases) {
+      if (isRecord(entry) && typeof entry.id === "string") {
+        chaosById.set(entry.id, entry);
+      }
+    }
+    const c21Payload = chaosById.get("C21")?.payload;
+    const c22Payload = chaosById.get("C22")?.payload;
+    const c23Payload = chaosById.get("C23")?.payload;
+    const tgCasesOk =
+      isRecord(c21Payload) &&
+      typeof c21Payload.rawProxyUrl === "string" &&
+      c21Payload.rawProxyUrl.includes(":notaport") &&
+      isRecord(c22Payload) &&
+      typeof c22Payload.rawProxyUrl === "string" &&
+      c22Payload.rawProxyUrl.includes(":99999") &&
+      isRecord(c23Payload) &&
+      typeof c23Payload.inlineInput === "string" &&
+      [...c23Payload.inlineInput].length > 4096;
+
     const ok =
       craftCases.length === 3 &&
       relics.length === 45 &&
       badDyadic.length === 0 &&
-      chaosCases.length === 20;
+      chaosCases.length >= 23 &&
+      tgCasesOk;
     checks.push({
       name: "fixtures.workloads",
       passed: ok,
       skipped: false,
-      detail: `craftCases=${craftCases.length}, relics=${relics.length}, badDyadic=${badDyadic.length}, chaosCases=${chaosCases.length}`,
+      detail: `craftCases=${craftCases.length}, relics=${relics.length}, badDyadic=${badDyadic.length}, chaosCases=${chaosCases.length}, tgCasesOk=${tgCasesOk}`,
       diffs: [],
     });
   } catch (err) {

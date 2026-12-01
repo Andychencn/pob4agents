@@ -19,7 +19,11 @@ import {
   runCommandSync,
 } from "../src/oracle.js";
 import { runParityCli, runParitySuite, verifyGoldenFixtures } from "../src/run_parity.js";
-import { DPS_TOLERANCE_RATIO, GOLDEN_PRIMARY_DPS } from "../src/types.js";
+import {
+  DPS_TOLERANCE_RATIO,
+  GOLDEN_PRIMARY_DPS,
+  INTENTIONAL_TIGHTENING_RULES,
+} from "../src/types.js";
 
 describe("golden-parity fixtures, comparator, and Oracle/TS wiring", () => {
   it("verifies all offline golden fixtures, manifests, workloads, and SSOT links", () => {
@@ -219,5 +223,91 @@ describe("golden-parity fixtures, comparator, and Oracle/TS wiring", () => {
     const badCmp = compareCommandResults(mockOracleRes, mismatchCand);
     assert.equal(badCmp.passed, false);
     assert.ok(badCmp.diffs.some((d) => d.kind === "exit_code_mismatch"));
+  });
+
+  it("supports Intentional Tightening (#TG-TS1/#TG-TS3) without false exit_code_mismatch failures", () => {
+    const oracleNoOp = {
+      exitCode: 0,
+      stdout: JSON.stringify({ ok: true, game: "poe2", noOp: true }),
+      stderr: "",
+      elapsedMs: 1,
+      json: { ok: true, game: "poe2", noOp: true },
+      jsonError: null,
+      spawnError: null,
+    };
+    const candNoOpTightened = {
+      exitCode: 1,
+      stdout: JSON.stringify({
+        ok: false,
+        game: "poe2",
+        errorKind: "NoOp",
+        code: "POE2-NO-OP",
+        error: "what-if mutation was a no-op",
+      }),
+      stderr: "",
+      elapsedMs: 1,
+      json: {
+        ok: false,
+        game: "poe2",
+        errorKind: "NoOp",
+        code: "POE2-NO-OP",
+        error: "what-if mutation was a no-op",
+      },
+      jsonError: null,
+      spawnError: null,
+    };
+
+    const tightenedPass = compareCommandResults(oracleNoOp, candNoOpTightened, {
+      intentionalTightening: INTENTIONAL_TIGHTENING_RULES.TG_TS3_NO_OP_FAIL_FAST,
+    });
+    assert.equal(tightenedPass.passed, true, JSON.stringify(tightenedPass.diffs));
+    assert.equal(tightenedPass.tighteningApplied, "TG-TS3");
+
+    const untightenedFail = compareCommandResults(oracleNoOp, oracleNoOp, {
+      intentionalTightening: INTENTIONAL_TIGHTENING_RULES.TG_TS3_NO_OP_FAIL_FAST,
+    });
+    assert.equal(untightenedFail.passed, false);
+    assert.ok(untightenedFail.diffs.some((d) => d.kind === "tightening_violation"));
+
+    const sentinel = "POB2_CHAOS_C23_INLINE_SENTINEL_DO_NOT_ECHO";
+    const candZeroEcho = {
+      exitCode: 1,
+      stdout: JSON.stringify({
+        ok: false,
+        game: "poe2",
+        code: "POE2-INPUT-TOO-LARGE",
+        error: "Inline input exceeds 4096 chars",
+      }),
+      stderr: "",
+      elapsedMs: 1,
+      json: {
+        ok: false,
+        game: "poe2",
+        code: "POE2-INPUT-TOO-LARGE",
+        error: "Inline input exceeds 4096 chars",
+      },
+      jsonError: null,
+      spawnError: null,
+    };
+    const zeroEchoPass = compareCommandResults(oracleNoOp, candZeroEcho, {
+      intentionalTightening: {
+        ...INTENTIONAL_TIGHTENING_RULES.TG_TS1_INLINE_INPUT_GUARD,
+        requireZeroEchoOf: sentinel,
+      },
+    });
+    assert.equal(zeroEchoPass.passed, true, JSON.stringify(zeroEchoPass.diffs));
+
+    const leakyEcho = {
+      ...candZeroEcho,
+      stderr: `rejected ${sentinel}`,
+    };
+    const zeroEchoFail = compareCommandResults(oracleNoOp, leakyEcho, {
+      intentionalTightening: {
+        ...INTENTIONAL_TIGHTENING_RULES.TG_TS1_INLINE_INPUT_GUARD,
+        requireZeroEchoOf: sentinel,
+      },
+    });
+    assert.equal(zeroEchoFail.passed, false);
+    assert.ok(zeroEchoFail.diffs.some((d) => d.kind === "tightening_violation"));
   });
 });

@@ -131,12 +131,12 @@ Both Python Oracle and TypeScript CLI daemons expose the same loopback RPC inter
 ## S4 · Dirty Schema, `1.0` Polymorphic Drift & Protocol Poison (`ChaosDriftTorture`) {#s4-chaos-drift}
 
 ### S4.1 Fixture & Output Schema
-- Fixture: `<repo>/tools/golden-parity/fixtures/workloads/chaos_payloads.json` (20 cases: 6 `dkjson_quirk`, 8 `schema_drift_1_0`, 6 `protocol_poison`).
+- Fixture: `<repo>/tools/golden-parity/fixtures/workloads/chaos_payloads.json` (23 cases: 6 `dkjson_quirk`, 8 `schema_drift_1_0`, 6 `protocol_poison`, 3 `token_guard` cases `C21..C23`).
 - Validator output per case:
   `{id, outcome: "normalize_ok"|"reject_structured", errorPath: string|null, code: string|null, normalized: object|null}`.
-- Hard limits: `MAX_JSON_DEPTH = 32`, `MAX_SHARE_DECOMPRESSED_BYTES = 1048576` (1 MiB), `MAX_DECLARED_HEADER_BYTES = 67108864` (64 MiB), `ALLOWED_CN_COOKIE_HOSTS = {"poe.game.qq.com", "127.0.0.1", "localhost"}`.
+- Hard limits: `MAX_JSON_DEPTH = 32`, `MAX_SHARE_DECOMPRESSED_BYTES = 1048576` (1 MiB), `MAX_DECLARED_HEADER_BYTES = 67108864` (64 MiB), `MAX_INLINE_INPUT_CHARS = 4096`, `ALLOWED_CN_COOKIE_HOSTS = {"poe.game.qq.com", "127.0.0.1", "localhost"}`.
 
-### S4.2 Normative 20-Case Expected Matrix
+### S4.2 Normative 23-Case Expected Matrix
 | ID | Group | Kind | Expected Outcome | Expected Error Code | Expected Error Path |
 |---|---|---|---|---|---|
 | `C01` | `dkjson_quirk` | `lua_summary` | `normalize_ok` | `null` | `null` |
@@ -159,3 +159,6 @@ Both Python Oracle and TypeScript CLI daemons expose the same loopback RPC inter
 | `C18` | `protocol_poison` | `trade2_meta` | `reject_structured` | `POE2-COOKIE-LEAK-BLOCK` | `http.redirectLocation` |
 | `C19` | `protocol_poison` | `tablet_event` | `reject_structured` | `POE2-PROTOCOL-NUL-BYTE` | `event.rawText` |
 | `C20` | `protocol_poison` | `trade2_meta` | `reject_structured` | `POE2-PROTOCOL-MAX-DEPTH` | `query.depth` |
+| `C21` | `token_guard_tg_ts2` | `proxy_redaction` | `normalize_ok` | `null` | `null` |
+| `C22` | `token_guard_tg_ts2` | `proxy_redaction` | `normalize_ok` | `null` | `null` |
+| `C23` | `token_guard_tg_ts1` | `inline_input_guard` | `reject_structured` | `POE2-INPUT-TOO-LARGE` | `cli.inlineInput` |

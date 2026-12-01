@@ -269,6 +269,147 @@ describe("arch-lint all 7 rules", () => {
     );
   });
 
+  it("Rule 2 (isomorphic): bans clipboard/child_process/OS globals in src/ while allowing fixture harness imports in test/", () => {
+    withTempWorkspace(
+      {
+        "packages/core/package.json": makeManifest("@pob4agents/core", {
+          clipboardy: "4.0.0",
+        }),
+        "packages/core/src/bad_globals.ts": [
+          'import cp from "node:child_process";',
+          'import clip from "clipboardy";',
+          "export const env = process.env;",
+          "export const buf = Buffer.from('a');",
+          "export const dir = __dirname;",
+          "export const nav = navigator.clipboard;",
+          "export const refs = [cp, clip];",
+          "",
+        ].join("\n"),
+        "packages/craft/package.json": makeManifest("@pob4agents/craft"),
+        "packages/craft/src/clean.ts":
+          "export const ok = (processName: string) => ({ process: processName });\n",
+        "packages/craft/test/fixtures_ok.test.ts": [
+          'import assert from "node:assert/strict";',
+          'import fs from "node:fs";',
+          'import path from "node:path";',
+          'import { describe, it } from "node:test";',
+          'import { fileURLToPath } from "node:url";',
+          'import zlib from "node:zlib";',
+          'describe("ok", () => { it("loads", () => { assert.ok(fs && path && fileURLToPath && zlib); }); });',
+          "",
+        ].join("\n"),
+        "packages/solvers/package.json": makeManifest("@pob4agents/solvers"),
+        "packages/solvers/src/bad_fs_in_src.ts":
+          'import fs from "node:fs";\nexport const x = Boolean(fs);\n',
+      },
+      (rootDir) => {
+        const report = runArchLint(rootDir);
+        const isoViolations = report.violations.filter((v) => v.rule === "isomorphic");
+        assert.ok(
+          isoViolations.some((v) => v.file === "packages/core/package.json"),
+          "expected clipboardy manifest violation",
+        );
+        assert.ok(
+          isoViolations.some(
+            (v) =>
+              v.file === "packages/core/src/bad_globals.ts" && v.message.includes("child_process"),
+          ),
+          "expected child_process violation",
+        );
+        assert.ok(
+          isoViolations.some(
+            (v) => v.file === "packages/core/src/bad_globals.ts" && v.message.includes("clipboard"),
+          ),
+          "expected clipboard import violation",
+        );
+        assert.ok(
+          isoViolations.some(
+            (v) => v.file === "packages/core/src/bad_globals.ts" && v.message.includes("process"),
+          ),
+          "expected process global violation",
+        );
+        assert.ok(
+          isoViolations.some(
+            (v) => v.file === "packages/core/src/bad_globals.ts" && v.message.includes("Buffer"),
+          ),
+          "expected Buffer global violation",
+        );
+        assert.ok(
+          isoViolations.some(
+            (v) => v.file === "packages/core/src/bad_globals.ts" && v.message.includes("__dirname"),
+          ),
+          "expected __dirname global violation",
+        );
+        assert.ok(
+          isoViolations.some(
+            (v) =>
+              v.file === "packages/core/src/bad_globals.ts" &&
+              v.message.includes("navigator.clipboard"),
+          ),
+          "expected navigator.clipboard violation",
+        );
+        assert.ok(
+          isoViolations.some((v) => v.file === "packages/solvers/src/bad_fs_in_src.ts"),
+          "node:fs must remain forbidden in isomorphic src/",
+        );
+        assert.equal(
+          isoViolations.some((v) => v.file === "packages/craft/src/clean.ts"),
+          false,
+          "property names and parameters must not trigger false positives",
+        );
+        assert.equal(
+          isoViolations.some((v) => v.file === "packages/craft/test/fixtures_ok.test.ts"),
+          false,
+          "node:fs/path/url/zlib must be allowed in isomorphic test/**",
+        );
+      },
+    );
+  });
+
+  it("Rule 6 (asset-ssot): supports Phase 2 skills/pob2 SEA bundling without Phase 1 false positives", () => {
+    // Phase 1: build-sea.mjs does not bundle skills yet -> 0 violations
+    withTempWorkspace(
+      {
+        "skills/pob2/SKILL.md": "# PoE2 Skill\n",
+        "apps/pob2-cli/package.json": makeManifest("@pob4agents/pob2-cli"),
+        "apps/pob2-cli/scripts/build-sea.mjs": 'export const cfg = { main: "cli.cjs" };\n',
+      },
+      (rootDir) => {
+        const report = runArchLint(rootDir);
+        assert.equal(report.ok, true, JSON.stringify(report.violations, null, 2));
+      },
+    );
+
+    // Phase 2: sea-assets.json enabled with omitted reference + duplicate SKILL.md inside apps/
+    withTempWorkspace(
+      {
+        "skills/pob2/SKILL.md": "# PoE2 Skill\n",
+        "skills/pob2/references/trade.md": "# Trade\n",
+        "apps/pob2-cli/package.json": makeManifest("@pob4agents/pob2-cli"),
+        "apps/pob2-cli/sea-assets.json": JSON.stringify({
+          skills: ["skills/pob2/SKILL.md", "skills/pob2/references/missing.md"],
+        }),
+        "apps/pob2-cli/skills/pob2/SKILL.md": "# Duplicate copy\n",
+      },
+      (rootDir) => {
+        const report = runArchLint(rootDir);
+        const assetViolations = report.violations.filter((v) => v.rule === "asset-ssot");
+        assert.ok(
+          assetViolations.some((v) => v.file === "apps/pob2-cli/skills/pob2/SKILL.md"),
+          "expected duplicate skill asset violation inside apps/",
+        );
+        assert.ok(
+          assetViolations.some((v) => v.message.includes("missing.md")),
+          "expected stale manifest entry violation",
+        );
+        assert.ok(
+          assetViolations.some((v) => v.message.includes("references/trade.md")),
+          "expected omitted SSOT skill reference violation",
+        );
+      },
+    );
+  });
+
   it("Rule 7 (no-local-paths): rejects Windows drive paths and POSIX home paths", () => {
     const fakeWinPath = ["C:", "Users", "alice", "repo"].join("/");
     const fakeDrivePath = ["F:", "poe", "build.xml"].join("/");

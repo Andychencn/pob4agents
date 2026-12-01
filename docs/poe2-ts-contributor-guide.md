@@ -187,6 +187,38 @@ TS 侧严禁手写相对路径硬拼，统一调用 `@pob4agents/lua-bridge` 导
    - 全部 Cookie 读取、按服宿主白名单校验、环境变量清理与 Header 注入**必须唯一收口**在 `@pob4agents/importers/src/trade/auth_guard.ts`（`Trade2AuthProvider` 抽象接口）内。
    - 上层（`trade2_client`、`single_pricer`、`apps/pob2-cli` 等）严禁直接读取 `POB2_POESESSID`，仅感知 `authTier: "auth" | "guest" | "none"`，确保未来撤除国际服临时 `POB2_POESESSID` 仅改单文件、零波及查询构造/限流/估值。
 
+### 防 Agent 烧爆 Token 契约（`#TG-TS1 ~ #TG-TS5` · 相对冻结 Python Oracle 的主动收紧）
+
+> 详细规范与对拍豁免规则见 [`tools/golden-parity/CONTRACT.md`](../tools/golden-parity/CONTRACT.md) 第 7 节。`python/pob2_cli` 在 Phase 1 维持冻结基线，以下 5 项属于 TS 轨道**主动收紧升级（Intentional Tightening vs Frozen Python Oracle）**，对拍时通过 `CompareOptions.intentionalTightening` 显式校验，避免触发伪回归。
+
+1. **`#TG-TS1` 输入防爆闸与独占 `--clipboard`**：
+   - `@pob4agents/core` 导出 `checkInlineInputGuard(raw)`：对非 `@file`、非 `http(s)://`、非 `-`、非已存在本地路径且长度 `> 4,096` 字符的裸内联参数立刻 `exit 1`（`POE2-INPUT-TOO-LARGE`），**零原文回显**。
+   - 跨平台 `--clipboard` **必须严格锁在 `apps/pob2-cli`**（零 `.node` 原生依赖、Windows 复用 `CREATE_NO_WINDOW`、macOS/Linux 区分空剪贴板与沙箱无权限、内存预检合法输入、报错与日志**零剪贴板原文回显**），严禁放入前 4 个 Pure Isomorphic 包。
+2. **`#TG-TS2` 沙箱权限逃生 + `bootstrap` 5s 预检 + 防畸形端口脱敏**：
+   - 捕获默认用户数据目录写入 `EACCES`/`EPERM`/`WinError 5`，返回 `POE2-RUNTIME-DIR-PERMISSION` 并引导 `POB2_RUNTIME_DIR=<workspace-writable-dir>`。
+   - `pob2 bootstrap` 在拉取 manifest 前执行 `<= 5s` 连通性预检，失败返回 `POE2-BOOTSTRAP-PRECHECK-FAILED`，引导 `POB2_PROXY` / `POB2_SOURCE=gitcode` / `POB2_GITHUB_MIRROR` / `--from-dir`，并明文禁止 Agent 自写下载器或伪造 SHA-1。
+   - `@pob4agents/core` 导出 `redactSecrets(text)` / `redactUrlCredentials(text)`：统一用 `try/catch` + 正则（`://[^/@\s]+@` -> `://***@`、`POESESSID=[A-Za-z0-9]+` -> `POESESSID=<REDACTED>`），**严禁裸调 `new URL()`**，防止 `:notaport` / `:99999` 等畸形端口抛 `TypeError`。
+3. **`#TG-TS3` 静默空操作全面 Fail-Fast**：
+   - `what-if` 空 `ops`、空 `variants`、0 匹配词缀编辑及 `set_skill_weapon_set` 等 `noOp: true` 场景在 TS 侧统一 fail-fast `exit 1`（`POE2-NO-OP`），保留合法 baseline 读取 `exit 0`。
+4. **`#TG-TS4` 高水位输出安全阀与重复输出折叠**：
+   - `@pob4agents/core` 导出 `applyTextOutputValve` / `createOutputValveTracker`：文本模式单次 `>= 48,000` Unicode 码点引导 `--fields`/`--section`/`--slot`；同一 `(rev, commandKey)` 第 3 次产出 `> 8,000` 码点自动折叠。
+   - **三条红线**：严格按 Unicode 码点计数（不截断 UTF-8 字节或代理对）；**绝不改坏 `--json`**；**绝不向磁盘或 `%LOCALAPPDATA%` 写溢出文件**。
+5. **`#TG-TS5` Phase 2 内置 Skill 打包与 `pob2 setup`**：
+   - Phase 2 由 `apps/pob2-cli/scripts/build-sea.mjs` 打包仓根 `skills/pob2/`（`SKILL.md` + `references/*.md`），受 `tools/arch-lint` `asset-ssot` 校验（Phase 1 零误报），并由 `pob2 setup` 一键离线部署至 4 个标准 Agent Skill 目录。
+
+### 三语夹具实测 6 项避坑契约（`#34-B1 ~ #34-B6`）
+
+> 对应真源规范见 [`tools/golden-parity/CONTRACT.md`](../tools/golden-parity/CONTRACT.md) 第 8 节，TS 各波次必须原生避坑，严禁照搬现网 Python 缺陷：
+
+| 编号 | 级别 | 归属包 / 工具 | 必守契约 |
+| :---: | :---: | :--- | :--- |
+| **`#34-B1`** | P1 | `@pob4agents/craft`, `golden-parity` | 简体中文剪贴板词缀必须抽取数值并匹配真实档位区间（`44% / 97% / 174%` 必须落不同 `displayTier`/`modId`，禁止一律塌缩到 T1）。 |
+| **`#34-B2`** | P1 | `@pob4agents/core`, `@pob4agents/craft` | 剪贴板归一化前置剥离腾讯国服与台服局部修饰前缀（`该装备的` / `此物品的` / `此装备的` / `該裝備的` / `此裝備的`），杜绝真文本落入 `Unresolved_0`。 |
+| **`#34-B3`** | P2 | `@pob4agents/core`, `@pob4agents/craft`, `@pob4agents/schema` | 历史 `0.1` 废弃基底前缀（`Expert` / `Advanced`，如 `Expert Hexer's Robe`）必须产出结构化 `stale-base` 告警（`POE2-STALE-BASE`），禁止静默映射 `baseSlug`。 |
+| **`#34-B4`** | P2 | `@pob4agents/lua-bridge`, `@pob4agents/analyzer`, `golden-parity` | `what-if config --level` 等 CoW 快照事务回滚后须零状态漂移（隔离 `Tribute` 类派生 stat）；若触发重导兜底须如实透传 `restoreFallback`。 |
+| **`#34-B5`** | P2 | `@pob4agents/craft`, `@pob4agents/solvers`, `@pob4agents/schema` | 在 `#25`/`#24` 正式实装前，碑牌/圣物显式声明未建模边界（支持词缀池解析、不编造充能/3 合 1 合成），且严禁把市集筛选写死 `uses >= 10` 漏掉 4 个单次满充暗金。 |
+| **`#34-B6`** | P1 | `@pob4agents/craft`, `@pob4agents/importers`, `data-pipeline` | 基底目录原生并入 8 类碑牌 + 圣物三服官译并按 `realm` 切换（INTL `Tablet` / TW `碑牌` / CN `石板`，如 `驱灵仪式石板` -> `Ritual Tablet`），杜绝误报 `POE2-UNKNOWN-BASE`。 |
+
 ---
 
 ## 5. 日常开发命令速查
@@ -254,11 +286,11 @@ POB2_OFFLINE=1 uv run --project python/pob2_cli pytest -q
 | 规则 ID | 强制约束 | 常见违规与正确写法 |
 | :--- | :--- | :--- |
 | `dag` | 严格遵守第 3 节包依赖白名单，禁止循环依赖与越界相对路径导入 | 跨包一律走 `@pob4agents/*` workspace 依赖，不写 `../../other-pkg/` |
-| `isomorphic` | `packages/{schema,core,craft,solvers}` 的 `src/` 禁用一切 `node:*`、裸 Node 内置模块与 `koffi` | I/O 逻辑放到 `lua-bridge`/`updater`/`importers` 或通过接口注入 |
+| `isomorphic` | `packages/{schema,core,craft,solvers}` 的 `src/` 禁用一切 `node:*`、裸 Node 内置模块、`koffi`、剪贴板包及 `process`/`Buffer`/`__dirname`/`__filename`/`navigator.clipboard` 全局对象（仅 `test/` 允许测试与夹具读取内置模块） | I/O 与剪贴板逻辑放到 `apps/pob2-cli` / Node-only 包或通过接口注入 |
 | `koffi-owner` | 全仓仅 `packages/lua-bridge` 可声明或导入 `koffi` | 其他包一律通过 `@pob4agents/lua-bridge` 的抽象接口调用 |
 | `type-safety` | `0` 显式 `any`、`0` `@ts-ignore`/`@ts-expect-error`、`0` `as <Type>` / `<Type>expr` 类型断言 | 只允许 `as const`；外部数据一律用 Zod 校验或手写类型守卫收窄 |
 | `code-budget` | 源码 `.ts/.mts/.mjs` `<= 650L` 且 `<= 24,000B`；测试 `<= 1,000L` 且 `<= 38,000B`；单函数 `<= 200L` | 临近上限前按职责拆模块；禁止添加绕过检查的忽略注释 |
-| `asset-ssot` | `packages/`、`apps/`、`tools/` 内禁止 symlink、`.lua` 文件及重复 PoE2 静态数据包 | 运行时资产一律调用 `locatePoe2Assets()` 读取 SSOT |
+| `asset-ssot` | `packages/`、`apps/`、`tools/` 内禁止 symlink、`.lua` 文件、重复 PoE2 静态数据包及重复 `SKILL.md`；Phase 2 启用 SEA 资产清单时同步核验仓根 `skills/pob2/**` | 运行时资产一律调用 `locatePoe2Assets()` 读取 SSOT，Skill 真源仅留仓根 `skills/pob2/` |
 | `no-local-paths` | 禁止出现本机绝对路径（Windows 盘符路径或 POSIX 用户主目录路径） | 一律用环境变量、`path.resolve` 或 `os.tmpdir()` |
 
 ---

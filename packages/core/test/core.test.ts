@@ -3,18 +3,23 @@ import { describe, it } from "node:test";
 import {
   AppError,
   type BridgeTransport,
+  CrossGameError,
   EXIT_CODES,
   err,
+  LegacyPatchError,
   mapResult,
   ok,
+  parseCsvTokens,
   projectFields,
+  projectPayload,
+  renderProjectedMarkdown,
   toAppError,
   unwrapOr,
 } from "@pob4agents/core";
-import { ErrorEnvelopeSchema } from "@pob4agents/schema";
+import { CliErrorEnvelopeSchema, ErrorEnvelopeSchema } from "@pob4agents/schema";
 
 describe("@pob4agents/core", () => {
-  it("serializes AppError to schema-valid ErrorEnvelope", () => {
+  it("serializes AppError, CrossGameError, and LegacyPatchError to schema-valid envelopes", () => {
     const error = new AppError("POE2-ENGINE-NOT-FOUND", "EngineUnavailable", "Engine missing", {
       exitCode: EXIT_CODES.ENGINE_UNAVAILABLE,
       hint: "Set POB2_ENGINE_DIR",
@@ -25,6 +30,28 @@ describe("@pob4agents/core", () => {
     assert.equal(parsed.error.hint, "Set POB2_ENGINE_DIR");
     assert.equal(toAppError(error), error);
     assert.equal(toAppError(new Error("boom")).code, "POE2-INTERNAL-ERROR");
+
+    const cliErr = CliErrorEnvelopeSchema.parse(error.toCliErrorEnvelope());
+    assert.equal(cliErr.game, "poe2");
+    assert.equal(cliErr.code, "POE2-ENGINE-NOT-FOUND");
+
+    const crossErr = new CrossGameError({
+      trigger: "<PathOfBuilding>",
+      error: "PoE1 root detected",
+      remediation: "Use pob for PoE1 builds",
+      ruleId: "XML_POE1_ROOT_IN_POB2",
+    });
+    assert.equal(crossErr.code, "POE2-CROSS-GAME-BLOCK");
+    assert.equal(crossErr.exitCode, EXIT_CODES.INVALID_ARGS);
+
+    const legacyErr = new LegacyPatchError({
+      trigger: "recombinator",
+      patchVersion: "0.5.0",
+      error: "Removed in 0.5.0",
+      remediation: "Use fracturing orbs",
+    });
+    assert.equal(legacyErr.code, "POE2-LEGACY-PATCH-BLOCK");
+    assert.equal(legacyErr.exitCode, EXIT_CODES.INVALID_ARGS);
   });
 
   it("supports Result combinators", () => {
@@ -41,19 +68,76 @@ describe("@pob4agents/core", () => {
     );
   });
 
-  it("projects nested fields safely and blocks prototype pollution", () => {
+  it("projects case-insensitive dot paths, arrays, and sections while preserving ok/game", () => {
     const sample = {
-      stats: { dps: 125000, ehp: 42000, internal: "skip" },
+      ok: true,
+      game: "poe2",
       name: "Monk",
+      stats: { primaryDps: 125000, ehp: 42000, internal: "skip" },
+      items: [
+        { name: "Attuned Wand", rarity: "Rare", mods: [{ text: "Spell Damage" }] },
+        { name: "Vile Robe", rarity: "Rare", mods: [{ text: "Energy Shield" }] },
+      ],
     };
-    const projected = projectFields(sample, [
-      "name",
-      "stats.dps",
+
+    const projected = projectFields(sample, ["NAME", "stats.PRIMARYDPS", "items.name"]);
+    assert.deepEqual(projected, {
+      ok: true,
+      game: "poe2",
+      name: "Monk",
+      stats: { primaryDps: 125000 },
+      items: { name: ["Attuned Wand", "Vile Robe"] },
+    });
+
+    const sectionOnly = projectPayload(sample, { sectionsRaw: "STATS" });
+    assert.deepEqual(sectionOnly, {
+      ok: true,
+      game: "poe2",
+      stats: sample.stats,
+    });
+
+    assert.deepEqual(parseCsvTokens(" stats.dps, name , stats.dps "), ["stats.dps", "name"]);
+
+    const md = renderProjectedMarkdown(projected, { fieldsRaw: "name,stats.primaryDps" });
+    assert.ok(md.includes("### Projected View"));
+    assert.ok(md.includes("primaryDps"));
+  });
+
+  it("throws POE2-INVALID-FIELD (exit 1) on unknown paths and prototype pollution attempts", () => {
+    const sample = {
+      ok: true,
+      game: "poe2",
+      stats: { dps: 125000 },
+      items: [{ name: "Wand" }],
+    };
+
+    for (const badPath of [
       "stats.missing",
       "__proto__.polluted",
       "constructor.prototype.x",
-    ]);
-    assert.deepEqual(projected, { name: "Monk", stats: { dps: 125000 } });
+      "items.nonexistent",
+      "stats.dps.sub",
+    ]) {
+      assert.throws(
+        () => projectFields(sample, [badPath]),
+        (caught: unknown) => {
+          assert.ok(caught instanceof AppError);
+          assert.equal(caught.code, "POE2-INVALID-FIELD");
+          assert.equal(caught.exitCode, EXIT_CODES.INVALID_ARGS);
+          return true;
+        },
+      );
+    }
+
+    assert.throws(
+      () => projectPayload(sample, { sectionsRaw: "unknown_section" }),
+      (caught: unknown) => {
+        assert.ok(caught instanceof AppError);
+        assert.equal(caught.code, "POE2-INVALID-SECTION");
+        assert.equal(caught.exitCode, EXIT_CODES.INVALID_ARGS);
+        return true;
+      },
+    );
   });
 
   it("allows implementing pure BridgeTransport interface", async () => {

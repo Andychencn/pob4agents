@@ -38,12 +38,17 @@ Error (emitted to stdout when `--json` is passed):
 {
   "ok": false,
   "game": "poe2",
-  "errorKind": "InvalidField | CrossGameBlock | InvalidArgs | DaemonError | InternalError",
+  "errorKind": "InvalidField | CrossGameBlock | LegacyPatchTrap | InvalidArgs | InputTooLarge | InvalidClipboard | PermissionError | BootstrapPrecheckFailed | NoOp | UnknownBase | RateLimited | OfflineBlocked | DriftCircuitBreaker | DaemonError | InternalError",
   "code": "POE2-...",
   "error": "Human-readable description"
 }
 ```
-Exit codes: `0` success; `1` usage / validation / field / cross-game error; `5` daemon / host / internal error.
+Normative contract error codes (`@pob4agents/schema` `ERROR_CODES`):
+- Core & guardrails: `POE2-CROSS-GAME-BLOCK`, `POE2-LEGACY-PATCH-BLOCK`, `POE2-INVALID-FIELD`, `POE2-INVALID-SECTION`, `POE2-INVALID-SLOT`, `POE2-UNKNOWN-BASE`, `POE2-UNKNOWN-TARGET`, `POE2-CRAFTED-SLOT-LIMIT`, `POE2-REMOVED-LEVER`, `POE2-RATE-LIMITED`, `POE2-OFFLINE-BLOCKED`, `POE2-DRIFT-CIRCUIT-BREAKER`.
+- Token-Guard (`#TG-TS1 ~ #TG-TS4`): `POE2-INPUT-TOO-LARGE`, `POE2-INVALID-CLIPBOARD`, `POE2-RUNTIME-DIR-PERMISSION`, `POE2-BOOTSTRAP-PRECHECK-FAILED`, `POE2-NO-OP`.
+- Security & protocol poison: `POE2-UNAUTHORIZED`, `POE2-CROSS-GAME-HEADER`, `POE2-COOKIE-LEAK-BLOCK`, `POE2-ZIP-BOMB`, `POE2-PROTOCOL-NUL-BYTE`, `POE2-PROTOCOL-MAX-DEPTH`.
+
+Exit codes: `0` success; `1` usage / validation / field / cross-game / token-guard / no-op error; `5` daemon / host / internal error.
 
 ---
 
@@ -210,4 +215,33 @@ regex waystone --avoid <b1,b2,...> [--min-quant N] [--min-pack N] [--realm intl|
 
 - **Python Oracle**: `python/pob2_cli` (`uv run --project python/pob2_cli pob2` or `.venv/Scripts/pob2.exe`)
 - **TypeScript Candidate**: `apps/pob2-cli` (`node apps/pob2-cli/dist/src/cli/index.js` or packaged SEA binary)
-- Both tracks are verified against `tools/golden-parity/fixtures/tablets/manifest.json`, `tools/data-pipeline/fixtures/trade2_meta/drifted_1_0/`, `tools/golden-parity/fixtures/builds/sample_summary_risky.json`, and `tools/golden-parity/fixtures/builds/waystone_bricks.json`.
+- Both tracks are verified against `tools/golden-parity/fixtures/tablets/manifest.json`, `tools/data-pipeline/fixtures/trade2_meta/drifted_1_0/`, `tools/golden-parity/fixtures/builds/sample_summary_risky.json`, `tools/golden-parity/fixtures/builds/waystone_bricks.json`, and `tools/golden-parity/fixtures/workloads/chaos_payloads.json`.
+
+---
+
+## 7. Intentional Tightening vs Frozen Python Oracle (`#TG-TS1 ~ #TG-TS5`)
+
+The Python Oracle (`python/pob2_cli`) is frozen for stability during Phase 1. The TypeScript track intentionally tightens five Token-Guard behaviors (`#TG-TS1 ~ #TG-TS5`) to prevent agent context blowups, Windows argv overflow (`WinError 206`), silent no-op regressions, and malformed-URL redaction crashes. Parity checks against these cases MUST supply an `IntentionalTighteningRule` in `tools/golden-parity` (`CompareOptions.intentionalTightening`) so intentional TS `exit 1` rejections pass parity instead of triggering false `exit_code_mismatch` failures.
+
+| ID | Scope | Intentional Tightening vs Frozen Python Oracle | Normative TS Contract |
+|---|---|---|---|
+| **`#TG-TS1`** | `packages/core`, `packages/schema`, `apps/pob2-cli` | Python accepts arbitrarily long bare inline CLI strings until OS argv limits fail. TS rejects bare inline inputs `> 4,096` Unicode codepoints with `exit 1`. | `checkInlineInputGuard(raw)` rejects `> 4,096`-char bare strings (excluding `@file`, `http(s)://`, `-`, or existing local file paths) with `POE2-INPUT-TOO-LARGE` (`exit 1`) and **ZERO echo** of input text. Cross-platform zero-`.node` `--clipboard` lives **exclusively in `apps/pob2-cli`** (Windows `CREATE_NO_WINDOW`, macOS/Linux distinguishes empty clipboard vs sandbox permission denial, validates PoB2 share code / XML / WeGame / official URL in memory, **zero echo** of clipboard contents on any error or log). |
+| **`#TG-TS2`** | `packages/core`, `packages/updater`, `packages/schema` | Python may raise unhandled permission/URL parse errors or stall on dead mirrors. TS enforces structured fail-fast diagnostics and crash-proof redaction. | 1) Catch `EACCES`/`EPERM`/`WinError 5` on `%LOCALAPPDATA%` / POSIX data dir and emit `POE2-RUNTIME-DIR-PERMISSION` directing `POB2_RUNTIME_DIR=<workspace-writable-dir>`.<br>2) `pob2 bootstrap` runs a `<= 5s` connectivity precheck before manifest fetches; failures emit `POE2-BOOTSTRAP-PRECHECK-FAILED` directing `POB2_PROXY`, `POB2_SOURCE=gitcode`, `POB2_GITHUB_MIRROR`, or `--from-dir`, explicitly forbidding agent-written downloaders or forged SHA-1.<br>3) `redactSecrets(text)` / `redactUrlCredentials(text)` uses `try/catch` + regex (`://[^/@\s]+@` -> `://***@`, `POESESSID=[A-Za-z0-9]+` -> `POESESSID=<REDACTED>`) and **NEVER calls bare `new URL()`**, so malformed ports (`:notaport`, `:99999`) never throw `TypeError`. |
+| **`#TG-TS3`** | `packages/analyzer`, `packages/core`, `packages/schema` | Frozen Python still returns `rc=0` on some no-op `what-if` paths (e.g. `set_skill_weapon_set` with `noOp: true`). TS intentionally tightens ALL silent no-op mutations to `exit 1`. | `what-if` empty `ops`, empty `variants`, 0-match mod edits, and `noOp: true` mutations (including `set_skill_weapon_set`) fail-fast with `exit 1` and `code: "POE2-NO-OP"`. Valid read-only baseline queries remain `exit 0`. |
+| **`#TG-TS4`** | `packages/core`, `apps/pob2-cli` | Frozen Python prints unbounded human-readable text. TS adds an in-memory text output safety valve. | Human-readable text `>= 48,000` Unicode codepoints emits bounded preview + guidance to narrow with `--fields`/`--section`/`--slot`; 3rd repeat `> 8,000` codepoints on the same `(rev, commandKey)` folds to summary. **Three absolute invariants**: (1) count Unicode codepoints strictly (never split UTF-8 bytes or UTF-16 surrogates); (2) **NEVER alter `--json` output**; (3) **NEVER write spill files to disk or `%LOCALAPPDATA%`**. |
+| **`#TG-TS5`** | `apps/pob2-cli`, `tools/arch-lint` | Phase 2 SEA bundling & `pob2 setup` (not in frozen Python). | `apps/pob2-cli/scripts/build-sea.mjs` bundles repo-root `skills/pob2/` (`SKILL.md` + `references/*.md`), verified by `tools/arch-lint` `asset-ssot` (zero Phase 1 false positives). `pob2 setup` deploys offline to `<workspace>/.dsh/skills`, `<workspace>/.agents/skills`, `~/.dsh/skills`, `~/.agents/skills`. |
+
+---
+
+## 8. Empirical Pitfalls & Regression Contracts (`#34-B1 ~ #34-B6`)
+
+Six empirical defects/boundaries exposed by tri-realm real-build & clipboard fixtures MUST be enforced natively in TypeScript (never reproducing Python bugs):
+
+| ID | Priority | Owners | Normative Requirement |
+|---|---|---|---|
+| **`#34-B1`** | P1 | `@pob4agents/craft`, `tools/golden-parity` | Simplified Chinese clipboard modifier parsing MUST extract numeric values and match actual tier ranges (`44%` / `97%` / `174%` increased Physical Damage MUST resolve to distinct `displayTier` / `modId`, never collapsing to T1). |
+| **`#34-B2`** | P1 | `@pob4agents/core`, `@pob4agents/craft` | Chinese clipboard normalization MUST strip Tencent CN and TW local modifier prefixes (`该装备的`, `此物品的`, `此装备的`, `該裝備的`, `此裝備的`) before template matching (e.g. `该装备的物理伤害提高 145%` must not fall into `Unresolved_0`). |
+| **`#34-B3`** | P2 | `@pob4agents/core`, `@pob4agents/craft`, `@pob4agents/schema` | Legacy PoE2 `0.1` `Expert` / `Advanced` item base prefixes (e.g. `Expert Hexer's Robe`) MUST emit a structured `stale-base` warning (`code: "POE2-STALE-BASE"`) rather than silently mapping to `baseSlug`. |
+| **`#34-B4`** | P2 | `@pob4agents/lua-bridge`, `@pob4agents/analyzer`, `tools/golden-parity` | CoW snapshot transactions (`what-if config --level`) MUST restore cleanly with zero state drift (specifically isolating derived stats like `Tribute`); if fallback re-import occurs, transparently pass through `restoreFallback`. |
+| **`#34-B5`** | P2 | `@pob4agents/craft`, `@pob4agents/solvers`, `@pob4agents/schema` | Before full `#25` Tablet / `#24` Relic modeling lands, emit an explicit unmodeled-boundary declaration (`affixPoolSupported: true`, `chargesModeled: false`, `synthesisModeled: false`), never fabricating missing charge/synthesis rules or hardcoding `uses >= 10` over the 4 single-use full-charge uniques. |
+| **`#34-B6`** | P1 | `@pob4agents/craft`, `@pob4agents/importers`, `tools/data-pipeline` | Base item catalogs MUST include all 8 official Tablet bases and Relics across all 3 realms switched by `realm` (`intl`: `Tablet`, `tw`: `碑牌`, `cn`: `石板`, e.g. `驱灵仪式石板` -> `Ritual Tablet`), never returning `POE2-UNKNOWN-BASE`. |

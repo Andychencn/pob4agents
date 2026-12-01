@@ -1,10 +1,11 @@
 export { runCli } from "./cli.js";
 export { checkCodeFileAst } from "./rules_ast.js";
-export { checkNoLocalPaths, scanWorkspaceTrees } from "./rules_fs.js";
+export { checkNoLocalPaths, scanWorkspaceTrees, verifySeaSkillBundling } from "./rules_fs.js";
 export {
   checkWorkspaceManifests,
   discoverWorkspaces,
   extractInternalPackageName,
+  isClipboardPackageSpecifier,
   isInternalDependencyAllowed,
   isIsomorphicWorkspace,
   isKoffiOwnerWorkspace,
