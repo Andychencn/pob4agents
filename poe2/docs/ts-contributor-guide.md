@@ -154,7 +154,7 @@ poe2/oracle/src/pob2_cli/data/   # mechanics_facts.json, modsview_weights.json.g
 TS 侧严禁手写相对路径硬拼，统一调用 `@pob4agents/lua-bridge` 导出的 `locatePoe2Assets()`，解析优先级如下：
 
 1. **显式调用参数**：`options.assetsDir` 或成对传入 `options.luaDir` + `options.dataDir`。
-2. **环境变量**：`POB2_ASSETS_DIR`（包含 `lua/` 与 `data/` 子目录）或成对设置 `POB2_LUA_DIR` + `POB2_DATA_DIR`。
+2. **环境变量**：`POB2_ASSETS_DIR`（包含 `lua/` 与 `data/` 子目录）。`POB2_DATA_DIR` 与 Python 版一致，指引擎 `Data/` 目录，不参与资产定位。
 3. **仓库自动发现**：从 `startDir` / 模块所在目录向上查找 `poe2/oracle/src/pob2_cli/lua/headless_runner.lua`。
 
 > [!WARNING]

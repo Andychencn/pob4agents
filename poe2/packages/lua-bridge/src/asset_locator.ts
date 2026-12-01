@@ -109,14 +109,17 @@ export function locatePoe2Assets(options: LocateAssetsOptions = {}): Poe2AssetLo
     return validateAssetDirs(assetsRoot, luaDir, dataDir, "option");
   }
 
+  // Only POB2_ASSETS_DIR names the asset root. POB2_DATA_DIR is the engine's `Data/` directory (its
+  // meaning in every released pob2), so it must never be read as the asset data directory.
   const envAssets = env.POB2_ASSETS_DIR?.trim();
-  const envLua = env.POB2_LUA_DIR?.trim();
-  const envData = env.POB2_DATA_DIR?.trim();
-  if (envAssets || (envLua && envData)) {
-    const assetsRoot = path.resolve(envAssets ?? path.dirname(envLua ?? ""));
-    const luaDir = path.resolve(envLua ?? path.join(assetsRoot, "lua"));
-    const dataDir = path.resolve(envData ?? path.join(assetsRoot, "data"));
-    return validateAssetDirs(assetsRoot, luaDir, dataDir, "env");
+  if (envAssets) {
+    const assetsRoot = path.resolve(envAssets);
+    return validateAssetDirs(
+      assetsRoot,
+      path.join(assetsRoot, "lua"),
+      path.join(assetsRoot, "data"),
+      "env",
+    );
   }
 
   const execDir = path.dirname(path.resolve(options.execPath ?? process.execPath));
@@ -125,8 +128,8 @@ export function locatePoe2Assets(options: LocateAssetsOptions = {}): Poe2AssetLo
     path.resolve(execDir, "..", "assets", "ssot"),
   ];
   for (const candidate of packagedCandidates) {
-    const luaDir = path.resolve(optLua ?? envLua ?? path.join(candidate, "lua"));
-    const dataDir = path.resolve(optData ?? envData ?? path.join(candidate, "data"));
+    const luaDir = path.resolve(optLua ?? path.join(candidate, "lua"));
+    const dataDir = path.resolve(optData ?? path.join(candidate, "data"));
     if (hasRequiredSsotFiles(luaDir, dataDir)) {
       return validateAssetDirs(candidate, luaDir, dataDir, "packaged-ssot");
     }
@@ -156,7 +159,7 @@ export function locatePoe2Assets(options: LocateAssetsOptions = {}): Poe2AssetLo
   }
 
   const assetsRoot = path.join(repoRoot, SSOT_RELATIVE_ASSET_ROOT);
-  const luaDir = path.resolve(optLua ?? envLua ?? path.join(assetsRoot, "lua"));
-  const dataDir = path.resolve(optData ?? envData ?? path.join(assetsRoot, "data"));
+  const luaDir = path.resolve(optLua ?? path.join(assetsRoot, "lua"));
+  const dataDir = path.resolve(optData ?? path.join(assetsRoot, "data"));
   return validateAssetDirs(assetsRoot, luaDir, dataDir, "repo-ssot");
 }

@@ -161,8 +161,7 @@ function readBundledChangelogMarkdownIfPresent(options: ChangelogEnvOptions = {}
   const env = options.env ?? process.env;
   const hasExplicitAssets =
     (options.assetsDir !== undefined && options.assetsDir.trim().length > 0) ||
-    (env.POB2_ASSETS_DIR !== undefined && env.POB2_ASSETS_DIR.trim().length > 0) ||
-    (env.POB2_DATA_DIR !== undefined && env.POB2_DATA_DIR.trim().length > 0);
+    (env.POB2_ASSETS_DIR !== undefined && env.POB2_ASSETS_DIR.trim().length > 0);
   if (!hasExplicitAssets) {
     const seaMarkdown = readSeaChangelogIfPresent();
     if (seaMarkdown !== null) {
@@ -180,15 +179,6 @@ function readBundledChangelogMarkdownIfPresent(options: ChangelogEnvOptions = {}
     if (explicitAssetsDir !== undefined && explicitAssetsDir.length > 0) {
       const fallback = readFileIfPresent(
         path.join(path.resolve(explicitAssetsDir), "data", CHANGELOG_ASSET_FILENAME),
-      );
-      if (fallback !== null) {
-        return fallback;
-      }
-    }
-    const explicitDataDir = env.POB2_DATA_DIR?.trim();
-    if (explicitDataDir !== undefined && explicitDataDir.length > 0) {
-      const fallback = readFileIfPresent(
-        path.join(path.resolve(explicitDataDir), CHANGELOG_ASSET_FILENAME),
       );
       if (fallback !== null) {
         return fallback;

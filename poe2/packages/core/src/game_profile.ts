@@ -30,7 +30,7 @@ export const POB2_ENV_KEYS = {
   ENGINE_DIR: "POB2_ENGINE_DIR",
   ROOT: "POB2_ROOT",
   ASSETS_DIR: "POB2_ASSETS_DIR",
-  LUA_DIR: "POB2_LUA_DIR",
+  // The engine's `Data/` directory, as in the Python pob2; never the asset data directory.
   DATA_DIR: "POB2_DATA_DIR",
   LEGACY_DIR: "POB2_LEGACY_DIR",
   META_FIXTURE_DIR: "POB2_META_FIXTURE_DIR",

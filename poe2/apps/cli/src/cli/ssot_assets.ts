@@ -142,7 +142,7 @@ export function resolveExistingPackagedSsotDir(
 
 /**
  * Resolve the effective `assetsDir` to pass into `@pob4agents/lua-bridge` & `@pob4agents/importers`.
- * Precedence: explicit option -> explicit env (`POB2_ASSETS_DIR` / `POB2_LUA_DIR`+`POB2_DATA_DIR`)
+ * Precedence: explicit option -> `POB2_ASSETS_DIR`
  * -> packaged `<execDir>/assets/ssot` & `../assets/ssot` -> `undefined` (monorepo fallback).
  */
 export function resolveEffectiveAssetsDir(options: SsotDiscoveryOptions = {}): string | undefined {
@@ -154,11 +154,6 @@ export function resolveEffectiveAssetsDir(options: SsotDiscoveryOptions = {}): s
   const envAssets = env.POB2_ASSETS_DIR?.trim();
   if (envAssets !== undefined && envAssets.length > 0) {
     return path.resolve(envAssets);
-  }
-  const envLua = env.POB2_LUA_DIR?.trim();
-  const envData = env.POB2_DATA_DIR?.trim();
-  if (envLua !== undefined && envLua.length > 0 && envData !== undefined && envData.length > 0) {
-    return undefined;
   }
   return resolvePackagedSsotRoot(options.execPath);
 }

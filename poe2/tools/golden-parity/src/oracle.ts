@@ -130,7 +130,6 @@ export function buildTargetEnv(
     }
   }
   env.POB2_ASSETS_DIR = paths.poe2AssetsDir;
-  env.POB2_LUA_DIR = paths.poe2LuaDir;
   env.POB2_RUNTIME_DIR = runtimeDir;
   env.POB2_META_FIXTURE_DIR = paths.metaFixtureDir;
   env.POB2_OFFLINE = "1";

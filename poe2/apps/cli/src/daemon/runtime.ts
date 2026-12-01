@@ -294,10 +294,7 @@ export function spawnHiddenDaemon(options: {
 
   // Inject packaged assets/ssot paths into background _daemon env when not explicitly overridden
   // so daemon & worker threads find SSOT lua/data/trade2_meta/fixtures from any working directory.
-  if (
-    !cleanEnv.POB2_ASSETS_DIR?.trim() &&
-    !(cleanEnv.POB2_LUA_DIR?.trim() && cleanEnv.POB2_DATA_DIR?.trim())
-  ) {
+  if (!cleanEnv.POB2_ASSETS_DIR?.trim()) {
     const packagedSsot = resolvePackagedSsotRoot(spec.exePath);
     if (packagedSsot !== undefined) {
       cleanEnv.POB2_ASSETS_DIR = packagedSsot;

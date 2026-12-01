@@ -46,6 +46,21 @@ describe("@pob4agents/lua-bridge", () => {
     }
   });
 
+  it("ignores POB2_DATA_DIR and POB2_LUA_DIR (engine Data/ meaning) when locating assets", () => {
+    const real = locatePoe2Assets({ env: {} });
+    const engineData = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-engine-data-"));
+    try {
+      const assets = locatePoe2Assets({
+        env: { POB2_DATA_DIR: engineData, POB2_LUA_DIR: engineData },
+      });
+      assert.equal(assets.source, real.source);
+      assert.equal(assets.dataDir, real.dataDir);
+      assert.equal(assets.luaDir, real.luaDir);
+    } finally {
+      fs.rmSync(engineData, { recursive: true, force: true });
+    }
+  });
+
   it("discovers packaged SEA assets/ssot/ alongside execPath (and sibling ../assets/ssot/) before monorepo walk", () => {
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-packaged-ssot-"));
     try {
