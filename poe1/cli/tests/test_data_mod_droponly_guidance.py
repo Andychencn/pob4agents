@@ -85,8 +85,8 @@ def test_query_multi_and_skill_docs_codify_trade_ground_truth_and_offline_fallba
     assert '--stat "+# to Level of Socketed Minion Gems>=2"' in (multi["results"]["Citaqualotl"].get("hint") or "")
 
     repo_root = Path(__file__).resolve().parents[3]
-    skill_md = (repo_root / "poe1" / "skill" / "SKILL.md").read_text(encoding="utf-8")
-    trade_ref = (repo_root / "poe1" / "skill" / "references" / "trade-and-bench.md").read_text(encoding="utf-8")
+    skill_md = (repo_root / "poe1" / "cli" / "src" / "pob_cli" / "skill" / "SKILL.md").read_text(encoding="utf-8")
+    trade_ref = (repo_root / "poe1" / "cli" / "src" / "pob_cli" / "skill" / "references" / "trade-and-bench.md").read_text(encoding="utf-8")
     for doc in (skill_md, trade_ref):
         assert "pob trade search" in doc
         assert "+# to Level of Socketed Minion Gems>=2" in doc

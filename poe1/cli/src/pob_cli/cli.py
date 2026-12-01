@@ -58,6 +58,11 @@ _LAZY_SUBCOMMANDS: dict[str, tuple[str, str, str]] = {
         "cmd_lang",
         "Get or set display language (`zh-CN` default Simplified, `zh-TW` fixed Traditional, `en` English).",
     ),
+    "setup": (
+        ".cli_setup",
+        "cmd_setup",
+        "Deploy the bundled PoE1 agent skill to .claude/.agents/.dsh skills dirs (workspace, or home with --global/--all).",
+    ),
     "stop": (
         ".cli_lifecycle",
         "cmd_stop",

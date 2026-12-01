@@ -167,7 +167,7 @@ Verified real-engine and architecture traps to check before editing code:
 3. **Add the CLI in L4.** Register it from an existing `cli_*.py` through its `register_*_commands`, or, for a group with heavy imports, add a `cli_<name>` module to `_LAZY_SUBCOMMANDS` in `cli.py` (`packaging/pob.spec` bundles every `pob_cli` submodule, so nothing is added there; `[spec-sync]` checks it). Give a new top-level module its layer in `LAYER_MAP` (`scripts/arch_lint.py`).
 4. **Keep the contracts**: exit codes (`1` for a bad request, `5` for a daemon or engine fault), Chinese names folded with `game_data.fold_han`, and PoE2 terms refused by `guardrails/` without blocking a PoE1 term.
 5. **Test** offline on fakes. A command that reaches the engine also gets a real-engine test that skips without an engine (do not edit `engine.yml` ratchets in regular PRs; ratchets are raised once before a release).
-6. **Document** every flag in `poe1/docs/guides/commands.md` and both READMEs, and the recipe in `poe1/skill/SKILL.md` (or its `references/`) when agents should use it.
+6. **Document** every flag in `poe1/docs/guides/commands.md` and both READMEs, and the recipe in `poe1/cli/src/pob_cli/skill/SKILL.md` (or its `references/`) when agents should use it.
 
 ## Verification
 

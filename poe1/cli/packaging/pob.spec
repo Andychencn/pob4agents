@@ -8,6 +8,7 @@ build_posix_runtime.sh) to ship the engine runtime inside the build; `pob bootst
 it from there instead of downloading or compiling one.
 """
 
+import glob
 import os
 import sys
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
@@ -26,6 +27,9 @@ _DATA_FILES = sorted(
     name for name in os.listdir(_DATA_DIR) if name.endswith((".json", ".json.gz", ".lua.gz", ".md"))
 )
 
+_SKILL_DIR = os.path.join(src_dir, "pob_cli", "skill")
+_SKILL_FILES = sorted(glob.glob(os.path.join(_SKILL_DIR, "**", "*.md"), recursive=True))
+
 # GPL text and third-party notices ship next to the binary; a build without them must not happen.
 _LEGAL = [os.path.abspath(os.path.join(spec_dir, "..", name)) for name in ("LICENSE", "NOTICES.md")]
 for _legal in _LEGAL:
@@ -37,6 +41,10 @@ datas = collect_data_files("certifi") + [
 ] + [(path, ".") for path in _LEGAL] + [
     (os.path.join(_LUA_DIR, name), os.path.join("pob_cli", "lua"))
     for name in _LUA_FILES
+] + [
+    # `pob setup` deploys the bundled agent skill.
+    (path, os.path.normpath(os.path.join("pob_cli", "skill", os.path.relpath(os.path.dirname(path), _SKILL_DIR))))
+    for path in _SKILL_FILES
 ] + [
     # zh_translate.lua folds zh-rTW text to Simplified by reading these generated tables as text.
     (os.path.join(src_dir, "pob_cli", "game_data", name), os.path.join("pob_cli", "game_data"))

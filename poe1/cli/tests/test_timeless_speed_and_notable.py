@@ -553,7 +553,7 @@ def test_cli_notable_option_guards_and_docs_fix(monkeypatch: pytest.MonkeyPatch)
         norm = " ".join(_format_search_markdown(mres, st, 5).split())
         assert hdr in norm and "Matched Notables" in norm and "Brutal Execution @ Alpha" in norm
 
-    ref_doc = (CHECKOUT_ROOT / "poe1" / "skill" / "references" / "timeless.md").read_text(encoding="utf-8")
+    ref_doc = (CHECKOUT_ROOT / "poe1" / "cli" / "src" / "pob_cli" / "skill" / "references" / "timeless.md").read_text(encoding="utf-8")
     assert "filter specific notable mod lines" not in ref_doc and "--notable" in ref_doc and "--mod" in ref_doc
 
 

@@ -54,7 +54,7 @@ PRODUCT_FILES = {
         "AGENTS.md",
         "CLAUDE.md",
         "CHANGELOG.md",
-        "skill/SKILL.md",
+        "cli/src/pob_cli/skill/SKILL.md",
         "cli/pyproject.toml",
         "cli/LICENSE",
         "cli/NOTICES.md",

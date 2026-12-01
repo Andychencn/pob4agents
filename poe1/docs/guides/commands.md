@@ -1,6 +1,6 @@
 # `pob` command reference
 
-Every subcommand with its flags, in one place. For when to use which, start with the recipes in [poe1/skill/SKILL.md](../../skill/SKILL.md); `pob <command> --help` is authoritative when this list and the CLI disagree.
+Every subcommand with its flags, in one place. For when to use which, start with the recipes in [the skill](../../cli/src/pob_cli/skill/SKILL.md); `pob <command> --help` is authoritative when this list and the CLI disagree.
 
 ```powershell
 # Optimization flow: pob audit (dewater & gaps) -> weights / rank-nodes / rank-gems / anoint / bench -> pob trade search (verified via PoB)
@@ -15,6 +15,7 @@ pob bootstrap [--proxy <url>] [--mirror <url>] [--no-zh] [--from-dir <dir>] [--j
 pob update [--check] [--force] [--proxy <url>] [--mirror <url>] [--offline] [--json]   # Incremental SHA1 update (hot-reloads live daemon slots)
 pob status [--json]                                                                    # Daemon PID, PoB/PobTools/Data versions, active lang, caps/winLuaHost, boolean Auth env status, updateStatus, all named slots (a slot whose saved build failed to restore at boot carries `restoreFailed`: error, codeFile, skipped)
 pob lang [zh-CN|zh-TW|en] [--realm global|tw] [--json]                                 # Get or persist display language (`zh-CN`/`zh-TW`/`en`, `POB_LANG` overrides) and trade realm (`global` `pathofexile.com` or `tw` `pathofexile.tw`, `POB_REALM` overrides; `zh-TW` never auto-switches realm and asks for TW confirmation). Exit 1 for a locale the engine lacks, 5 when a running daemon does not answer; --json has dictLoaded, daemonSynced, realm, tradeBaseUrl, envIgnored
+pob setup [--global|--all] [--workspace <dir>] [--json]                                # Deploy the skill bundled with this pob to `.claude/skills/pob`, `.agents/skills/pob`, `.dsh/skills/pob` (workspace by default; --global home only; --all both; an edited home copy is kept as `*.bak`)
 pob self-update [--check] [--version X.Y.Z] [--proxy <url>] [--mirror <url>] [--json]  # Update pob itself (standalone builds; signed release only); --check reports latest + the update command for this install; network/disk/swap failure exits 5
 pob changelog [--since <ver>] [--lang zh-CN|zh-TW|en] [--limit N] [--json]             # Bundled bilingual author release notes (0 network, 0 daemon; default limit 1, or 3 with --since)
 pob profile [ACCOUNT_OR_URL] [--realm pc|xbox|sony|cn] [--league L] [--proxy U] [--json] # 0-engine official profile character list (pathofexile.com public no-cookie, or poe.game.qq.com via env POE_CN_SESSID)

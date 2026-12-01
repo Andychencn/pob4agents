@@ -18,7 +18,7 @@
 | **命令名** | `pob` | `pob2` |
 | **一键安装脚本** | [`install.ps1`](install.ps1) / [`install.sh`](install.sh) | [`install-poe2.ps1`](install-poe2.ps1) / [`install-poe2.sh`](install-poe2.sh) |
 | **Windows Scoop** | `scoop install pob`（[`bucket/pob.json`](bucket/pob.json)） | `scoop install pob2`（[`bucket/pob2.json`](bucket/pob2.json)） |
-| **Agent Skill** | [`poe1/skill/SKILL.md`](poe1/skill/SKILL.md)（`pob-poe1`） | [`poe2/skill/SKILL.md`](poe2/skill/SKILL.md)（`pob-poe2`） |
+| **Agent Skill** | [`poe1/cli/src/pob_cli/skill/SKILL.md`](poe1/cli/src/pob_cli/skill/SKILL.md)（`pob-poe1`） | [`poe2/skill/SKILL.md`](poe2/skill/SKILL.md)（`pob-poe2`） |
 | **核心亮点** | 国际服/台服/国服市集与造价评估、永恒珠宝秒搜、T16/T17 刷图正则、词缀权重与多方案对比 | 国服 WeGame 免密分享链接导入、`pob2 craft` 做装概率与 MDP 路线、涂灌/符文灵魂核心帕累托榜、抗性补满留余量与精魂背包 |
 
 > **PoE2（`pob2`）快速上手**：Windows 运行 `irm https://raw.githubusercontent.com/exilemoulei/pob4agents/main/install-poe2.ps1 | iex`（macOS/Linux 运行 `curl -fsSL https://raw.githubusercontent.com/exilemoulei/pob4agents/main/install-poe2.sh | bash`），随后执行 `pob2 bootstrap` 初始化引擎，并将 [`poe2/skill`](poe2/skill) 挂载到你的 Agent 技能目录。
@@ -134,7 +134,7 @@
   curl -fsSL https://raw.githubusercontent.com/exilemoulei/pob4agents/main/install.sh | bash
   ```
 
-两个安装脚本都会自动校验发布的 Ed25519 签名与 SHA256。若直连 GitHub 失败，先询问用户本地代理地址并设置 `POB_PROXY`（如 `http://127.0.0.1:<端口>`）或 `POB_GITHUB_MIRROR` 后重试。后续升级直接运行 `pob self-update`（跨版本升级时请同步更新下方的 `poe1/skill`）。
+两个安装脚本都会自动校验发布的 Ed25519 签名与 SHA256。若直连 GitHub 失败，先询问用户本地代理地址并设置 `POB_PROXY`（如 `http://127.0.0.1:<端口>`）或 `POB_GITHUB_MIRROR` 后重试。后续升级直接运行 `pob self-update`，再运行 `pob setup --all` 同步 Skill。
 
 ### 2. 初始化本地 PoB 引擎与语言
 
@@ -150,19 +150,25 @@ pob status
 
 ### 3. 挂载 Skill（必做，不可跳过）
 
-`install.ps1` / `install.sh` 只安装 `pob` 可执行文件，**不会**自动复制 Skill。请先拉取本仓库（例如 `git clone --depth 1 https://github.com/exilemoulei/pob4agents.git` 到临时目录），将整个 [`poe1/skill`](poe1/skill) 目录（含 `SKILL.md` 及 `references/`）完整复制到当前客户端的技能目录：
+Skill 随 `pob` 一起发布，版本始终与 `pob` 一致。运行：
 
-| 客户端 | 目标路径 |
+```powershell
+pob setup --all
+```
+
+它把 Skill（`SKILL.md` 及 `references/`）写入当前工作区和用户主目录下的技能目录（主目录里被改过的文件先备份为 `*.bak`）：
+
+| 客户端 | 读取的目录 |
 | :--- | :--- |
-| Claude Code | `~/.claude/poe1/skill` |
-| Codex / Antigravity / OpenCode / 通用 | `~/.agents/poe1/skill` |
-| DeepSeek Harness (DSH) | 对应客户端的 `poe1/skill` 目录（不确定路径直接问用户） |
+| Claude Code | `.claude/skills/pob` |
+| Codex / Antigravity / OpenCode / 通用 | `.agents/skills/pob` |
+| DeepSeek Harness (DSH) | `.dsh/skills/pob` |
 
-后续所有《流放之路》1 构筑对话，必须先读取并遵守 [`poe1/skill/SKILL.md`](poe1/skill/SKILL.md)。
+只装到当前工作区运行 `pob setup`，只装到主目录运行 `pob setup --global`。后续所有《流放之路》1 构筑对话，必须先读取并遵守其中的 `SKILL.md`。
 
 ### 4. 收尾验收与用户 Cookie 安全规则
 
-- **首次安装完成**：确认 `pob status` 正常、`poe1/skill` 已落盘后，**提醒用户新开一个对话窗口**让新装的 Skill 生效，并将以下作者首次安装提示**直接以正文完整原样转达给用户**（保留全部提示、链接与末尾的新开对话提醒，不要套代码块、不要删减改写，也不要额外重复总结）：
+- **首次安装完成**：确认 `pob status` 正常、`pob setup` 已完成后，**提醒用户新开一个对话窗口**让新装的 Skill 生效，并将以下作者首次安装提示**直接以正文完整原样转达给用户**（保留全部提示、链接与末尾的新开对话提醒，不要套代码块、不要删减改写，也不要额外重复总结）：
   > 本插件由b站@流放降临-某雷 维护，永久免费开源，喜欢的话来点个star或者关注吧！
   > 项目地址：https://github.com/exilemoulei/pob4agents
   > 这个插件能让你一句话：分析流放之路的角色链接/生成所有装备购买链接/估算角色造价，甚至还能帮你找永恒珠宝！
@@ -170,7 +176,7 @@ pob status
   > 插件目前还不太完善，记得两件事：聊多了就开个新窗口，最好不要超过6轮对话，以及多给它一些补充信息，比如你玩的是什么bd/抄的谁的作业/有什么特殊机制，会很有帮助！
   > 还有更多强大功能等待你解锁，可以多问问它！
   > **安装完别在当前窗口直接聊 BD（免得顶着安装日志白烧 Token），请开启新对话进行使用！**
-- **升级完成**：当用户要求更新 `pob4agents` 时，升级前先记录旧版本号（`pob --version`），再运行 `pob self-update`（或安装脚本）并同步更新本仓库的 `poe1/skill`；随后将本次升级区间对应的更新说明（来自 `pob self-update` 输出、`pob changelog --since <旧版本号>`，或当旧版本早于 `pob changelog` 时直接读取 [`poe1/CHANGELOG.md`](poe1/CHANGELOG.md)）**直接以正文完整原样转达给用户**（保留全部条目、吐槽与末尾署名/star 提示，不要套代码块、不要删减改写，也不要额外重复总结）；若同步更新了 `poe1/skill`，提醒用户新开一个对话窗口。
+- **升级完成**：当用户要求更新 `pob4agents` 时，升级前先记录旧版本号（`pob --version`），再运行 `pob self-update`（或安装脚本）和 `pob setup --all`；随后将本次升级区间对应的更新说明（来自 `pob self-update` 输出、`pob changelog --since <旧版本号>`，或当旧版本早于 `pob changelog` 时直接读取 [`poe1/CHANGELOG.md`](poe1/CHANGELOG.md)）**直接以正文完整原样转达给用户**（保留全部条目、吐槽与末尾署名/star 提示，不要套代码块、不要删减改写，也不要额外重复总结）；并提醒用户新开一个对话窗口让新 Skill 生效。
 - **收到用户发来的 Cookie 时**：
   - 国际服交易 / 国际服私密角色 → 写入本机用户级环境变量 **`POESESSID`**（Windows PowerShell：`[Environment]::SetEnvironmentVariable("POESESSID", "<值>", "User")`；macOS/Linux 写入 shell 配置文件）。
   - 国服官网（`poe.game.qq.com`）角色导入 → 写入本机用户级环境变量 **`POE_CN_SESSID`**（或完整 `POE_CN_COOKIE`）。

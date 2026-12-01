@@ -134,7 +134,7 @@ jobs:
           }
           METADATA_PREFIXES = (
               "poe1/docs/",
-              "poe1/skill/",
+              "poe1/cli/src/pob_cli/skill/",
               "poe1/examples/",
               "bucket/",
               "poe2/",

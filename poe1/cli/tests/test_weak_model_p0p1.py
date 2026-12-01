@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for P0-1 (PoE1 false friends & 3.23-3.25 legacy patch traps), P0-2 (CLI self-healing,
 slot/flag aliases, player slang, zero-empty-result suggestions, `pob ground`), P1-1 (`pob diagnose`),
-and P1-2 (`poe1/skill/SKILL.md` slim router skill).
+and P1-2 (`pob_cli/skill/SKILL.md` slim router skill).
 """
 
 from __future__ import annotations
@@ -635,12 +635,12 @@ def test_rank_gems_filters_archetype_swaps_for_self_cast() -> None:
 
 
 # ---------------------------------------------------------------------------
-# P1-2: Slim Router Skill (`poe1/skill/SKILL.md` + `references/`)
+# P1-2: Slim Router Skill (`pob_cli/skill/SKILL.md` + `references/`)
 # ---------------------------------------------------------------------------
 
 
 def test_dsh_slim_router_skill_structure() -> None:
-    skill_dir = REPO_ROOT / "poe1" / "skill"
+    skill_dir = REPO_ROOT / "poe1" / "cli" / "src" / "pob_cli" / "skill"
     skill_md = skill_dir / "SKILL.md"
     assert skill_md.is_file(), f"Missing {skill_md}"
     text = skill_md.read_text(encoding="utf-8")
