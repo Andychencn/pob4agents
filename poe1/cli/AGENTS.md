@@ -2,7 +2,7 @@
 
 pob4agents is a command-line tool, run as `pob`, that lets AI agents inspect, test and optimize Path of Exile 1 builds with the real Path of Building engine, run headless. It is a Python package (`poe1/cli/`, Python 3.11+) whose daemon on `127.0.0.1` drives PobTools-zh's `pob-zh.exe` on Windows and PoB on a pinned LuaJIT runtime on macOS and Linux.
 
-> **Analyzing, comparing, upgrading, or pricing a player's PoE1 build?** Use the `pob` CLI directly via [poe1/skill/SKILL.md](../skill/SKILL.md) (see §1.B for `compare` + `trade appraise` + `sweep` `op:"borrow"` A->B staged upgrades), [docs/guides/commands.md](../../docs/guides/commands.md), or `pob help --brief` — no need to inspect `poe1/cli/` source; this `AGENTS.md` is for developing `pob4agents` itself.
+> **Analyzing, comparing, upgrading, or pricing a player's PoE1 build?** Use the `pob` CLI directly via [poe1/skill/SKILL.md](../skill/SKILL.md) (see §1.B for `compare` + `trade appraise` + `sweep` `op:"borrow"` A->B staged upgrades), [poe1/docs/guides/commands.md](../docs/guides/commands.md), or `pob help --brief` — no need to inspect `poe1/cli/` source; this `AGENTS.md` is for developing `pob4agents` itself.
 
 **Read [poe1/docs/architecture.md](../docs/architecture.md) before changing code.** It covers how a command reaches the engine, the module layers, engine paths and runtime state, environment variables, Chinese locale matching, the `R1`..`R13` constraints, adding a command, verification and CI.
 
@@ -35,6 +35,7 @@ Releases are cut by bumping `__version__` in `poe1/cli/src/pob_cli/__init__.py` 
 - `poe1/cli/packaging/`: `pob.spec` (PyInstaller), `build_posix_runtime.sh`, `smoke_frozen.sh`, `release_tools.py` (asset names, packing, sums, signing).
 - `poe1/cli/uv.lock`: the locked dev and build environment.
 - `poe1/skill/`: the agent skill shipped to users (`SKILL.md`, `references/`).
+- `poe1/CHANGELOG.md`: release notes; `src/pob_cli/data/CHANGELOG.md` is the packaged copy and must stay byte-identical (`test_changelog.py`). `poe1/NOTICES.md`: third-party notices, bundled into the frozen build.
 - `install.ps1`, `install.sh`: one-line installers. `bucket/pob.json`: the Scoop manifest, updated by `release.yml`.
 - `poe1/docs/`: [poe1/docs/README.md](../docs/README.md) indexes the guides (`poe1/docs/guides/`) and design notes (`poe1/docs/design/`, historical, in Chinese).
 - `.github/workflows/`: `ci.yml` (PRs, engine-less), `engine.yml` (real engine: nightly via `engine-nightly.yml`, on dispatch, as the release gate), `release.yml`, `codeql.yml`.
@@ -51,7 +52,7 @@ Releases are cut by bumping `__version__` in `poe1/cli/src/pob_cli/__init__.py` 
 - **Tests.** Unit tests run offline on fakes. Real-engine tests skip when no engine is found. The full gate's ratchet depends on the engine: with no `--min-passed/--max-skipped` flags, `poe1/cli/scripts/check.py` auto-selects machine-appropriate floors and prints an INFO line; against a bootstrapped engine, pass the explicit `--min-passed` / `--max-skipped` flags defined in `.github/workflows/engine.yml` (each OS skips the tests written for the other). Under the A+B+C fast-track rule, regular feature PRs and bugfixes must NOT edit `.github/workflows/engine.yml` ratchets — ratchets are raised once before a release to avoid cross-PR merge collisions. Timing assertions scale with `POB_TEST_PERF_SLACK`.
 - **Chinese text.** The display language defaults to Simplified (`zh-CN`) and can be switched to Traditional (`zh-TW`) or English with `pob lang` / `POB_LANG`, while queries and slang are mostly Simplified. Compare Chinese labels only after `game_data.fold_han`, and fall back to the English name from `game_data.english_for_zh`. Keep `--json` fields English; localize only human output.
 - **Exit codes are a contract:** `1` for a bad request (including `pob trade` usage errors, same-slot `compare`/`borrow`/`tree diff`, and strict field-type or pre-run validation failures in `pob batch` and mutation RPCs), `5` for a daemon or engine fault with a clean `Error: ...` line, `0`..`6` for trade (`2` = no results, `3` = cookie required, `4` = rate-limited). Agents branch on them.
-- **Docs move with the code.** A changed command or flag updates `poe1/docs/guides/commands.md`, both READMEs (`README.md` in Chinese, `README_EN.md`) and `poe1/skill/SKILL.md` when it touches a recipe. A new doc goes into `docs/` and its index.
+- **Docs move with the code.** A changed command or flag updates `poe1/docs/guides/commands.md`, both READMEs (`README.md` in Chinese, `README_EN.md`) and `poe1/skill/SKILL.md` when it touches a recipe. A new doc goes into `poe1/docs/` and its index.
 - **Supply chain.** Every `uses:` in a workflow is pinned to a commit SHA with a `# vX.Y.Z` comment; Dependabot bumps Actions and the uv lockfile. Anything pob or an installer downloads from a release is trusted only through the Ed25519-signed `SHA256SUMS.txt` (`updater/signature.py`, `install.ps1`, `install.sh`); keep the three public-key lists equal. Source tarballs a build downloads are pinned by SHA-256.
 
 ## Commits

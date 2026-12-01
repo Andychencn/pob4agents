@@ -15,13 +15,14 @@
 前置依赖：
 
 - **Node.js `>= 22.14`**（CI 覆盖 Node 22 下限与 Node 24）
-- **`pnpm@12.16.1`**（由根目录 `package.json` 的 `packageManager` 锁定，依赖版本统一由 `pnpm-workspace.yaml` 的 `catalog:` 管理）
+- **`pnpm@12.16.1`**（由 `poe2/package.json` 的 `packageManager` 锁定，依赖版本统一由 `pnpm-workspace.yaml` 的 `catalog:` 管理）
 - **Python `3.11+` 与 `uv`**（仅运行 Python Oracle 校验或 Golden Parity 对拍时需要）
 
-在仓库根目录执行：
+在仓库根目录执行（TS 工作区根为 `poe2/`，下文 `packages/`、`apps/`、`tools/` 均相对于它）：
 
 ```bash
 git checkout p4a2dev
+cd poe2
 pnpm install --frozen-lockfile
 pnpm lint && pnpm arch-lint && pnpm typecheck && pnpm test
 ```
@@ -38,7 +39,7 @@ pnpm lint && pnpm arch-lint && pnpm typecheck && pnpm test
 | :--- | :--- | :--- | :--- |
 | **PoE1 CLI (`pob`)** | `poe1/cli/` | `GPL-3.0-or-later` | 线上正式版，仅支持 PoE1；严禁削弱 PoE2 护栏 |
 | **PoE2 Python Oracle (`pob2`)** | `poe2/oracle/` | `GPL-3.0-only` | PoE2 `0.5.5+` 现行实现；Phase 1 期间作为行为真值基准与 Asset SSOT |
-| **PoE2 TS Monorepo (`@pob4agents/*`)** | `packages/`、`poe2/apps/cli/`、`tools/` | `GPL-3.0-only` | 新一代 TypeScript 核心库、Daemon 与 CLI，在 `p4a2dev` 上分波演进 |
+| **PoE2 TS Monorepo (`@pob4agents/*`)** | `poe2/packages/`、`poe2/apps/cli/`、`poe2/tools/` | `GPL-3.0-only` | 新一代 TypeScript 核心库、Daemon 与 CLI，在 `p4a2dev` 上分波演进 |
 
 **单运行时分发原则**：终端用户安装包绝不混装 Python 与 Node.js 两套运行时。Python Oracle 仅在开发、CI 与黑盒对拍阶段并行存在；Phase 2 切换完成后，用户侧只分发单一运行时产物（Node SEA / 独立便携包）。
 
@@ -48,28 +49,29 @@ pnpm lint && pnpm arch-lint && pnpm typecheck && pnpm test
 
 ```text
 .
-├── python/
-│   ├── pob_cli/                    # PoE1 Python CLI (GPL-3.0-or-later)
-│   └── pob2_cli/                   # PoE2 Python Oracle (GPL-3.0-only)
-│       └── src/pob2_cli/{lua,data} # Phase 0/1 资产单一真源 (Asset SSOT)
-├── packages/                       # 8 个 @pob4agents/* 内部包 (L0 -> L2)
-│   ├── schema/                     # L0 · Pure Isomorphic
-│   ├── core/                       # L0 · Pure Isomorphic
-│   ├── craft/                      # L1 · Pure Isomorphic
-│   ├── solvers/                    # L1 · Pure Isomorphic
-│   ├── lua-bridge/                 # L1 · Node-only (唯一允许 koffi)
-│   ├── updater/                    # L1 · Node-only
-│   ├── importers/                  # L2 · Node-only (含 /pure 纯子路径)
-│   └── analyzer/                   # L2 · Engine-backed (0 koffi)
-├── apps/
-│   └── pob2-cli/                   # L3+L4 · CLI、常驻 Daemon、Worker 池、SEA 打包
-└── tools/
-    ├── arch-lint/                  # TS Compiler API + manifest 7 项架构门禁
-    ├── data-pipeline/              # Trade2 三服元数据快照与 1.0 漂移检测
-    └── golden-parity/              # CONTRACT.md 与 Python Oracle vs TS CLI 对拍
+├── poe1/                           # PoE1 (GPL-3.0-or-later)，与 PoE2 零耦合
+└── poe2/                           # PoE2 (GPL-3.0-only)；pnpm 工作区根
+    ├── oracle/                     # PoE2 Python Oracle
+    │   └── src/pob2_cli/{lua,data} # Phase 0/1 资产单一真源 (Asset SSOT)
+    ├── skill/                      # PoE2 Agent Skill 真源
+    ├── packages/                   # 8 个 @pob4agents/* 内部包 (L0 -> L2)
+    │   ├── schema/                 # L0 · Pure Isomorphic
+    │   ├── core/                   # L0 · Pure Isomorphic
+    │   ├── craft/                  # L1 · Pure Isomorphic
+    │   ├── solvers/                # L1 · Pure Isomorphic
+    │   ├── lua-bridge/             # L1 · Node-only (唯一允许 koffi)
+    │   ├── updater/                # L1 · Node-only
+    │   ├── importers/              # L2 · Node-only (含 /pure 纯子路径)
+    │   └── analyzer/               # L2 · Engine-backed (0 koffi)
+    ├── apps/
+    │   └── cli/                    # L3+L4 · CLI、常驻 Daemon、Worker 池、SEA 打包
+    └── tools/
+        ├── arch-lint/              # TS Compiler API + manifest 7 项架构门禁
+        ├── data-pipeline/          # Trade2 三服元数据快照与 1.0 漂移检测
+        └── golden-parity/          # CONTRACT.md 与 Python Oracle vs TS CLI 对拍
 ```
 
-> 仓库刻意不创建空壳 `apps/web/`、`apps/extension/` 或 `shared/` 目录；等真实消费方落地或 Phase 2 资产迁移时再建立。
+> 仓库刻意不创建空壳 `poe2/apps/web/`、`apps/extension/` 或 `shared/` 目录；等真实消费方落地或 Phase 2 资产迁移时再建立。
 
 ### 分层依赖图
 

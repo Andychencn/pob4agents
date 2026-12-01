@@ -2,6 +2,7 @@
 
 `pob24agents` (`pob2`) is the Path of Exile 2 (`0.5.5+`) headless Path of Building CLI, daemon, and crafting solver.
 It is physically isolated from `poe1/cli/` (`pob`, PoE1) and licensed under **`GPL-3.0-only`** (see `ATTRIBUTION.md`).
+Until the Phase 2 cutover it is also the golden-parity oracle for the TypeScript workspace in `poe2/`, and `src/pob2_cli/{lua,data}/` is the PoE2 asset SSOT that workspace reads: an edit there changes both CLIs, so run the TS gates too (see the root `AGENTS.md`).
 
 ## Commands
 
