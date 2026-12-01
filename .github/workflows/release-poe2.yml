@@ -452,8 +452,12 @@ jobs:
           set -euo pipefail
           # The previous release of this product bounds the change list; GitHub's generated notes
           # would mix in the other game's pull requests.
-          # versionsort.suffix sorts v1.0.0-rc.1 below v1.0.0; the first tag of the product has no previous one.
-          prev_tag="$(git -c versionsort.suffix=- tag -l 'poe2-v[0-9]*' --sort=-v:refname | awk -v cur="$TAG" 'found { print; exit } $0 == cur { found = 1 }' || true)"
+          # versionsort.suffix sorts v1.0.0-rc.1 below v1.0.0, and a stable release skips pre-releases
+          # (a digit run followed by "-") so its notes cover everything since the previous stable one.
+          # The first tag of the product has no previous one.
+          prev_tag="$(git -c versionsort.suffix=- tag -l 'poe2-v[0-9]*' --sort=-v:refname \
+            | { if [ "$PRERELEASE" = true ]; then cat; else grep -Ev '\.[0-9]+-' || true; fi; } \
+            | awk -v cur="$TAG" 'found { print; exit } $0 == cur { found = 1 }' || true)"
           python poe2/oracle/packaging/release_tools.py notes --version "$VERSION" --since "$prev_tag" --until "$TAG" > "$RUNNER_TEMP/notes.md"
           state="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo none)"
           if [ "$state" = false ]; then
