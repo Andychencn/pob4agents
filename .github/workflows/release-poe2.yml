@@ -487,11 +487,25 @@ jobs:
             gh release edit "$TAG" --draft=false --latest=false
           fi
 
-      - name: Check /releases/latest still names a PoE1 release
-        # Installed pob clients update from /releases/latest; a PoE2 release there would reach them.
+  latest-check:
+    name: Check /releases/latest still names a PoE1 release
+    # Installed pob clients update from /releases/latest. This runs beside the jobs after publish, not
+    # before them: the release is already public, and the follow-up jobs should still run.
+    needs: [prepare, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Check /releases/latest
         run: |
           set -euo pipefail
-          latest="$(gh release view --json tagName --jq .tagName)"
+          if ! latest="$(gh release view --json tagName --jq .tagName 2>&1)"; then
+            echo "::error::Could not read /releases/latest: $latest"
+            exit 1
+          fi
           case "$latest" in
             v[0-9]*) echo "/releases/latest is $latest (PoE1)." ;;
             *)
