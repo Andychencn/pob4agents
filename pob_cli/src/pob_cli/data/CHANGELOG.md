@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.11.3
+
+### 中文
+
+本次为小版本，修 bug 为主，另加了一批防呆护栏和一个新参数：
+1. `pob load` 与 `pob diagnose`（含 `--compare`）现在拒绝超过 4096 字符的内联构筑码，并提示改用文件、URL、剪贴板或标准输入：既避开 Windows 命令行 32767 字符截断（WinError 206），也不再让超长复制粘贴把对话拖成死循环。
+2. 新增 `pob load --clipboard` 与 `pob diagnose --clipboard`：零依赖、跨平台读取剪贴板（Windows 走 Win32，macOS 走 `pbpaste`，Linux 走 `wl-paste`/`xclip`/`xsel`，也支持 WSL）。只接受合法的 PoB 导出码、`<PathOfBuilding` XML 或受支持的构筑链接，出错时绝不回显剪贴板原文。
+3. `pob bootstrap` 增加 5 秒联网预检（离线的 `--from-dir` 跳过），失败时直接给出能照做的提示（`--proxy`/`POB_PROXY`、`POB_GITHUB_MIRROR`、`--from-dir`），不再干等下载超时。
+4. 一批「静默什么都不做」的调用改成直接报错退出：空的 `batch` ops、空的 `sweep` variants（单个 variant 的空 `ops: []` 仍按原样兼容）、`item edit` 的空参数与纯空白、`--remove-mod`/`--replace-mod` 零命中（会顺带列出当前已有的词缀让你挑），以及 `config`/`set_class`/`set_group`/`switch_main`/`modify_skill` 的空操作。
+5. 锁文件、暂存目录、写入权限失败时不再卡住或静默失败，直接给出下一步建议（例如设置 `POB_RUNTIME_DIR` 换个可写目录）；守护进程与自更新路径也改成快速失败。
+
+### English
+
+This is a small release focused on bug fixes, plus a few guardrails and one new flag:
+1. `pob load` and `pob diagnose` (including `--compare`) now reject inline build codes longer than 4096 characters and point you at a file, URL, the clipboard or standard input: this avoids Windows' 32767-character command-line truncation (`WinError 206`) and stops oversized copy-paste from turning a chat into a runaway loop.
+2. Added `pob load --clipboard` and `pob diagnose --clipboard`: zero-dependency, cross-platform clipboard reads (Win32 on Windows, `pbpaste` on macOS, `wl-paste`/`xclip`/`xsel` on Linux, WSL included). Only a valid PoB export code, `<PathOfBuilding` XML or a supported build URL is accepted, and raw clipboard contents are never echoed back on error.
+3. `pob bootstrap` gains a 5-second connectivity precheck (skipped for offline `--from-dir`); on failure it prints guidance you can act on (`--proxy`/`POB_PROXY`, `POB_GITHUB_MIRROR`, `--from-dir`) instead of stalling on a download timeout.
+4. Calls that used to silently do nothing now fail fast: empty `batch` ops, empty `sweep` variants (a single variant with `ops: []` keeps its old meaning), empty or whitespace-only `item edit` arguments, zero-match `--remove-mod`/`--replace-mod` (it lists the mods the item already has), and no-op `config`/`set_class`/`set_group`/`switch_main`/`modify_skill`.
+5. Lockfile, staging and write-permission failures no longer hang or fail silently: you get the next step instead (for example setting `POB_RUNTIME_DIR` to a writable directory), and the daemon and self-update paths fail fast as well.
+
 ## v0.11.2
 
 ### 中文
