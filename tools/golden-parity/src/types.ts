@@ -1,5 +1,7 @@
 export type ParityTrackId = "oracle" | "candidate";
 
+export type ParitySuiteName = "fixtures" | "smoke" | "gates" | "oracle" | "gt" | "all";
+
 export interface CommandSpec {
   readonly bin: string;
   readonly args: readonly string[];
@@ -51,20 +53,32 @@ export interface NumericTolerance {
   readonly rel?: number;
 }
 
-export type TighteningId = "TG-TS1" | "TG-TS2" | "TG-TS3" | "TG-TS4" | "TG-TS5";
+export type TighteningId =
+  | "TG-TS1"
+  | "TG-TS2"
+  | "TG-TS3"
+  | "TG-TS4"
+  | "TG-TS5"
+  | "34-B1"
+  | "34-B2"
+  | "34-B3"
+  | "34-B4"
+  | "34-B5"
+  | "34-B6";
 
 /**
- * Declares an intentional TS hardening contract (`#TG-TS1 ~ #TG-TS5`) where the TypeScript
- * CLI is expected to tighten behavior (e.g. `exit 1` with a structured error code) compared
- * against the frozen Python Oracle (`rc=0`), so parity verifies the tightened invariant
- * instead of failing with a false `exit_code_mismatch`.
+ * Declares an intentional TS hardening contract (`#TG-TS1 ~ #TG-TS5`) or empirical bugfix
+ * improvement (`#34-B1 ~ #34-B6`) where the TypeScript CLI intentionally diverges from the
+ * frozen Python Oracle so parity validates the improved TS invariant without false regressions.
  */
 export interface IntentionalTighteningRule {
   readonly id: TighteningId;
   readonly oracleExitCode: number;
   readonly candidateExitCode: number;
   readonly expectedCandidateCodes: readonly string[];
+  readonly candidateExpectOk?: boolean;
   readonly requireZeroEchoOf?: string;
+  readonly assertCandidate?: (candidate: CommandRunResult) => readonly string[];
   readonly description: string;
 }
 
@@ -93,12 +107,49 @@ export const INTENTIONAL_TIGHTENING_RULES = {
     description:
       "Fail-fast exit 1 (POE2-NO-OP) on silent no-op what-if mutations such as empty ops or set_skill_weapon_set noOp:true.",
   },
+  EMPIRICAL_34_B1_CN_NUMERIC_TIERS: {
+    id: "34-B1",
+    oracleExitCode: 0,
+    candidateExitCode: 0,
+    expectedCandidateCodes: [],
+    candidateExpectOk: true,
+    description:
+      "Resolve Simplified Chinese numeric rolls (44%/97%/174%) to distinct real modId/displayTier values instead of collapsing to T1.",
+  },
+  EMPIRICAL_34_B2_CN_TENCENT_PREFIX: {
+    id: "34-B2",
+    oracleExitCode: 0,
+    candidateExitCode: 0,
+    expectedCandidateCodes: [],
+    candidateExpectOk: true,
+    description:
+      "Normalize Tencent CN / TW local modifier prefixes (该装备的/此物品的) instead of emitting Unresolved_0.",
+  },
+  EMPIRICAL_34_B3_STALE_BASE_WARNING: {
+    id: "34-B3",
+    oracleExitCode: 0,
+    candidateExitCode: 0,
+    expectedCandidateCodes: [],
+    candidateExpectOk: true,
+    description:
+      "Emit structured stale-base warning (STALE_BASE_PREFIX) for deprecated PoE2 0.1 Expert/Advanced bases.",
+  },
+  EMPIRICAL_34_B6_OFFICIAL_TABLET_BASES: {
+    id: "34-B6",
+    oracleExitCode: 1,
+    candidateExitCode: 0,
+    expectedCandidateCodes: [],
+    candidateExpectOk: true,
+    description:
+      "Resolve official CN/TW localized Map Device Tablet bases (e.g. 驱灵仪式石板) natively instead of POE2-UNKNOWN-BASE.",
+  },
 } as const satisfies Readonly<Record<string, IntentionalTighteningRule>>;
 
 export interface CompareOptions {
   readonly ignoreKeys?: ReadonlySet<string>;
   readonly defaultNumericAbsTol?: number;
   readonly pathTolerances?: Readonly<Record<string, NumericTolerance>>;
+  readonly allowExtraInCandidate?: boolean;
   readonly intentionalTightening?: IntentionalTighteningRule;
 }
 
@@ -131,8 +182,27 @@ export interface ParityCheckRecord {
   readonly diffs: readonly ParityDiff[];
 }
 
+export interface GtConsistencySummary {
+  readonly fixturesDir: string;
+  readonly totalFiles: number;
+  readonly craftInspectOk: number;
+  readonly craftInspectStructuredErrors: number;
+  readonly unhandledCrashes: number;
+  readonly cnOfficialTabletsTotal: number;
+  readonly cnOfficialTabletsOk: number;
+  readonly twOfficialTabletsTotal: number;
+  readonly twOfficialTabletsOk: number;
+  readonly tabletInspectTotal: number;
+  readonly tabletInspectOk: number;
+  readonly trilingualGroupsTotal: number;
+  readonly trilingualGroupsConsistent: number;
+  readonly trilingualMismatches: readonly string[];
+  readonly itemInspectChecked: number;
+  readonly itemInspectOk: number;
+}
+
 export interface ParitySuiteReport {
-  readonly suite: "fixtures" | "smoke" | "all";
+  readonly suite: ParitySuiteName;
   readonly ok: boolean;
   readonly oracleReady: boolean;
   readonly candidateReady: boolean;
@@ -140,7 +210,18 @@ export interface ParitySuiteReport {
   readonly failedCount: number;
   readonly skippedCount: number;
   readonly checks: readonly ParityCheckRecord[];
+  readonly gtSummary?: GtConsistencySummary;
 }
+
+export interface ParityRunOptions {
+  readonly repoRoot?: string | undefined;
+  readonly gtFixturesDir?: string | undefined;
+  readonly engineDir?: string | undefined;
+  readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
+  readonly concurrency?: number | undefined;
+}
+
+export type RegisteredCommandsMap = ReadonlyMap<string, ReadonlySet<string>>;
 
 export const DEFAULT_VOLATILE_KEYS: ReadonlySet<string> = new Set([
   "pid",

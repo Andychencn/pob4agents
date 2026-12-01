@@ -49,6 +49,7 @@ function diffValues(
   ignoreKeys: ReadonlySet<string>,
   defaultAbsTol: number,
   pathTolerances: Readonly<Record<string, NumericTolerance>>,
+  allowExtraInCandidate: boolean,
   diffs: ParityDiff[],
 ): void {
   const typeA = valueTypeTag(oracleVal);
@@ -98,6 +99,7 @@ function diffValues(
         ignoreKeys,
         defaultAbsTol,
         pathTolerances,
+        allowExtraInCandidate,
         diffs,
       );
     }
@@ -123,13 +125,15 @@ function diffValues(
           detail: `Key '${key}' missing in candidate output.`,
         });
       } else if (!inOracle && inCand) {
-        diffs.push({
-          path: nextPath,
-          kind: "extra_in_candidate",
-          oracleValue: undefined,
-          candidateValue: candVal[key],
-          detail: `Unexpected extra key '${key}' in candidate output.`,
-        });
+        if (!allowExtraInCandidate) {
+          diffs.push({
+            path: nextPath,
+            kind: "extra_in_candidate",
+            oracleValue: undefined,
+            candidateValue: candVal[key],
+            detail: `Unexpected extra key '${key}' in candidate output.`,
+          });
+        }
       } else {
         diffValues(
           oracleVal[key],
@@ -138,6 +142,7 @@ function diffValues(
           ignoreKeys,
           defaultAbsTol,
           pathTolerances,
+          allowExtraInCandidate,
           diffs,
         );
       }
@@ -164,10 +169,32 @@ export function compareJsonValues(
   const ignoreKeys = options.ignoreKeys ?? DEFAULT_VOLATILE_KEYS;
   const defaultAbsTol = options.defaultNumericAbsTol ?? 0;
   const pathTolerances = options.pathTolerances ?? {};
+  const allowExtraInCandidate = options.allowExtraInCandidate === true;
   const diffs: ParityDiff[] = [];
 
-  diffValues(oracleValue, candidateValue, "$", ignoreKeys, defaultAbsTol, pathTolerances, diffs);
+  diffValues(
+    oracleValue,
+    candidateValue,
+    "$",
+    ignoreKeys,
+    defaultAbsTol,
+    pathTolerances,
+    allowExtraInCandidate,
+    diffs,
+  );
   return { passed: diffs.length === 0, diffs };
+}
+
+/**
+ * Canonical JSON parity comparator (routes through `compareJsonValues` with volatile-key
+ * filtering, numeric path tolerances, and optional extra-key tolerance for TS enrichments).
+ */
+export function compareParityJson(
+  oracleValue: unknown,
+  candidateValue: unknown,
+  options: CompareOptions = {},
+): ParityComparisonResult {
+  return compareJsonValues(oracleValue, candidateValue, options);
 }
 
 function extractCandidateErrorCode(json: unknown): string | null {
@@ -192,6 +219,7 @@ export function compareCommandResults(
 
   if (options.intentionalTightening !== undefined) {
     const rule = options.intentionalTightening;
+    const expectOk = rule.candidateExpectOk === true;
     if (candidate.exitCode !== rule.candidateExitCode) {
       diffs.push({
         path: "$exitCode",
@@ -201,25 +229,27 @@ export function compareCommandResults(
         detail: `[${rule.id}] Intentional tightening requires candidate exitCode=${rule.candidateExitCode}, received ${candidate.exitCode}.`,
       });
     }
-    const envErrors = validateEnvelope(candidate.json, false);
+    const envErrors = validateEnvelope(candidate.json, expectOk);
     for (const errMsg of envErrors) {
       diffs.push({
         path: "$envelope",
         kind: "tightening_violation",
         oracleValue: oracle.json,
         candidateValue: candidate.json,
-        detail: `[${rule.id}] Candidate error envelope invalid: ${errMsg}`,
+        detail: `[${rule.id}] Candidate envelope invalid: ${errMsg}`,
       });
     }
-    const actualCode = extractCandidateErrorCode(candidate.json);
-    if (actualCode === null || !rule.expectedCandidateCodes.includes(actualCode)) {
-      diffs.push({
-        path: "$.code",
-        kind: "tightening_violation",
-        oracleValue: rule.expectedCandidateCodes,
-        candidateValue: actualCode,
-        detail: `[${rule.id}] Expected candidate error code in [${rule.expectedCandidateCodes.join(", ")}], received '${String(actualCode)}'.`,
-      });
+    if (!expectOk && rule.expectedCandidateCodes.length > 0) {
+      const actualCode = extractCandidateErrorCode(candidate.json);
+      if (actualCode === null || !rule.expectedCandidateCodes.includes(actualCode)) {
+        diffs.push({
+          path: "$.code",
+          kind: "tightening_violation",
+          oracleValue: rule.expectedCandidateCodes,
+          candidateValue: actualCode,
+          detail: `[${rule.id}] Expected candidate error code in [${rule.expectedCandidateCodes.join(", ")}], received '${String(actualCode)}'.`,
+        });
+      }
     }
     if (
       rule.requireZeroEchoOf !== undefined &&
@@ -234,6 +264,18 @@ export function compareCommandResults(
         candidateValue: "echo-detected",
         detail: `[${rule.id}] Candidate echoed forbidden input substring in stdout/stderr.`,
       });
+    }
+    if (rule.assertCandidate !== undefined) {
+      const extraErrors = rule.assertCandidate(candidate);
+      for (const msg of extraErrors) {
+        diffs.push({
+          path: "$assert",
+          kind: "tightening_violation",
+          oracleValue: rule.description,
+          candidateValue: candidate.json,
+          detail: `[${rule.id}] ${msg}`,
+        });
+      }
     }
     return {
       passed: diffs.length === 0,
@@ -252,7 +294,7 @@ export function compareCommandResults(
     });
   }
   if (oracle.json !== null || candidate.json !== null) {
-    const jsonCmp = compareJsonValues(oracle.json, candidate.json, options);
+    const jsonCmp = compareParityJson(oracle.json, candidate.json, options);
     diffs.push(...jsonCmp.diffs);
   }
   return { passed: diffs.length === 0, diffs };
@@ -396,6 +438,67 @@ export function validateTabletInspectOutput(
     const disclosure = typeof actual.weightDisclosure === "string" ? actual.weightDisclosure : "";
     if (!/DropChance\s*=\s*1/i.test(disclosure) && !/R-10/i.test(disclosure)) {
       errors.push("weightDisclosure missing R-10/DropChance=1 disclosure");
+    }
+  }
+
+  return errors;
+}
+
+export function validateTabletRegexOutput(
+  actual: unknown,
+  decoys: readonly string[],
+  targetTexts?: ReadonlyMap<string, string>,
+): string[] {
+  const errors = validateEnvelope(actual, true);
+  if (!isRecord(actual)) {
+    return errors;
+  }
+
+  const regexStr = typeof actual.regex === "string" ? actual.regex : "";
+  const runeLen = [...regexStr].length;
+  if (runeLen <= 0 || runeLen > 50) {
+    errors.push(`runeLen=${runeLen} out of 1..50`);
+  }
+  if (actual.charCount !== runeLen) {
+    errors.push(`charCount=${String(actual.charCount)} != ${runeLen}`);
+  }
+  if (actual.maxChars !== 50) {
+    errors.push(`maxChars=${String(actual.maxChars)} != 50`);
+  }
+
+  const quotedMatch = regexStr.match(/^"([^"]+)"/);
+  if (quotedMatch === null || quotedMatch[1] === undefined) {
+    errors.push(`quoted regex block missing in '${regexStr}'`);
+    return errors;
+  }
+  const inner = quotedMatch[1].startsWith("!") ? quotedMatch[1].slice(1) : quotedMatch[1];
+
+  let compiled: RegExp;
+  try {
+    compiled = new RegExp(inner, "i");
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    errors.push(`regex compilation failed: ${msg}`);
+    return errors;
+  }
+
+  if (targetTexts !== undefined) {
+    const covered = Array.isArray(actual.coveredTargets) ? actual.coveredTargets : [];
+    for (const key of covered) {
+      if (typeof key !== "string") {
+        continue;
+      }
+      const text = targetTexts.get(key);
+      if (text !== undefined && !compiled.test(text)) {
+        errors.push(`coveredTarget '${key}' failed to match emitted regex '${inner}'`);
+      }
+    }
+  }
+
+  for (const decoy of decoys) {
+    if (compiled.test(decoy)) {
+      errors.push(`emitted tablet regex matched decoy '${decoy}'`);
+      break;
     }
   }
 

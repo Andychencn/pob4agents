@@ -4,7 +4,14 @@ import os from "node:os";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
-import type { CommandRunResult, CommandSpec, ParityPaths, ParityTarget } from "./types.js";
+import {
+  type CommandRunResult,
+  type CommandSpec,
+  isRecord,
+  type ParityPaths,
+  type ParityTarget,
+  type RegisteredCommandsMap,
+} from "./types.js";
 
 function fileExists(filePath: string): boolean {
   try {
@@ -68,10 +75,52 @@ export function resolveParityPaths(repoRoot = discoverRepoRoot()): ParityPaths {
   };
 }
 
+/**
+ * Dynamically discover a runnable PoB2 engine directory (`PoE2/lua51.dll`) using
+ * `POB2_ENGINE_DIR` or `%LOCALAPPDATA%/pob24agents/engine` (zero hardcoded local paths).
+ */
+export function discoverEngineDir(
+  explicitDir?: string | undefined,
+  env: Readonly<NodeJS.ProcessEnv> = process.env,
+): string | null {
+  const candidates: string[] = [];
+  if (explicitDir !== undefined && explicitDir.trim().length > 0) {
+    candidates.push(path.resolve(explicitDir.trim()));
+  }
+  const envEngine = env.POB2_ENGINE_DIR?.trim();
+  if (envEngine !== undefined && envEngine.length > 0) {
+    candidates.push(path.resolve(envEngine));
+  }
+  const localAppData = env.LOCALAPPDATA?.trim();
+  if (localAppData !== undefined && localAppData.length > 0) {
+    candidates.push(path.join(localAppData, "pob24agents", "engine"));
+  }
+  for (const dir of candidates) {
+    if (fileExists(path.join(dir, "PoE2", "lua51.dll"))) {
+      return dir;
+    }
+  }
+  return null;
+}
+
+/**
+ * Resolve optional external GT fixtures directory from CLI flag or `POB2_GT_FIXTURES_DIR`.
+ */
+export function resolveGtFixturesDir(
+  explicitDir?: string | undefined,
+  env: Readonly<NodeJS.ProcessEnv> = process.env,
+): string | null {
+  const raw = explicitDir?.trim() || env.POB2_GT_FIXTURES_DIR?.trim() || "";
+  if (raw.length === 0) {
+    return null;
+  }
+  return path.resolve(raw);
+}
+
 export function buildTargetEnv(
   paths: ParityPaths,
   runtimeDir: string,
-  extraEnv: Readonly<Record<string, string>> = {},
+  extraEnv: Readonly<Record<string, string | undefined>> = {},
 ): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
@@ -85,7 +134,11 @@ export function buildTargetEnv(
   env.POB2_META_FIXTURE_DIR = paths.metaFixtureDir;
   env.POB2_OFFLINE = "1";
   for (const [key, value] of Object.entries(extraEnv)) {
-    env[key] = value;
+    if (value === undefined) {
+      delete env[key];
+    } else {
+      env[key] = value;
+    }
   }
   return env;
 }
@@ -392,4 +445,100 @@ export function runCommandAsync(
       });
     });
   });
+}
+
+/**
+ * Inspect Candidate CLI's registered top-level commands & subcommands via `help --json`.
+ */
+export function probeCandidateCommands(
+  candidate: ParityTarget,
+  cwd: string,
+): RegisteredCommandsMap {
+  const map = new Map<string, Set<string>>();
+  if (!candidate.ready) {
+    return map;
+  }
+  const res = runCommandSync(candidate.buildCommand(["help", "--json"]), {
+    cwd,
+    env: candidate.env,
+    timeoutMs: 20_000,
+  });
+  if (res.exitCode !== 0 || !isRecord(res.json) || !Array.isArray(res.json.commands)) {
+    return map;
+  }
+  for (const entry of res.json.commands) {
+    if (!isRecord(entry) || typeof entry.name !== "string") {
+      continue;
+    }
+    const subs = new Set<string>();
+    if (Array.isArray(entry.subcommands)) {
+      for (const sub of entry.subcommands) {
+        if (isRecord(sub) && typeof sub.name === "string") {
+          subs.add(sub.name);
+        }
+      }
+    }
+    map.set(entry.name, subs);
+  }
+  return map;
+}
+
+export function hasRegisteredCommand(
+  registered: RegisteredCommandsMap,
+  topCommand: string,
+  subCommand?: string,
+): boolean {
+  const subs = registered.get(topCommand);
+  if (subs === undefined) {
+    return false;
+  }
+  if (subCommand === undefined) {
+    return true;
+  }
+  return subs.size === 0 || subs.has(subCommand);
+}
+
+export async function runWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) {
+    return [];
+  }
+  const limit = Math.max(1, Math.min(concurrency, items.length));
+  const results: Array<R | undefined> = new Array(items.length);
+  let cursor = 0;
+
+  async function next(): Promise<void> {
+    while (cursor < items.length) {
+      const idx = cursor;
+      cursor += 1;
+      const item = items[idx];
+      if (item !== undefined) {
+        results[idx] = await worker(item, idx);
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: limit }, () => next()));
+  const out: R[] = [];
+  for (const r of results) {
+    if (r !== undefined) {
+      out.push(r);
+    }
+  }
+  return out;
+}
+
+export function createTempWorkDir(prefix: string): string {
+  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+}
+
+export function removeDirSafe(dirPath: string): void {
+  try {
+    fs.rmSync(dirPath, { recursive: true, force: true });
+  } catch {
+    // Ignore best-effort cleanup errors on locked Windows temp paths.
+  }
 }
