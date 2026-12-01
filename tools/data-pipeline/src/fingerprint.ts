@@ -2,8 +2,12 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {
-  asOptionalString,
-  isRecord,
+  parseWithSchema,
+  Trade2ItemsDocSchema,
+  Trade2LeaguesDocSchema,
+  Trade2StatsDocSchema,
+} from "./schemas.js";
+import {
   type RealmDriftDiff,
   type RealmFingerprint,
   type RealmMetadataBundle,
@@ -65,89 +69,45 @@ function readJsonFile(filePath: string): unknown {
 }
 
 function parseLeaguesDoc(raw: unknown, filePath: string): Trade2LeaguesDoc {
-  if (!isRecord(raw) || !Array.isArray(raw.result)) {
-    throw new Error(`Invalid leagues document structure: ${filePath}`);
-  }
-  const result = [];
-  for (const item of raw.result) {
-    if (!isRecord(item) || typeof item.id !== "string") {
-      throw new Error(`Invalid league entry in ${filePath}`);
-    }
-    const realm = asOptionalString(item.realm);
-    const text = asOptionalString(item.text);
-    result.push({
+  const validated = parseWithSchema(Trade2LeaguesDocSchema, raw, filePath);
+  return {
+    result: validated.result.map((item) => ({
       id: item.id,
-      ...(realm !== undefined ? { realm } : {}),
-      ...(text !== undefined ? { text } : {}),
-    });
-  }
-  return { result };
+      ...(item.realm !== undefined ? { realm: item.realm } : {}),
+      ...(item.text !== undefined ? { text: item.text } : {}),
+    })),
+  };
 }
 
 function parseItemsDoc(raw: unknown, filePath: string): Trade2ItemsDoc {
-  if (!isRecord(raw) || !Array.isArray(raw.result)) {
-    throw new Error(`Invalid items document structure: ${filePath}`);
-  }
-  const result = [];
-  for (const grp of raw.result) {
-    if (
-      !isRecord(grp) ||
-      typeof grp.id !== "string" ||
-      typeof grp.label !== "string" ||
-      !Array.isArray(grp.entries)
-    ) {
-      throw new Error(`Invalid item group in ${filePath}`);
-    }
-    const entries = [];
-    for (const entry of grp.entries) {
-      if (!isRecord(entry) || typeof entry.type !== "string") {
-        throw new Error(`Invalid item entry in ${filePath}`);
-      }
-      const text = asOptionalString(entry.text);
-      const name = asOptionalString(entry.name);
-      const rawFlags = isRecord(entry.flags) ? entry.flags : null;
-      const isUnique = rawFlags !== null && rawFlags.unique === true;
-      entries.push({
+  const validated = parseWithSchema(Trade2ItemsDocSchema, raw, filePath);
+  return {
+    result: validated.result.map((grp) => ({
+      id: grp.id,
+      label: grp.label,
+      entries: grp.entries.map((entry) => ({
         type: entry.type,
-        ...(text !== undefined ? { text } : {}),
-        ...(name !== undefined ? { name } : {}),
-        ...(isUnique ? { flags: { unique: true } } : {}),
-      });
-    }
-    result.push({ id: grp.id, label: grp.label, entries });
-  }
-  return { result };
+        ...(entry.text !== undefined ? { text: entry.text } : {}),
+        ...(entry.name !== undefined ? { name: entry.name } : {}),
+        ...(entry.flags?.unique === true ? { flags: { unique: true } } : {}),
+      })),
+    })),
+  };
 }
 
 function parseStatsDoc(raw: unknown, filePath: string): Trade2StatsDoc {
-  if (!isRecord(raw) || !Array.isArray(raw.result)) {
-    throw new Error(`Invalid stats document structure: ${filePath}`);
-  }
-  const result = [];
-  for (const grp of raw.result) {
-    if (
-      !isRecord(grp) ||
-      typeof grp.id !== "string" ||
-      typeof grp.label !== "string" ||
-      !Array.isArray(grp.entries)
-    ) {
-      throw new Error(`Invalid stat group in ${filePath}`);
-    }
-    const entries = [];
-    for (const entry of grp.entries) {
-      if (
-        !isRecord(entry) ||
-        typeof entry.id !== "string" ||
-        typeof entry.text !== "string" ||
-        typeof entry.type !== "string"
-      ) {
-        throw new Error(`Invalid stat entry in ${filePath}`);
-      }
-      entries.push({ id: entry.id, text: entry.text, type: entry.type });
-    }
-    result.push({ id: grp.id, label: grp.label, entries });
-  }
-  return { result };
+  const validated = parseWithSchema(Trade2StatsDocSchema, raw, filePath);
+  return {
+    result: validated.result.map((grp) => ({
+      id: grp.id,
+      label: grp.label,
+      entries: grp.entries.map((entry) => ({
+        id: entry.id,
+        text: entry.text,
+        type: entry.type,
+      })),
+    })),
+  };
 }
 
 export function loadRealmBundle(metaDir: string, realm: Trade2Realm): RealmMetadataBundle {

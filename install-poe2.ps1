@@ -96,34 +96,22 @@ function Apply-Mirror([string]$Url, [string]$OverrideMirror = $Mirror) {
     return $Url
 }
 
-function Download-File([string]$Url, [string]$OutFile, [string]$ProxyUrl) {
-    $iwrParams = @{
-        Uri     = $Url
-        OutFile = $OutFile
-        Headers = @{ "User-Agent" = "pob2-installer/1.0" }
-    }
-    if ($PSVersionTable.PSVersion.Major -lt 6) {
-        $iwrParams["UseBasicParsing"] = $true
-    }
-    if ($ProxyUrl) {
-        $iwrParams["Proxy"] = $ProxyUrl
-    }
+$MetadataTimeoutSec = 60
+$ArchiveTimeoutSec = 300
+
+function Download-File([string]$Url, [string]$OutFile, [string]$ProxyUrl, [int]$TimeoutSec = $ArchiveTimeoutSec) {
+    $iwrParams = @{ Uri = $Url; OutFile = $OutFile; Headers = @{ "User-Agent" = "pob2-installer/1.0" }; TimeoutSec = $TimeoutSec }
+    if ($PSVersionTable.PSVersion.Major -lt 6) { $iwrParams["UseBasicParsing"] = $true }
+    if ($ProxyUrl) { $iwrParams["Proxy"] = $ProxyUrl }
     Invoke-WebRequest @iwrParams
 }
 
-function Resolve-LatestTag([string]$ProxyUrl) {
-    # PoE2 channel discovery reads bucket/pob2.json $.version (never /releases/latest or api.github.com).
+function Resolve-LatestTag([string]$ProxyUrl, [int]$TimeoutSec = $MetadataTimeoutSec) {
+    # Channel discovery reads bucket/pob2.json $.version (never /releases/latest).
     $manifestUrl = Apply-Mirror $ChannelManifestUrl
-    $iwrParams = @{
-        Uri     = $manifestUrl
-        Headers = @{ "User-Agent" = "pob2-installer/1.0" }
-    }
-    if ($PSVersionTable.PSVersion.Major -lt 6) {
-        $iwrParams["UseBasicParsing"] = $true
-    }
-    if ($ProxyUrl) {
-        $iwrParams["Proxy"] = $ProxyUrl
-    }
+    $iwrParams = @{ Uri = $manifestUrl; Headers = @{ "User-Agent" = "pob2-installer/1.0" }; TimeoutSec = $TimeoutSec }
+    if ($PSVersionTable.PSVersion.Major -lt 6) { $iwrParams["UseBasicParsing"] = $true }
+    if ($ProxyUrl) { $iwrParams["Proxy"] = $ProxyUrl }
     $resp = Invoke-WebRequest @iwrParams
     $raw = if ($resp.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($resp.Content) } else { [string]$resp.Content }
     $data = $raw | ConvertFrom-Json
@@ -411,9 +399,9 @@ try {
     $StageDir = Join-Path $TempDir "stage"
 
     Write-Host "Downloading SHA256SUMS.txt ($Tag) ..."
-    Download-File -Url $SumsUrl -OutFile $SumsPath -ProxyUrl $Proxy
+    Download-File -Url $SumsUrl -OutFile $SumsPath -ProxyUrl $Proxy -TimeoutSec $MetadataTimeoutSec
     try {
-        Download-File -Url (Apply-Mirror "$ReleaseBase/SHA256SUMS.txt.sig") -OutFile $SigPath -ProxyUrl $Proxy
+        Download-File -Url (Apply-Mirror "$ReleaseBase/SHA256SUMS.txt.sig") -OutFile $SigPath -ProxyUrl $Proxy -TimeoutSec $MetadataTimeoutSec
     } catch {
         throw "Could not download SHA256SUMS.txt.sig for $Tag; refusing to install an unsigned PoE2 release."
     }
@@ -438,7 +426,7 @@ try {
 
     $ZipPath = Join-Path $TempDir $AssetName
     Write-Host "Downloading $AssetName ..."
-    Download-File -Url (Apply-Mirror "$ReleaseBase/$AssetName") -OutFile $ZipPath -ProxyUrl $Proxy
+    Download-File -Url (Apply-Mirror "$ReleaseBase/$AssetName") -OutFile $ZipPath -ProxyUrl $Proxy -TimeoutSec $ArchiveTimeoutSec
 
     $actualHash = (Get-FileHash -LiteralPath $ZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($actualHash -ne $expectedHash) {

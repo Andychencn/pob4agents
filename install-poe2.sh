@@ -82,20 +82,25 @@ github_url() {
   printf '%s' "$1"
 }
 
-curl_args() {
-  printf '%s\n' -fsSL --retry 2 --connect-timeout 15 -A pob2-installer/1.0
+METADATA_MAX_TIME=60
+ARCHIVE_MAX_TIME=300
+
+curl_args() { # [max-time]
+  local max_time="${1:-$METADATA_MAX_TIME}"
+  printf '%s\n' -fsSL --retry 2 --connect-timeout 15 --max-time "$max_time" -A pob2-installer/1.0
   if [ -n "${POB2_PROXY:-}" ]; then printf '%s\n' -x "$POB2_PROXY"; fi
 }
 
-fetch() { # url out-file
+fetch() { # url out-file [max-time]
   local args=()
-  while IFS= read -r a; do args+=("$a"); done < <(curl_args)
+  local max_time="${3:-$ARCHIVE_MAX_TIME}"
+  while IFS= read -r a; do args+=("$a"); done < <(curl_args "$max_time")
   curl "${args[@]}" -o "$2" "$1"
 }
 
 latest_tag() { # source
   local args=() url body ver
-  while IFS= read -r a; do args+=("$a"); done < <(curl_args)
+  while IFS= read -r a; do args+=("$a"); done < <(curl_args "$METADATA_MAX_TIME")
   url="$(github_url "$(channel_manifest_url "$1")")"
   body="$(curl "${args[@]}" "$url")" || die "Could not fetch $url. Set POB2_VERSION or POB2_PROXY."
   ver="$(printf '%s\n' "$body" | sed -nE 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' | head -n 1)"
@@ -298,7 +303,11 @@ self_test() {
   [ "$(extract_pob2_version "pob2, version 10.2.3-rc.1")" = "10.2.3-rc.1" ] || die "Version self-test: multi-digit prerelease extraction failed."
   [ "$(extract_pob2_version "pob2, version 0.1.0-rc.1.2.3")" = "0.1.0-rc.1.2.3" ] || die "Version self-test: multi-dot prerelease extraction failed."
   [ "$(extract_pob2_version "poe2-v0.2.0")" = "0.2.0" ] || die "Version self-test: poe2-v tag extraction failed."
-  say "Ed25519 + mirror + source self-test passed."
+  curl_args | grep -qx -- '--connect-timeout' || die "Timeout self-test: missing --connect-timeout in curl_args."
+  curl_args | grep -qx -- '--max-time' || die "Timeout self-test: missing --max-time in curl_args."
+  [ "$(curl_args "$ARCHIVE_MAX_TIME" | awk '/^--max-time$/ { getline; print; exit }')" = "$ARCHIVE_MAX_TIME" ] ||
+    die "Timeout self-test: archive --max-time override failed."
+  say "Ed25519 + mirror + source + timeout self-test passed."
 }
 
 verify_sums_signature() { # sums-file sig-file backend
@@ -468,9 +477,9 @@ main() {
   trap 'rm -rf "$tmp"' EXIT
   base="$(release_base_url "$source" "$tag")"
 
-  fetch "$(github_url "$base/SHA256SUMS.txt")" "$tmp/SHA256SUMS.txt" || die "Could not download SHA256SUMS.txt for $tag."
+  fetch "$(github_url "$base/SHA256SUMS.txt")" "$tmp/SHA256SUMS.txt" "$METADATA_MAX_TIME" || die "Could not download SHA256SUMS.txt for $tag."
   if [ -n "$backend" ]; then
-    fetch "$(github_url "$base/SHA256SUMS.txt.sig")" "$tmp/SHA256SUMS.txt.sig" ||
+    fetch "$(github_url "$base/SHA256SUMS.txt.sig")" "$tmp/SHA256SUMS.txt.sig" "$METADATA_MAX_TIME" ||
       die "Could not download SHA256SUMS.txt.sig for $tag; refusing to install an unsigned PoE2 release."
     verify_sums_signature "$tmp/SHA256SUMS.txt" "$tmp/SHA256SUMS.txt.sig" "$backend" ||
       die "SHA256SUMS.txt of $tag is not signed by a pob24agents release key; refusing to install."
@@ -482,7 +491,7 @@ main() {
     local want
     want="$(sum_of "$1")"
     [ -n "$want" ] || return 1
-    fetch "$(github_url "$base/$1")" "$tmp/$1" || die "Could not download $1."
+    fetch "$(github_url "$base/$1")" "$tmp/$1" "$ARCHIVE_MAX_TIME" || die "Could not download $1."
     [ "$(sha256_of "$tmp/$1")" = "$want" ] || die "$1 does not match SHA256SUMS.txt; refusing to install."
   }
 
