@@ -4,16 +4,16 @@ on:
   push:
     branches: ["main", "p4a2dev"]
     paths:
-      - "poe2/oracle/**"
-      - "poe2/skill/**"
+      # Any PoE2 change runs both PoE2 tracks: they share the oracle assets and the skill.
+      - "poe2/**"
       - "install-poe2.ps1"
       - "install-poe2.sh"
       - ".github/workflows/ci-poe2.yml"
   pull_request:
     branches: ["main", "p4a2dev"]
     paths:
-      - "poe2/oracle/**"
-      - "poe2/skill/**"
+      # Any PoE2 change runs both PoE2 tracks: they share the oracle assets and the skill.
+      - "poe2/**"
       - "install-poe2.ps1"
       - "install-poe2.sh"
       - ".github/workflows/ci-poe2.yml"
