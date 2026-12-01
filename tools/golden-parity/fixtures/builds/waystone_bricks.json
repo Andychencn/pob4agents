@@ -112,6 +112,53 @@
       "intl": "Map has # additional random Modifier",
       "tw": "地圖有#個額外隨機詞綴",
       "cn": "地图拥有 # 个额外的随机词缀"
+    },
+    {
+      "key": "stun_buildup",
+      "statId": "explicit.stat_115425161",
+      "intl": "Monsters have #% increased Stun Buildup",
+      "tw": "增加#%怪物的暈眩累積",
+      "cn": "怪物的晕眩积蓄提高 #%"
+    },
+    {
+      "key": "abyss_invulnerable",
+      "intl": "Abyssal Monsters periodically gain Invulnerability",
+      "tw": "深淵怪物週期性無敵",
+      "cn": "深渊怪物周期性无敌"
+    },
+    {
+      "key": "monster_crit",
+      "statId": "explicit.stat_2753083623",
+      "intl": "Monsters have #% increased Critical Hit Chance",
+      "tw": "增加#%怪物的暴擊率",
+      "cn": "怪物暴击率提高 #%"
+    },
+    {
+      "key": "armor_break",
+      "statId": "explicit.stat_1879340377",
+      "intl": "Monsters Break Armour equal to #% of Physical Damage dealt",
+      "tw": "怪物破壞的護甲值等同於造成的#%物理傷害",
+      "cn": "怪物粉碎护甲，相当于造成物理伤害的 #%"
+    },
+    {
+      "key": "cooldown_recovery",
+      "statId": "explicit.stat_941368244",
+      "intl": "Players have #% less Cooldown Recovery Rate",
+      "tw": "玩家擁有#%更少冷卻時間恢復率",
+      "cn": "玩家的冷却回复率总降 #%"
+    },
+    {
+      "key": "enfeeble",
+      "statId": "explicit.stat_4103440490",
+      "intl": "Players are Cursed with Enfeeble",
+      "tw": "玩家被衰弱詛咒",
+      "cn": "玩家受到衰弱诅咒"
+    },
+    {
+      "key": "vulnerability",
+      "intl": "Players are Cursed with Vulnerability",
+      "tw": "玩家被脆弱詛咒",
+      "cn": "玩家受到脆弱诅咒"
     }
   ],
   "decoys": [
@@ -134,16 +181,6 @@
       "intl": "Monsters gain #% of maximum Life as Extra maximum Energy Shield",
       "tw": "怪物獲得等同於最大生命#%的額外最大能量護盾",
       "cn": "怪物将生命上限的 #% 转化为额外能量护盾上限"
-    },
-    {
-      "intl": "Monsters have #% increased Critical Hit Chance",
-      "tw": "增加#%怪物的暴擊率",
-      "cn": "怪物暴击率提高 #%"
-    },
-    {
-      "intl": "Players are Cursed with Enfeeble",
-      "tw": "玩家被衰弱詛咒",
-      "cn": "玩家受到衰弱诅咒"
     },
     {
       "intl": "Monsters have #% increased Stun Threshold",

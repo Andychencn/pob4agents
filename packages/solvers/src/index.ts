@@ -98,6 +98,11 @@ export {
   compileTabletRegex,
   compileWaystoneRegex,
   deriveWaystoneBricksForBuild,
+  listWaystoneBricks,
+  resolveWaystoneBrickKey,
+  WAYSTONE_BRICK_ALIASES,
+  type WaystoneBrickListItem,
+  type WaystoneBrickListResult,
 } from "./regex/waystone.js";
 
 export {

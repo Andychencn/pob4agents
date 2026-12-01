@@ -18,6 +18,21 @@ import {
   type WaystoneBricksDoc,
   type WaystoneBuildProfile,
 } from "./types.js";
+import {
+  listWaystoneBricks,
+  resolveWaystoneBrickKey,
+  WAYSTONE_BRICK_ALIASES,
+  type WaystoneBrickListItem,
+  type WaystoneBrickListResult,
+} from "./waystone_bricks.js";
+
+export {
+  listWaystoneBricks,
+  resolveWaystoneBrickKey,
+  WAYSTONE_BRICK_ALIASES,
+  type WaystoneBrickListItem,
+  type WaystoneBrickListResult,
+};
 
 const REALM_NUMERIC_PREFIX: Readonly<Record<Realm, readonly [string, string]>> = {
   intl: ["qu.*", "pack.*"],
@@ -133,8 +148,22 @@ export function compileWaystoneRegex(opts: CompileWaystoneOptions): Result<Regex
   const combinedKeys: string[] = [];
   for (const key of opts.avoidKeys ?? []) {
     const clean = key.trim();
-    if (clean.length > 0 && !combinedKeys.includes(clean)) {
-      combinedKeys.push(clean);
+    if (clean.length === 0) {
+      continue;
+    }
+    const resolved = resolveWaystoneBrickKey(clean, opts.bricksDoc);
+    if (resolved === null) {
+      return err(
+        new AppError(
+          "POE2-INVALID-ARGS",
+          "InvalidArgs",
+          `Unknown waystone brick key: ${clean}. Run 'pob2 regex waystone --list' to view supported keys and aliases.`,
+          { exitCode: EXIT_CODES.INVALID_ARGS },
+        ),
+      );
+    }
+    if (!combinedKeys.includes(resolved)) {
+      combinedKeys.push(resolved);
     }
   }
   if (opts.buildProfile !== undefined) {
@@ -150,9 +179,12 @@ export function compileWaystoneRegex(opts: CompileWaystoneOptions): Result<Regex
     const text = brickMap.get(clean);
     if (text === undefined) {
       return err(
-        new AppError("POE2-INVALID-ARGS", "InvalidArgs", `Unknown waystone brick key: ${clean}`, {
-          exitCode: EXIT_CODES.INVALID_ARGS,
-        }),
+        new AppError(
+          "POE2-INVALID-ARGS",
+          "InvalidArgs",
+          `Unknown waystone brick key: ${clean}. Run 'pob2 regex waystone --list' to view supported keys and aliases.`,
+          { exitCode: EXIT_CODES.INVALID_ARGS },
+        ),
       );
     }
     targets.push([clean, text]);

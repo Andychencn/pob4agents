@@ -9,12 +9,14 @@ import {
   compileWaystoneRegex,
   deriveWaystoneBricksForBuild,
   gteIntRegex,
+  listWaystoneBricks,
   lteIntRegex,
   MAX_REGEX_CHARS,
   parseWaystoneBricksDoc,
   type RawTrade2RealmDocs,
   type Realm,
   resolveRealmMetaBundle,
+  resolveWaystoneBrickKey,
   runeCount,
   TABLET_STRATEGIES,
 } from "@pob4agents/solvers";
@@ -154,6 +156,109 @@ describe("Gate 3 (#26) Tri-Realm <=50-Rune Regex Compressor", () => {
     assert.ok(res.value.charCount <= MAX_REGEX_CHARS);
     assert.equal(res.value.truncated, true);
     assert.ok(res.value.omittedTargets.length > 0);
+  });
+
+  it('supports listWaystoneBricks, expanded 0.5.5 bricks, and Chinese/English aliases with official "!..." syntax', () => {
+    const parsedDoc = parseWaystoneBricksDoc(readJson(bricksPath));
+    assert.equal(parsedDoc.ok, true);
+    if (!parsedDoc.ok) {
+      return;
+    }
+    const bricksDoc = parsedDoc.value;
+    assert.ok(bricksDoc.bricks.length >= 23);
+
+    const listedCn = listWaystoneBricks(bricksDoc, "cn");
+    assert.equal(listedCn.ok, true);
+    assert.equal(listedCn.game, "poe2");
+    assert.equal(listedCn.realm, "cn");
+    assert.equal(listedCn.count, bricksDoc.bricks.length);
+    const listedKeys = new Set(listedCn.bricks.map((b) => b.key));
+    for (const reqKey of [
+      "no_regen",
+      "minus_max_res",
+      "stun_buildup",
+      "abyss_invulnerable",
+      "monster_crit",
+      "armor_break",
+      "cooldown_recovery",
+      "temporal_chains",
+      "enfeeble",
+      "vulnerability",
+      "burning_ground",
+      "chilled_ground",
+      "shocked_ground",
+    ]) {
+      assert.ok(listedKeys.has(reqKey), `Missing waystone brick '${reqKey}'`);
+    }
+
+    // Alias & case-insensitive resolution checks (CN/TW/EN + localized substring fallback).
+    assert.equal(resolveWaystoneBrickKey("最大抗性", bricksDoc), "minus_max_res");
+    assert.equal(resolveWaystoneBrickKey("无法回复", bricksDoc), "no_regen");
+    assert.equal(resolveWaystoneBrickKey("不回", bricksDoc), "no_regen");
+    assert.equal(resolveWaystoneBrickKey("不能回复", bricksDoc), "no_regen");
+    assert.equal(resolveWaystoneBrickKey("回复率", bricksDoc), "less_recovery");
+    assert.equal(resolveWaystoneBrickKey("抗性穿透", bricksDoc), "ele_pen");
+    assert.equal(resolveWaystoneBrickKey("元素要害", bricksDoc), "ele_weakness");
+    assert.equal(resolveWaystoneBrickKey("异常状态门槛", bricksDoc), "ailment_threshold");
+    assert.equal(resolveWaystoneBrickKey("怪物晕眩积累", bricksDoc), "stun_buildup");
+    assert.equal(resolveWaystoneBrickKey("stun", bricksDoc), "stun_buildup");
+    assert.equal(resolveWaystoneBrickKey("深渊无伤", bricksDoc), "abyss_invulnerable");
+    assert.equal(resolveWaystoneBrickKey("abyss", bricksDoc), "abyss_invulnerable");
+    assert.equal(resolveWaystoneBrickKey("MINUS_MAX_RES", bricksDoc), "minus_max_res");
+    assert.equal(resolveWaystoneBrickKey("粉碎护甲", bricksDoc), "armor_break");
+    assert.equal(resolveWaystoneBrickKey("totally_unknown_brick_xyz", bricksDoc), null);
+
+    // Compile Chinese GT-26 combo and confirm "!..." syntax, 0 decoy collisions, <=50 runes.
+    const cnRes = compileWaystoneRegex({
+      bricksDoc,
+      realm: "cn",
+      avoidKeys: ["最大抗性", "无法回复", "怪物晕眩积累", "深渊无伤"],
+    });
+    assert.equal(cnRes.ok, true);
+    if (cnRes.ok) {
+      assert.ok(cnRes.value.regex.startsWith('"!'));
+      assert.ok(cnRes.value.charCount <= MAX_REGEX_CHARS);
+      assert.deepEqual(cnRes.value.avoid, [
+        "minus_max_res",
+        "no_regen",
+        "stun_buildup",
+        "abyss_invulnerable",
+      ]);
+      assert.equal(cnRes.value.coveredTargets.length, 4);
+      assert.equal(cnRes.value.omittedTargets.length, 0);
+    }
+
+    // Every single brick in the expanded catalog must compile individually across all 3 realms!
+    for (const realm of ["intl", "tw", "cn"] as const) {
+      for (const brick of bricksDoc.bricks) {
+        const single = compileWaystoneRegex({
+          bricksDoc,
+          realm,
+          avoidKeys: [brick.key],
+        });
+        assert.equal(single.ok, true, `${realm}/${brick.key} failed to compile`);
+        if (single.ok) {
+          assert.equal(
+            single.value.omittedTargets.length,
+            0,
+            `${realm}/${brick.key} had omitted targets (decoy collision?)`,
+          );
+          assert.ok(single.value.regex.startsWith('"!'));
+          assert.ok(single.value.charCount <= MAX_REGEX_CHARS);
+        }
+      }
+    }
+
+    const unknownRes = compileWaystoneRegex({
+      bricksDoc,
+      realm: "cn",
+      avoidKeys: ["totally_unknown_brick_xyz"],
+    });
+    assert.equal(unknownRes.ok, false);
+    if (!unknownRes.ok) {
+      assert.equal(unknownRes.error.code, "POE2-INVALID-ARGS");
+      assert.ok(unknownRes.error.message.includes("--list"));
+    }
   });
 
   it("auto-derives build-aware bricks for low overcap / Blood Magic / non-CI low Chaos", () => {

@@ -187,6 +187,7 @@ describe("Rebalance (fix-gaps & spirit), Rune/Instill, and Local Tree Solvers (#
     assert.equal(report.stage1.skippedWsOnlyCount, 1);
     assert.equal(report.stage1.skippedRadiusSensitiveCount, 1);
     assert.equal(report.afterEstimated.dexVal, 110);
+    assert.deepEqual(report.afterVerified, report.afterEstimated);
     // Fire was already 130% (far above 75+20); solver NEVER tries to equalize or penalize it!
     assert.ok(report.afterEstimated.fireTotal >= 130);
     assert.ok(report.afterEstimated.lightningTotal >= 75);

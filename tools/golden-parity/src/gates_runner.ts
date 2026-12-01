@@ -3,6 +3,11 @@ import path from "node:path";
 import { validateEnvelope } from "./comparator.js";
 import { runGate3RegexChecks } from "./gates_regex.js";
 import {
+  runStage3LiveWhatIfNoOpCheck,
+  runStage3NoBuildSlotCheck,
+  runStage3SetupCheck,
+} from "./gates_stage3.js";
+import {
   runGate2Cn401ZeroLeak,
   runGate2TabletManifest,
   runGate2TabletPlanChecks,
@@ -77,6 +82,7 @@ async function runGate1OfflineChecks(
   paths: ParityPaths,
   candidate: ParityTarget,
   registered: RegisteredCommandsMap,
+  stage3CliDetected: boolean,
 ): Promise<ParityCheckRecord[]> {
   const checks: ParityCheckRecord[] = [];
 
@@ -127,7 +133,7 @@ async function runGate1OfflineChecks(
     diffs: [],
   });
 
-  // 1b. status --no-start --json (isolated runtime dir)
+  // 1b. status --no-start --json (isolated runtime dir -> stopped daemon exits 5)
   const tmpStatusRt = createTempWorkDir("pob2-parity-status-");
   try {
     const statusEnv = buildTargetEnv(paths, tmpStatusRt);
@@ -136,13 +142,26 @@ async function runGate1OfflineChecks(
       { cwd: paths.repoRoot, env: statusEnv, timeoutMs: 15_000 },
     );
     const sErrors: string[] = [];
-    if (statusRes.exitCode !== 0) {
-      sErrors.push(`status exit=${statusRes.exitCode}`);
+    const aliveFlag =
+      isRecord(statusRes.json) && typeof statusRes.json.alive === "boolean"
+        ? statusRes.json.alive
+        : null;
+    if (aliveFlag === null) {
+      sErrors.push(`status missing boolean alive (exit=${statusRes.exitCode})`);
+    } else if (aliveFlag === false) {
+      const exitOk = stage3CliDetected
+        ? statusRes.exitCode === 5
+        : statusRes.exitCode === 5 || statusRes.exitCode === 0;
+      if (!exitOk) {
+        sErrors.push(`stopped status --no-start expected exit 5, got exit=${statusRes.exitCode}`);
+      }
+      if (!isRecord(statusRes.json) || statusRes.json.game !== "poe2") {
+        sErrors.push("status missing envelope game='poe2'");
+      }
+    } else if (statusRes.exitCode !== 0) {
+      sErrors.push(`running status exit=${statusRes.exitCode}`);
     } else {
       sErrors.push(...validateEnvelope(statusRes.json, true));
-      if (!isRecord(statusRes.json) || typeof statusRes.json.alive !== "boolean") {
-        sErrors.push("status missing boolean alive");
-      }
     }
     checks.push({
       name: "gate1.status_no_start",
@@ -150,7 +169,7 @@ async function runGate1OfflineChecks(
       skipped: false,
       detail:
         sErrors.length === 0
-          ? "verified status --no-start --json envelope and daemon state fields"
+          ? `verified status --no-start --json (alive=${String(aliveFlag)}, exit=${statusRes.exitCode})`
           : sErrors.join(" | "),
       diffs: [],
     });
@@ -355,6 +374,10 @@ async function runGate1LiveEngineCheck(
       if (policy !== "cap_plus_overcap_buffer_no_equalization") {
         liveErrors.push(`diagnose resistance policy=${String(policy)}`);
       }
+
+      if (hasRegisteredCommand(registered, "what-if")) {
+        liveErrors.push(...(await runStage3LiveWhatIfNoOpCheck(paths, candidate, liveEnv)));
+      }
     }
   } finally {
     await runCommandAsync(candidate.buildCommand(["stop", "--json"]), {
@@ -398,8 +421,20 @@ export async function runGatesVerification(
   }
 
   const registered = probeCandidateCommands(candidate, paths.repoRoot);
+  const setupProbe = await runStage3SetupCheck(paths, candidate);
   const checks: ParityCheckRecord[] = [];
-  checks.push(...(await runGate1OfflineChecks(paths, candidate, registered)));
+  checks.push(
+    ...(await runGate1OfflineChecks(paths, candidate, registered, setupProbe.stage3CliDetected)),
+  );
+  checks.push(
+    await runStage3NoBuildSlotCheck(
+      paths,
+      candidate,
+      registered,
+      options,
+      setupProbe.stage3CliDetected,
+    ),
+  );
   checks.push(await runGate1LiveEngineCheck(paths, candidate, registered, options));
   checks.push(await runGate2TabletManifest(paths, candidate));
   checks.push(...(await runGate2TabletPlanChecks(paths, candidate)));
@@ -407,7 +442,9 @@ export async function runGatesVerification(
   checks.push(...(await runGate3RegexChecks(paths, candidate)));
   checks.push(await runWorkloadS1Craft(paths, candidate));
   checks.push(await runWorkloadS2Relic(paths, candidate));
-  checks.push(...(await runWorkloadS4ChaosAndTokenGuard(paths, candidate, registered)));
+  checks.push(
+    ...(await runWorkloadS4ChaosAndTokenGuard(paths, candidate, registered, setupProbe.check)),
+  );
   checks.push(...(await runEmpirical34Checks(paths, candidate)));
 
   return { candidateReady: true, checks };

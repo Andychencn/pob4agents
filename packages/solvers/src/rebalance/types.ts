@@ -210,6 +210,7 @@ export interface FixGapsReport {
   readonly before: StatSnapshot;
   readonly bareNet: StatSnapshot;
   readonly afterEstimated: StatSnapshot;
+  readonly afterVerified: StatSnapshot;
   readonly resistanceAuditAfter: ResistanceAuditReport;
   readonly stage1: Stage1AttributePlan;
   readonly stage2: Stage2RunePlan;

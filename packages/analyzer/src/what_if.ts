@@ -105,7 +105,7 @@ export async function runWhatIf(
           "No mutation specified in `what-if`. Provide at least one equip, tree, skill, config, or modEdit mutation (POE2-NO-OP).",
         );
       }
-      const anyChanged = outcomes.some((o) => o.changed);
+      const anyChanged = outcomes.some((o) => o.changed && o.op.noOp !== true);
       if (!anyChanged) {
         const reasons = outcomes
           .map((o) => o.noOpReason)
@@ -216,7 +216,14 @@ export async function whatIfTree(
   workerOrTransport: AnalyzerWorker | BridgeTransport,
   spec: Pick<
     WhatIfMutationSpec,
-    "treeNode" | "allocMode" | "anointPreview" | "attributeNode" | "attribute"
+    | "treeNode"
+    | "addNodes"
+    | "removeNodes"
+    | "treeAction"
+    | "allocMode"
+    | "anointPreview"
+    | "attributeNode"
+    | "attribute"
   >,
   options: WhatIfExecutionOptions = {},
 ): Promise<WhatIfExecutionResult> {

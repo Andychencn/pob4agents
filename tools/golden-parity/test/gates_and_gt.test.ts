@@ -190,6 +190,7 @@ describe("golden-parity live Gates 1-3, Workloads S1-S4, #34-B1~B6, and GT fixtu
       assert.equal(byName.get("gate2.cn_401_l0_fallback_zero_leak")?.passed, true);
       assert.equal(byName.get("gate3.tablet_regex_tri_realm")?.passed, true);
       assert.equal(byName.get("gate3.waystone_regex_tri_realm")?.passed, true);
+      assert.equal(byName.get("gate3.waystone_regex_chinese_aliases")?.passed, true);
       assert.equal(byName.get("workloads.s1_craft_inspect_and_plan")?.passed, true);
       assert.equal(byName.get("workloads.s2_relic_plan_exact_965")?.passed, true);
       assert.equal(byName.get("workloads.s4_tg_ts1_inline_too_large_zero_echo")?.passed, true);

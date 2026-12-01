@@ -1,132 +1,17 @@
-import {
-  AppError,
-  checkInput,
-  checkInputItemRaw,
-  EXIT_CODES,
-  normalizePoe2EquipmentSlot,
-} from "@pob4agents/core";
+import { AppError, checkInput, EXIT_CODES, normalizePoe2EquipmentSlot } from "@pob4agents/core";
 import type { SnapshotWorker } from "@pob4agents/lua-bridge";
-import type { WhatIfOpResult } from "@pob4agents/schema";
-import type { WhatIfModEdit, WhatIfMutationSpec } from "./what_if_spec.js";
 import {
-  makeNoOpError,
-  readInteger,
-  readNumberArray,
-  readRecord,
-  readRecordArray,
-  readStringOr,
-} from "./worker_adapter.js";
+  extractNormalizedCustomMods,
+  fetchEquippedSlotRaw,
+  isConfigRpcNoOp,
+  normalizeCanonicalBuildRaw,
+  normalizeMultilineText,
+} from "./what_if_helpers.js";
+import type { WhatIfModEdit, WhatIfMutationSpec } from "./what_if_spec.js";
+import { applyEquipAndTreeOps, type InternalOpOutcome } from "./what_if_tree_equip.js";
+import { makeNoOpError, readInteger, readRecordArray } from "./worker_adapter.js";
 
-export interface InternalOpOutcome {
-  readonly op: WhatIfOpResult;
-  readonly changed: boolean;
-  readonly noOpReason?: string | undefined;
-}
-
-const ATTR_MAP: Readonly<Record<string, 1 | 2 | 3>> = {
-  str: 1,
-  strength: 1,
-  "1": 1,
-  dex: 2,
-  dexterity: 2,
-  "2": 2,
-  int: 3,
-  intelligence: 3,
-  "3": 3,
-};
-
-function slotEquippedId(
-  slots: ReadonlyArray<Readonly<Record<string, unknown>>>,
-  slotName: string,
-): number {
-  for (const s of slots) {
-    if (readStringOr(s, "name") === slotName) {
-      return (
-        readInteger(s, "selItemId", 0) ||
-        readInteger(s, "selectedId", 0) ||
-        readInteger(s, "itemId", 0)
-      );
-    }
-  }
-  return 0;
-}
-
-export async function applyTreeNodeOp(
-  worker: SnapshotWorker,
-  spec: WhatIfMutationSpec,
-  applyFlag: boolean,
-): Promise<InternalOpOutcome> {
-  const nid = spec.treeNode ?? 0;
-  const anointPreview = spec.anointPreview === true;
-  if (anointPreview && applyFlag) {
-    throw new AppError(
-      "POE2-INVALID-ARGS",
-      "InvalidArgs",
-      "Cannot combine --apply with --anoint-preview/--isolated-node: a disconnected node will be dropped on XML reload.",
-      { exitCode: EXIT_CODES.INVALID_ARGS },
-    );
-  }
-
-  const tsBefore = await worker.call("get_tree_state", {});
-  const beforeAlloc = new Set(
-    readNumberArray(tsBefore, "allocatedNodes").map((n) => Math.trunc(n)),
-  );
-
-  let isolated: Record<string, unknown> | undefined;
-  let degradedWarning: string | undefined;
-  try {
-    isolated = await worker.call("eval_isolated_node", { id: nid });
-  } catch (error) {
-    degradedWarning = `[what-if-degraded] eval_isolated_node failed for node ${nid} (${error instanceof Error ? error.message : String(error)}).`;
-  }
-  const nodeName = (isolated ? readStringOr(isolated, "name") : "") || String(nid);
-
-  if (anointPreview) {
-    const tog = await worker.call("toggle_isolated_node", { id: nid });
-    const opDir = readStringOr(tog, "op") || (beforeAlloc.has(nid) ? "remove" : "add");
-    return {
-      changed: true,
-      op: {
-        op: "tree_click",
-        applied: true,
-        noOp: false,
-        detail: `isolated ${opDir} node ${nid} (${nodeName})`,
-        connectivityWarning: `Anoint/isolated preview for node ${nid} (${nodeName}): evaluated without travel path.`,
-        ...(degradedWarning !== undefined ? { degradedWarning } : {}),
-      },
-    };
-  }
-
-  const clickRes = await worker.call("tree_click", { id: nid });
-  const tsAfter = Array.isArray(clickRes.allocatedNodes)
-    ? clickRes
-    : await worker.call("get_tree_state", {});
-  const afterAlloc = new Set(readNumberArray(tsAfter, "allocatedNodes").map((n) => Math.trunc(n)));
-  const nodesDelta = afterAlloc.size - beforeAlloc.size;
-  const changed = nodesDelta !== 0 || [...afterAlloc].some((id) => !beforeAlloc.has(id));
-
-  let connWarn: string | undefined;
-  if (clickRes.blocked) {
-    connWarn = `Node ${nid} (${nodeName}) blocked by engine rule: ${String(clickRes.blocked)}.`;
-  } else if (clickRes.needsAttribute) {
-    connWarn = `Node ${nid} (${nodeName}) is a +5 Attribute node; specify attributeNode + attribute (str|dex|int).`;
-  } else if (!changed) {
-    connWarn = `Node ${nid} (${nodeName}) is unreachable/disconnected and was not allocated.`;
-  }
-
-  return {
-    changed,
-    noOpReason: changed ? undefined : (connWarn ?? `tree_click(${nid}) made no allocation changes`),
-    op: {
-      op: "tree_click",
-      applied: changed,
-      noOp: !changed,
-      detail: `node ${nid} (${nodeName}), delta=${nodesDelta}`,
-      ...(connWarn !== undefined ? { connectivityWarning: connWarn } : {}),
-      ...(degradedWarning !== undefined ? { degradedWarning } : {}),
-    },
-  };
-}
+export { applyTreeNodeOp, type InternalOpOutcome } from "./what_if_tree_equip.js";
 
 export async function applySkillWeaponSetOp(
   worker: SnapshotWorker,
@@ -185,9 +70,7 @@ export async function applySkillWeaponSetOp(
         "POE2-INVALID-ARGS",
         "InvalidArgs",
         `Invalid gemIndex ${spec.gemIndex}; must be >= 1.`,
-        {
-          exitCode: EXIT_CODES.INVALID_ARGS,
-        },
+        { exitCode: EXIT_CODES.INVALID_ARGS },
       );
     }
     wsp.gemIndex = spec.gemIndex;
@@ -225,8 +108,8 @@ export async function applyModEditOp(
 
   if (isCustom) {
     const cfg = await worker.call("list_config", {});
-    const existing = readStringOr(cfg, "customMods");
-    const lines = existing.length > 0 ? existing.split(/\r?\n/) : [];
+    const existing = extractNormalizedCustomMods(cfg);
+    const lines = existing.length > 0 ? existing.split("\n") : [];
     let matchCount = 0;
     const updated: string[] = [];
     for (const ln of lines) {
@@ -237,7 +120,7 @@ export async function applyModEditOp(
         updated.push(ln);
       }
     }
-    const nextText = updated.join("\n");
+    const nextText = normalizeMultilineText(updated.join("\n"));
     if (matchCount === 0 || nextText === existing) {
       return {
         changed: false,
@@ -250,29 +133,26 @@ export async function applyModEditOp(
         },
       };
     }
-    await worker.call("set_custom_mods", { text: nextText });
+    const cmRes = await worker.call("set_custom_mods", {
+      text: nextText,
+      list: [{ title: "Default", enabled: true, text: nextText }],
+    });
+    const noOp = cmRes.noOp === true || cmRes.changed === false;
     return {
-      changed: true,
+      changed: !noOp,
+      noOpReason: noOp ? "set_custom_mods reported no-op (POE2-NO-OP)." : undefined,
       op: {
         op: "mod_edit",
-        applied: true,
-        noOp: false,
+        applied: !noOp,
+        noOp,
         detail: `customMods edited ${matchCount} line(s)`,
       },
     };
   }
 
   const canonSlot = normalizePoe2EquipmentSlot(edit.slot, { command: "what-if" });
-  const listing = await worker.call("list_items", {});
-  const slots = readRecordArray(listing, "slots");
-  const items = readRecordArray(listing, "items");
-  const selId = slotEquippedId(slots, canonSlot);
-  const itemObj = items.find((it) => readInteger(it, "id", 0) === selId);
-  let rawText = itemObj !== undefined ? readStringOr(itemObj, "raw") : "";
-  if (rawText.length === 0 && selId > 0) {
-    rawText = readStringOr(await worker.call("item_raw", { id: selId }), "raw");
-  }
-  if (rawText.length === 0) {
+  const prev = await fetchEquippedSlotRaw(worker, canonSlot);
+  if (prev.raw.length === 0) {
     return {
       changed: false,
       noOpReason: `modEdit on slot '${canonSlot}' found no equipped item text (0 matches; POE2-NO-OP).`,
@@ -280,7 +160,7 @@ export async function applyModEditOp(
     };
   }
 
-  const lines = rawText.split(/\r?\n/);
+  const lines = prev.raw.split(/\r?\n/);
   let matchCount = 0;
   const updated: string[] = [];
   for (const ln of lines) {
@@ -292,7 +172,10 @@ export async function applyModEditOp(
     }
   }
   const nextRaw = updated.join("\n");
-  if (matchCount === 0 || nextRaw === rawText) {
+  if (
+    matchCount === 0 ||
+    normalizeCanonicalBuildRaw(nextRaw) === normalizeCanonicalBuildRaw(prev.raw)
+  ) {
     return {
       changed: false,
       noOpReason: `modEdit on slot '${canonSlot}' matched 0 lines for pattern ${JSON.stringify(edit.match)} (POE2-NO-OP).`,
@@ -316,121 +199,66 @@ export async function applyModEditOp(
   };
 }
 
-async function applyEquipAndTreeOps(
+async function applySetGemOp(
   worker: SnapshotWorker,
   spec: WhatIfMutationSpec,
-  applyFlag: boolean,
-  outcomes: InternalOpOutcome[],
-): Promise<void> {
-  if (spec.weaponSwap !== undefined) {
-    await worker.call("set_weapon_swap", { on: spec.weaponSwap });
-    outcomes.push({
-      changed: true,
-      op: {
-        op: "weapon_swap",
-        applied: true,
-        noOp: false,
-        detail: `on=${String(spec.weaponSwap)}`,
-      },
-    });
-  }
-  if (spec.allocMode !== undefined) {
-    await worker.call("set_alloc_mode", { mode: spec.allocMode });
-    outcomes.push({
-      changed: true,
-      op: { op: "alloc_mode", applied: true, noOp: false, detail: `mode=${spec.allocMode}` },
-    });
-  }
-  if (spec.treeNode !== undefined) {
-    outcomes.push(await applyTreeNodeOp(worker, spec, applyFlag));
-  }
-  if (spec.attributeNode !== undefined) {
-    const attrIdx =
-      ATTR_MAP[
-        String(spec.attribute ?? "")
-          .trim()
-          .toLowerCase()
-      ];
-    if (attrIdx === undefined) {
-      throw new AppError(
-        "POE2-INVALID-ARGS",
-        "InvalidArgs",
-        `Invalid attribute ${JSON.stringify(spec.attribute)}; expected str/dex/int or 1/2/3.`,
-        { exitCode: EXIT_CODES.INVALID_ARGS },
-      );
-    }
-    await worker.call("tree_attribute", { id: spec.attributeNode, attribute: attrIdx });
-    outcomes.push({
-      changed: true,
-      op: {
-        op: "tree_attribute",
-        applied: true,
-        noOp: false,
-        detail: `node=${spec.attributeNode} attribute=${attrIdx}`,
-      },
-    });
-  }
-  if (spec.itemText !== undefined && spec.itemText.trim().length > 0) {
-    const rawItem = spec.itemText.trim();
-    checkInputItemRaw(rawItem);
-    const addParams: Record<string, unknown> = { raw: rawItem };
-    if (spec.slot !== undefined) addParams.slotName = spec.slot;
-    const addRes = await worker.call("add_item", addParams);
-    const itemObj = readRecord(addRes, "item");
-    const itemId = readInteger(itemObj, "id", 0) || readInteger(addRes, "id", 0);
-    if (itemId <= 0) {
-      throw new AppError(
-        "POE2-BRIDGE-ERROR",
-        "BridgeError",
-        "Failed to add item for what-if: bridge did not return an item ID.",
-        { exitCode: EXIT_CODES.INVALID_ARGS },
-      );
-    }
-    if (spec.slot !== undefined) {
-      const slots = readRecordArray(addRes, "slots");
-      if (slots.length > 0 && slotEquippedId(slots, spec.slot) !== itemId) {
-        await worker.call("equip_item", { id: itemId, slotName: spec.slot });
+): Promise<InternalOpOutcome> {
+  const grpIdx = spec.gemGroup ?? 0;
+  const gemIdx = spec.gemIndex ?? 0;
+  let preNoOp = false;
+  try {
+    const skills = await worker.call("list_skills", {});
+    const groups = readRecordArray(skills, "groups");
+    const grp = groups[grpIdx - 1];
+    if (grp !== undefined) {
+      const gems = readRecordArray(grp, "gems");
+      const curGem = gems[gemIdx - 1];
+      if (curGem !== undefined) {
+        const lvlSame =
+          spec.gemLevel === undefined || readInteger(curGem, "level", -1) === spec.gemLevel;
+        const qualSame =
+          spec.gemQuality === undefined || readInteger(curGem, "quality", -1) === spec.gemQuality;
+        const enSame = spec.gemEnabled === undefined || curGem.enabled === spec.gemEnabled;
+        if (lvlSame && qualSame && enSame) {
+          preNoOp = true;
+        }
       }
     }
-    outcomes.push({
-      changed: true,
-      op: {
-        op: "equip_item",
-        applied: true,
-        noOp: false,
-        detail: `slot=${spec.slot ?? "auto"} itemId=${itemId}`,
-      },
-    });
-  } else if (spec.unequipSlot !== undefined) {
-    let wasEmpty = false;
-    try {
-      const listing = await worker.call("list_items", {});
-      const slots = readRecordArray(listing, "slots");
-      if (slots.length > 0 && slotEquippedId(slots, spec.unequipSlot) === 0) {
-        wasEmpty = true;
-      }
-    } catch {
-      wasEmpty = false;
-    }
-    if (wasEmpty) {
-      outcomes.push({
-        changed: false,
-        noOpReason: `Slot '${spec.unequipSlot}' is already empty (POE2-NO-OP).`,
-        op: {
-          op: "unequip_slot",
-          applied: false,
-          noOp: true,
-          detail: `slot '${spec.unequipSlot}' already empty`,
-        },
-      });
-    } else {
-      await worker.call("unequip_slot", { slotName: spec.unequipSlot });
-      outcomes.push({
-        changed: true,
-        op: { op: "unequip_slot", applied: true, noOp: false, detail: `slot=${spec.unequipSlot}` },
-      });
-    }
+  } catch {
+    preNoOp = false;
   }
+
+  if (preNoOp) {
+    return {
+      changed: false,
+      noOpReason: `Gem #${gemIdx} in group #${grpIdx} already matches target level/quality/enabled (POE2-NO-OP).`,
+      op: {
+        op: "set_gem",
+        applied: false,
+        noOp: true,
+        detail: `group=${grpIdx} index=${gemIdx} already matches target`,
+      },
+    };
+  }
+
+  const gp: Record<string, unknown> = { group: grpIdx, index: gemIdx };
+  if (spec.gemLevel !== undefined) gp.level = spec.gemLevel;
+  if (spec.gemQuality !== undefined) gp.quality = spec.gemQuality;
+  if (spec.gemEnabled !== undefined) gp.enabled = spec.gemEnabled;
+  const gemRes = await worker.call("set_gem", gp);
+  const noOp = gemRes.noOp === true || gemRes.changed === false;
+  return {
+    changed: !noOp,
+    noOpReason: noOp
+      ? `set_gem on group #${grpIdx} gem #${gemIdx} was a no-op (POE2-NO-OP).`
+      : undefined,
+    op: {
+      op: "set_gem",
+      applied: !noOp,
+      noOp,
+      detail: `group=${grpIdx} index=${gemIdx}`,
+    },
+  };
 }
 
 async function applySkillAndConfigOps(
@@ -454,10 +282,12 @@ async function applySkillAndConfigOps(
         op: { op: "level", applied: false, noOp: true, detail: `level already ${spec.level}` },
       });
     } else {
-      await worker.call("set_build_field", { field: "level", value: spec.level });
+      const lvRes = await worker.call("set_build_field", { field: "level", value: spec.level });
+      const noOp = lvRes.noOp === true || lvRes.changed === false;
       outcomes.push({
-        changed: true,
-        op: { op: "level", applied: true, noOp: false, detail: `level=${spec.level}` },
+        changed: !noOp,
+        noOpReason: noOp ? "set_build_field(level) reported no-op (POE2-NO-OP)." : undefined,
+        op: { op: "level", applied: !noOp, noOp, detail: `level=${spec.level}` },
       });
     }
   }
@@ -467,24 +297,7 @@ async function applySkillAndConfigOps(
     spec.gemIndex !== undefined &&
     (spec.gemLevel !== undefined || spec.gemQuality !== undefined || spec.gemEnabled !== undefined)
   ) {
-    const gp: Record<string, unknown> = { group: spec.gemGroup, index: spec.gemIndex };
-    if (spec.gemLevel !== undefined) gp.level = spec.gemLevel;
-    if (spec.gemQuality !== undefined) gp.quality = spec.gemQuality;
-    if (spec.gemEnabled !== undefined) gp.enabled = spec.gemEnabled;
-    const gemRes = await worker.call("set_gem", gp);
-    const noOp = gemRes.noOp === true || gemRes.changed === false;
-    outcomes.push({
-      changed: !noOp,
-      noOpReason: noOp
-        ? `set_gem on group #${spec.gemGroup} gem #${spec.gemIndex} was a no-op.`
-        : undefined,
-      op: {
-        op: "set_gem",
-        applied: !noOp,
-        noOp,
-        detail: `group=${spec.gemGroup} index=${spec.gemIndex}`,
-      },
-    });
+    outcomes.push(await applySetGemOp(worker, spec));
   }
 
   if (spec.set1 !== undefined || spec.set2 !== undefined) {
@@ -497,10 +310,12 @@ async function applySkillAndConfigOps(
       var: spec.configKey,
       value: spec.configValue,
     });
-    const noOp = cfgRes.noOp === true || cfgRes.changed === false;
+    const noOp = isConfigRpcNoOp(cfgRes);
     outcomes.push({
       changed: !noOp,
-      noOpReason: noOp ? `set_config(${spec.configKey}) produced no change.` : undefined,
+      noOpReason: noOp
+        ? `set_config(${spec.configKey}) produced no change (POE2-NO-OP).`
+        : undefined,
       op: {
         op: "set_config",
         applied: !noOp,
@@ -516,26 +331,54 @@ async function applySkillAndConfigOps(
       if (ckey.length === 0) continue;
       checkInput(ckey, "config_var");
       const cfgRes = await worker.call("set_config", { var: ckey, value: cval });
-      const noOp = cfgRes.noOp === true || cfgRes.changed === false;
+      const noOp = isConfigRpcNoOp(cfgRes);
       outcomes.push({
         changed: !noOp,
-        noOpReason: noOp ? `set_config(${ckey}) produced no change.` : undefined,
+        noOpReason: noOp ? `set_config(${ckey}) produced no change (POE2-NO-OP).` : undefined,
         op: { op: "set_config", applied: !noOp, noOp, detail: `${ckey}=${JSON.stringify(cval)}` },
       });
     }
   }
 
   if (spec.customMods !== undefined) {
-    await worker.call("set_custom_mods", { text: spec.customMods });
-    outcomes.push({
-      changed: true,
-      op: {
-        op: "set_custom_mods",
-        applied: true,
-        noOp: false,
-        detail: `length=${spec.customMods.length}`,
-      },
-    });
+    let existing = "";
+    let checked = false;
+    try {
+      const cfg = await worker.call("list_config", {});
+      existing = extractNormalizedCustomMods(cfg);
+      checked = true;
+    } catch {
+      checked = false;
+    }
+    const targetNorm = normalizeMultilineText(spec.customMods);
+    if (checked && existing === targetNorm) {
+      outcomes.push({
+        changed: false,
+        noOpReason: "customMods already matches target text (POE2-NO-OP).",
+        op: {
+          op: "set_custom_mods",
+          applied: false,
+          noOp: true,
+          detail: `length=${spec.customMods.length} (unchanged)`,
+        },
+      });
+    } else {
+      const cmRes = await worker.call("set_custom_mods", {
+        text: spec.customMods,
+        list: [{ title: "Default", enabled: true, text: spec.customMods }],
+      });
+      const noOp = cmRes.noOp === true || cmRes.changed === false;
+      outcomes.push({
+        changed: !noOp,
+        noOpReason: noOp ? "set_custom_mods reported no-op (POE2-NO-OP)." : undefined,
+        op: {
+          op: "set_custom_mods",
+          applied: !noOp,
+          noOp,
+          detail: `length=${spec.customMods.length}`,
+        },
+      });
+    }
   }
 
   if (spec.modEdits !== undefined) {

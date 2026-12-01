@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { validateEnvelope } from "./comparator.js";
+import { runStage3SetupCheck } from "./gates_stage3.js";
 import {
   buildTargetEnv,
   createTempWorkDir,
@@ -301,6 +302,7 @@ async function runS4ProxyRedactionCheck(
 async function runS4ForbiddenFlagsAndSetup(
   paths: ParityPaths,
   candidate: ParityTarget,
+  precomputedSetupCheck?: ParityCheckRecord,
 ): Promise<ParityCheckRecord[]> {
   const flagFailures: string[] = [];
   const forbiddenProbeCases: ReadonlyArray<{
@@ -340,45 +342,7 @@ async function runS4ForbiddenFlagsAndSetup(
     }
   }
 
-  const setupRoot = createTempWorkDir("pob2-parity-setup-");
-  const wsDir = path.join(setupRoot, "ws");
-  const homeDir = path.join(setupRoot, "home");
-  fs.mkdirSync(wsDir, { recursive: true });
-  fs.mkdirSync(homeDir, { recursive: true });
-  const setupFailures: string[] = [];
-  try {
-    const setupEnv = buildTargetEnv(paths, path.join(setupRoot, "rt"), {
-      HOME: homeDir,
-      USERPROFILE: homeDir,
-    });
-    const res = await runCommandAsync(
-      candidate.buildCommand(["setup", "--workspace", wsDir, "--json"]),
-      { cwd: paths.repoRoot, env: setupEnv, timeoutMs: 20_000 },
-    );
-    if (res.exitCode !== 0 || !isRecord(res.json) || res.json.ok !== true) {
-      setupFailures.push(`setup failed: exit=${res.exitCode}`);
-    } else {
-      const expectedPaths = [
-        path.join(wsDir, ".dsh", "skills", "pob2", "SKILL.md"),
-        path.join(wsDir, ".agents", "skills", "pob2", "SKILL.md"),
-        path.join(homeDir, ".dsh", "skills", "pob2", "SKILL.md"),
-        path.join(homeDir, ".agents", "skills", "pob2", "SKILL.md"),
-      ];
-      for (const expectedSkill of expectedPaths) {
-        if (!fs.existsSync(expectedSkill)) {
-          setupFailures.push(
-            `missing deployed skill file: ${path.relative(setupRoot, expectedSkill)}`,
-          );
-        }
-      }
-      const targets = Array.isArray(res.json.targets) ? res.json.targets : [];
-      if (targets.length !== 4) {
-        setupFailures.push(`expected 4 setup targets, got ${targets.length}`);
-      }
-    }
-  } finally {
-    removeDirSafe(setupRoot);
-  }
+  const setupCheck = precomputedSetupCheck ?? (await runStage3SetupCheck(paths, candidate)).check;
 
   return [
     {
@@ -391,16 +355,7 @@ async function runS4ForbiddenFlagsAndSetup(
           : flagFailures.join(" | "),
       diffs: [],
     },
-    {
-      name: "workloads.s4_tg_ts5_setup_4_skill_paths",
-      passed: setupFailures.length === 0,
-      skipped: false,
-      detail:
-        setupFailures.length === 0
-          ? "verified pob2 setup deployed skills/pob2/SKILL.md to all 4 workspace + global paths"
-          : setupFailures.join(" | "),
-      diffs: [],
-    },
+    setupCheck,
   ];
 }
 
@@ -408,6 +363,7 @@ export async function runWorkloadS4ChaosAndTokenGuard(
   paths: ParityPaths,
   candidate: ParityTarget,
   registered: RegisteredCommandsMap,
+  precomputedSetupCheck?: ParityCheckRecord,
 ): Promise<ParityCheckRecord[]> {
   const chaosDoc = readJsonFile(paths.chaosPayloadsPath);
   const cases = isRecord(chaosDoc) && Array.isArray(chaosDoc.cases) ? chaosDoc.cases : [];
@@ -420,7 +376,7 @@ export async function runWorkloadS4ChaosAndTokenGuard(
   return [
     await runS4InlineGuardCheck(paths, candidate, registered, byId),
     await runS4ProxyRedactionCheck(paths, candidate, byId),
-    ...(await runS4ForbiddenFlagsAndSetup(paths, candidate)),
+    ...(await runS4ForbiddenFlagsAndSetup(paths, candidate, precomputedSetupCheck)),
   ];
 }
 

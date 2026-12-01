@@ -61,6 +61,11 @@ describe("@pob4agents/analyzer — core inspection, golden summary/diagnose & de
     assert.equal(parsedSummary.build.className, "Mercenary");
     assert.equal(parsedSummary.build.ascendClassName, "Gemling Legionnaire");
     assert.equal(parsedSummary.build.treeVersion, "0_5");
+    assert.ok(typeof summary.build.points === "object" && summary.build.points !== null);
+    if (typeof summary.build.points === "object" && summary.build.points !== null) {
+      assert.equal(summary.build.points.ascendancyUsed, 8);
+      assert.equal(summary.build.points.ascUsed, 8);
+    }
     assert.equal(parsedSummary.primaryDpsKey, "CombinedDPS");
     assert.ok(Math.abs(parsedSummary.primaryDps - 123729.47) / 123729.47 <= 0.001);
     assert.ok(Math.abs(parsedSummary.totalEhp - 10702.3) / 10702.3 <= 0.001);

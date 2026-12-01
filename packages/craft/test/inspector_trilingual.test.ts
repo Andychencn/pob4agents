@@ -357,8 +357,16 @@ describe("Trilingual ItemDocument & Inspector (#12, #34-B1..B6)", () => {
     ].join("\n");
     const repDbl = inspectItemText(doubleCrafted, engine);
     assert.equal(repDbl.craftedModCount, 2);
+    assert.deepEqual(repDbl.craftedSlot, { count: 2, max: 1, occupied: true });
     assert.equal(repDbl.isLegal055, false);
     assert.ok(repDbl.legalityIssues.some((s) => s.includes("0.5.0+")));
+
+    const repClean = inspectItemText(
+      "Item Class: Rings\nRarity: Rare\nClean Band\nAmethyst Ring\n--------\nItem Level: 82\n--------\n+105 to maximum Life\n",
+      engine,
+    );
+    assert.equal(repClean.craftedModCount, 0);
+    assert.deepEqual(repClean.craftedSlot, { count: 0, max: 1, occupied: false });
   });
 
   it("parses rich markup and catalyst quality headers cleanly", () => {
