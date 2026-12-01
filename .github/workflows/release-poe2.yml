@@ -3,7 +3,8 @@ name: Release (PoE2)
 # prepare -> gate (clean real PoB2 engine) + builds (no write access) -> assemble (checksums; dry runs
 #   sign with a throwaway key and verify) -> sign (tag runs only, environment "release": sign with the
 #   release key, verify) -> publish (draft, upload, verify, publish with --latest=false so PoE1
-#   /releases/latest is never hijacked) -> installer tests -> Scoop PR (bucket/pob2.json), PyPI (pob24agents).
+#   /releases/latest is never hijacked, then check that it still names a v* release) -> installer tests
+#   -> Scoop PR (bucket/pob2.json), PyPI (pob24agents).
 on:
   push:
     tags: ["poe2-v*"]
@@ -486,6 +487,19 @@ jobs:
           else
             gh release edit "$TAG" --draft=false --latest=false
           fi
+
+      - name: Check /releases/latest still names a PoE1 release
+        # Installed pob clients update from /releases/latest; a PoE2 release there would reach them.
+        run: |
+          set -euo pipefail
+          latest="$(gh release view --json tagName --jq .tagName)"
+          case "$latest" in
+            v[0-9]*) echo "/releases/latest is $latest (PoE1)." ;;
+            *)
+              echo "::error::/releases/latest is $latest, not a PoE1 v* release. Mark the newest v* release as latest: gh release edit <v-tag> --latest"
+              exit 1
+              ;;
+          esac
 
   installer-posix:
     name: Install with install-poe2.sh (${{ matrix.os }})
