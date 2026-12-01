@@ -206,7 +206,7 @@ TS 侧严禁手写相对路径硬拼，统一调用 `@pob4agents/lua-bridge` 导
    - `@pob4agents/core` 导出 `applyTextOutputValve` / `createOutputValveTracker`：文本模式单次 `>= 48,000` Unicode 码点引导 `--fields`/`--section`/`--slot`；同一 `(rev, commandKey)` 第 3 次产出 `> 8,000` 码点自动折叠。
    - **三条红线**：严格按 Unicode 码点计数（不截断 UTF-8 字节或代理对）；**绝不改坏 `--json`**；**绝不向磁盘或 `%LOCALAPPDATA%` 写溢出文件**。
 5. **`#TG-TS5` Phase 2 内置 Skill 打包与 `pob2 setup`**：
-   - Phase 2 由 `poe2/apps/cli/scripts/build-sea.mjs` 打包仓根 `poe2/skill/`（`SKILL.md` + `references/*.md`），受 `tools/arch-lint` `asset-ssot` 校验（Phase 1 零误报），并由 `pob2 setup` 一键离线部署至 4 个标准 Agent Skill 目录。
+   - Phase 2 由 `poe2/apps/cli/scripts/build-sea.mjs` 打包仓根 `poe2/skill/`（`SKILL.md` + `references/*.md`），受 `tools/arch-lint` `asset-ssot` 校验（Phase 1 零误报），并由 `pob2 setup` 一键离线部署至 `.claude`、`.agents`、`.dsh` 三处的 `skills/pob2`（工作区、主目录或 `--all` 两处）。
 
 ### 三语夹具实测 6 项避坑契约（`#34-B1 ~ #34-B6`）
 
