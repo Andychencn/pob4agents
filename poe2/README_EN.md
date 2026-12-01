@@ -17,6 +17,14 @@ For Path of Exile 1, use `pob`: see the [repository home](../README_EN.md).
   curl -fsSL https://raw.githubusercontent.com/exilemoulei/pob4agents/main/install-poe2.sh | bash
   ```
 
+If GitHub needs a proxy, set `POB2_PROXY` (or `POB2_GITHUB_MIRROR`) before running the installer.
+
+Until the first `poe2-v*` release is published, the installers have nothing to download; install from `main` with Python 3.11+ instead (`pipx install` takes the same URL):
+
+```bash
+uv tool install "git+https://github.com/exilemoulei/pob4agents.git@main#subdirectory=poe2/oracle"
+```
+
 Then, once:
 
 ```bash
@@ -24,7 +32,7 @@ pob2 bootstrap
 pob2 status
 ```
 
-Pass `--proxy http://127.0.0.1:<port>` to `pob2 bootstrap`, or set `POB2_GITHUB_MIRROR`, if GitHub needs a proxy.
+`pob2 bootstrap` takes `--proxy http://127.0.0.1:<port>` and also honours `POB2_GITHUB_MIRROR`.
 
 ## Agent skill
 

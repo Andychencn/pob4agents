@@ -17,6 +17,14 @@
   curl -fsSL https://raw.githubusercontent.com/exilemoulei/pob4agents/main/install-poe2.sh | bash
   ```
 
+访问 GitHub 需要代理时，运行安装脚本前先设置 `POB2_PROXY`（或 `POB2_GITHUB_MIRROR`）。
+
+首个 `poe2-v*` 版本发布之前，安装脚本没有可下载的版本，请改用 Python 3.11+ 从 `main` 安装（`pipx install` 用同一个地址）：
+
+```bash
+uv tool install "git+https://github.com/exilemoulei/pob4agents.git@main#subdirectory=poe2/oracle"
+```
+
 装好后运行一次：
 
 ```bash
@@ -24,7 +32,7 @@ pob2 bootstrap
 pob2 status
 ```
 
-访问 GitHub 需要代理时，给 `pob2 bootstrap` 加 `--proxy http://127.0.0.1:<端口>`，或设置 `POB2_GITHUB_MIRROR`。
+`pob2 bootstrap` 可加 `--proxy http://127.0.0.1:<端口>`，同样会读取 `POB2_GITHUB_MIRROR`。
 
 ## Agent Skill
 
