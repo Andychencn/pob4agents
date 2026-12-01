@@ -82,3 +82,12 @@ jobs:
 
       - name: Run unit tests
         run: pnpm test
+
+      - name: Run offline Trade2 data-pipeline drift check
+        run: pnpm data-pipeline
+
+      - name: Run golden-parity fixtures verification
+        run: pnpm golden-parity
+
+      - name: Run golden-parity Gates 1-3 & Workloads S1-S4
+        run: pnpm --filter @pob4agents/golden-parity run parity:gates

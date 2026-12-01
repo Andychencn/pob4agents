@@ -1,23 +1,35 @@
 export {
   compareCommandResults,
   compareJsonValues,
+  compareParityJson,
   sameKeySet,
   type TabletInspectExpected,
   validateEnvelope,
   validateGteRegex,
   validateTabletInspectOutput,
+  validateTabletRegexOutput,
   validateWaystoneRegexOutput,
 } from "./comparator.js";
+export { runGatesVerification } from "./gates_runner.js";
+export { runGtFixturesVerification } from "./gt_fixtures_runner.js";
 export {
   buildTargetEnv,
+  createTempWorkDir,
+  discoverEngineDir,
   discoverRepoRoot,
+  hasRegisteredCommand,
   parseJsonStdout,
+  probeCandidateCommands,
+  removeDirSafe,
   resolveCandidateTarget,
+  resolveGtFixturesDir,
   resolveOracleTarget,
   resolveParityPaths,
   runCommandAsync,
   runCommandSync,
+  runWithConcurrency,
 } from "./oracle.js";
+export { runOracleParity } from "./oracle_parity.js";
 export {
   runParityCli,
   runParitySuite,
@@ -31,6 +43,7 @@ export {
   DEFAULT_VOLATILE_KEYS,
   DPS_TOLERANCE_RATIO,
   GOLDEN_PRIMARY_DPS,
+  type GtConsistencySummary,
   INTENTIONAL_TIGHTENING_RULES,
   type IntentionalTighteningRule,
   type NumericTolerance,
@@ -38,8 +51,11 @@ export {
   type ParityComparisonResult,
   type ParityDiff,
   type ParityPaths,
+  type ParityRunOptions,
+  type ParitySuiteName,
   type ParitySuiteReport,
   type ParityTarget,
   type ParityTrackId,
+  type RegisteredCommandsMap,
   type TighteningId,
 } from "./types.js";

@@ -1,18 +1,26 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { describe, it } from "node:test";
 import {
   compareCommandResults,
   compareJsonValues,
+  compareParityJson,
   sameKeySet,
   validateGteRegex,
   validateTabletInspectOutput,
+  validateTabletRegexOutput,
   validateWaystoneRegexOutput,
 } from "../src/comparator.js";
 import {
   buildTargetEnv,
+  createTempWorkDir,
+  discoverEngineDir,
   discoverRepoRoot,
   parseJsonStdout,
+  removeDirSafe,
   resolveCandidateTarget,
+  resolveGtFixturesDir,
   resolveOracleTarget,
   resolveParityPaths,
   runCommandAsync,
@@ -26,7 +34,7 @@ import {
 } from "../src/types.js";
 
 describe("golden-parity fixtures, comparator, and Oracle/TS wiring", () => {
-  it("verifies all offline golden fixtures, manifests, workloads, and SSOT links", () => {
+  it("verifies all offline golden fixtures, manifests, workloads, and SSOT links", async () => {
     const repoRoot = discoverRepoRoot();
     const paths = resolveParityPaths(repoRoot);
     const checks = verifyGoldenFixtures(paths);
@@ -36,10 +44,10 @@ describe("golden-parity fixtures, comparator, and Oracle/TS wiring", () => {
       assert.equal(check.passed, true, `${check.name}: ${check.detail}`);
     }
 
-    const report = runParitySuite("fixtures", repoRoot);
+    const report = await runParitySuite("fixtures", repoRoot);
     assert.equal(report.ok, true);
     assert.equal(report.failedCount, 0);
-    assert.equal(runParityCli(["--suite", "fixtures", "--root", repoRoot]), 0);
+    assert.equal(await runParityCli(["--suite", "fixtures", "--root", repoRoot]), 0);
   });
 
   it("diffs Oracle vs Candidate JSON with numeric tolerances and volatile-key ignoring", () => {
@@ -309,5 +317,93 @@ describe("golden-parity fixtures, comparator, and Oracle/TS wiring", () => {
     });
     assert.equal(zeroEchoFail.passed, false);
     assert.ok(zeroEchoFail.diffs.some((d) => d.kind === "tightening_violation"));
+  });
+
+  it("supports compareParityJson, #34-B6 improvement rules, tablet regex validation, and dynamic env discovery", () => {
+    const enrichedCmp = compareParityJson(
+      { ok: true, game: "poe2", count: 5 },
+      { ok: true, game: "poe2", count: 5, extraField: "allowed" },
+      { allowExtraInCandidate: true },
+    );
+    assert.equal(enrichedCmp.passed, true);
+
+    const oracleUnknownBase = {
+      exitCode: 1,
+      stdout: JSON.stringify({ ok: false, game: "poe2", code: "POE2-UNKNOWN-BASE" }),
+      stderr: "",
+      elapsedMs: 1,
+      json: { ok: false, game: "poe2", code: "POE2-UNKNOWN-BASE" },
+      jsonError: null,
+      spawnError: null,
+    };
+    const candTabletFixed = {
+      exitCode: 0,
+      stdout: JSON.stringify({ ok: true, game: "poe2", baseSlug: "Ritual_Tablet" }),
+      stderr: "",
+      elapsedMs: 1,
+      json: { ok: true, game: "poe2", baseSlug: "Ritual_Tablet" },
+      jsonError: null,
+      spawnError: null,
+    };
+    const b6Pass = compareCommandResults(oracleUnknownBase, candTabletFixed, {
+      intentionalTightening: {
+        ...INTENTIONAL_TIGHTENING_RULES.EMPIRICAL_34_B6_OFFICIAL_TABLET_BASES,
+        assertCandidate: (c) =>
+          typeof c.json === "object" &&
+          c.json !== null &&
+          Reflect.get(c.json, "baseSlug") === "Ritual_Tablet"
+            ? []
+            : ["missing Ritual_Tablet"],
+      },
+    });
+    assert.equal(b6Pass.passed, true);
+    assert.equal(b6Pass.tighteningApplied, "34-B6");
+
+    const tabRePass = validateTabletRegexOutput(
+      {
+        ok: true,
+        game: "poe2",
+        regex: '"wombg|hiveb"',
+        charCount: 13,
+        maxChars: 50,
+        coveredTargets: ["breach_wombgifts", "breach_hiveblood"],
+      },
+      ["Monsters have 20% increased Pack Size"],
+      new Map([
+        ["breach_wombgifts", "#% increased Quantity of Wombgifts found in Map"],
+        ["breach_hiveblood", "#% increased Quantity of Hiveblood found in Map"],
+      ]),
+    );
+    assert.deepEqual(tabRePass, []);
+
+    const tabReDecoyFail = validateTabletRegexOutput(
+      {
+        ok: true,
+        game: "poe2",
+        regex: '"pack"',
+        charCount: 6,
+        maxChars: 50,
+        coveredTargets: [],
+      },
+      ["Monsters have 20% increased Pack Size"],
+    );
+    assert.ok(tabReDecoyFail.some((e) => e.includes("matched decoy")));
+
+    const tmpDir = createTempWorkDir("pob2-parity-env-");
+    try {
+      const fakeEngine = path.join(tmpDir, "pob24agents", "engine");
+      fs.mkdirSync(path.join(fakeEngine, "PoE2"), { recursive: true });
+      fs.writeFileSync(path.join(fakeEngine, "PoE2", "lua51.dll"), "stub", "utf8");
+      assert.equal(discoverEngineDir(undefined, { LOCALAPPDATA: tmpDir }), fakeEngine);
+      assert.equal(discoverEngineDir(fakeEngine, {}), fakeEngine);
+      assert.equal(
+        discoverEngineDir(undefined, { LOCALAPPDATA: path.join(tmpDir, "empty") }),
+        null,
+      );
+      assert.equal(resolveGtFixturesDir(undefined, {}), null);
+      assert.equal(resolveGtFixturesDir(undefined, { POB2_GT_FIXTURES_DIR: tmpDir }), tmpDir);
+    } finally {
+      removeDirSafe(tmpDir);
+    }
   });
 });

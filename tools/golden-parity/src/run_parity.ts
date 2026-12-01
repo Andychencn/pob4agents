@@ -2,19 +2,46 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { runGatesVerification } from "./gates_runner.js";
+import { runGtFixturesVerification } from "./gt_fixtures_runner.js";
 import {
   discoverRepoRoot,
   resolveCandidateTarget,
+  resolveGtFixturesDir,
   resolveOracleTarget,
   resolveParityPaths,
   runCommandSync,
 } from "./oracle.js";
+import { runOracleParity } from "./oracle_parity.js";
 import {
+  type GtConsistencySummary,
   isRecord,
   type ParityCheckRecord,
   type ParityPaths,
+  type ParityRunOptions,
+  type ParitySuiteName,
   type ParitySuiteReport,
 } from "./types.js";
+
+const VALID_SUITES: ReadonlySet<ParitySuiteName> = new Set([
+  "fixtures",
+  "smoke",
+  "gates",
+  "oracle",
+  "gt",
+  "all",
+]);
+
+function isParitySuiteName(value: string): value is ParitySuiteName {
+  return (
+    value === "fixtures" ||
+    value === "smoke" ||
+    value === "gates" ||
+    value === "oracle" ||
+    value === "gt" ||
+    value === "all"
+  );
+}
 
 function readJson(filePath: string): unknown {
   return JSON.parse(fs.readFileSync(filePath, "utf8"));
@@ -83,7 +110,7 @@ export function verifyGoldenFixtures(paths: ParityPaths): ParityCheckRecord[] {
     });
   }
 
-  // 3. Workloads: craft_cases.json (3 cases), relic_pool_45.json (45 relics + exact dyadic density), chaos_payloads.json (23 cases incl. #TG-TS1/#TG-TS2)
+  // 3. Workloads: craft_cases.json, relic_pool_45.json, chaos_payloads.json
   try {
     const craftDoc = readJson(paths.craftCasesPath);
     const relicDoc = readJson(paths.relicPoolPath);
@@ -234,14 +261,20 @@ export function runSmokeParity(paths: ParityPaths): {
   return { oracleReady: oracle.ready, candidateReady: candidate.ready, checks };
 }
 
-export function runParitySuite(
-  suite: "fixtures" | "smoke" | "all",
-  repoRoot = discoverRepoRoot(),
-): ParitySuiteReport {
+export async function runParitySuite(
+  suite: ParitySuiteName,
+  repoRootOrOptions?: string | ParityRunOptions,
+): Promise<ParitySuiteReport> {
+  const options: ParityRunOptions =
+    typeof repoRootOrOptions === "string"
+      ? { repoRoot: repoRootOrOptions }
+      : (repoRootOrOptions ?? {});
+  const repoRoot = options.repoRoot ?? discoverRepoRoot();
   const paths = resolveParityPaths(repoRoot);
   const checks: ParityCheckRecord[] = [];
   let oracleReady = resolveOracleTarget(paths).ready;
   let candidateReady = resolveCandidateTarget(paths).ready;
+  let gtSummary: GtConsistencySummary | undefined;
 
   if (suite === "fixtures" || suite === "all") {
     checks.push(...verifyGoldenFixtures(paths));
@@ -251,6 +284,35 @@ export function runParitySuite(
     oracleReady = smoke.oracleReady;
     candidateReady = smoke.candidateReady;
     checks.push(...smoke.checks);
+  }
+  if (suite === "gates" || suite === "all") {
+    const gates = await runGatesVerification(paths, options);
+    candidateReady = gates.candidateReady;
+    checks.push(...gates.checks);
+  }
+  if (suite === "oracle" || suite === "all") {
+    const oracleRes = await runOracleParity(paths);
+    oracleReady = oracleRes.oracleReady;
+    candidateReady = oracleRes.candidateReady;
+    checks.push(...oracleRes.checks);
+  }
+  if (suite === "gt" || suite === "all") {
+    const gtDir = resolveGtFixturesDir(options.gtFixturesDir, options.env);
+    if (gtDir === null) {
+      checks.push({
+        name: "gt.trilingual_fixtures",
+        passed: true,
+        skipped: true,
+        detail:
+          "Skipped external GT fixtures batch (pass --gt-fixtures-dir <dir> or set POB2_GT_FIXTURES_DIR)",
+        diffs: [],
+      });
+    } else {
+      const gtRes = await runGtFixturesVerification(paths, gtDir, options);
+      candidateReady = gtRes.candidateReady;
+      checks.push(...gtRes.checks);
+      gtSummary = gtRes.summary;
+    }
   }
 
   const passedCount = checks.filter((c) => c.passed && !c.skipped).length;
@@ -266,51 +328,87 @@ export function runParitySuite(
     failedCount,
     skippedCount,
     checks,
+    ...(gtSummary !== undefined ? { gtSummary } : {}),
   };
 }
 
 interface ParityCliArgs {
-  readonly suite: "fixtures" | "smoke" | "all";
+  readonly suite: ParitySuiteName;
   readonly root: string;
+  readonly gtFixturesDir?: string | undefined;
+  readonly engineDir?: string | undefined;
   readonly json: boolean;
   readonly help: boolean;
 }
 
+function readOptionValue(
+  argv: readonly string[],
+  idx: number,
+  flag: string,
+): { val: string; step: number } {
+  const token = argv[idx] ?? "";
+  const eqIdx = token.indexOf("=");
+  if (eqIdx >= 0) {
+    const val = token.slice(eqIdx + 1).trim();
+    if (val.length === 0) {
+      throw new Error(`Missing value after ${flag}=`);
+    }
+    return { val, step: 0 };
+  }
+  const next = argv[idx + 1];
+  if (next === undefined || next.startsWith("-")) {
+    throw new Error(`Missing value after ${flag}`);
+  }
+  return { val: next, step: 1 };
+}
+
 function parseArgs(argv: readonly string[]): ParityCliArgs {
-  let suite: "fixtures" | "smoke" | "all" = "fixtures";
+  let suite: ParitySuiteName = "fixtures";
   let root = discoverRepoRoot();
+  let gtFixturesDir: string | undefined;
+  let engineDir: string | undefined;
   let json = false;
   let help = false;
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
+    if (arg === undefined) {
+      continue;
+    }
     if (arg === "--help" || arg === "-h") {
       help = true;
     } else if (arg === "--json") {
       json = true;
-    } else if (arg === "--suite") {
-      const next = argv[i + 1];
-      if (next !== "fixtures" && next !== "smoke" && next !== "all") {
-        throw new Error(`Invalid --suite value '${String(next)}' (expected fixtures|smoke|all)`);
+    } else if (arg === "--suite" || arg.startsWith("--suite=")) {
+      const { val, step } = readOptionValue(argv, i, "--suite");
+      if (!isParitySuiteName(val) || !VALID_SUITES.has(val)) {
+        throw new Error(
+          `Invalid --suite value '${val}' (expected fixtures|smoke|gates|oracle|gt|all)`,
+        );
       }
-      suite = next;
-      i += 1;
-    } else if (arg === "--root") {
-      const next = argv[i + 1];
-      if (next === undefined || next.startsWith("-")) {
-        throw new Error("Missing directory path after --root");
-      }
-      root = path.resolve(next);
-      i += 1;
-    } else if (arg !== undefined) {
+      suite = val;
+      i += step;
+    } else if (arg === "--root" || arg.startsWith("--root=")) {
+      const { val, step } = readOptionValue(argv, i, "--root");
+      root = path.resolve(val);
+      i += step;
+    } else if (arg === "--gt-fixtures-dir" || arg.startsWith("--gt-fixtures-dir=")) {
+      const { val, step } = readOptionValue(argv, i, "--gt-fixtures-dir");
+      gtFixturesDir = path.resolve(val);
+      i += step;
+    } else if (arg === "--engine-dir" || arg.startsWith("--engine-dir=")) {
+      const { val, step } = readOptionValue(argv, i, "--engine-dir");
+      engineDir = path.resolve(val);
+      i += step;
+    } else {
       throw new Error(`Unknown argument: ${arg}`);
     }
   }
 
-  return { suite, root, json, help };
+  return { suite, root, gtFixturesDir, engineDir, json, help };
 }
 
-export function runParityCli(argv: readonly string[]): number {
+export async function runParityCli(argv: readonly string[]): Promise<number> {
   let args: ParityCliArgs;
   try {
     args = parseArgs(argv);
@@ -322,12 +420,16 @@ export function runParityCli(argv: readonly string[]): number {
 
   if (args.help) {
     console.log(
-      "Usage: golden-parity [--suite fixtures|smoke|all] [--root <dir>] [--json] [--help]",
+      "Usage: golden-parity [--suite fixtures|smoke|gates|oracle|gt|all] [--root <dir>] [--gt-fixtures-dir <dir>] [--engine-dir <dir>] [--json] [--help]",
     );
     return 0;
   }
 
-  const report = runParitySuite(args.suite, args.root);
+  const report = await runParitySuite(args.suite, {
+    repoRoot: args.root,
+    gtFixturesDir: args.gtFixturesDir,
+    engineDir: args.engineDir,
+  });
   if (args.json) {
     console.log(JSON.stringify(report, null, 2));
   } else {
@@ -347,5 +449,7 @@ const isMainEntry =
   process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (isMainEntry) {
-  process.exitCode = runParityCli(process.argv.slice(2));
+  void runParityCli(process.argv.slice(2)).then((code) => {
+    process.exitCode = code;
+  });
 }
