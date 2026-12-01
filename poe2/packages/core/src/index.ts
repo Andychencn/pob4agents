@@ -24,6 +24,9 @@ export {
   EXIT_CODES,
   LegacyPatchError,
   type LegacyPatchErrorParams,
+  POE1_INSTALL_URL,
+  POE1_PRODUCT,
+  poe1Redirect,
   toAppError,
 } from "./errors.js";
 export {

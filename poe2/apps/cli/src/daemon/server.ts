@@ -132,7 +132,6 @@ async function handleRpcRequest(
       errorKind: "CrossGameBlock",
       code: "POE2-CROSS-GAME-HEADER",
       error: `Received PoE1 auth header 'X-PoB-Token' on a PoE2 daemon; use '${TOKEN_HEADER}'.`,
-      equivalentCommand: "pob status",
       ruleId: "DAEMON_CROSS_GAME_TOKEN_HEADER",
     });
     return;

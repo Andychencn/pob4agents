@@ -269,7 +269,7 @@ export function validatePoe2XmlRoot(codeOrXml: string): void {
       "Received a Path of Exile 1 build XML (<PathOfBuilding>) in `pob2`; PoE2 requires <PathOfBuilding2>.",
       {
         exitCode: EXIT_CODES.INVALID_ARGS,
-        hint: "Use `pob` (PoE1) for `<PathOfBuilding>` builds; `pob2` requires `<PathOfBuilding2>`.",
+        hint: "`pob2` requires a PoE2 `<PathOfBuilding2>` build.",
         details: { game: "poe2", detectedGame: "poe1", trigger: "<PathOfBuilding>" },
       },
     );

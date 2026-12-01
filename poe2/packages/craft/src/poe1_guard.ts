@@ -135,7 +135,7 @@ export function checkPoe1BaseHallucination(rawBase: string): void {
     throw new CrossGameBaseError(
       s,
       detail,
-      "Use a valid PoE2 0.5.5 base item (e.g. `Vile Robe`, `Attuned Wand`, `Emerald`, `Breach Ring`, `Solar Amulet`) or run `pob` for PoE1.",
+      "Use a valid PoE2 0.5.5 base item (e.g. `Vile Robe`, `Attuned Wand`, `Emerald`, `Breach Ring`, `Solar Amulet`).",
     );
   }
 }

@@ -105,8 +105,7 @@ export function guardForeignDaemonState(
       detectedGame: "poe1",
       trigger: `${stateFile} (game='${recordedGame}')`,
       error: `Runtime directory '${runtimeDir}' belongs to a PoE1 daemon, not PoE2.`,
-      remediation: "Use separate runtime directories (`POB2_RUNTIME_DIR` vs PoE1 runtime dir).",
-      equivalentCommand: "pob status",
+      remediation: "Point `POB2_RUNTIME_DIR` at a directory of its own for `pob2`.",
       ruleId: "DAEMON_STATE_GAME_MISMATCH",
     });
   }

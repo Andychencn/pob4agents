@@ -101,8 +101,7 @@ function assertNotPoe1Xml(raw: string, sourceTag: string): void {
     throw new CrossGameError({
       trigger: sourceTag,
       error: "Detected PoE1 <PathOfBuilding> XML root; PoE2 requires <PathOfBuilding2>.",
-      remediation: "Use PoE1 CLI (`pob`) for PoE1 builds, or export from Path of Building (PoE2).",
-      equivalentCommand: "pob load --clipboard",
+      remediation: "Export the build from Path of Building (PoE2).",
       ruleId: "POE2_CROSS_GAME_XML_ROOT",
     });
   }
@@ -221,8 +220,7 @@ export function validateClipboardPayload(raw: string): ValidatedClipboardPayload
         throw new CrossGameError({
           trigger: "clipboard URL",
           error: "Clipboard URL belongs to PoE1; PoE2 CLI (`pob2`) requires PoE2 links.",
-          remediation: err.remediation ?? "Use PoE1 CLI (`pob`) for PoE1 URLs.",
-          equivalentCommand: "pob load --clipboard",
+          remediation: err.remediation ?? "Copy a PoE2 build link.",
           ruleId: err.ruleId,
         });
       }

@@ -191,7 +191,7 @@ export function checkPoe1BaseHallucination(rawBase: string): void {
       trigger: s,
       error: `'${s}' is a PoE1-only base/item and does not exist in PoE2 0.5.5. ${detail}`,
       remediation:
-        "Use a valid PoE2 0.5.5 base item (e.g. Vile Robe, Attuned Wand, Emerald, Breach Ring, Solar Amulet) or run 'pob' for PoE1.",
+        "Use a valid PoE2 0.5.5 base item (e.g. Vile Robe, Attuned Wand, Emerald, Breach Ring, Solar Amulet).",
       equivalentCommand: 'pob2 craft odds --base "Vile Robe" --want "T1 Energy Shield"',
       ruleId: "CRAFT_POE1_BASE",
     });

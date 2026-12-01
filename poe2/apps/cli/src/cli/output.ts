@@ -6,6 +6,9 @@ import {
   applyTextOutputValve,
   EXIT_CODES,
   GAME_ID,
+  POE1_INSTALL_URL,
+  POE1_PRODUCT,
+  poe1Redirect,
   projectPayload,
   redactSecrets,
   renderProjectedMarkdown,
@@ -19,6 +22,7 @@ import {
   UnknownTargetError,
 } from "@pob4agents/craft";
 import type { CliErrorEnvelope } from "@pob4agents/schema";
+import { currentLang } from "@pob4agents/updater";
 import type { CliCommandContext } from "./types.js";
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -172,6 +176,7 @@ function normalizeDomainError(err: unknown): AppError {
   if (err instanceof CrossGameBaseError) {
     return new AppError("POE2-CROSS-GAME-BLOCK", "CrossGameBlock", err.message, {
       exitCode: EXIT_CODES.INVALID_ARGS,
+      details: { detectedGame: "poe1" },
       cause: err,
     });
   }
@@ -202,6 +207,29 @@ function normalizeDomainError(err: unknown): AppError {
     });
   }
   return toAppError(err);
+}
+
+/** PoE1 input names the PoE1 product (`details.otherProduct`), never a `pob` command. */
+function withPoe1Product(envelope: CliErrorEnvelope): CliErrorEnvelope {
+  if (envelope.details?.detectedGame !== "poe1") {
+    return envelope;
+  }
+  return {
+    ...envelope,
+    details: {
+      ...envelope.details,
+      otherProduct: { name: POE1_PRODUCT, installUrl: POE1_INSTALL_URL },
+    },
+  };
+}
+
+/** The display language for a refusal; a broken runtime config must not hide the refusal itself. */
+function humanLang(): string {
+  try {
+    return currentLang();
+  } catch {
+    return "en";
+  }
 }
 
 function redactErrorEnvelope(envelope: CliErrorEnvelope): CliErrorEnvelope {
@@ -236,7 +264,7 @@ function redactErrorEnvelope(envelope: CliErrorEnvelope): CliErrorEnvelope {
 export function emitCliError(err: unknown, ctx: Pick<CliCommandContext, "flags" | "io">): number {
   const appErr = normalizeDomainError(err);
   const exitCode = normalizeCliExitCode(appErr.exitCode);
-  const envelope = redactErrorEnvelope(appErr.toCliErrorEnvelope());
+  const envelope = withPoe1Product(redactErrorEnvelope(appErr.toCliErrorEnvelope()));
 
   if (ctx.flags.json) {
     const serialized = ctx.flags.compact
@@ -249,6 +277,9 @@ export function emitCliError(err: unknown, ctx: Pick<CliCommandContext, "flags" 
   const lines = [`[${envelope.code}] ${envelope.error}`];
   if (envelope.hint !== undefined && envelope.hint.length > 0) {
     lines.push(`Hint: ${envelope.hint}`);
+  }
+  if (envelope.details?.otherProduct !== undefined) {
+    lines.push(poe1Redirect(humanLang()));
   }
   ctx.io.stderr(`${lines.join("\n")}\n`);
   return exitCode;

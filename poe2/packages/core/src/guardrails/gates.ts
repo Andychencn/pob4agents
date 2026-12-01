@@ -75,9 +75,7 @@ export function validateBuildXml(xmlText: string, options: ValidateBuildXmlOptio
         detectedGame: "poe1",
         trigger: `<PathOfBuilding>${tv}`,
         error: `Build XML uses PoE1 root '<PathOfBuilding>'${tv}; PoB2 strictly requires '<PathOfBuilding2>'.`,
-        remediation:
-          "Load PoE1 builds with 'pob', or export a PoE2 build from PathOfBuilding-PoE2.",
-        equivalentCommand: `pob load${srcArg}`,
+        remediation: "Export the build from Path of Building (PoE2) as '<PathOfBuilding2>'.",
         ruleId: "XML_POE1_ROOT_IN_POB2",
       });
     }
@@ -88,8 +86,7 @@ export function validateBuildXml(xmlText: string, options: ValidateBuildXmlOptio
           detectedGame: "poe1",
           trigger: `treeVersion="${tv}"`,
           error: `Build spec uses PoE1 passive tree version '${tv}' (PoE2 uses '0_x' / '1_x').`,
-          remediation: "Use 'pob' for PoE1 2.x/3.x builds.",
-          equivalentCommand: `pob load${srcArg}`,
+          remediation: "Load a PoE2 build (treeVersion '0_x' / '1_x').",
           ruleId: "XML_POE1_TREE_IN_POB2",
         });
       }
@@ -107,8 +104,7 @@ export function validateBuildXml(xmlText: string, options: ValidateBuildXmlOptio
           detectedGame: "poe1",
           trigger: `className="${className}"`,
           error: `Build uses PoE1-only class '${className}' (not in active PoE2 TreeData).`,
-          remediation: "Use 'pob' for PoE1 builds, or a playable PoE2 class.",
-          equivalentCommand: `pob load${srcArg}`,
+          remediation: "Use a playable PoE2 class.",
           ruleId: "XML_POE1_CLASS_IN_POB2",
         });
       }
@@ -127,8 +123,7 @@ export function validateBuildXml(xmlText: string, options: ValidateBuildXmlOptio
           detectedGame: "poe1",
           trigger: `Slot name="${slot}"`,
           error: `Build XML contains PoE1-only equipment slot '${slot}'.`,
-          remediation: "Use 'pob' for PoE1 builds (PoE2 has Flask 1..2 + Charm 1..3).",
-          equivalentCommand: `pob load${srcArg}`,
+          remediation: "PoE2 has Flask 1..2 and Charm 1..3; load a PoE2 build.",
           ruleId: "XML_POE1_SLOT_IN_POB2",
         });
       }
@@ -318,20 +313,15 @@ export function validateUrl(
   }
   for (const rule of URL_GATE_RULES) {
     if (rule.belongsTo !== expectedGame && rule.pattern.test(cand)) {
-      const otherCli = expectedGame === "poe2" ? "pob" : "pob2";
-      const mappedSub =
-        otherCli === "pob" && cliSubcommand === "import"
-          ? "load"
-          : otherCli === "pob2" && cliSubcommand === "profile"
-            ? "import"
-            : cliSubcommand;
+      // PoE1 input gets no `pob ...` command: poe1Redirect names the PoE1 product instead.
+      const mappedSub = cliSubcommand === "profile" ? "import" : cliSubcommand;
       throw new CrossGameError({
         game: expectedGame,
         detectedGame: rule.belongsTo,
         trigger: cand,
         error: `URL matches ${rule.label}, which belongs to ${rule.belongsTo.toUpperCase()}.`,
         remediation: rule.counterpartHint,
-        equivalentCommand: `${otherCli} ${mappedSub} "${cand}"`,
+        ...(expectedGame === "poe1" ? { equivalentCommand: `pob2 ${mappedSub} "${cand}"` } : {}),
         ruleId: rule.ruleId,
       });
     }

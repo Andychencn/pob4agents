@@ -115,6 +115,22 @@ export class AppError extends Error {
   }
 }
 
+// The one place pob2 names the PoE1 product: a refusal points at its install page, never at its commands.
+export const POE1_PRODUCT = "pob4agents";
+export const POE1_INSTALL_URL = "https://github.com/exilemoulei/pob4agents/tree/main/poe1";
+
+/** The refusal line for PoE1 input, in `lang` (`en`, `zh-CN`, `zh-TW`; anything else is English). */
+export function poe1Redirect(lang = "en"): string {
+  switch (lang) {
+    case "zh-CN":
+      return `这是《流放之路》1 (Path of Exile 1) 的内容。pob2 只支持《流放之路2》。如需 PoE1，请安装 ${POE1_PRODUCT}（pob）：${POE1_INSTALL_URL}`;
+    case "zh-TW":
+      return `這是《流亡黯道》1 (Path of Exile 1) 的內容。pob2 只支援《流亡黯道2》。如需 PoE1，請安裝 ${POE1_PRODUCT}（pob）：${POE1_INSTALL_URL}`;
+    default:
+      return `This is Path of Exile 1 input. pob2 supports Path of Exile 2 only. For Path of Exile 1, install ${POE1_PRODUCT} (pob): ${POE1_INSTALL_URL}`;
+  }
+}
+
 export interface CrossGameErrorParams {
   readonly game?: "poe2" | "poe1";
   readonly detectedGame?: "poe1" | "poe2";
