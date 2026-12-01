@@ -1,0 +1,518 @@
+import path from "node:path";
+import { AppError, CrossGameError, EXIT_CODES, GAME_ID, validateBuildXml } from "@pob4agents/core";
+import {
+  type BridgeClient,
+  BridgePool,
+  isValidEngineDir,
+  MAX_UNDO_STEPS,
+  normalizeSlotName,
+  validateRpcMethod,
+} from "@pob4agents/lua-bridge";
+import {
+  checkAndApplyUpdates,
+  getActiveLang,
+  resolveEngineRoot,
+  setActiveLang,
+} from "@pob4agents/updater";
+import { CpuWorkerPool } from "../workers/cpu_pool.js";
+import {
+  removeDaemonStateIfOwned,
+  resolveDaemonIdleSec,
+  resolveDaemonStatePath,
+} from "./runtime.js";
+import type {
+  DaemonManagerOptions,
+  DaemonRpcHandler,
+  DaemonSlotRecord,
+  SlotSnapshotEntry,
+} from "./types.js";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function readOptionalString(
+  obj: Readonly<Record<string, unknown>>,
+  key: string,
+): string | undefined {
+  const val = obj[key];
+  return typeof val === "string" ? val : undefined;
+}
+
+function readOptionalBoolean(
+  obj: Readonly<Record<string, unknown>>,
+  key: string,
+): boolean | undefined {
+  const val = obj[key];
+  return typeof val === "boolean" ? val : undefined;
+}
+
+export class DaemonManager {
+  readonly runtimeDir: string;
+  readonly engineDir: string;
+  readonly luaDir: string | undefined;
+  readonly dataDir: string | undefined;
+  readonly token: string;
+  readonly startedAt: string;
+  readonly startedMs: number;
+  readonly idleTimeoutSec: number;
+  readonly disableGlobalIdle: boolean;
+  readonly offline: boolean;
+  private readonly env: Readonly<NodeJS.ProcessEnv>;
+  private readonly platform: NodeJS.Platform;
+  private readonly slots = new Map<string, DaemonSlotRecord>();
+  private readonly customHandlers = new Map<string, DaemonRpcHandler>();
+  private readonly bridgePool: BridgePool | null;
+  private readonly cpuPool: CpuWorkerPool;
+  private readonly warmMainWorker: boolean;
+  private cpuPoolReady = false;
+  private lastActiveMs: number;
+  private stopping = false;
+  private onShutdownCallback: (() => Promise<void> | void) | null = null;
+
+  constructor(options: DaemonManagerOptions) {
+    this.runtimeDir = path.resolve(options.runtimeDir);
+    this.env = options.env ?? process.env;
+    this.platform = options.platform ?? process.platform;
+    this.engineDir = path.resolve(
+      options.engineDir ??
+        resolveEngineRoot(this.runtimeDir, { env: this.env, platform: this.platform }),
+    );
+    this.luaDir = options.luaDir !== undefined ? path.resolve(options.luaDir) : undefined;
+    this.dataDir = options.dataDir !== undefined ? path.resolve(options.dataDir) : undefined;
+    this.token = options.token;
+    this.startedMs = Date.now();
+    this.startedAt = new Date(this.startedMs).toISOString();
+    this.lastActiveMs = this.startedMs;
+    this.idleTimeoutSec = resolveDaemonIdleSec(options.idleTimeoutSec, this.env);
+    this.disableGlobalIdle = options.disableGlobalIdle === true;
+    this.offline = options.offline === true;
+    this.warmMainWorker = options.warmMainWorker === true;
+
+    this.ensureSlotRecord("main");
+    this.ensureSlotRecord("compare");
+
+    const engineReady =
+      options.bridgeClientFactory !== undefined ||
+      isValidEngineDir(this.engineDir, { env: this.env, platform: this.platform });
+
+    if (options.bridgeClientFactory !== undefined) {
+      this.bridgePool = new BridgePool({
+        clientFactory: options.bridgeClientFactory,
+        initialSlots: ["main"],
+      });
+    } else if (engineReady) {
+      this.bridgePool = new BridgePool({
+        clientOptions: {
+          engineDir: this.engineDir,
+          runtimeDir: this.runtimeDir,
+          luaDir: this.luaDir,
+          dataDir: this.dataDir,
+          env: this.env,
+          platform: this.platform,
+          lang: getActiveLang(this.runtimeDir, this.env).lang,
+        },
+        initialSlots: ["main"],
+      });
+    } else {
+      this.bridgePool = null;
+    }
+
+    this.cpuPool = new CpuWorkerPool(
+      options.cpuWorkerCount ?? 1,
+      options.cpuWorkerInit ?? {},
+      options.cpuPoolOptions ?? {},
+    );
+  }
+
+  setShutdownHook(hook: () => Promise<void> | void): void {
+    this.onShutdownCallback = hook;
+  }
+
+  /**
+   * Extensibility hook for Stage 2B (`importers` / `analyzer` RPC handlers).
+   */
+  registerRpcHandler(action: string, handler: DaemonRpcHandler): void {
+    this.customHandlers.set(action, handler);
+  }
+
+  getBridgePool(): BridgePool | null {
+    return this.bridgePool;
+  }
+
+  async start(): Promise<void> {
+    if (this.warmMainWorker && this.bridgePool !== null) {
+      const mainClient = this.bridgePool.getSlot("main");
+      const res = await mainClient.start();
+      if (!res.ok) {
+        throw res.error;
+      }
+    }
+  }
+
+  private ensureSlotRecord(rawSlot?: string | null): DaemonSlotRecord {
+    const slotName = normalizeSlotName(rawSlot);
+    let rec = this.slots.get(slotName);
+    if (rec === undefined) {
+      rec = {
+        slotName,
+        committedCode: null,
+        sourceLabel: null,
+        buildInfo: null,
+        rev: 0,
+        undoStack: [],
+        redoStack: [],
+      };
+      this.slots.set(slotName, rec);
+    }
+    return rec;
+  }
+
+  private async ensureCpuPool(): Promise<CpuWorkerPool> {
+    if (!this.cpuPoolReady) {
+      await this.cpuPool.init();
+      this.cpuPoolReady = true;
+    }
+    return this.cpuPool;
+  }
+
+  isIdle(nowMs = Date.now()): boolean {
+    if (this.disableGlobalIdle || this.stopping) {
+      return false;
+    }
+    return (nowMs - this.lastActiveMs) / 1000 >= this.idleTimeoutSec;
+  }
+
+  isStopping(): boolean {
+    return this.stopping;
+  }
+
+  touch(): void {
+    this.lastActiveMs = Date.now();
+  }
+
+  private buildSlotStatus(slotName: string): Record<string, unknown> {
+    const rec = this.ensureSlotRecord(slotName);
+    const client: BridgeClient | undefined = this.bridgePool?.hasSlot(slotName)
+      ? this.bridgePool.getSlot(slotName)
+      : undefined;
+    const alive = client?.isAlive() ?? false;
+    const hasLoadedBuild = rec.committedCode !== null || client?.hasLoadedBuild === true;
+    const buildInfo = rec.buildInfo ?? client?.buildInfo ?? null;
+    const hello =
+      client !== undefined && Object.keys(client.getHelloInfo()).length > 0
+        ? client.getHelloInfo()
+        : null;
+
+    return {
+      alive,
+      hasLoadedBuild,
+      buildInfo,
+      hello,
+      rev: rec.rev,
+      undoDepth: rec.undoStack.length,
+      redoDepth: rec.redoStack.length,
+      ...(rec.sourceLabel !== null ? { sourceLabel: rec.sourceLabel } : {}),
+    };
+  }
+
+  buildStatusPayload(): Record<string, unknown> {
+    const langInfo = getActiveLang(this.runtimeDir, this.env);
+    const slotsStatus: Record<string, unknown> = {};
+    for (const name of [...this.slots.keys()].sort()) {
+      slotsStatus[name] = this.buildSlotStatus(name);
+    }
+    const nowMs = Date.now();
+    return {
+      ok: true,
+      game: GAME_ID,
+      pid: process.pid,
+      alive: !this.stopping,
+      winLuaHost: this.platform === "win32",
+      stateFile: resolveDaemonStatePath(this.runtimeDir),
+      engineDir: this.engineDir,
+      runtimeDir: this.runtimeDir,
+      lang: langInfo.lang,
+      langSource: langInfo.source,
+      uptimeSec: Number(((nowMs - this.startedMs) / 1000).toFixed(1)),
+      idleSec: Number(((nowMs - this.lastActiveMs) / 1000).toFixed(1)),
+      engineAvailable: this.bridgePool !== null,
+      main: slotsStatus.main ?? this.buildSlotStatus("main"),
+      compare: slotsStatus.compare ?? this.buildSlotStatus("compare"),
+      slots: slotsStatus,
+    };
+  }
+
+  private pushUndoSnapshot(rec: DaemonSlotRecord): void {
+    if (rec.committedCode === null) {
+      return;
+    }
+    rec.undoStack.push({
+      code: rec.committedCode,
+      sourceLabel: rec.sourceLabel,
+      buildInfo: rec.buildInfo ? { ...rec.buildInfo } : null,
+    });
+    while (rec.undoStack.length > MAX_UNDO_STEPS) {
+      rec.undoStack.shift();
+    }
+    rec.redoStack.length = 0;
+  }
+
+  private async handleLoad(
+    params: Readonly<Record<string, unknown>>,
+  ): Promise<Record<string, unknown>> {
+    const target = normalizeSlotName(readOptionalString(params, "target"));
+    const codeOrXml =
+      readOptionalString(params, "code") ??
+      readOptionalString(params, "xml") ??
+      readOptionalString(params, "source");
+    if (codeOrXml === undefined || codeOrXml.trim().length === 0) {
+      throw new AppError(
+        "POE2-INVALID-ARGS",
+        "InvalidArgs",
+        "RPC 'load' requires a non-empty 'code', 'xml', or 'source' payload.",
+        { exitCode: EXIT_CODES.INVALID_ARGS },
+      );
+    }
+    const sourceLabel = readOptionalString(params, "sourceLabel") ?? "inline";
+    if (codeOrXml.trim().startsWith("<")) {
+      validateBuildXml(codeOrXml, { expectedGame: "poe2", sourceHint: sourceLabel });
+    }
+
+    const rec = this.ensureSlotRecord(target);
+    let buildInfo: Record<string, unknown> | null = isRecord(params.buildInfo)
+      ? { ...params.buildInfo }
+      : null;
+
+    if (this.bridgePool !== null) {
+      await this.bridgePool.runOnSlot(target, async (client) => {
+        const method = codeOrXml.trim().startsWith("<") ? "import_xml" : "import_code";
+        const key = method === "import_xml" ? "xml" : "code";
+        await client.call(method, { [key]: codeOrXml, mode: "replace" });
+        const info = await client.call("get_build_info", {});
+        buildInfo = info;
+        client.recordLoadedBuild(codeOrXml, info);
+      });
+    }
+
+    this.pushUndoSnapshot(rec);
+    rec.committedCode = codeOrXml;
+    rec.sourceLabel = sourceLabel;
+    rec.buildInfo = buildInfo;
+    rec.rev += 1;
+
+    return {
+      ok: true,
+      game: GAME_ID,
+      loaded: true,
+      target,
+      sourceLabel,
+      rev: rec.rev,
+      undoDepth: rec.undoStack.length,
+      redoDepth: rec.redoStack.length,
+      buildInfo,
+    };
+  }
+
+  private async handleUndoOrRedo(
+    direction: "undo" | "redo",
+    params: Readonly<Record<string, unknown>>,
+  ): Promise<Record<string, unknown>> {
+    const target = normalizeSlotName(readOptionalString(params, "target"));
+    const rec = this.ensureSlotRecord(target);
+    const fromStack = direction === "undo" ? rec.undoStack : rec.redoStack;
+    const toStack = direction === "undo" ? rec.redoStack : rec.undoStack;
+    const nextEntry = fromStack.pop();
+    if (nextEntry === undefined) {
+      throw new AppError(
+        "POE2-INVALID-ARGS",
+        "InvalidArgs",
+        `Build slot '${target}' ${direction} stack is empty.`,
+        { exitCode: EXIT_CODES.INVALID_ARGS },
+      );
+    }
+
+    if (rec.committedCode !== null) {
+      const currentSnap: SlotSnapshotEntry = {
+        code: rec.committedCode,
+        sourceLabel: rec.sourceLabel,
+        buildInfo: rec.buildInfo ? { ...rec.buildInfo } : null,
+      };
+      toStack.push(currentSnap);
+    }
+
+    if (this.bridgePool !== null) {
+      await this.bridgePool.runOnSlot(target, async (client) => {
+        if (client.isAlive()) {
+          const method = nextEntry.code.trim().startsWith("<") ? "import_xml" : "import_code";
+          const key = method === "import_xml" ? "xml" : "code";
+          await client.call(method, { [key]: nextEntry.code, mode: "replace" });
+          client.recordLoadedBuild(nextEntry.code, nextEntry.buildInfo ?? undefined);
+        }
+      });
+    }
+
+    rec.committedCode = nextEntry.code;
+    rec.sourceLabel = nextEntry.sourceLabel;
+    rec.buildInfo = nextEntry.buildInfo;
+    rec.rev += 1;
+
+    return {
+      ok: true,
+      game: GAME_ID,
+      action: direction,
+      target,
+      rev: rec.rev,
+      undoDepth: rec.undoStack.length,
+      redoDepth: rec.redoStack.length,
+      sourceLabel: rec.sourceLabel,
+    };
+  }
+
+  private async handleLang(
+    params: Readonly<Record<string, unknown>>,
+  ): Promise<Record<string, unknown>> {
+    const rawLang = readOptionalString(params, "lang");
+    if (rawLang === undefined || rawLang.trim().length === 0) {
+      const active = getActiveLang(this.runtimeDir, this.env);
+      return { ok: true, game: GAME_ID, lang: active.lang, source: active.source };
+    }
+    const saved = setActiveLang(rawLang, this.runtimeDir, this.env);
+    const slotsUpdated: Record<string, unknown> = {};
+    if (this.bridgePool !== null) {
+      for (const slot of this.bridgePool.listSlots()) {
+        slotsUpdated[slot] = await this.bridgePool.runOnSlot(slot, (c) => c.setLocale(saved.lang));
+      }
+    }
+    return {
+      ok: true,
+      game: GAME_ID,
+      lang: saved.lang,
+      source: "config",
+      configPath: saved.configPath,
+      slotsUpdated,
+    };
+  }
+
+  private async handleBridgeRpc(
+    params: Readonly<Record<string, unknown>>,
+  ): Promise<Record<string, unknown>> {
+    if (this.bridgePool === null) {
+      throw new AppError(
+        "POE2-ENGINE-NOT-FOUND",
+        "EngineUnavailable",
+        `No valid PoB2 LuaJIT engine found at '${this.engineDir}'. Run 'pob2 bootstrap' first.`,
+        { exitCode: EXIT_CODES.ENGINE_UNAVAILABLE },
+      );
+    }
+    const target = normalizeSlotName(readOptionalString(params, "target"));
+    const method = readOptionalString(params, "method");
+    if (method === undefined || method.trim().length === 0) {
+      throw new AppError("POE2-INVALID-ARGS", "InvalidArgs", "bridge_rpc requires 'method'.", {
+        exitCode: EXIT_CODES.INVALID_ARGS,
+      });
+    }
+    validateRpcMethod(method);
+    const rpcParams = isRecord(params.params) ? params.params : {};
+    const result = await this.bridgePool.runOnSlot(target, (client) =>
+      client.call(method, rpcParams),
+    );
+    return { ok: true, game: GAME_ID, target, method, result };
+  }
+
+  async dispatch(
+    action: string,
+    params: Readonly<Record<string, unknown>>,
+  ): Promise<Record<string, unknown>> {
+    this.touch();
+    const custom = this.customHandlers.get(action);
+    if (custom !== undefined) {
+      return custom(params);
+    }
+
+    switch (action) {
+      case "ping":
+        return { ok: true, game: GAME_ID, pong: true, pid: process.pid };
+      case "status":
+        return this.buildStatusPayload();
+      case "stop": {
+        const pid = process.pid;
+        setImmediate(() => {
+          void this.shutdownAll();
+        });
+        return { ok: true, game: GAME_ID, stopped: true, pid };
+      }
+      case "lang":
+        return this.handleLang(params);
+      case "load":
+      case "slot_load":
+        return this.handleLoad(params);
+      case "undo":
+      case "slot_undo":
+        return this.handleUndoOrRedo("undo", params);
+      case "redo":
+      case "slot_redo":
+        return this.handleUndoOrRedo("redo", params);
+      case "bridge_rpc":
+        return this.handleBridgeRpc(params);
+      case "update": {
+        const snap = await checkAndApplyUpdates({
+          engineDir: this.engineDir,
+          runtimeDir: this.runtimeDir,
+          offline: readOptionalBoolean(params, "offline") ?? this.offline,
+          checkOnly: readOptionalBoolean(params, "check_only") ?? false,
+          force: readOptionalBoolean(params, "force") ?? false,
+          proxy: readOptionalString(params, "proxy"),
+          mirror: readOptionalString(params, "mirror"),
+          env: this.env,
+          platform: this.platform,
+        });
+        return { ...snap, ok: true, game: GAME_ID };
+      }
+      case "cpu_ping": {
+        const pool = await this.ensureCpuPool();
+        const payload = readOptionalString(params, "payload") ?? "ping";
+        const res = await pool.ping(payload);
+        return { ok: true, game: GAME_ID, ...res };
+      }
+      case "craft_mdp": {
+        const pool = await this.ensureCpuPool();
+        const caseId = readOptionalString(params, "caseId") ?? "wand_3t";
+        const res = await pool.runCraft(caseId);
+        return { ok: true, game: GAME_ID, ...res };
+      }
+      case "relic_2d": {
+        const pool = await this.ensureCpuPool();
+        const res = await pool.runRelic();
+        return { ok: true, game: GAME_ID, ...res };
+      }
+      default:
+        throw new AppError(
+          "POE2-INVALID-ARGS",
+          "InvalidArgs",
+          `Unknown daemon RPC action: '${action}'.`,
+          { exitCode: EXIT_CODES.INVALID_ARGS },
+        );
+    }
+  }
+
+  async shutdownAll(): Promise<void> {
+    if (this.stopping) {
+      return;
+    }
+    this.stopping = true;
+    removeDaemonStateIfOwned(this.runtimeDir, process.pid);
+    if (this.bridgePool !== null) {
+      await this.bridgePool.closeAll();
+    }
+    if (this.cpuPoolReady) {
+      await this.cpuPool.close();
+      this.cpuPoolReady = false;
+    }
+    if (this.onShutdownCallback !== null) {
+      await this.onShutdownCallback();
+    }
+  }
+}
+
+export { CrossGameError };

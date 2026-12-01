@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { getAsset, isSea } from "node:sea";
 import {
   AppError,
   buildChangelogPayload,
@@ -13,7 +14,7 @@ import {
   parseChangelogLang,
   parseSemverTuple,
 } from "@pob4agents/core";
-import { locatePoe2Assets } from "@pob4agents/lua-bridge";
+import { isRunningAsSea, locatePoe2Assets } from "@pob4agents/lua-bridge";
 
 export const CHANGELOG_SEEN_FILENAME = "changelog_seen.txt";
 export const CHANGELOG_ASSET_FILENAME = "CHANGELOG.md";
@@ -25,9 +26,13 @@ const WATERMARK_EXCLUDED_COMMANDS: ReadonlySet<string> = new Set([
   "-h",
   "help",
   "--version",
+  "-V",
   "-v",
   "version",
   "changelog",
+  "bootstrap",
+  "update",
+  "setup",
   "_lua-host",
   "_daemon",
   "serve",
@@ -125,8 +130,34 @@ function readFileIfPresent(filePath: string): string | null {
   }
 }
 
+function readSeaChangelogIfPresent(): string | null {
+  try {
+    if (isSea()) {
+      return getAsset(CHANGELOG_ASSET_FILENAME, "utf8");
+    }
+  } catch {
+    // Asset not embedded or not running inside SEA.
+  }
+  if (isRunningAsSea()) {
+    return readFileIfPresent(
+      path.join(path.dirname(process.execPath), "assets", CHANGELOG_ASSET_FILENAME),
+    );
+  }
+  return null;
+}
+
 function readBundledChangelogMarkdownIfPresent(options: ChangelogEnvOptions = {}): string | null {
   const env = options.env ?? process.env;
+  const hasExplicitAssets =
+    (options.assetsDir !== undefined && options.assetsDir.trim().length > 0) ||
+    (env.POB2_ASSETS_DIR !== undefined && env.POB2_ASSETS_DIR.trim().length > 0) ||
+    (env.POB2_DATA_DIR !== undefined && env.POB2_DATA_DIR.trim().length > 0);
+  if (!hasExplicitAssets) {
+    const seaMarkdown = readSeaChangelogIfPresent();
+    if (seaMarkdown !== null) {
+      return seaMarkdown;
+    }
+  }
   try {
     const assets = locatePoe2Assets({
       assetsDir: options.assetsDir,

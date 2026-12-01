@@ -1,0 +1,256 @@
+import path from "node:path";
+import { AppError, EXIT_CODES } from "@pob4agents/core";
+import { bootstrapEngine, checkAndApplyUpdates, OK_STATES } from "@pob4agents/updater";
+import { getDaemonStatus, runDaemonUntilStopped, stopDaemon } from "../../daemon/index.js";
+import { parseIntFlag, parseSubFlags } from "../args.js";
+import { emitCommandOutput } from "../output.js";
+import type { CliCommandContext, CliCommandRegistry } from "../types.js";
+
+async function handleBootstrapCommand(ctx: CliCommandContext): Promise<number> {
+  const parsed = parseSubFlags(
+    ctx.subArgs,
+    {
+      booleans: ["--force"],
+      strings: ["--from-dir", "--proxy", "--mirror", "--source", "--target-dir"],
+    },
+    "bootstrap",
+  );
+  if (parsed.positionals.length > 0) {
+    throw new AppError(
+      "POE2-INVALID-ARGS",
+      "InvalidArgs",
+      `Unexpected positional argument(s) for 'bootstrap': ${parsed.positionals.join(" ")}`,
+      { exitCode: EXIT_CODES.INVALID_ARGS },
+    );
+  }
+
+  const fromDirRaw = parsed.strings.get("--from-dir");
+  const targetDirRaw = parsed.strings.get("--target-dir");
+
+  const snap = await bootstrapEngine({
+    runtimeDir: ctx.runtimeDir,
+    targetDir: targetDirRaw !== undefined ? path.resolve(ctx.cwd, targetDirRaw) : undefined,
+    fromDir: fromDirRaw !== undefined ? path.resolve(ctx.cwd, fromDirRaw) : undefined,
+    proxy: parsed.strings.get("--proxy"),
+    mirror: parsed.strings.get("--mirror"),
+    source: parsed.strings.get("--source"),
+    force: parsed.booleans.get("--force") === true,
+    platform: ctx.options.platform,
+    env: ctx.env,
+  });
+
+  if (!OK_STATES.has(snap.state)) {
+    throw new AppError(
+      "POE2-UPDATE-ERROR",
+      "UpdateError",
+      snap.userHint ?? snap.networkError ?? "PoB2 engine bootstrap failed.",
+      { exitCode: EXIT_CODES.INVALID_ARGS },
+    );
+  }
+
+  const md = `PoB2 engine bootstrap: state=${snap.state} engineDir=${snap.engineDir}`;
+  return emitCommandOutput(ctx, { ...snap }, md);
+}
+
+async function handleUpdateCommand(ctx: CliCommandContext): Promise<number> {
+  const parsed = parseSubFlags(
+    ctx.subArgs,
+    {
+      booleans: ["--check", "--force"],
+      strings: ["--proxy", "--mirror", "--source", "--engine-dir"],
+    },
+    "update",
+  );
+  if (parsed.positionals.length > 0) {
+    throw new AppError(
+      "POE2-INVALID-ARGS",
+      "InvalidArgs",
+      `Unexpected positional argument(s) for 'update': ${parsed.positionals.join(" ")}`,
+      { exitCode: EXIT_CODES.INVALID_ARGS },
+    );
+  }
+
+  const engineDirRaw = parsed.strings.get("--engine-dir");
+  const offlineEnv = (ctx.env.POB2_OFFLINE ?? "").trim().toLowerCase();
+  const isOffline =
+    ctx.flags.offline || offlineEnv === "1" || offlineEnv === "true" || offlineEnv === "yes";
+
+  const snap = await checkAndApplyUpdates({
+    runtimeDir: ctx.runtimeDir,
+    engineDir: engineDirRaw !== undefined ? path.resolve(ctx.cwd, engineDirRaw) : undefined,
+    checkOnly: parsed.booleans.get("--check") === true,
+    force: parsed.booleans.get("--force") === true,
+    offline: isOffline,
+    proxy: parsed.strings.get("--proxy"),
+    mirror: parsed.strings.get("--mirror"),
+    source: parsed.strings.get("--source"),
+    platform: ctx.options.platform,
+    env: ctx.env,
+  });
+
+  const md = [
+    `PoB2 update: state=${snap.state}`,
+    `local=${snap.localPobVersion ?? "none"} remote=${snap.remotePobVersion ?? "unknown"}`,
+    `engineDir=${snap.engineDir}`,
+  ].join(" | ");
+  return emitCommandOutput(ctx, { ...snap }, md);
+}
+
+async function handleStatusCommand(ctx: CliCommandContext): Promise<number> {
+  const parsed = parseSubFlags(
+    ctx.subArgs,
+    {
+      booleans: ["--no-start"],
+      strings: ["--runtime-dir", "--engine-dir"],
+    },
+    "status",
+  );
+  if (parsed.positionals.length > 0) {
+    throw new AppError(
+      "POE2-INVALID-ARGS",
+      "InvalidArgs",
+      `Unexpected positional argument(s) for 'status': ${parsed.positionals.join(" ")}`,
+      { exitCode: EXIT_CODES.INVALID_ARGS },
+    );
+  }
+
+  const noStart = parsed.booleans.get("--no-start") === true;
+  const rtOverride = parsed.strings.get("--runtime-dir");
+  const engOverride = parsed.strings.get("--engine-dir");
+
+  const statusPayload = await getDaemonStatus({
+    runtimeDir: rtOverride !== undefined ? path.resolve(ctx.cwd, rtOverride) : ctx.runtimeDir,
+    engineDir: engOverride !== undefined ? path.resolve(ctx.cwd, engOverride) : undefined,
+    autoStart: !noStart,
+    env: ctx.env,
+    platform: ctx.options.platform,
+  });
+
+  const aliveLabel = statusPayload.alive === true ? "running" : "stopped";
+  const md = [
+    `## PoB2 Daemon Status (${aliveLabel}, pid=${String(statusPayload.pid ?? "none")})`,
+    `- State file: ${String(statusPayload.stateFile ?? "")}`,
+    `- Engine dir: ${String(statusPayload.engineDir ?? "")}`,
+    `- Win Lua Host: ${String(statusPayload.winLuaHost ?? false)}`,
+  ].join("\n");
+  return emitCommandOutput(ctx, statusPayload, md);
+}
+
+async function handleStopCommand(ctx: CliCommandContext): Promise<number> {
+  const parsed = parseSubFlags(
+    ctx.subArgs,
+    {
+      strings: ["--runtime-dir"],
+    },
+    "stop",
+  );
+  if (parsed.positionals.length > 0) {
+    throw new AppError(
+      "POE2-INVALID-ARGS",
+      "InvalidArgs",
+      `Unexpected positional argument(s) for 'stop': ${parsed.positionals.join(" ")}`,
+      { exitCode: EXIT_CODES.INVALID_ARGS },
+    );
+  }
+
+  const rtOverride = parsed.strings.get("--runtime-dir");
+  const res = await stopDaemon({
+    runtimeDir: rtOverride !== undefined ? path.resolve(ctx.cwd, rtOverride) : ctx.runtimeDir,
+    env: ctx.env,
+    platform: ctx.options.platform,
+  });
+
+  const md = res.stopped === true ? "PoB2 daemon stopped." : "PoB2 daemon was not running.";
+  return emitCommandOutput(ctx, res, md);
+}
+
+async function runDaemonCommand(
+  ctx: CliCommandContext,
+  defaultForeground: boolean,
+): Promise<number> {
+  const parsed = parseSubFlags(
+    ctx.subArgs,
+    {
+      booleans: ["--foreground", "--skip-update-check", "--warm-engine"],
+      strings: [
+        "--runtime-dir",
+        "--engine-dir",
+        "--pob-dir",
+        "--lua-dir",
+        "--data-dir",
+        "--host",
+        "--port",
+      ],
+    },
+    defaultForeground ? "serve" : "_daemon",
+  );
+
+  const rtRaw = parsed.strings.get("--runtime-dir");
+  const engRaw = parsed.strings.get("--engine-dir") ?? parsed.strings.get("--pob-dir");
+  const luaRaw = parsed.strings.get("--lua-dir");
+  const dataRaw = parsed.strings.get("--data-dir");
+  const port = parseIntFlag(parsed.strings.get("--port"), "--port", { min: 0, max: 65535 });
+  const isForeground = defaultForeground || parsed.booleans.get("--foreground") === true;
+
+  await runDaemonUntilStopped({
+    runtimeDir: rtRaw !== undefined ? path.resolve(ctx.cwd, rtRaw) : ctx.runtimeDir,
+    engineDir: engRaw !== undefined ? path.resolve(ctx.cwd, engRaw) : undefined,
+    luaDir: luaRaw !== undefined ? path.resolve(ctx.cwd, luaRaw) : undefined,
+    dataDir: dataRaw !== undefined ? path.resolve(ctx.cwd, dataRaw) : undefined,
+    host: parsed.strings.get("--host"),
+    port,
+    disableGlobalIdle: isForeground,
+    offline: ctx.flags.offline,
+    env: ctx.env,
+    platform: ctx.options.platform,
+    warmMainWorker: parsed.booleans.get("--warm-engine") === true,
+    announceStderr: isForeground ? ctx.io.stderr : undefined,
+  });
+
+  return EXIT_CODES.OK;
+}
+
+export function registerLifecycleCommands(registry: CliCommandRegistry): void {
+  registry.register({
+    name: "bootstrap",
+    summary: "Install or seed the headless PoB2 Slim LuaJIT engine.",
+    usage: "[--from-dir <dir>] [--proxy <url>] [--mirror <url>] [--source <src>] [--force]",
+    handler: handleBootstrapCommand,
+  });
+
+  registry.register({
+    name: "update",
+    summary: "Check for or apply PoB2 engine updates.",
+    usage: "[--check] [--force] [--proxy <url>] [--mirror <url>] [--source <src>]",
+    handler: handleUpdateCommand,
+  });
+
+  registry.register({
+    name: "status",
+    summary: "Show PoB2 daemon status, capabilities, and loaded build slots.",
+    usage: "[--no-start] [--json]",
+    handler: handleStatusCommand,
+  });
+
+  registry.register({
+    name: "stop",
+    summary: "Stop the running local PoB2 daemon cleanly.",
+    usage: "[--json]",
+    handler: handleStopCommand,
+  });
+
+  registry.register({
+    name: "serve",
+    summary: "Run the PoB2 headless HTTP daemon in the foreground.",
+    usage: "[--runtime-dir <dir>] [--engine-dir <dir>] [--lua-dir <dir>] [--port <n>]",
+    handler: (ctx) => runDaemonCommand(ctx, true),
+  });
+
+  registry.register({
+    name: "_daemon",
+    summary: "Internal hidden persistent daemon entrypoint.",
+    usage: "--runtime-dir <dir> [--engine-dir <dir>] [--lua-dir <dir>] [--port <n>]",
+    hidden: true,
+    handler: (ctx) => runDaemonCommand(ctx, false),
+  });
+}

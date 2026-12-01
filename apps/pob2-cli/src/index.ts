@@ -1,4 +1,13 @@
 export {
+  type FlagSchemaSpec,
+  type ParsedGlobalArgs,
+  type ParsedSubFlags,
+  parseFloatFlag,
+  parseGlobalArgs,
+  parseIntFlag,
+  parseSubFlags,
+} from "./cli/args.js";
+export {
   CHANGELOG_ASSET_FILENAME,
   CHANGELOG_SEEN_FILENAME,
   type ChangelogEnvOptions,
@@ -16,8 +25,107 @@ export {
   shouldRunStartupChangelogNotice,
   writeSeenVersion,
 } from "./cli/changelog.js";
+export {
+  type ReadClipboardOptions,
+  type RecognizedPayloadKind,
+  type ResolvedCliInput,
+  type ResolveInputOptions,
+  readSystemClipboard,
+  resolveCliInput,
+  type ValidatedClipboardPayload,
+  validateClipboardPayload,
+} from "./cli/clipboard.js";
+export {
+  createDefaultCommandRegistry,
+  DefaultCommandRegistry,
+  registerCoreCommands,
+  registerCraftCommands,
+  registerLifecycleCommands,
+  registerRebalanceCommands,
+  registerRegexAndRelicCommands,
+  registerTabletCommands,
+} from "./cli/commands/index.js";
+export {
+  type DataLoadOptions,
+  loadCraftEngine,
+  loadRelicPoolDoc,
+  loadRuneInstillCatalog,
+  loadTrade2MetaBundle,
+  loadWaystoneBricks,
+  parseJsonOrFile,
+  resolveTrade2MetaDir,
+} from "./cli/data_loader.js";
 export { CLI_VERSION, type CliIo, type CliRunOptions, runCli } from "./cli/index.js";
-export { type DaemonConfig, type DaemonStatus, getDaemonStubStatus } from "./daemon/index.js";
+export {
+  type EmitOutputOptions,
+  emitCliError,
+  emitCommandOutput,
+  emitPlainText,
+  normalizeCliEnvelope,
+  normalizeCliExitCode,
+  redactJsonValue,
+} from "./cli/output.js";
+export {
+  type DeploySkillsOptions,
+  deployBundledSkills,
+  formatSetupMarkdown,
+  handleSetupCommand,
+  type LoadedSkillBundle,
+  loadBundledSkillAssets,
+  type SetupCommandPayload,
+  type SetupTargetReport,
+  SKILL_ASSET_PREFIX,
+  type SkillAssetEntry,
+} from "./cli/setup.js";
+export type {
+  CliCommandContext,
+  CliCommandDef,
+  CliCommandRegistry,
+  ClipboardExecResult,
+  ClipboardExecRunner,
+  CliSubcommandSummary,
+  GlobalCliFlags,
+} from "./cli/types.js";
+export {
+  acquireDaemonStartLock,
+  buildDaemonSpawnCommand,
+  callDaemon,
+  clearDaemonBootError,
+  type DaemonClientOptions,
+  type DaemonConfig,
+  DaemonManager,
+  type DaemonManagerOptions,
+  type DaemonRpcHandler,
+  type DaemonServerOptions,
+  type DaemonSlotRecord,
+  type DaemonSpawnCommandSpec,
+  type DaemonStatus,
+  getDaemonStatus,
+  getDaemonStubStatus,
+  guardForeignDaemonState,
+  type HttpRpcReply,
+  httpPostRpc,
+  isPidAlive,
+  type RunningDaemonServer,
+  readDaemonBootError,
+  readDaemonState,
+  releaseDaemonStartLock,
+  removeDaemonStateIfOwned,
+  resolveDaemonBootErrorPath,
+  resolveDaemonHost,
+  resolveDaemonIdleSec,
+  resolveDaemonLockPath,
+  resolveDaemonLogPath,
+  resolveDaemonPort,
+  resolveDaemonStatePath,
+  runDaemonUntilStopped,
+  type SlotSnapshotEntry,
+  spawnHiddenDaemon,
+  startDaemonServer,
+  stopDaemon,
+  writeDaemonBootError,
+  writeDaemonState,
+} from "./daemon/index.js";
 export { formatEnvelope, formatHelpText } from "./formatters/index.js";
 export {
   CpuWorkerPool,
