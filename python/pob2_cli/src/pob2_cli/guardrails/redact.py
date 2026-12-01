@@ -29,6 +29,9 @@ _COOKIE_HEADER_RE = re.compile(
 _SECRET_ENV_VARS: tuple[str, ...] = (
     "POESESSID",
     "POE_COOKIE",
+    "POB2_POESESSID",
+    "POB2_POE_COOKIE",
+    "POB2_CN_POESESSID",
     "POB2_OAUTH_TOKEN",
 )
 
