@@ -250,6 +250,28 @@ describe("#TG-TS5 pob2 setup offline skill deployment", () => {
         }
       }
 
+      // #TG-L1b: enforce SKILL.md simulated CRLF byte budget (<=6500 B) and empirical guardrails
+      const skillText = fs.readFileSync(
+        path.join(workspaceDir, ".agents", "skills", "pob2", "SKILL.md"),
+        "utf8",
+      );
+      const lfText = skillText.replace(/\r\n/g, "\n");
+      const crlfBytes = Buffer.byteLength(lfText.replace(/\n/g, "\r\n"), "utf8");
+      assert.ok(Buffer.byteLength(lfText, "utf8") <= 6250, `SKILL.md LF bytes exceeded 6250`);
+      assert.ok(crlfBytes <= 6500, `SKILL.md simulated CRLF bytes ${crlfBytes} > 6500`);
+      for (const token of [
+        "--clipboard",
+        "POB2_RUNTIME_DIR",
+        "POE2-RUNTIME-DIR-PERMISSION",
+        "[PoB2未模拟]",
+        "restoreFallback",
+        "POE2-NO-OP",
+        "POE2-UNKNOWN-BASE",
+        "POE2-CROSS-GAME-BLOCK",
+      ]) {
+        assert.ok(skillText.includes(token), `SKILL.md missing guardrail token: ${token}`);
+      }
+
       // --workspace-only vs --global-only conflict fails fast with exit 1
       const conflict = await captureCli(["setup", "--workspace-only", "--global-only", "--json"], {
         homeDir,

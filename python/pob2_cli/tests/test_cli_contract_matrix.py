@@ -259,9 +259,12 @@ def test_skill_md_budget() -> None:
     skill_path = Path(__file__).resolve().parents[3] / "skills" / "pob2" / "SKILL.md"
     raw = skill_path.read_bytes()
     text = raw.decode("utf-8")
+    lf_bytes = text.replace("\r\n", "\n").encode("utf-8")
+    crlf_bytes = text.replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-8")
     lines = text.splitlines()
     assert len(lines) <= 160, f"SKILL.md has {len(lines)} lines (>160)"
-    assert len(raw) <= 6500, f"SKILL.md is {len(raw)} bytes (>6500)"
+    assert len(lf_bytes) <= 6250, f"SKILL.md LF is {len(lf_bytes)} bytes (>6250)"
+    assert len(crlf_bytes) <= 6500, f"SKILL.md simulated CRLF is {len(crlf_bytes)} bytes (>6500)"
     assert all(len(ln) <= 220 for ln in lines), "SKILL.md has a line > 220 chars"
     assert lines[0].strip() == "---"
     end_fm = lines.index("---", 1)
@@ -269,3 +272,20 @@ def test_skill_md_budget() -> None:
     assert len(desc_lines) == 1, "SKILL.md frontmatter must have a single description field"
     desc = desc_lines[0].split(":", 1)[1].strip()
     assert 0 < len(desc) <= 420, f"SKILL.md description is {len(desc)} chars (>420)"
+    for token in (
+        "--clipboard",
+        "POB2_RUNTIME_DIR",
+        "POE2-RUNTIME-DIR-PERMISSION",
+        "[PoB2未模拟]",
+        "restoreFallback",
+        "POE2-REQUEST-ERROR",
+        "POE2-INVALID-FIELD",
+        "POE2-UNKNOWN-BASE",
+        "POE2-CROSS-GAME-BLOCK",
+        "POE2-NO-OP",
+        "55/70",
+        "35/50",
+        "warnings",
+        "securable",
+    ):
+        assert token in text, f"SKILL.md missing required guardrail token: {token}"

@@ -6,6 +6,8 @@
   - `pob2 load @build.xml` (existing local file reference)
   - `pob2 import -` (read from stdin)
 - **Supported Sources for `load` / `import`**: `pobb.in`, `poe2db.tw`, `poe.ninja/poe2`, `maxroll`, passwordless CN WeGame share link, local XML (`@file`), or PoB2 share code (`--clipboard` / `-`).
+- **WeGame Import Disclosure**: When importing CN WeGame builds, always report every item in `warnings` honestly (missing passive nodes, main-skill calibration, rune thresholds, API gaps); NEVER claim lossless import.
+- **Missing Local File Stop-Loss**: If a local file path returns `not found`, stop after 1 attempt, report the missing path, and ask the user for the exact path — do not retry blindly or fabricate contents.
 - **Core Read Commands & Projection**:
   ```powershell
   pob2 load <source> [--target main|ref]
@@ -21,7 +23,8 @@
 - `--section <s1,s2>` and `--fields <p1,p2>` project core read responses; invalid field paths fail fast with exit `1` (`POE2-INVALID-FIELD`).
 
 ## 2. CoW Zero-Residue What-If
-All `what-if` subcommands execute inside an in-memory CoW snapshot and roll back by default. Pass `--apply` to persist the mutation, and use `pob2 undo` / `pob2 redo` to revert. No-op mutations fail fast (`POE2-NO-OP`, exit `1`) instead of silently reporting zero delta.
+All `what-if` subcommands execute inside an in-memory CoW snapshot (`applied=false`) and roll back by default. Pass `--apply` to persist the mutation, and use `pob2 undo` / `pob2 redo` to revert. No-op mutations fail fast (`POE2-NO-OP`, exit `1`) instead of silently reporting zero delta.
+- **`restoreFallback` Honest Disclosure**: If `what-if` returns a non-empty `restoreFallback` (indicating a full build re-import fallback to clear engine state drift), ALWAYS relay that string verbatim to the user — never omit or silence it.
 ```powershell
 pob2 what-if equip --slot "Weapon 1" (--item-text "<txt>" | --item-file f | --unequip) [--weapon-swap] [--apply]
 # Shorthand unequip: pob2 what-if equip --unequip "Body Armour"
@@ -50,6 +53,7 @@ pob2 rune rank --slot S [--type T] [--base B] [--shaman]
 pob2 rune inspect "<name>"
 ```
 - **Resistance Policy Lock (`cap_plus_overcap_buffer_no_equalization`)**: Always cap elemental resistances and add overcap headroom (`--overcap 20` default) against exposure, curses, and minus-max maps; never waste affixes equalizing three resistances.
+- **Spirit & Dual Weapon Set Audit**: Unreserved Spirit `< 0` means the build cannot enter maps as-is; always flag it immediately and audit Weapon Set 1 / Weapon Set 2 (`set1`/`set2`, `allocMode 0|1|2`) spirit allocations.
 
 ## 4. Lifecycle, Sandbox Recovery & CN Mirror Install
 ```powershell

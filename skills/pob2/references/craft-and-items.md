@@ -27,6 +27,10 @@ pob2 craft next (--text "<txt>" | --file f) --want "<mod>" [--want ...] [--prote
 ```
 
 ## 3. PoE2 `0.5.5+` Crafting Legality & Clipboard Guardrails
+- **Tier Order & Currency Floors (`0.2.1+`)**:
+  - `T1` is the **strongest** tier (`0.2.1+` convention).
+  - Greater / Perfect orb minimum mod-level floors: Transmutation & Augmentation `55 / 70`; Regal, Exalted & Chaos `35 / 50`.
+  - Orb of Alchemy accepts **Normal (white) items only** and upgrades directly to a 4-mod Rare.
 - **Mod Slot Limits**:
   - Maximum **1 `Crafted` mod slot** per item; a **Fractured** mod still occupies that `Crafted` lock slot.
   - **`Desecrated`** mod is tracked independently (max 1).

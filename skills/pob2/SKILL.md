@@ -3,87 +3,52 @@ name: pob-poe2
 description: PoE2 (Path of Exile 2, 流放之路2/降临) headless PoB2 (pob2): diagnose, what-if, craft, securable trade, tablet/relic, WeGame, Spirit/instill/rune. 精魂 护符 涂灌 符文 做装 市集 碑牌 石板 圣物 预兆 Waystone Charm Omen.
 ---
 
-# PoE2 Headless PoB2 Skill (`pob24agents`, command `pob2`)
+# PoE2 Headless PoB2 Skill (`pob24agents`, `pob2`)
 
-> **MANDATORY INPUT RED LINE**: **严禁将聊天框贴入的长导出码原样复写进文件**或拼入命令行参数（`> 4,096` 字符裸内联会被硬拒且烧爆上下文 / 触发 `WinError 206`）。
-> 长导出码或 XML 一律改用 `--clipboard`、`@file` 或 `-` stdin（`pob2 load --clipboard` / `pob2 load @build.xml` / `pob2 import -`），严禁回显原文、剪贴板或 Cookie。
+> **首屏红线**
+> 1. **禁复写长导出码**：严禁将长导出码原样复写进文件或裸传/回显（`>4,096` 字符触发拒收/`WinError 206`）；优先 `--clipboard`、`@file`、`-` stdin，禁回显原文/Cookie。
+> 2. **沙箱权限逃生**：遇 `%LOCALAPPDATA%` 写入权限错误（`WinError 5`/`EACCES`/`POE2-RUNTIME-DIR-PERMISSION`），立即设 `POB2_RUNTIME_DIR=<当前工作区>/.pob2-runtime`，严禁翻源码或静态表硬猜。
+> 3. **先答后证 / 一次命中即收口**：单条 `pob2 ground` 或 `--json` 已能回答时直接落结论附证据，严禁串跑冗余 `--help` 或无目的探查。
 
-## 1. Provenance, Isolation & PoE2 Domain Iron Laws
-1. **Measured Numbers Only**: Every DPS, EHP, max-hit, resistance, Spirit, and craft odd MUST come from `pob2` output. Never guess from memory or apply PoE1 rules.
-2. **PoE2 `0.5.5+` / `1.0` Boundaries**:
-   - **Defenses**: Armour BEFORE Ele Res; 50% base Block cap; Deflection; Chaos 2x vs ES; Bleed & Poison bypass ES.
-   - **Conversion & Quality**: Two-step final-type conversion only; Quality = **1% MORE**.
-   - **Skills & Spirit**: `gemFamily` 1-copy per skill; normal supports stack while Lineage (`isLineage`) & global reservation supports are 1-copy; Meta Energy replaces fixed trigger ticks.
-   - **Loadout**: Spirit pool, `Charm 1..3`, and Dual Weapon Sets (`allocMode 0|1|2`, `set1`/`set2`) are first-class.
-   - **Crafting**: Max **1 `Crafted` mod slot** (fractured occupies it; `Desecrated` max 1). No Scouring, Alteration, Homogenising Omens, or Recombinator. `Sanctified` scales `0.78x-1.22x`.
-3. **Ground Uncertain Mechanics**: Call `pob2 ground "<kw>"` (`<15ms`, daemon-free) first; tag unmodeled mechanics **`[PoB2未模拟]`** instead of guessing.
-4. **Resistance Iron Law (`cap_plus_overcap_buffer`)**: Target cap + overcap headroom (`--overcap 20`, `--chaos-floor`/`--chaos-target`). **Never equalize** Fire/Cold/Lightning ("禁止三抗配平").
-5. **Trade2 `securable` Lock**: All `pob2 trade` and `pob2 tablet` links/searches hard-lock Instant Buyout (`status.option="securable"`). Never In-Person whispers or `--status` overrides.
-6. **`POB2_*` Env Isolation**: Use `POB2_POESESSID` (intl/tw), `POB2_CN_POESESSID` (cn), `POB2_PROXY`, `POB2_RUNTIME_DIR`, `POB2_GITHUB_MIRROR`, `POB2_SOURCE`. Never pass cookies via argv or print secrets.
+## 1. 实证执行红线（CLI 契约与止损）
+1. **禁翻源码取契约**：查 `--json` 信封/错误码/字段名，跑 1 条正常 `--json` + 1 条故意失败 `--json` 读真实输出；**严禁遍历或读取 `site-packages`、`pob2_cli` 或引擎源码**。
+2. **查两次无果即 `[PoB2未模拟]` 直说**：`pob2 ground` 与 `pob2 item inspect`/`db` 核查（至多 2 次）仍无机制建模（如碑牌剩余充能、3 合 1 合成），**立即标 `[PoB2未模拟]` 直说并仅列已确认基底事实，严禁换词盲探 CLI 撞步顶**。
+3. **CoW `restoreFallback` 诚实转述 + 缺文件单次止损**：
+   - `what-if` 默认 `applied=false` 内存试算不落盘；**若返回非空 `restoreFallback`（重导构筑恢复漂移兜底），必须原样向用户转述，严禁漏报**。
+   - 本地文件不存在（`not found`）只试 1 次即停，直报缺失并请用户提供正确路径，禁重试与编造。
+4. **`--json` 信封与核心错误码 5 行速查**：
+   - 成功（`rc=0`）：`{"ok": true, "game": "poe2", ...}`（跑 1 次真 `--json` 自省键名，用 `--fields a,b`/`--section` 投影）。
+   - 失败（`rc=1`）：`{"ok": false, "game": "poe2", "errorKind": "...", "code": "POE2-...", "error": "..."}`（顶层 `code`/`error`，零半截业务字段；汇报拦截时连同错误码与 `rc=1` 一并报出）。
+   - `POE2-REQUEST-ERROR` / `POE2-INVALID-ARGS` / `POE2-INVALID-FIELD`（`rc=1`）：参数、槽位或投影字段非法。
+   - `POE2-UNKNOWN-BASE` / `POE2-CROSS-GAME-BLOCK`（`rc=1`）：基底未收录目录缺口（非物品不存在）；PoE1 基底（如 `Viridian Jewel`）拦截并给 PoE2 替代。
+   - `POE2-NO-OP`（`rc=1`）：空/零匹配试算拦截；另 `rc=5` 为守护进程/LuaJIT 故障（`pob2 status`/`stop`/`bootstrap`）。
 
-## 2. Core Workflow & Command Index
-Workflow: `load`/`import` -> `diagnose`/`audit` -> `what-if`/solvers -> `--apply` (`undo`/`redo`) -> `export`.
+## 2. PoE2 `0.5.5+` / `1.0` 核心铁律
+- **实测数字唯一真源**：DPS、EHP、抗性、精魂、做装概率必须来自 `pob2` 输出，禁记忆估算或套 PoE1 规则。
+- **防御/转化/技能**：护甲先于元素抗；基础格挡上限 50%；Deflection；混沌对 ES 2x；流血/中毒穿透 ES；两步终态转化；品质 = **1% MORE**；`gemFamily` 单技能限 1 份，普通辅助可叠加，Lineage 与全局保留限 1 份。
+- **抗性铁律（`cap_plus_overcap_buffer`）**：满抗 + 溢抗冗余（`--overcap 20`、`--chaos-floor`/`--chaos-target`），**严禁三抗配平**。
+- **精魂与双武器组**：未保留精魂 `< 0` 直判不可上线进图并做 WS1/WS2 切套审计（`allocMode 0|1|2`, `set1`/`set2`, `Charm 1..3`）。
+- **做装铁律**：`0.2.1+` `T1` 最强；Greater/Perfect 词级地板（蜕变·增幅 `55/70`，富豪·崇高·混沌 `35/50`）；点金石仅吃普通白装直变 4 词稀有；单件 1 条 `Crafted`（破裂占槽，`Desecrated` 限 1）；无重铸/改造/同化预兆/合成器；`Sanctified` `0.78x-1.22x`。
+- **WeGame 与 Trade2**：国服 WeGame 导入如实转述 `warnings`（丢失天赋节点、主技能校准、符文门槛、API 缺项），禁称完美无损导入。`pob2 trade`/`tablet` 硬锁 `securable` 一口价，禁密语与 `--status` 覆盖；Cookie 仅走 `POB2_POESESSID`/`POB2_CN_POESESSID`。
 
-### Build I/O & Inspection (`--section` / `--fields` on core reads)
+## 3. 核心命令速查（`--target` 构筑槽，`--slot` 装备槽，`--want` 做装目标）
 ```powershell
-pob2 load <source> [--target main|ref]                 # --clipboard, @file, -, URL, WeGame
-pob2 import <source> [--load] [--xml-out out.xml]      # Decode/convert (incl. CN WeGame)
-pob2 diagnose [--target main] [--overcap 20] [--chaos-floor 0] [--node-power] [--section S] [--fields F]
-pob2 summary [--target main] [--section S] [--fields F]
-pob2 audit [--target main] [--overcap 20] [--chaos-floor 0]
-pob2 compare [REF] [--ref-target ref] [--target main]
-pob2 diff <source> [--target main]
-pob2 items [--slot S] | pob2 skills | pob2 tree | pob2 config | pob2 notes
-pob2 export [--xml]
-pob2 ground "<kw>" [--category C] [--limit 10]
-```
-
-### CoW Zero-Residue What-If (Rolls back by default; `--apply` persists; `undo`/`redo` reverts)
-```powershell
-pob2 what-if equip --slot S (--item-text T | --item-file f | --unequip) [--weapon-swap] [--apply]
-pob2 what-if tree --tree-node <id> [--alloc-mode 0|1|2] [--attribute-node <id> --attribute str|dex|int] [--apply]
-pob2 what-if skill --gem-group G [--gem-index I] [--gem-level N] [--gem-quality Q] [--set1|--set2] [--apply]
-pob2 what-if config [--level N] [--config-key K --config-value V] [--custom-mods T] [--apply]
-pob2 what-if apply (--spec '<json>' | --spec-file f) [--apply]
-```
-
-### Solvers, Trade2, Tablets & Crafting
-```powershell
-pob2 item inspect [--slot S | --text T | --file f] [--base B] [--ilvl 82]
-pob2 item db --slot S [--sort CombinedDPS|TotalEHP] [--limit 15] [--no-sanctified]
-pob2 instill rank [--metric M] [--budget N]
-pob2 instill lookup "<kw>" | pob2 instill bridge "<emo>"
-pob2 rune rank --slot S [--type T] [--base B] [--shaman]
-pob2 rune inspect "<name>"
-pob2 fix-gaps [--overcap 20] [--chaos-target 0] [--apply]
-pob2 spirit [--budget 220] [--apply]
-pob2 trade link --slot S [--league L] [--budget N --currency exalted|divine] [--no-check]
-pob2 trade recommend --slot S [--league L] [--budget N] [--ehp-weight W] [--fetch 20] [--limit 5]
+pob2 load <src> [--target main|ref] | pob2 import <src> [--load] [--xml-out f] # --clipboard/@file/-/URL/WeGame
+pob2 diagnose [--overcap 20] [--chaos-floor 0] [--node-power] [--section S] [--fields F]
+pob2 summary [--section S] [--fields F] | pob2 audit [--overcap 20] [--chaos-floor 0]
+pob2 compare [REF] [--ref-target ref] | pob2 diff <src> | pob2 ground "<kw>" [--limit 10]
+pob2 items [--slot S] | pob2 skills | pob2 tree | pob2 config | pob2 notes | pob2 export [--xml]
+pob2 what-if <equip|tree|skill|config|apply> ... [--apply] # CoW 默认回滚; undo/redo 撤销
+pob2 item inspect [--slot S|--text T|--file f] [--base B] [--ilvl 82] | pob2 item db --slot S [--limit 15]
+pob2 instill <rank|lookup|bridge> | pob2 rune <rank|inspect> --slot S
+pob2 fix-gaps [--overcap 20] [--chaos-target 0] [--apply] | pob2 spirit [--budget 220] [--apply]
+pob2 trade <link|recommend> --slot S [--league L] [--budget N] [--ehp-weight W]
 pob2 tablet <plan|inspect|regex> [--realm intl|tw|cn]
-pob2 craft inspect [--text T | --file f | --base B [--ilvl 82]]
-pob2 craft odds --base "<Base>" --ilvl 82 --want "<mod>" [--lever L] [--omen O]
-pob2 craft plan --base "<Base>" --ilvl 82 --want "<mod>" [--base-cost 2] [--buy-price P]
-pob2 craft next (--text T | --file f) --want "<mod>" [--protect-existing] [--buy-price P]
+pob2 craft <inspect|odds|plan|next> --base "<Base>" --ilvl 82 --want "<mod>" [--buy-price P]
+pob2 bootstrap [--proxy URL] [--mirror URL] | pob2 status | pob2 lang [zh-CN|zh-TW|en] | pob2 update [--check] | pob2 stop
 ```
 
-### Lifecycle & Language
-```powershell
-pob2 bootstrap [--proxy URL] [--mirror URL]
-pob2 status | pob2 lang [zh-CN|zh-TW|en]
-pob2 update [--check] [--mirror URL] | pob2 stop | pob2 help --brief
-```
-
-## 3. Slot Contract, Output & Exit Codes
-- **Build vs Gear Slots**: `--target SLUG` picks daemon build slot (`main`, `ref`; default `POB2_SLOT`/`main`).
-  `--slot SLOT` picks gear slot (`Weapon 1..2`, `Weapon 1..2 Swap`, `Helmet`, `Body Armour`, `Gloves`, `Boots`, `Amulet`, `Ring 1..3`, `Belt`, `Flask 1..2`, `Charm 1..3`).
-- **Crafting Goals**: Always use repeatable `--want` (NEVER `--target`).
-- **Output**: Markdown default; `--json` (`--compact`, `--out <file>`); `--section`/`--fields` fails fast on unknown paths (exit `1`).
-- **Exit Codes**:
-  - `0`: Success.
-  - `1`: Request, parameter, guardrail, or invalid-field error (`--json`: structured JSON stdout, empty stderr).
-  - `5`: Local daemon/LuaJIT fault (`pob2 status`; recover via `pob2 stop` or `pob2 bootstrap`).
-
-## 4. Deep Reference Guides (Load On Demand)
-- Build I/O, CoW `what-if`, solvers, CN GitCode install & `POB2_RUNTIME_DIR`: `references/audit-and-whatif.md`
-- `pob2 item` & `pob2 craft` flags, PoE2 `0.5.5+` legality & `stale-base`: `references/craft-and-items.md`
-- `pob2 trade` (`--ehp-weight`, `securable`, `POB2_*` auth) & `pob2 tablet`/Relics: `references/trade-and-tablets.md`
+## 4. 按需深潜参考（不预读）
+- I/O、CoW `what-if` 完整参数、`restoreFallback`、WeGame `warnings`、求解器与沙箱/GitCode 安装：`references/audit-and-whatif.md`
+- `pob2 item`/`craft` 完整参数、`0.2.1+` 词级地板、`0.5.5+` 合法性与 `stale-base`：`references/craft-and-items.md`
+- `pob2 trade`（`--ehp-weight`、`securable`、`POB2_*` 认证）与 `pob2 tablet`/圣物：`references/trade-and-tablets.md`
