@@ -1,0 +1,477 @@
+import {
+  type BridgeTransport,
+  GAME_ID,
+  normalizePoe2EquipmentSlot,
+  stripPobColorCodes,
+} from "@pob4agents/core";
+import {
+  captureDigest,
+  cleanPointsRecord,
+  compactDigestSummary,
+  isRecord,
+  parseNumericOrNull,
+} from "@pob4agents/lua-bridge";
+import type { BuildInfo, BuildPoints } from "@pob4agents/schema";
+import { attachVersionStamp, type VersionStampMeta } from "./version_stamp.js";
+import {
+  type AnalyzerWorker,
+  ensureAnalyzerWorker,
+  readFiniteNumber,
+  readInteger,
+  readNumberArray,
+  readOptionalRecord,
+  readRecord,
+  readRecordArray,
+  readStringArray,
+  readStringOr,
+  resolveWorkerPobVersion,
+} from "./worker_adapter.js";
+
+export interface BuildSummaryResult extends VersionStampMeta {
+  readonly ok: true;
+  readonly game: "poe2";
+  readonly build: BuildInfo & {
+    readonly classNameZh?: string | undefined;
+    readonly ascendClassNameZh?: string | undefined;
+  };
+  readonly primaryDpsKey: string;
+  readonly primaryDps: number;
+  readonly totalEhp: number;
+  readonly life: number;
+  readonly spirit: number;
+  readonly offence: Readonly<Record<string, number | null>>;
+  readonly defence: Readonly<Record<string, number | null>>;
+  readonly coreStats: Readonly<Record<string, number | string>>;
+  readonly warnings: readonly string[];
+  readonly engineDiagnostics?: Readonly<Record<string, unknown>> | undefined;
+  readonly weaponSetState?: Readonly<Record<string, unknown>> | undefined;
+}
+
+export interface BuildNotesResult extends VersionStampMeta {
+  readonly ok: true;
+  readonly game: "poe2";
+  readonly text: string;
+  readonly preview: string;
+  readonly lineCount: number;
+  readonly rawLength: number;
+  readonly hasNotes: boolean;
+}
+
+export interface InspectItemsOptions {
+  readonly slot?: string | undefined;
+  readonly includeRaw?: boolean | undefined;
+}
+
+export interface EquippedItemsResult extends VersionStampMeta {
+  readonly ok: true;
+  readonly game: "poe2";
+  readonly slots: ReadonlyArray<Readonly<Record<string, unknown>>>;
+  readonly items: ReadonlyArray<Readonly<Record<string, unknown>>>;
+  readonly activeItemSetId: number | string | null;
+  readonly slot?: string | undefined;
+  readonly raw?: string | null | undefined;
+}
+
+export interface SkillGroupWeaponSetBinding {
+  readonly index: number;
+  readonly label: string;
+  readonly enabled: boolean;
+  readonly set1: boolean;
+  readonly set2: boolean;
+  readonly gem1EnableGlobal1?: boolean | undefined;
+  readonly gem1EnableGlobal2?: boolean | undefined;
+}
+
+export interface SkillGroupsResult extends VersionStampMeta {
+  readonly ok: true;
+  readonly game: "poe2";
+  readonly mainSocketGroup: number;
+  readonly groups: ReadonlyArray<Readonly<Record<string, unknown>>>;
+  readonly skillWeaponSets: ReadonlyArray<Readonly<Record<string, unknown>>>;
+}
+
+export interface AllocatedTreeResult extends VersionStampMeta {
+  readonly ok: true;
+  readonly game: "poe2";
+  readonly classId: number;
+  readonly className: string;
+  readonly ascendClassName: string;
+  readonly points: Readonly<Record<string, unknown>>;
+  readonly allocatedCount: number;
+  readonly allocatedNodes: readonly number[];
+  readonly overrides: Readonly<Record<string, unknown>>;
+  readonly weaponSetState: Readonly<Record<string, unknown>>;
+}
+
+export interface BuildConfigResult extends VersionStampMeta {
+  readonly ok: true;
+  readonly game: "poe2";
+  readonly sections: ReadonlyArray<Readonly<Record<string, unknown>>>;
+  readonly vars: Readonly<Record<string, unknown>>;
+  readonly inputs: Readonly<Record<string, unknown>>;
+  readonly customMods: string;
+  readonly raw: Readonly<Record<string, unknown>>;
+}
+
+function toNullableFiniteRecord(raw: unknown): Record<string, number | null> {
+  const out: Record<string, number | null> = {};
+  if (!isRecord(raw)) {
+    return out;
+  }
+  for (const [k, v] of Object.entries(raw)) {
+    const parsed = parseNumericOrNull(v);
+    out[k] = parsed !== null && Number.isFinite(parsed) ? parsed : null;
+  }
+  return out;
+}
+
+function toCoreStatsRecord(raw: unknown): Record<string, number | string> {
+  const out: Record<string, number | string> = {};
+  if (!isRecord(raw)) {
+    return out;
+  }
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof v === "number" && Number.isFinite(v)) {
+      out[k] = v;
+    } else if (typeof v === "string") {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+function parseBuildPoints(rawPts: unknown): BuildPoints | undefined {
+  if (!isRecord(rawPts)) {
+    return undefined;
+  }
+  const used = readInteger(rawPts, "used", -1);
+  if (used < 0) {
+    return undefined;
+  }
+  const total = readInteger(rawPts, "usedMax", readInteger(rawPts, "total", -1));
+  const ascUsed = readInteger(rawPts, "ascUsed", readInteger(rawPts, "ascendancyUsed", -1));
+  const ascTotal = readInteger(rawPts, "ascMax", readInteger(rawPts, "ascendancyTotal", -1));
+  const ws = readOptionalRecord(rawPts, "weaponSets");
+  const ws1 =
+    readInteger(rawPts, "weaponSet1Used", -1) >= 0
+      ? readInteger(rawPts, "weaponSet1Used", 0)
+      : ws !== undefined
+        ? readInteger(ws, "set1", readInteger(ws, "1", -1))
+        : -1;
+  const ws2 =
+    readInteger(rawPts, "weaponSet2Used", -1) >= 0
+      ? readInteger(rawPts, "weaponSet2Used", 0)
+      : ws !== undefined
+        ? readInteger(ws, "set2", readInteger(ws, "2", -1))
+        : -1;
+
+  return {
+    used,
+    ...(total >= 0 ? { total } : {}),
+    ...(ascUsed >= 0 ? { ascendancyUsed: ascUsed } : {}),
+    ...(ascTotal >= 0 ? { ascendancyTotal: ascTotal } : {}),
+    ...(ws1 >= 0 ? { weaponSet1Used: ws1 } : {}),
+    ...(ws2 >= 0 ? { weaponSet2Used: ws2 } : {}),
+  };
+}
+
+export async function fetchCleanNotesData(worker: AnalyzerWorker): Promise<{
+  readonly text: string;
+  readonly preview: string;
+  readonly lineCount: number;
+  readonly rawLength: number;
+  readonly hasNotes: boolean;
+}> {
+  let rawText = "";
+  try {
+    const res = await worker.call("get_notes", {});
+    rawText = readStringOr(res, "text");
+  } catch {
+    return { text: "", preview: "", lineCount: 0, rawLength: 0, hasNotes: false };
+  }
+  const clean = stripPobColorCodes(rawText).trim();
+  const lines = clean
+    .split(/\r?\n/)
+    .map((ln) => ln.trim())
+    .filter((ln) => ln.length > 0);
+  return {
+    text: clean,
+    preview: lines.slice(0, 12).join("\n"),
+    lineCount: lines.length,
+    rawLength: rawText.length,
+    hasNotes: clean.length > 0,
+  };
+}
+
+export async function buildSummary(
+  workerOrTransport: AnalyzerWorker | BridgeTransport,
+): Promise<BuildSummaryResult> {
+  const worker = ensureAnalyzerWorker(workerOrTransport);
+  const digest = await captureDigest(worker);
+  const compact = compactDigestSummary(digest);
+  const info = digest.buildInfo;
+  const buildRaw = readRecord(compact, "build");
+  const warnings = [...readStringArray(compact, "warnings")];
+
+  let engineDiagnostics: Record<string, unknown> | undefined;
+  try {
+    engineDiagnostics =
+      typeof worker.getEngineDiagnostics === "function"
+        ? await worker.getEngineDiagnostics()
+        : await worker.call("get_engine_diagnostics", {});
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    warnings.push(`[summary-degraded] get_engine_diagnostics failed (${msg}).`);
+  }
+
+  let weaponSetState: Record<string, unknown> | undefined;
+  try {
+    weaponSetState = await worker.call("get_weapon_set_state", {});
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    warnings.push(`[summary-degraded] get_weapon_set_state failed (${msg}).`);
+  }
+
+  const level = Math.max(1, Math.min(100, readInteger(buildRaw, "level", 1)));
+  const classId = Math.max(0, readInteger(buildRaw, "classId", 0));
+  const className = readStringOr(buildRaw, "className") || "Unknown";
+  const ascendClassName = readStringOr(buildRaw, "ascendClassName");
+  const treeVersion = readStringOr(buildRaw, "treeVersion") || "0_5";
+  const points = parseBuildPoints(buildRaw.points);
+  const classNameZh = readStringOr(buildRaw, "classNameZh") || undefined;
+  const ascendClassNameZh = readStringOr(buildRaw, "ascendClassNameZh") || undefined;
+
+  const basePayload = {
+    ok: true as const,
+    game: GAME_ID,
+    build: {
+      level,
+      classId,
+      className,
+      ascendClassName,
+      treeVersion,
+      ...(points !== undefined ? { points } : {}),
+      ...(classNameZh !== undefined ? { classNameZh } : {}),
+      ...(ascendClassNameZh !== undefined ? { ascendClassNameZh } : {}),
+    },
+    primaryDpsKey: readStringOr(compact, "primaryDpsKey") || "CombinedDPS",
+    primaryDps: readFiniteNumber(compact, "primaryDps", 0),
+    totalEhp: readFiniteNumber(compact, "totalEhp", 0),
+    life: readFiniteNumber(compact, "life", 0),
+    spirit: readFiniteNumber(compact, "spirit", 0),
+    offence: toNullableFiniteRecord(compact.offence),
+    defence: toNullableFiniteRecord(compact.defence),
+    coreStats: toCoreStatsRecord(compact.coreStats),
+    warnings,
+    ...(engineDiagnostics !== undefined ? { engineDiagnostics } : {}),
+    ...(weaponSetState !== undefined ? { weaponSetState } : {}),
+  };
+
+  return attachVersionStamp(basePayload, {
+    pob2Version: resolveWorkerPobVersion(worker),
+    treeVersion: readStringOr(info, "treeVersion") || treeVersion,
+  });
+}
+
+export async function inspectBaseline(
+  workerOrTransport: AnalyzerWorker | BridgeTransport,
+): Promise<BuildSummaryResult> {
+  return buildSummary(workerOrTransport);
+}
+
+export async function extractBuildNotes(
+  workerOrTransport: AnalyzerWorker | BridgeTransport,
+): Promise<BuildNotesResult> {
+  const worker = ensureAnalyzerWorker(workerOrTransport);
+  const notes = await fetchCleanNotesData(worker);
+  let info: Record<string, unknown> = {};
+  try {
+    info = await worker.call("get_build_info", {});
+  } catch {
+    info = {};
+  }
+  return attachVersionStamp(
+    {
+      ok: true as const,
+      game: GAME_ID,
+      ...notes,
+    },
+    {
+      pob2Version: resolveWorkerPobVersion(worker),
+      treeVersion: readStringOr(info, "treeVersion") || undefined,
+    },
+  );
+}
+
+export async function inspectEquippedItems(
+  workerOrTransport: AnalyzerWorker | BridgeTransport,
+  options: InspectItemsOptions = {},
+): Promise<EquippedItemsResult> {
+  const worker = ensureAnalyzerWorker(workerOrTransport);
+  const canonSlot =
+    options.slot !== undefined && options.slot.trim().length > 0
+      ? normalizePoe2EquipmentSlot(options.slot, { command: "items" })
+      : undefined;
+
+  const res = await worker.call("list_items", {});
+  let items = readRecordArray(res, "items");
+  let slots = readRecordArray(res, "slots");
+  let rawText: string | null = null;
+
+  if (canonSlot !== undefined) {
+    const slLow = canonSlot.toLowerCase();
+    slots = slots.filter((s) => readStringOr(s, "name").toLowerCase() === slLow);
+    const slotIds = new Set<number>();
+    for (const s of slots) {
+      const id =
+        readInteger(s, "selItemId", 0) ||
+        readInteger(s, "selectedId", 0) ||
+        readInteger(s, "itemId", 0);
+      if (id > 0) {
+        slotIds.add(id);
+      }
+    }
+    items = items.filter((it) => slotIds.has(readInteger(it, "id", 0)));
+    const first = items[0];
+    if (options.includeRaw && first !== undefined) {
+      const firstId = readInteger(first, "id", 0);
+      rawText = readStringOr(first, "raw") || null;
+      if (!rawText && firstId > 0) {
+        try {
+          const rawRes = await worker.call("item_raw", { id: firstId });
+          rawText = readStringOr(rawRes, "raw") || null;
+        } catch {
+          rawText = null;
+        }
+      }
+    }
+  }
+
+  let info: Record<string, unknown> = {};
+  try {
+    info = await worker.call("get_build_info", {});
+  } catch {
+    info = {};
+  }
+
+  const rawSetId = res.activeItemSetId;
+  const activeItemSetId =
+    typeof rawSetId === "number" || typeof rawSetId === "string" ? rawSetId : null;
+
+  return attachVersionStamp(
+    {
+      ok: true as const,
+      game: GAME_ID,
+      slots,
+      items,
+      activeItemSetId,
+      ...(canonSlot !== undefined ? { slot: canonSlot } : {}),
+      ...(options.includeRaw ? { raw: rawText } : {}),
+    },
+    {
+      pob2Version: resolveWorkerPobVersion(worker),
+      treeVersion: readStringOr(info, "treeVersion") || undefined,
+    },
+  );
+}
+
+export async function inspectSkillGroups(
+  workerOrTransport: AnalyzerWorker | BridgeTransport,
+): Promise<SkillGroupsResult> {
+  const worker = ensureAnalyzerWorker(workerOrTransport);
+  const res = await worker.call("list_skills", {});
+  let ws: Record<string, unknown> = {};
+  try {
+    ws = await worker.call("get_weapon_set_state", {});
+  } catch {
+    ws = {};
+  }
+  let info: Record<string, unknown> = {};
+  try {
+    info = await worker.call("get_build_info", {});
+  } catch {
+    info = {};
+  }
+
+  return attachVersionStamp(
+    {
+      ok: true as const,
+      game: GAME_ID,
+      mainSocketGroup: readInteger(res, "mainSocketGroup", 1),
+      groups: readRecordArray(res, "groups"),
+      skillWeaponSets: readRecordArray(ws, "skillWeaponSets"),
+    },
+    {
+      pob2Version: resolveWorkerPobVersion(worker),
+      treeVersion: readStringOr(info, "treeVersion") || undefined,
+    },
+  );
+}
+
+export async function inspectAllocatedTree(
+  workerOrTransport: AnalyzerWorker | BridgeTransport,
+): Promise<AllocatedTreeResult> {
+  const worker = ensureAnalyzerWorker(workerOrTransport);
+  const state = await worker.call("get_tree_state", {});
+  let ws: Record<string, unknown> = {};
+  try {
+    ws = await worker.call("get_weapon_set_state", {});
+  } catch {
+    ws = {};
+  }
+  let info: Record<string, unknown> = {};
+  try {
+    info = await worker.call("get_build_info", {});
+  } catch {
+    info = {};
+  }
+
+  const allocatedNodes = readNumberArray(state, "allocatedNodes").map((n) => Math.trunc(n));
+  return attachVersionStamp(
+    {
+      ok: true as const,
+      game: GAME_ID,
+      classId: readInteger(info, "classId", 0),
+      className: readStringOr(info, "className") || "Unknown",
+      ascendClassName: readStringOr(info, "ascendClassName"),
+      points: cleanPointsRecord(info.points),
+      allocatedCount: allocatedNodes.length,
+      allocatedNodes,
+      overrides: readRecord(state, "overrides"),
+      weaponSetState: ws,
+    },
+    {
+      pob2Version: resolveWorkerPobVersion(worker),
+      treeVersion: readStringOr(info, "treeVersion") || undefined,
+    },
+  );
+}
+
+export async function inspectBuildConfig(
+  workerOrTransport: AnalyzerWorker | BridgeTransport,
+): Promise<BuildConfigResult> {
+  const worker = ensureAnalyzerWorker(workerOrTransport);
+  const cfg = await worker.call("list_config", {});
+  let info: Record<string, unknown> = {};
+  try {
+    info = await worker.call("get_build_info", {});
+  } catch {
+    info = {};
+  }
+
+  return attachVersionStamp(
+    {
+      ok: true as const,
+      game: GAME_ID,
+      sections: readRecordArray(cfg, "sections"),
+      vars: readRecord(cfg, "vars"),
+      inputs: readRecord(cfg, "inputs"),
+      customMods: readStringOr(cfg, "customMods"),
+      raw: cfg,
+    },
+    {
+      pob2Version: resolveWorkerPobVersion(worker),
+      treeVersion: readStringOr(info, "treeVersion") || undefined,
+    },
+  );
+}
