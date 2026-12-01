@@ -261,9 +261,11 @@ def test_skill_md_budget() -> None:
     text = raw.decode("utf-8")
     lines = text.splitlines()
     assert len(lines) <= 160, f"SKILL.md has {len(lines)} lines (>160)"
+    lf_len = len(text.replace("\r\n", "\n").encode("utf-8"))
+    assert lf_len <= 6250, f"SKILL.md LF size is {lf_len} bytes (>6250)"
     assert len(raw) <= 6500, f"SKILL.md is {len(raw)} bytes (>6500)"
     crlf_len = len(text.replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-8"))
-    assert crlf_len <= 6500, f"SKILL.md CRLF size is {crlf_len} bytes (>6500)"
+    assert crlf_len <= 6400, f"SKILL.md CRLF size is {crlf_len} bytes (>6400)"
     assert all(len(ln) <= 220 for ln in lines), "SKILL.md has a line > 220 chars"
     assert lines[0].strip() == "---"
     end_fm = lines.index("---", 1)
@@ -271,7 +273,23 @@ def test_skill_md_budget() -> None:
     assert len(desc_lines) == 1, "SKILL.md frontmatter must have a single description field"
     desc = desc_lines[0].split(":", 1)[1].strip()
     assert 0 < len(desc) <= 420, f"SKILL.md description is {len(desc)} chars (>420)"
-    assert "严禁将聊天框贴入的长导出码原样复写进文件" in text
+    for required in (
+        "严禁将聊天框贴入的长导出码原样复写进文件",
+        "POB2_RUNTIME_DIR",
+        "先答后证",
+        "site-packages",
+        "[PoB2未模拟]",
+        "POE2-UNKNOWN-BASE",
+        "POE2-CROSS-GAME-BLOCK",
+        "POE2-INVALID-FIELD",
+        "POE2-REQUEST-ERROR",
+        "restoreFallback",
+        "55/70",
+        "35/50",
+        "不可上线进图",
+        "warnings",
+    ):
+        assert required in text, f"SKILL.md missing required empirical guardrail: {required!r}"
     refs = re.findall(r"`(references/[A-Za-z0-9_.-]+\.md)`", text)
     assert refs, "SKILL.md must link to progressive disclosure guides under references/*.md"
     for rel in refs:

@@ -4,6 +4,8 @@
 - **Long Share Codes / XML**: NEVER copy or rewrite a pasted long share code into a file or pass a huge raw code inline on the command line (burns context tokens and can hit Windows `WinError 206`). Instead ask the user for a share URL (`pobb.in`, `poe2db.tw`, `poe.ninja/poe2`, `maxroll`, WeGame) or have them save it to a local file and pass the path directly:
   - `pob2 load build.xml` / `pob2 load code.txt` (local XML, PoB2 code, or WeGame JSON file)
   - `pob2 import <url-or-file> --load [--xml-out out.xml]`
+- **File-Not-Found Single-Try Stop**: If a local XML/code file path does not exist (`not found` / `POE2-FILE-NOT-FOUND`), stop after **1 attempt**, report the missing file directly, and ask the user for the valid path — never retry or fabricate numbers.
+- **WeGame CN Import Warnings**: When importing CN WeGame share links/JSON, always disclose `warnings` verbatim (missing passive nodes, main skill calibration, rune stat thresholds, API omissions); never claim a lossless import.
 - **Item Clipboard Input**: `pob2 item inspect --file -`, `pob2 craft inspect --file -`, and `pob2 craft next --file -` accept `-` for stdin.
 - **Core Read Commands & Projection**:
   ```powershell
@@ -20,7 +22,8 @@
 - `--section <s1,s2>` and `--fields <p1,p2>` project core read responses; invalid field paths fail fast with exit `1` (`POE2-INVALID-FIELD`).
 
 ## 2. CoW Zero-Residue What-If
-All `what-if` subcommands execute inside an in-memory CoW snapshot and roll back by default. Pass `--apply` to persist the mutation, and use `pob2 undo` / `pob2 redo` to revert. No-op mutations fail fast (`POE2-NO-OP`, exit `1`) instead of silently reporting zero delta.
+All `what-if` subcommands execute inside an in-memory CoW snapshot and roll back by default (`applied=false`; original build/level remains unchanged). Pass `--apply` to persist the mutation, and use `pob2 undo` / `pob2 redo` to revert. No-op mutations fail fast (`POE2-NO-OP`, exit `1`) instead of silently reporting zero delta.
+- **`restoreFallback` Honest Disclosure**: If `what-if` returns a non-empty `restoreFallback` (CoW verification detected residual drift and restored the baseline by `re-importing the build`), you MUST relay that `restoreFallback` / re-import recovery note verbatim to the user — never omit it.
 ```powershell
 pob2 what-if equip --slot "Weapon 1" (--item-text "<txt>" | --item-file f | --unequip) [--weapon-swap true|false] [--apply]
 # Shorthand unequip: pob2 what-if equip --unequip "Body Armour"
@@ -49,6 +52,7 @@ pob2 rune rank --slot S [--type T] [--base B] [--shaman]
 pob2 rune inspect "<name>"
 ```
 - **Resistance Policy Lock**: Always cap elemental resistances and add overcap headroom (`--overcap 20` default) against exposure, curses, and minus-max maps; never waste affixes equalizing three resistances.
+- **Spirit Deficit & Weapon-Swap Audit**: If unreserved Spirit is negative (`< 0`), explicitly verdict **cannot enter maps** and audit both Weapon Sets (WS1/WS2, `allocMode 0|1|2`) for Spirit reservation and survival deltas.
 
 ## 4. Lifecycle, Sandbox Recovery & CN Mirror Install
 ```powershell

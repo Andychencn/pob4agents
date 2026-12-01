@@ -27,11 +27,18 @@ pob2 craft next (--text "<txt>" | --file f) --want "<mod>" [--want ...] [--prote
 ```
 
 ## 3. PoE2 `0.5.5+` Crafting Legality & Clipboard Guardrails
+- **Tier & Currency Mod-Level Floors (`0.2.1+`)**:
+  - **`T1` is the strongest tier** (`0.2.1+` convention).
+  - Minimum mod-level floors: **Greater / Perfect Orb of Transmutation & Augmentation = `55 / 70`**; **Greater / Perfect Regal, Exalted & Chaos Orb = `35 / 50`**.
+  - **Orb of Alchemy** only works on **Normal (white)** items, upgrading directly to a 4-mod Rare.
 - **Mod Slot Limits**:
   - Maximum **1 `Crafted` mod slot** per item; a **Fractured** mod still occupies that `Crafted` lock slot.
   - **`Desecrated`** mod is tracked independently (max 1).
 - **Removed / Non-Existent PoE1 & Legacy Tools**:
   - Orb of Scouring, Orb of Alteration, Homogenising Omens, and Recombinator do **not** exist in PoE2 `0.5.5+`.
   - Respect `0.5.5+` resistance override lines and **`Sanctified` (`0.78x-1.22x`)** roll bounds.
+- **Catalog Gaps vs Cross-Game Blocks (`rc=1`)**:
+  - `POE2-UNKNOWN-BASE`: base item or localized name (e.g. some CN tablet translations) is missing from the current catalog — report as a **catalog gap**, never assert the item does not exist in PoE2.
+  - `POE2-CROSS-GAME-BLOCK`: PoE1-exclusive base (e.g. `Viridian Jewel`) hard-blocked — name the blocked base, cite `POE2-CROSS-GAME-BLOCK` (`rc=1`), and suggest a valid PoE2 base alternative.
 - **Trilingual Clipboard Parsing (`zh-CN` / `zh-TW` / `en`)**:
   - `pob2 item inspect` and `pob2 craft inspect|next` parse EN, zh-CN, and zh-TW Ctrl+C item text via `--text` or `--file` (`-` for stdin).
