@@ -3,10 +3,10 @@ name: CodeQL
 on:
   push:
     branches: ["main"]
-    paths-ignore: ["skills/**", "docs/**", "*.md", "bucket/**"]
+    paths-ignore: ["poe1/skill/**", "poe1/docs/**", "poe1/examples/**", "poe2/skill/**", "poe2/docs/**", "**/*.md", "bucket/**"]
   pull_request:
     branches: ["main"]
-    paths-ignore: ["skills/**", "docs/**", "*.md", "bucket/**"]
+    paths-ignore: ["poe1/skill/**", "poe1/docs/**", "poe1/examples/**", "poe2/skill/**", "poe2/docs/**", "**/*.md", "bucket/**"]
   schedule:
     - cron: "17 4 * * 1"
   workflow_dispatch:
