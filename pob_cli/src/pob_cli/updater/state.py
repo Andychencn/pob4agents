@@ -10,9 +10,11 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
+from ..errors import enrich_permission_error, is_permission_error
 from ..os_util import win_hidden_subprocess_kwargs
 from .constants import (
     MIN_COMPATIBLE_POB_VERSION,
@@ -220,15 +222,25 @@ def load_update_state(runtime_dir: Path | None = None) -> dict[str, Any]:
 def save_update_state(state: dict[str, Any], runtime_dir: Path | None = None) -> Path:
     """Atomically persist update_state.json to runtime_dir."""
     path = get_update_state_path(runtime_dir)
-    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        if is_permission_error(exc):
+            raise enrich_permission_error(exc, target_path=path.parent) from exc
+        raise
     # A name of its own: the CLI and the daemon both save, and with one shared name the second
     # `os.replace` finds its file already moved (or moves the other writer's half-written one).
     tmp_path = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     try:
         tmp_path.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
         _replace_when_free(tmp_path, path)
+    except OSError as exc:
+        if is_permission_error(exc):
+            raise enrich_permission_error(exc, target_path=path) from exc
+        raise
     finally:
-        tmp_path.unlink(missing_ok=True)
+        with suppress(OSError):
+            tmp_path.unlink(missing_ok=True)
     return path
 
 
@@ -246,9 +258,11 @@ def _replace_when_free(src: Path, dst: Path) -> None:
         try:
             os.replace(src, dst)
             return
-        except PermissionError:
-            if attempt == _REPLACE_ATTEMPTS:
+        except OSError as exc:
+            if not is_permission_error(exc):
                 raise
+            if attempt == _REPLACE_ATTEMPTS:
+                raise enrich_permission_error(exc, target_path=dst) from exc
             time.sleep(0.005 * attempt)
 
 

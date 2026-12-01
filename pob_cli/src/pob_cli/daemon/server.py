@@ -13,7 +13,13 @@ from typing import TYPE_CHECKING, Any
 
 from ..bridge_client import BridgeError, BridgeRejectedError
 from ..bridge_protocol import ENGINE_REJECTED_HINT
-from ..errors import CrossGameHallucinationError, DaemonRequestError, LegacyPatchTrapError
+from ..errors import (
+    CrossGameHallucinationError,
+    DaemonRequestError,
+    LegacyPatchTrapError,
+    enrich_permission_error,
+    is_permission_error,
+)
 from ..guardrails import redact_secrets
 from .runtime import (
     GAME_ID,
@@ -184,7 +190,12 @@ def _serve_daemon(
 
     rt_dir = _get_runtime_dir(runtime_dir)
     # A runtime dir the daemon creates is private (0700 on POSIX; the mode is ignored on Windows).
-    rt_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        rt_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    except OSError as exc:
+        if is_permission_error(exc):
+            raise enrich_permission_error(exc, target_path=rt_dir) from exc
+        raise
     boot_err_file = _daemon_boot_error_file(rt_dir)
     state_file = _daemon_state_file(rt_dir)
     existing_state = _daemon_pkg.read_daemon_state(rt_dir)

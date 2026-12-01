@@ -10,6 +10,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from ..errors import enrich_permission_error, is_permission_error
 from .constants import (
     _CHECK_TIMEOUT_SPEC,
     LEGACY_SEED_DIRS,
@@ -197,8 +198,10 @@ def _bootstrap_from_dir(
         for dname in (*LEGACY_SEED_DIRS, "bin"):
             if (src / dname).is_dir():
                 shutil.copytree(src / dname, staging_dir / dname)
-    except OSError:
+    except OSError as exc:
         shutil.rmtree(staging_dir, ignore_errors=True)
+        if is_permission_error(exc):
+            raise enrich_permission_error(exc, target_path=eng_dir) from exc
         raise
     staged = {p.relative_to(staging_dir): p for p in staging_dir.rglob("*") if p.is_file()}
     apply_res = _apply_staged_files_with_gate(eng_dir, staged, probe_fn=probe_callable)
@@ -456,6 +459,8 @@ def _bootstrap_engine_locked(
         if isinstance(exc, EngineGateError):
             raise
         shutil.rmtree(staging_dir, ignore_errors=True)
+        if is_permission_error(exc):
+            raise enrich_permission_error(exc, target_path=eng_dir) from exc
         err_msg = f"{type(exc).__name__}: {exc}"
         state = {
             "state": STATE_BOOTSTRAP_MISSING,

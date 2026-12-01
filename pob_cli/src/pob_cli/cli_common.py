@@ -429,7 +429,13 @@ def _daemon_call(
     import http.client
 
     from .daemon import BootstrapMissingError, DaemonRequestError, call_daemon
-    from .errors import CrossGameHallucinationError, LegacyPatchTrapError
+    from .errors import (
+        CrossGameHallucinationError,
+        LegacyPatchTrapError,
+        append_runtime_dir_permission_hint,
+        has_runtime_dir_permission_hint,
+        is_permission_error,
+    )
     from .guardrails import redact_secrets
     from .updater import format_stderr_update_alert
 
@@ -451,10 +457,15 @@ def _daemon_call(
         raise click.ClickException(msg) from exc
     except (RuntimeError, OSError, http.client.HTTPException, ValueError) as exc:
         detail = redact_secrets(str(exc).strip()) or type(exc).__name__
-        err = click.ClickException(
-            f"PoB daemon failure during '{action}': {detail}\n"
-            "Run `pob stop` and retry; check daemon logs in the runtime directory if this persists."
-        )
+        if is_permission_error(exc) or has_runtime_dir_permission_hint(detail):
+            detail = append_runtime_dir_permission_hint(detail, exc)
+            msg = f"PoB daemon failure during '{action}': {detail}"
+        else:
+            msg = (
+                f"PoB daemon failure during '{action}': {detail}\n"
+                "Run `pob stop` and retry; check daemon logs in the runtime directory if this persists."
+            )
+        err = click.ClickException(msg)
         err.exit_code = DAEMON_FAILURE_EXIT_CODE
         raise err from exc
 

@@ -10,7 +10,13 @@ import time
 from pathlib import Path
 from typing import Any
 
-from ..errors import CrossGameHallucinationError, DaemonRequestError, LegacyPatchTrapError
+from ..errors import (
+    CrossGameHallucinationError,
+    DaemonRequestError,
+    LegacyPatchTrapError,
+    enrich_permission_error,
+    is_permission_error,
+)
 from ..json_io import read_json_dict
 from ..os_util import spawn_detached_process
 from ..updater import STATE_BOOTSTRAP_MISSING, load_update_state
@@ -211,7 +217,12 @@ def _ensure_daemon(
 
     lock_file = _daemon_lock_file(rt_dir)
     boot_err_file = _daemon_boot_error_file(rt_dir)
-    rt_dir.mkdir(mode=0o700, parents=True, exist_ok=True)  # private when created here (POSIX)
+    try:
+        rt_dir.mkdir(mode=0o700, parents=True, exist_ok=True)  # private when created here (POSIX)
+    except OSError as exc:
+        if is_permission_error(exc):
+            raise enrich_permission_error(exc, target_path=rt_dir) from exc
+        raise
     log_path = rt_dir / "daemon.log"
 
     acquired_lock = False
@@ -256,8 +267,13 @@ def _ensure_daemon(
                 pass
 
             cmd = _build_daemon_spawn_cmd(rt_dir if runtime_dir_arg is not None else None)
-            with open(log_path, "a", encoding="utf-8") as log_fh:
-                spawned_proc = _spawn_daemon_process(cmd, rt_dir, log_fh)
+            try:
+                with open(log_path, "a", encoding="utf-8") as log_fh:
+                    spawned_proc = _spawn_daemon_process(cmd, rt_dir, log_fh)
+            except OSError as exc:
+                if is_permission_error(exc):
+                    raise enrich_permission_error(exc, target_path=log_path) from exc
+                raise
 
         deadline = time.monotonic() + 60.0
         while time.monotonic() < deadline:
