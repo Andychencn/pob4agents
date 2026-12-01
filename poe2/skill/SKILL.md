@@ -1,6 +1,6 @@
 ---
 name: pob-poe2
-description: PoE2 (流放之路2/降临) headless PoB2 (`pob2`): diagnose, what-if, craft, securable trade, tablet/relic, WeGame, Spirit/instill/rune. 精魂 护符 涂灌 符文 做装 市集 碑牌 石板 圣物 预兆 Waystone Charm Omen.
+description: PoE2 (流放之路2/降临) headless PoB2 (`pob2`): diagnose, what-if, craft, securable trade, tablet/relic, WeGame, Spirit/instill/rune. 精魂 护符 涂灌 符文 PoE2做装 PoE2市集 碑牌 石板 圣物 预兆 Waystone Charm Omen.
 ---
 
 # PoE2 Headless PoB2 Skill (`pob24agents`, `pob2`)
