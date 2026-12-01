@@ -71,6 +71,7 @@ export class BridgeClient implements BridgeTransport {
   lastGoodCode: string | null = null;
   hasLoadedBuild = false;
   buildInfo: Record<string, unknown> | null = null;
+  private dirtyBuildState = false;
 
   constructor(options: BridgeClientOptions) {
     this.slotName = (options.slotName ?? "main").trim() || "main";
@@ -121,6 +122,7 @@ export class BridgeClient implements BridgeTransport {
   recordLoadedBuild(shareCode: string, buildInfo?: Readonly<Record<string, unknown>>): void {
     this.lastGoodCode = shareCode;
     this.hasLoadedBuild = true;
+    this.dirtyBuildState = true;
     this.buildInfo = buildInfo ? { ...buildInfo } : this.buildInfo;
   }
 
@@ -207,6 +209,7 @@ export class BridgeClient implements BridgeTransport {
     this.caps = {};
     this.helloInfo = {};
     this.hasLoadedBuild = false;
+    this.dirtyBuildState = false;
 
     const child = this.spawner(spec);
     this.proc = child;
@@ -417,6 +420,9 @@ export class BridgeClient implements BridgeTransport {
       if (en !== undefined) {
         this.translateEnabled = en;
       }
+    } else if (method === "import_code" || method === "load_xml" || method === "new_build") {
+      this.hasLoadedBuild = true;
+      this.dirtyBuildState = true;
     }
   }
 
@@ -426,6 +432,7 @@ export class BridgeClient implements BridgeTransport {
     }
     this.proc = null;
     this.hasLoadedBuild = false;
+    this.dirtyBuildState = false;
     this.failAllPending(error);
   }
 
@@ -433,6 +440,7 @@ export class BridgeClient implements BridgeTransport {
     const child = this.proc;
     this.proc = null;
     this.hasLoadedBuild = false;
+    this.dirtyBuildState = false;
     this.failAllPending(error);
     if (!child) {
       return;
@@ -516,6 +524,15 @@ export class BridgeClient implements BridgeTransport {
     return results[0] ?? {};
   }
 
+  private resetWorkerForCleanReload(): void {
+    this.buildInfo = null;
+    this.terminateChild(
+      new AppError("POE2-BRIDGE-ERROR", "BridgeError", "PoB2 bridge recycled for clean reload.", {
+        exitCode: EXIT_CODES.ENGINE_UNAVAILABLE,
+      }),
+    );
+  }
+
   async callBatch(
     calls: readonly BatchCallItem[],
     timeoutMs?: number | undefined,
@@ -524,7 +541,15 @@ export class BridgeClient implements BridgeTransport {
       return [];
     }
     const isReplacing = validateBatchCalls(calls);
+    if (isReplacing && this.isAlive() && (this.hasLoadedBuild || this.dirtyBuildState)) {
+      // #34-B7: Recycle the Lua worker before overwriting an already-loaded slot so zero
+      // residual Build/config/calcs/passive/item state leaks across builds.
+      this.resetWorkerForCleanReload();
+    }
     await this.ensureReadyWithAutoRespawn(isReplacing);
+    if (isReplacing) {
+      this.dirtyBuildState = true;
+    }
     return this.sendBatchDirect(calls, timeoutMs ?? this.defaultTimeoutMs);
   }
 

@@ -466,4 +466,164 @@ describe("@pob4agents/lua-bridge BridgePool & AsyncMutex", () => {
     assert.equal(peakWorkers, 2);
     await pool.closeAll();
   });
+
+  it("resets clean Build state on same-slot cross-build reload (#34-B7)", async () => {
+    const XML_PATHFINDER =
+      '<PathOfBuilding2><Build className="Ranger" ascendClassName="Pathfinder" level="94"/><Config><Input name="pathfinderFlaskEffect" boolean="true"/></Config><Items><Item id="1">Pathfinder Bow</Item></Items></PathOfBuilding2>';
+    const XML_AMAZON =
+      '<PathOfBuilding2><Build className="Huntress" ascendClassName="Amazon" level="92"/><Config><Input name="amazonCritSurge" boolean="true"/></Config><Items><Item id="1">Amazon Spear</Item></Items></PathOfBuilding2>';
+    const XML_POE1 = '<PathOfBuilding><Build className="Witch" level="90"/></PathOfBuilding>';
+
+    const spawnCountBySlot = new Map<string, number>();
+
+    const makeStatefulClient = (slotName: string): BridgeClient =>
+      new BridgeClient({
+        slotName,
+        engineDir: os.tmpdir(),
+        runtimeDir: os.tmpdir(),
+        launchSpecOverride: makeFakeLaunchSpec(),
+        skipVersionProbe: true,
+        spawnChild: () => {
+          spawnCountBySlot.set(slotName, (spawnCountBySlot.get(slotName) ?? 0) + 1);
+          // Per-process simulated Lua Build table: intentionally leaks residual config/DPS bias
+          // if a second build is imported into the SAME dirty Lua process without a clean reset.
+          let currentClass = "None";
+          let currentAscendancy = "None";
+          let baseDps = 0;
+          const leakedFlags = new Set<string>();
+          const items = new Set<string>();
+
+          const applyXml = (xml: string): void => {
+            if (xml.includes('ascendClassName="Pathfinder"')) {
+              currentClass = "Ranger";
+              currentAscendancy = "Pathfinder";
+              baseDps = 100_000;
+              leakedFlags.add("pathfinderFlaskEffect");
+              items.add("Pathfinder Bow");
+            } else if (xml.includes('ascendClassName="Amazon"')) {
+              currentClass = "Huntress";
+              currentAscendancy = "Amazon";
+              baseDps = 200_000;
+              leakedFlags.add("amazonCritSurge");
+              items.add("Amazon Spear");
+            }
+          };
+
+          const child = new MockNdjsonChild((req) => {
+            if (req.method === "import_code") {
+              const code = typeof req.params.code === "string" ? req.params.code : "";
+              applyXml(code);
+              child.emitLine({ id: req.id, result: { ok: true } });
+              return;
+            }
+            if (req.method === "load_xml") {
+              const xml = typeof req.params.xml === "string" ? req.params.xml : "";
+              applyXml(xml);
+              child.emitLine({ id: req.id, result: { ok: true } });
+              return;
+            }
+            if (req.method === "get_build_info") {
+              child.emitLine({
+                id: req.id,
+                result: {
+                  className: currentClass,
+                  ascendClassName: currentAscendancy,
+                  items: [...items].sort(),
+                  configFlags: [...leakedFlags].sort(),
+                },
+              });
+              return;
+            }
+            if (req.method === "get_stats") {
+              // Simulate the exact #34-B7 -2.58% CombinedDPS drift when Pathfinder state leaks into Amazon.
+              const hasDrift =
+                currentAscendancy === "Amazon" && leakedFlags.has("pathfinderFlaskEffect");
+              const combinedDps = hasDrift ? Math.round(baseDps * (1 - 0.0258)) : baseDps;
+              child.emitLine({
+                id: req.id,
+                result: {
+                  CombinedDPS: combinedDps,
+                  activeFlags: [...leakedFlags].sort(),
+                },
+              });
+              return;
+            }
+            child.emitLine({ id: req.id, result: { ok: true } });
+          });
+
+          queueMicrotask(() => {
+            child.emitLine({ event: "gate_result", data: { ok: true } });
+            child.emitLine({ event: "hello", data: { pobVersion: "0.5.5" } });
+          });
+          return child;
+        },
+      });
+
+    const pool = new BridgePool({
+      maxWorkers: 2,
+      initialSlots: ["main", "fresh"],
+      clientFactory: makeStatefulClient,
+    });
+
+    try {
+      // 1. Cold load Build A (Ranger/Pathfinder) into slot "main" -> single spawn (gen 1)
+      await pool.runOnSlot("main", async (client) => {
+        await client.call("import_code", { code: XML_PATHFINDER, mode: "replace" });
+        assert.equal(client.getGeneration(), 1);
+        const infoA = await client.call("get_build_info", {});
+        assert.equal(infoA.ascendClassName, "Pathfinder");
+      });
+      assert.equal(spawnCountBySlot.get("main"), 1);
+
+      // 2. Rejected PoE1 XML must fail validation BEFORE recycling the live "main" worker
+      await assert.rejects(
+        () =>
+          pool.runOnSlot("main", async (client) => {
+            await client.call("import_code", { code: XML_POE1, mode: "replace" });
+          }),
+        (err: unknown) =>
+          err instanceof BridgeContractError && err.contractCode === "POE2-CROSS-GAME-BLOCK",
+      );
+      assert.equal(spawnCountBySlot.get("main"), 1);
+
+      // 3. Overwrite SAME slot "main" with Build B (Huntress/Amazon) -> clean worker recycle (gen 2)
+      const reloadedOnMain = await pool.runOnSlot("main", async (client) => {
+        await client.call("import_code", { code: XML_AMAZON, mode: "replace" });
+        assert.equal(client.getGeneration(), 2);
+        return {
+          info: await client.call("get_build_info", {}),
+          stats: await client.call("get_stats", {}),
+        };
+      });
+      assert.equal(spawnCountBySlot.get("main"), 2);
+
+      // 4. Cold load Build B into a brand-new "fresh" slot -> must be 100% identical to reloaded "main"
+      const coldOnFresh = await pool.runOnSlot("fresh", async (client) => {
+        await client.call("import_code", { code: XML_AMAZON, mode: "replace" });
+        assert.equal(client.getGeneration(), 1);
+        return {
+          info: await client.call("get_build_info", {}),
+          stats: await client.call("get_stats", {}),
+        };
+      });
+      assert.equal(spawnCountBySlot.get("fresh"), 1);
+      assert.deepEqual(reloadedOnMain, coldOnFresh);
+      assert.equal(reloadedOnMain.stats.CombinedDPS, 200_000);
+
+      // 5. Consecutive load_xml on the same slot also recycles cleanly (gen 3)
+      const reloadedViaLoadXml = await pool.runOnSlot("main", async (client) => {
+        await client.call("load_xml", { xml: XML_PATHFINDER });
+        assert.equal(client.getGeneration(), 3);
+        return {
+          info: await client.call("get_build_info", {}),
+          stats: await client.call("get_stats", {}),
+        };
+      });
+      assert.equal(reloadedViaLoadXml.info.ascendClassName, "Pathfinder");
+      assert.deepEqual(reloadedViaLoadXml.info.items, ["Pathfinder Bow"]);
+      assert.equal(reloadedViaLoadXml.stats.CombinedDPS, 100_000);
+    } finally {
+      await pool.closeAll();
+    }
+  });
 });
