@@ -1,0 +1,406 @@
+"""Repo layout gate: keeps PoE1 (poe1/) and PoE2 (poe2/) separate products.
+
+Stdlib only, never shipped. Run from anywhere inside the checkout:
+
+    python3 .github/scripts/check_layout.py              # check tracked files
+    python3 .github/scripts/check_layout.py --self-test  # prove every rule fires
+
+Rules (each failure line names its rule):
+  root-entries     the root holds only ROOT_ENTRIES
+  product-files    each product keeps its required files
+  symlink          no tracked symlinks (Windows checkouts and packaging break on them)
+  cross-product    code and config of one product never name the other's paths or package
+  installer        each installer only knows its own product
+  workflow-owner   every workflow belongs to one product (or is shared) and names only its paths
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import subprocess
+import sys
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from pathlib import Path
+
+# Installers and bucket/ stay at the root: installed clients fetch them from fixed raw `main` URLs.
+ROOT_ENTRIES = frozenset(
+    {
+        ".gitattributes",
+        ".github",
+        ".gitignore",
+        "AGENTS.md",
+        "CLAUDE.md",
+        "CONTRIBUTING.md",
+        "LICENSE",
+        "README.md",
+        "README_EN.md",
+        "SECURITY.md",
+        "bucket",
+        "install.ps1",
+        "install.sh",
+        "install-poe2.ps1",
+        "install-poe2.sh",
+        "poe1",
+        "poe2",
+    }
+)
+
+PRODUCT_FILES = {
+    "poe1": (
+        "AGENTS.md",
+        "CLAUDE.md",
+        "CHANGELOG.md",
+        "NOTICES.md",
+        "skill/SKILL.md",
+        "cli/pyproject.toml",
+    ),
+    "poe2": (
+        "AGENTS.md",
+        "CLAUDE.md",
+        "skill/SKILL.md",
+        "package.json",
+        "pnpm-lock.yaml",
+        "oracle/pyproject.toml",
+        "oracle/ATTRIBUTION.md",
+    ),
+}
+OTHER = {"poe1": "poe2", "poe2": "poe1"}
+# Python package names, split so this file never trips its own scan.
+PACKAGE = {"poe1": "pob" + "_cli", "poe2": "pob2" + "_cli"}
+NPM_SCOPE = {"poe2": "@pob4agents/"}
+# Release identity that only PoE2 uses; PoE1 installers and workflows never name it.
+RELEASE_IDENTITY = {"poe2": (r"pob24agents\b", r"poe2-v(?:\d|\*)")}
+
+# What may live under .github/; anything else needs a decision about which product owns it.
+GITHUB_ENTRIES = frozenset(
+    {
+        "CODEOWNERS",
+        "ISSUE_TEMPLATE",
+        "actionlint.yaml",
+        "codeql",
+        "dependabot.yml",
+        "pull_request_template.md",
+        "scripts",
+        "workflows",
+    }
+)
+
+INSTALLERS = {
+    "install.sh": "poe1",
+    "install.ps1": "poe1",
+    "install-poe2.sh": "poe2",
+    "install-poe2.ps1": "poe2",
+}
+
+# Every workflow is owned by one product or shared; a new workflow must be added here.
+WORKFLOW_OWNER = {
+    "ci.yml": "poe1",
+    "engine.yml": "poe1",
+    "engine-nightly.yml": "poe1",
+    "engine-pr.yml": "poe1",
+    "release.yml": "poe1",
+    "ci-poe2.yml": "poe2",
+    "ci-ts.yml": "poe2",
+    "engine-poe2-pr.yml": "poe2",
+    "engine-poe2-release.yml": "poe2",
+    "release-poe2.yml": "poe2",
+    "codeql.yml": "shared",
+    "mirror-gitcode.yml": "shared",
+    "repo-layout.yml": "shared",
+}
+
+# (path, exact stripped line) pairs that may name the other product, each with its reason.
+ALLOWED_LINES = {
+    # PoE1's release freshness check lists poe2/ only to ignore PoE2-only commits.
+    (".github/workflows/release.yml", '"poe2/",'),
+}
+
+TEXT_SUFFIXES = frozenset(
+    {
+        ".py",
+        ".pyi",
+        ".ts",
+        ".mts",
+        ".cts",
+        ".js",
+        ".mjs",
+        ".cjs",
+        ".json",
+        ".toml",
+        ".yml",
+        ".yaml",
+        ".lua",
+        ".spec",
+        ".sh",
+        ".ps1",
+        ".cfg",
+        ".ini",
+        ".txt",
+        ".xml",
+    }
+)
+
+
+@dataclass(frozen=True)
+class Tracked:
+    path: str
+    mode: str
+
+
+def fail(rule: str, path: str, line: int, problem: str, fix: str) -> str:
+    return f"FAIL [{rule}] {path}:{line} -- {problem} | Fix: {fix}"
+
+
+def is_text(path: str) -> bool:
+    name = path.rsplit("/", 1)[-1]
+    return "." in name and name[name.rindex(".") :] in TEXT_SUFFIXES
+
+
+def reference_pattern(target: str, top_entries: Iterable[str], identity: bool = False) -> re.Pattern[str]:
+    """Matches references into `target`: repo paths, its package names, and optionally its release identity.
+
+    Paths: `poe2/oracle`, `./poe2/skill`, `../poe2`, `poe2\\oracle`, `$ROOT/poe2/x`, `${{ github.workspace }}/poe2`,
+    `poe2/**`, and a bare directory after `working-directory:`, `cd`, `-C`, `--dir` or `--cwd`. A path counts
+    only at a path start and only when a real top-level entry or a non-name character follows, so URLs
+    (`poe.ninja/poe2/...`), engine data (`Data/poe2/...`) and data-file labels (`poe1/gems.json`) do not match.
+    """
+    entries = "|".join(sorted((re.escape(e) for e in top_entries), key=len, reverse=True))
+    # A backslash counts as a separator only before a real entry: `poe2\.ninja` in a regex is not a path.
+    tail = rf"{target}(?:/(?:(?:{entries})(?![\w-])|(?![\w-]))|\\(?:{entries})(?![\w-]))"
+    parts = [
+        rf"(?<![\w.:/\\-])(?:\.{{1,2}}[/\\])*{tail}",
+        rf"(?:\$\{{\{{[^}}]*\}}\}}|\$\{{?[\w:]+\}}?)[/\\]{tail}",
+        rf"(?:working-directory:|\bcd|(?<!\S)-C|--dir|--cwd)[\s=]+[\"']?(?:\.{{1,2}}[/\\])*{target}(?![\w/\\-])",
+        rf"\b{PACKAGE[target]}\b",
+    ]
+    if target in NPM_SCOPE:
+        parts.append(re.escape(NPM_SCOPE[target]))
+    if identity:
+        parts += [rf"\b{token}" for token in RELEASE_IDENTITY.get(target, ())]
+    return re.compile("|".join(parts))
+
+
+def scan(path: str, text: str, pattern: re.Pattern[str], rule: str, fix: str) -> list[str]:
+    out: list[str] = []
+    for no, line in enumerate(text.splitlines(), start=1):
+        if (path, line.strip()) in ALLOWED_LINES:
+            continue
+        match = pattern.search(line)
+        if match:
+            out.append(fail(rule, path, no, f"names `{match.group(0)}`", fix))
+    return out
+
+
+def check(files: list[Tracked], read: Callable[[str], str]) -> list[str]:
+    errors: list[str] = []
+    paths = {f.path for f in files}
+    top: dict[str, set[str]] = {"poe1": set(), "poe2": set()}
+    for p in paths:
+        head, _, rest = p.partition("/")
+        if head in top and rest:
+            top[head].add(rest.split("/", 1)[0])
+
+    for entry in sorted({p.split("/", 1)[0] for p in paths} - ROOT_ENTRIES):
+        errors.append(
+            fail(
+                "root-entries",
+                entry,
+                1,
+                "not an allowed root entry",
+                "Put product files under poe1/ or poe2/; a new root entry needs ROOT_ENTRIES.",
+            )
+        )
+
+    for product, required in PRODUCT_FILES.items():
+        for rel in required:
+            if f"{product}/{rel}" not in paths:
+                errors.append(
+                    fail(
+                        "product-files",
+                        f"{product}/{rel}",
+                        1,
+                        "required file is missing",
+                        f"Restore it, or update PRODUCT_FILES if {product} changed on purpose.",
+                    )
+                )
+
+    github = {p.split("/", 2)[1] for p in paths if p.startswith(".github/") and p.count("/") >= 1}
+    for entry in sorted(github - GITHUB_ENTRIES):
+        errors.append(
+            fail(
+                "root-entries",
+                f".github/{entry}",
+                1,
+                "not an allowed .github entry",
+                "Decide which product owns it, then register it in GITHUB_ENTRIES (and WORKFLOW_OWNER-style rules).",
+            )
+        )
+
+    for f in files:
+        if f.mode == "120000":
+            errors.append(
+                fail("symlink", f.path, 1, "tracked symlink", "Store a real file, or reference the source by path.")
+            )
+
+    patterns = {target: reference_pattern(target, top[target]) for target in ("poe1", "poe2")}
+    # Installers and workflows also must not name the other product's release identity.
+    release_patterns = {target: reference_pattern(target, top[target], identity=True) for target in ("poe1", "poe2")}
+    for f in sorted(files, key=lambda t: t.path):
+        if f.mode == "120000" or not is_text(f.path):
+            continue
+        head = f.path.split("/", 1)[0]
+        if head in OTHER:
+            if f.path.endswith("pnpm-lock.yaml"):
+                continue
+            other = OTHER[head]
+            errors += scan(
+                f.path,
+                read(f.path),
+                patterns[other],
+                "cross-product",
+                f"{head}/ must not use {other}/ code, paths or packages.",
+            )
+        elif f.path in INSTALLERS:
+            other = OTHER[INSTALLERS[f.path]]
+            errors += scan(
+                f.path,
+                read(f.path),
+                release_patterns[other],
+                "installer",
+                f"This installer serves {INSTALLERS[f.path]} only.",
+            )
+        elif f.path.startswith(".github/workflows/") and f.path.endswith((".yml", ".yaml")):
+            name = f.path.rsplit("/", 1)[-1]
+            owner = WORKFLOW_OWNER.get(name)
+            if owner is None:
+                errors.append(
+                    fail(
+                        "workflow-owner",
+                        f.path,
+                        1,
+                        "workflow has no owner",
+                        "Add it to WORKFLOW_OWNER in .github/scripts/check_layout.py.",
+                    )
+                )
+            elif owner in OTHER:
+                other = OTHER[owner]
+                errors += scan(
+                    f.path,
+                    read(f.path),
+                    release_patterns[other],
+                    "workflow-owner",
+                    f"A {owner} workflow must not touch {other}/; split the job.",
+                )
+    return errors
+
+
+def git_files(root: Path) -> list[Tracked]:
+    out = subprocess.run(["git", "ls-files", "-s", "-z"], cwd=root, check=True, capture_output=True).stdout
+    files = []
+    for record in out.decode("utf-8").split("\0"):
+        if record:
+            meta, path = record.split("\t", 1)
+            files.append(Tracked(path=path, mode=meta.split(" ", 1)[0]))
+    return files
+
+
+def self_test() -> int:
+    poe1_pkg, poe2_pkg = PACKAGE["poe1"], PACKAGE["poe2"]
+    base = {f"{product}/{rel}": "" for product, required in PRODUCT_FILES.items() for rel in required}
+    base |= {
+        "README.md": "",
+        "install.sh": 'echo "https://poe.ninja/poe2/builds"  # poe2-version\n',
+        "install-poe2.sh": "pip install 'git+https://x#subdirectory=poe2/oracle'\n",
+        "poe1/cli/src/x.py": 'URL = "https://poe.ninja/poe2/x"  # Data/poe2/gems.json\nRE = r"poe2\\.ninja"\n',
+        "poe2/oracle/src/y.py": 'SRC = "poe1/gems.json"\n',
+        "poe2/apps/cli/x.ts": 'import { z } from "@pob4agents/core";\n',
+        ".github/workflows/ci.yml": "paths: ['poe1/**']\nworking-directory: poe1/cli\n",
+        ".github/workflows/ci-ts.yml": "working-directory: poe2\nrun: pnpm -C poe2 test\n",
+        ".github/workflows/release.yml": '  "poe2/",\n',
+    }
+    for name in WORKFLOW_OWNER:
+        base.setdefault(f".github/workflows/{name}", "")
+
+    def run(contents: dict[str, str], symlinks: tuple[str, ...] = ()) -> list[str]:
+        files = [Tracked(p, "120000" if p in symlinks else "100644") for p in contents]
+        return check(files, contents.__getitem__)
+
+    baseline = run(base)
+    if baseline:
+        print("SELF-TEST FAILED: clean baseline has errors:\n" + "\n".join(baseline))
+        return 1
+    removed = dict(base)
+    del removed["poe1/NOTICES.md"]
+    cases: list[tuple[str, dict[str, str], tuple[str, ...]]] = [
+        ("root-entries", base | {"package.json": "{}"}, ()),
+        ("product-files", removed, ()),
+        ("symlink", base | {"poe2/skill/link.md": ""}, ("poe2/skill/link.md",)),
+        ("cross-product", base | {"poe1/cli/src/z.py": f"import {poe2_pkg}\n"}, ()),
+        ("cross-product", base | {"poe1/cli/pob.spec": "datas = ['../../poe2/skill/SKILL.md']\n"}, ()),
+        ("cross-product", base | {"poe2/apps/cli/s.mjs": 'const p = "../poe1/cli/src";\n'}, ()),
+        ("cross-product", base | {"poe2/oracle/src/w.py": f"from {poe1_pkg} import x\n"}, ()),
+        ("cross-product", base | {"poe1/cli/p.json": '{"dep": "@pob4agents/core"}\n'}, ()),
+        ("installer", base | {"install.sh": "cp poe2/skill/SKILL.md .\n"}, ()),
+        ("installer", base | {"install-poe2.sh": "#subdirectory=poe1/cli\n"}, ()),
+        ("workflow-owner", base | {".github/workflows/new.yml": ""}, ()),
+        ("workflow-owner", base | {".github/workflows/ci.yml": "run: python poe2/oracle/x.py\n"}, ()),
+        ("workflow-owner", base | {".github/workflows/ci-ts.yml": "paths: ['poe1/cli/**']\n"}, ()),
+        ("workflow-owner", base | {".github/workflows/engine.yml": "paths: ['poe2/**']\n"}, ()),
+        ("workflow-owner", base | {".github/workflows/ci.yml": "    working-directory: poe2\n"}, ()),
+        ("workflow-owner", base | {".github/workflows/engine.yml": "run: pnpm -C poe2 test\n"}, ()),
+        ("workflow-owner", base | {".github/workflows/engine.yml": "x: ${{ github.workspace }}/poe2/skill\n"}, ()),
+        ("workflow-owner", base | {".github/workflows/release.yml": "tag: poe2-v1.0.0\n"}, ()),
+        ("cross-product", base | {"poe1/cli/packaging/b.sh": "cp ./poe2/skill/SKILL.md out/\n"}, ()),
+        ("cross-product", base | {"poe1/cli/packaging/c.sh": 'cd "$ROOT/poe2/oracle"\n'}, ()),
+        ("installer", base | {"install.ps1": "Copy-Item poe2\\skill\\SKILL.md .\n"}, ()),
+        ("installer", base | {"install.sh": "APP=pob24agents\n"}, ()),
+        ("installer", base | {"install.ps1": '$src = "$env:ROOT\\poe2\\oracle"\n'}, ()),
+        ("workflow-owner", base | {".github/workflows/engine.yml": "run: cd ../poe2\n"}, ()),
+        ("workflow-owner", base | {".github/workflows/engine.yml": "run: node x.js --cwd=poe2\n"}, ()),
+        ("cross-product", base | {"poe1/cli/x.ps1": "Get-Item ..\\poe2\\oracle\n"}, ()),
+        ("root-entries", base | {".github/actions/x/action.yml": ""}, ()),
+    ]
+    failed = 0
+    for rule, contents, links in cases:
+        errors = run(contents, links)
+        if not any(f"[{rule}]" in e and "| Fix:" in e for e in errors):
+            print(f"SELF-TEST FAILED: [{rule}] did not fire; got {errors}")
+            failed += 1
+    if failed:
+        return 1
+    print(f"SELF-TEST PASSED: {len(cases)} mutations caught, clean baseline passes.")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--self-test", action="store_true", help="prove every rule fires on synthetic input")
+    args = parser.parse_args()
+    if args.self_test:
+        return self_test()
+    root = Path(
+        subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"], check=True, capture_output=True, text=True
+        ).stdout.strip()
+    )
+    files = git_files(root)
+
+    def read(rel: str) -> str:
+        # A tracked file deleted in the working tree has nothing left to scan.
+        path = root / rel
+        return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+
+    errors = check(files, read)
+    for line in errors:
+        print(line)
+    if errors:
+        print(f"LAYOUT GATE FAILED: {len(errors)} problem(s) across {len(files)} tracked files.")
+        return 1
+    print(f"LAYOUT GATE OK: {len(files)} tracked files, products poe1/ and poe2/ separate.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

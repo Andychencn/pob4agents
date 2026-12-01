@@ -33,7 +33,7 @@ ALL_QUERY_SCOPES: frozenset[GuardrailScope] = frozenset(GuardrailScope)
 S = GuardrailScope
 
 # ---------------------------------------------------------------------------
-# Warning Context (stack-based thread-local, parity with pob2_cli)
+# Warning Context (stack-based thread-local, same design as the PoE2 CLI)
 # ---------------------------------------------------------------------------
 
 _WARN_TLS = threading.local()

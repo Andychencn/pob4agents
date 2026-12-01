@@ -15,6 +15,7 @@ Each game's `AGENTS.md` holds its own rules, and `poe2/oracle/AGENTS.md` adds th
 ## Gates
 
 ```bash
+python3 .github/scripts/check_layout.py                                # layout: products stay separate
 python poe1/cli/scripts/check.py                                       # PoE1
 python poe2/oracle/scripts/check.py                                    # PoE2 oracle
 cd poe2 && pnpm lint && pnpm arch-lint && pnpm typecheck && pnpm test  # PoE2 TypeScript
@@ -24,10 +25,10 @@ Each game's `AGENTS.md` lists the rest (fast gates, self-tests, parity, builds) 
 
 ## Cross-game rules
 
-- **Zero coupling.** Nothing under `poe1/` imports, reads or runs anything under `poe2/`, or the reverse. Namespaces stay apart: `POB_*` vs `POB2_*` env vars, `pob4agents` vs `pob24agents` runtime dirs, `v*` vs `poe2-v*` release tags.
+- **Zero coupling.** Nothing under `poe1/` imports, reads or runs anything under `poe2/`, or the reverse (the layout gate scans code, config, installers and workflows; each product's lint bans the other's package). Namespaces stay apart: `POB_*` vs `POB2_*` env vars, `pob4agents` vs `pob24agents` runtime dirs, `v*` vs `poe2-v*` release tags.
 - **One-way license boundary.** Never copy `GPL-3.0-only` code from `poe2/` into `poe1/` (`GPL-3.0-or-later`).
 - **Single-runtime user bundles.** A distribution never mixes Python and Node.js runtimes.
-- **The root stays plumbing.** Product code, docs and skills live in their game's directory. The installers and `bucket/` stay at the root because installed clients fetch them from fixed `main` URLs; never move or rename them.
+- **The root stays plumbing.** Product code, docs and skills live in their game's directory. The installers and `bucket/` stay at the root because installed clients fetch them from fixed `main` URLs; never move or rename them. A new root entry, required product file or workflow is registered in `.github/scripts/check_layout.py`.
 
 ## Repo-wide conventions
 
