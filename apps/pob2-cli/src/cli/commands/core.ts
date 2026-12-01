@@ -1,0 +1,229 @@
+import {
+  AppError,
+  CLI_NAME,
+  EXIT_CODES,
+  formatChangelogText,
+  GAME_ID,
+  GAME_NAME,
+  LICENSE_SPDX,
+  PACKAGE_NAME,
+  POE2BRAIN_ATTRIBUTION,
+  TOKEN_HEADER,
+} from "@pob4agents/core";
+import { locatePoe2Assets } from "@pob4agents/lua-bridge";
+import { getActiveLang, SUPPORTED_LANGS, setActiveLang } from "@pob4agents/updater";
+import { parseSubFlags } from "../args.js";
+import { executeChangelogCommand } from "../changelog.js";
+import { emitCommandOutput, emitPlainText } from "../output.js";
+import { handleSetupCommand } from "../setup.js";
+import type { CliCommandContext, CliCommandRegistry } from "../types.js";
+
+function handleVersionCommand(ctx: CliCommandContext): number {
+  const payload = {
+    name: CLI_NAME,
+    version: ctx.version,
+    runtime: "node",
+    nodeVersion: process.version,
+  };
+  return emitCommandOutput(ctx, payload, `${CLI_NAME} ${ctx.version} (${GAME_ID})`);
+}
+
+function handleHelpCommand(ctx: CliCommandContext): number {
+  const parsed = parseSubFlags(
+    ctx.subArgs,
+    {
+      booleans: ["--brief"],
+      aliases: { "-b": "--brief" },
+    },
+    "help",
+  );
+  const brief = parsed.booleans.get("--brief") === true;
+  const topic = parsed.positionals;
+
+  if (topic.length > 0) {
+    const rendered = ctx.registry.formatCommandHelp(topic, ctx.version);
+    if (rendered === null) {
+      throw new AppError(
+        "POE2-INVALID-ARGS",
+        "InvalidArgs",
+        `Unknown help topic '${topic.join(" ")}'.`,
+        {
+          exitCode: EXIT_CODES.INVALID_ARGS,
+          hint: "Run 'pob2 --help' to list available commands.",
+        },
+      );
+    }
+    if (ctx.flags.json) {
+      return emitCommandOutput(ctx, {
+        command: `${CLI_NAME} ${topic.join(" ")}`,
+        help: rendered,
+      });
+    }
+    return emitPlainText(ctx, rendered);
+  }
+
+  if (ctx.flags.json) {
+    const commands = ctx.registry.list(false).map((def) => ({
+      name: def.name,
+      summary: def.summary,
+      usage: def.usage,
+      ...(def.subcommands !== undefined ? { subcommands: def.subcommands } : {}),
+    }));
+    return emitCommandOutput(ctx, {
+      name: CLI_NAME,
+      version: ctx.version,
+      commands,
+    });
+  }
+
+  const text = brief
+    ? ctx.registry.formatBriefHelp(ctx.version)
+    : ctx.registry.formatFullHelp(ctx.version);
+  return emitPlainText(ctx, text);
+}
+
+function handleAboutCommand(ctx: CliCommandContext): number {
+  const langInfo = getActiveLang(ctx.runtimeDir, ctx.env);
+  const payload = {
+    package: PACKAGE_NAME,
+    cli: CLI_NAME,
+    version: ctx.version,
+    gameName: GAME_NAME,
+    license: LICENSE_SPDX,
+    tokenHeader: TOKEN_HEADER,
+    runtimeDir: ctx.runtimeDir,
+    lang: langInfo.lang,
+    langSource: langInfo.source,
+    attribution: [
+      POE2BRAIN_ATTRIBUTION,
+      "PathOfBuildingCommunity/PathOfBuilding-PoE2 (MIT)",
+      "ackness/pobr (MIT)",
+      "Hsiung-Shao/PobTools-zh",
+      "exilemoulei/pob4agents contributors",
+    ],
+  };
+
+  const md = [
+    `${PACKAGE_NAME} (${CLI_NAME}) v${ctx.version} — ${GAME_NAME} [${GAME_ID}]`,
+    `License: ${LICENSE_SPDX}`,
+    `Runtime: ${ctx.runtimeDir} (lang=${langInfo.lang}, source=${langInfo.source}, header=${TOKEN_HEADER})`,
+    `Attribution: ${POE2BRAIN_ATTRIBUTION}`,
+    "Upstream & references: PathOfBuilding-PoE2 (MIT), ackness/pobr (MIT), PobTools-zh, pob4agents contributors",
+  ].join("\n");
+
+  return emitCommandOutput(ctx, payload, md);
+}
+
+function handleLangCommand(ctx: CliCommandContext): number {
+  const parsed = parseSubFlags(ctx.subArgs, {}, "lang");
+  if (parsed.positionals.length > 1) {
+    throw new AppError(
+      "POE2-INVALID-ARGS",
+      "InvalidArgs",
+      `Expected at most one language argument (zh-CN|zh-TW|en), got ${parsed.positionals.length}.`,
+      { exitCode: EXIT_CODES.INVALID_ARGS },
+    );
+  }
+  const value = parsed.positionals[0];
+  if (value === undefined) {
+    const active = getActiveLang(ctx.runtimeDir, ctx.env);
+    return emitCommandOutput(
+      ctx,
+      {
+        lang: active.lang,
+        source: active.source,
+        supported: [...SUPPORTED_LANGS],
+      },
+      `lang=${active.lang} (source=${active.source})`,
+    );
+  }
+
+  const saved = setActiveLang(value, ctx.runtimeDir, ctx.env);
+  return emitCommandOutput(
+    ctx,
+    {
+      lang: saved.lang,
+      source: "config",
+      configPath: saved.configPath,
+      supported: [...SUPPORTED_LANGS],
+    },
+    `lang=${saved.lang} (source=config, path=${saved.configPath})`,
+  );
+}
+
+function handleChangelogCommand(ctx: CliCommandContext): number {
+  const result = executeChangelogCommand(ctx.subArgs, ctx.version, {
+    env: ctx.env,
+    runtimeDir: ctx.runtimeDir,
+    assetsDir: ctx.options.assetsDir,
+  });
+  return emitCommandOutput(ctx, { ...result.payload }, formatChangelogText(result.payload));
+}
+
+function handleAssetsCommand(ctx: CliCommandContext): number {
+  const assets = locatePoe2Assets({
+    assetsDir: ctx.options.assetsDir,
+    startDir: ctx.cwd,
+    env: ctx.env,
+  });
+  const md = [
+    `PoE2 SSOT Assets (source=${assets.source}):`,
+    `- Root: ${assets.assetsRoot}`,
+    `- Lua: ${assets.luaDir}`,
+    `- Data: ${assets.dataDir}`,
+  ].join("\n");
+  return emitCommandOutput(ctx, { ...assets }, md);
+}
+
+export function registerCoreCommands(registry: CliCommandRegistry): void {
+  registry.register({
+    name: "help",
+    summary: "Show compact 1-screen PoE2 CLI cheat-sheet (--brief) or command help.",
+    usage: "[--brief|-b] [command [subcommand]]",
+    handler: handleHelpCommand,
+  });
+
+  registry.register({
+    name: "version",
+    summary: "Show CLI version and runtime info.",
+    usage: "[--json]",
+    handler: handleVersionCommand,
+  });
+
+  registry.register({
+    name: "about",
+    summary:
+      "Show version, license (GPL-3.0-only), runtime profile, and poe2brain §7(b) attribution.",
+    usage: "[--json]",
+    handler: handleAboutCommand,
+  });
+
+  registry.register({
+    name: "lang",
+    summary: "Get or set display language (zh-CN, zh-TW, en).",
+    usage: "[zh-CN|zh-TW|en] [--json]",
+    handler: handleLangCommand,
+  });
+
+  registry.register({
+    name: "changelog",
+    summary: "Show bundled bilingual PoE2 release notes and manage seen watermark.",
+    usage:
+      "[--since <ver>] [--lang <zh-CN|zh-TW|en>] [--limit <n>] [--announced-only] [--mark-seen]",
+    handler: handleChangelogCommand,
+  });
+
+  registry.register({
+    name: "assets",
+    summary: "Locate PoE2 SSOT lua/ and data/ assets.",
+    usage: "[--json]",
+    handler: handleAssetsCommand,
+  });
+
+  registry.register({
+    name: "setup",
+    summary: "Deploy bundled skills/pob2/ offline to workspace and global agent directories.",
+    usage: "[--workspace <dir>] [--global-only | --workspace-only] [--json]",
+    handler: handleSetupCommand,
+  });
+}

@@ -1,55 +1,272 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, it } from "node:test";
-import { CLI_VERSION, runCli } from "@pob4agents/pob2-cli";
-import { ErrorEnvelopeSchema } from "@pob4agents/schema";
+import { createOutputValveTracker, OUTPUT_HIGH_WATER_CHARS } from "@pob4agents/core";
+import {
+  CLI_VERSION,
+  type CliRunOptions,
+  createDefaultCommandRegistry,
+  emitCommandOutput,
+  runCli,
+} from "@pob4agents/pob2-cli";
+import { CliErrorEnvelopeSchema } from "@pob4agents/schema";
 
-function captureCli(argv: readonly string[]): {
+async function captureCli(
+  argv: readonly string[],
+  options: CliRunOptions = {},
+): Promise<{
   readonly code: number;
   readonly stdout: string;
   readonly stderr: string;
-} {
+}> {
   let stdout = "";
   let stderr = "";
-  const code = runCli(argv, {
-    stdout: (chunk) => {
-      stdout += chunk;
+  const code = await runCli(
+    argv,
+    {
+      stdout: (chunk) => {
+        stdout += chunk;
+      },
+      stderr: (chunk) => {
+        stderr += chunk;
+      },
     },
-    stderr: (chunk) => {
-      stderr += chunk;
-    },
-  });
+    options,
+  );
   return { code, stdout, stderr };
 }
 
-describe("@pob4agents/pob2-cli CLI", () => {
-  it("prints help text and structured JSON version", () => {
-    const help = captureCli(["--help"]);
-    assert.equal(help.code, 0);
-    assert.match(help.stdout, /Usage:/);
+describe("@pob4agents/pob2-cli unified CLI kernel", () => {
+  it("prints help, help --brief, version, about (GPL-3.0-only & poe2brain), and lang", async () => {
+    const tmpRuntime = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-cli-core-"));
+    try {
+      const env = { POB2_RUNTIME_DIR: tmpRuntime, POB2_NO_CHANGELOG_NOTICE: "1" };
 
-    const verText = captureCli(["--version"]);
-    assert.equal(verText.code, 0);
-    assert.equal(verText.stdout.trim(), `pob2 ${CLI_VERSION}`);
+      const help = await captureCli(["--help"], { env });
+      assert.equal(help.code, 0);
+      assert.match(help.stdout, /Usage:/);
 
-    const verJson = captureCli(["--version", "--json"]);
-    assert.equal(verJson.code, 0);
-    const parsed: unknown = JSON.parse(verJson.stdout);
-    assert.ok(
-      typeof parsed === "object" && parsed !== null && "ok" in parsed && parsed.ok === true,
-    );
+      const brief = await captureCli(["help", "--brief"], { env });
+      assert.equal(brief.code, 0);
+      assert.match(brief.stdout, /tablet plan/);
+      assert.match(brief.stdout, /craft sweetspot/);
+
+      const verText = await captureCli(["--version"], { env });
+      assert.equal(verText.code, 0);
+      assert.equal(verText.stdout.trim(), `pob2 ${CLI_VERSION} (poe2)`);
+
+      const verShort = await captureCli(["-V", "--json"], { env });
+      assert.equal(verShort.code, 0);
+      const verJson: unknown = JSON.parse(verShort.stdout);
+      assert.ok(
+        typeof verJson === "object" &&
+          verJson !== null &&
+          Reflect.get(verJson, "ok") === true &&
+          Reflect.get(verJson, "game") === "poe2" &&
+          Reflect.get(verJson, "name") === "pob2" &&
+          Reflect.get(verJson, "version") === CLI_VERSION,
+      );
+
+      const about = await captureCli(["about", "--json"], { env });
+      assert.equal(about.code, 0);
+      assert.match(about.stdout, /GPL-3\.0-only/);
+      assert.match(about.stdout, /poe2brain/i);
+
+      const setLang = await captureCli(["lang", "zh-TW", "--json"], { env });
+      assert.equal(setLang.code, 0);
+      const langJson: unknown = JSON.parse(setLang.stdout);
+      assert.equal(Reflect.get(Object(langJson), "lang"), "zh-TW");
+
+      const getLang = await captureCli(["lang", "--json"], { env });
+      assert.equal(getLang.code, 0);
+      assert.equal(Reflect.get(Object(JSON.parse(getLang.stdout)), "lang"), "zh-TW");
+    } finally {
+      fs.rmSync(tmpRuntime, { recursive: true, force: true });
+    }
   });
 
-  it("locates PoE2 SSOT assets via CLI assets command", () => {
-    const res = captureCli(["assets", "--json"]);
+  it("supports --fields, --section, --compact, --out, and fails fast with POE2-INVALID-FIELD exit 1", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-cli-proj-"));
+    try {
+      const env = { POB2_RUNTIME_DIR: tmpDir, POB2_NO_CHANGELOG_NOTICE: "1" };
+
+      const validProj = await captureCli(
+        ["about", "--json", "--compact", "--fields", "license,cli"],
+        { env },
+      );
+      assert.equal(validProj.code, 0);
+      assert.equal(
+        validProj.stdout.trim().includes("\n"),
+        false,
+        "compact JSON must be single-line",
+      );
+      const parsed: unknown = JSON.parse(validProj.stdout);
+      assert.equal(Reflect.get(Object(parsed), "ok"), true);
+      assert.equal(Reflect.get(Object(parsed), "game"), "poe2");
+      assert.equal(Reflect.get(Object(parsed), "license"), "GPL-3.0-only");
+      assert.equal(Reflect.get(Object(parsed), "cli"), "pob2");
+      assert.equal(Reflect.get(Object(parsed), "runtimeDir"), undefined);
+
+      const invalidProj = await captureCli(["about", "--json", "--fields", "does.not.exist"], {
+        env,
+      });
+      assert.equal(invalidProj.code, 1);
+      assert.equal(invalidProj.stderr, "");
+      const errEnv = CliErrorEnvelopeSchema.parse(JSON.parse(invalidProj.stdout));
+      assert.equal(errEnv.code, "POE2-INVALID-FIELD");
+      assert.equal(errEnv.errorKind, "InvalidField");
+
+      const invalidSec = await captureCli(["about", "--json", "--section", "nonexistent_sec"], {
+        env,
+      });
+      assert.equal(invalidSec.code, 1);
+      const secErr = CliErrorEnvelopeSchema.parse(JSON.parse(invalidSec.stdout));
+      assert.equal(secErr.code, "POE2-INVALID-SECTION");
+
+      const outFile = path.join(tmpDir, "out.json");
+      const outRes = await captureCli(["--version", "--json", "--out", outFile], { env });
+      assert.equal(outRes.code, 0);
+      assert.equal(outRes.stdout, "");
+      assert.match(outRes.stderr, /Wrote/);
+      const fileJson: unknown = JSON.parse(fs.readFileSync(outFile, "utf8"));
+      assert.equal(Reflect.get(Object(fileJson), "version"), CLI_VERSION);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("blocks forbidden --cookie / --poesessid / --status flags and redacts secrets including :notaport", async () => {
+    const cookieRes = await captureCli(["about", "--cookie", "POESESSID=SuperSecret123", "--json"]);
+    assert.equal(cookieRes.code, 1);
+    assert.equal(cookieRes.stderr, "");
+    assert.equal(cookieRes.stdout.includes("SuperSecret123"), false);
+    const cookieErr = CliErrorEnvelopeSchema.parse(JSON.parse(cookieRes.stdout));
+    assert.equal(cookieErr.code, "POE2-COOKIE-LEAK-BLOCK");
+
+    const statusFlagRes = await captureCli(["tablet", "plan", "--status", "online", "--json"]);
+    assert.equal(statusFlagRes.code, 1);
+    const statusErr = CliErrorEnvelopeSchema.parse(JSON.parse(statusFlagRes.stdout));
+    assert.equal(statusErr.code, "POE2-INVALID-ARGS");
+
+    // Malformed proxy port + cookie secret passed in unknown command must be redacted without throwing TypeError
+    const leakProbe = await captureCli([
+      "http://alice:TopSecretPass@proxy.example:notaport/POESESSID=deadbeef9999",
+      "--json",
+    ]);
+    assert.equal(leakProbe.code, 1);
+    assert.equal(leakProbe.stdout.includes("TopSecretPass"), false);
+    assert.equal(leakProbe.stdout.includes("deadbeef9999"), false);
+    assert.match(leakProbe.stdout, /\*\*\*@/);
+    assert.match(leakProbe.stdout, /POESESSID=<REDACTED>/);
+  });
+
+  it("enforces #TG-TS4 high-water text valve on Markdown only while keeping --json untouched and zero disk spill", async () => {
+    const tmpRuntime = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-cli-valve-"));
+    try {
+      const registry = createDefaultCommandRegistry();
+      const hugeText = "测".repeat(OUTPUT_HIGH_WATER_CHARS + 500);
+      registry.register({
+        name: "_test-huge",
+        summary: "Test huge output",
+        usage: "",
+        hidden: true,
+        handler: (ctx) => emitCommandOutput(ctx, { hugeText }, hugeText, { rev: 1 }),
+      });
+
+      let mdOut = "";
+      const mdCode = await runCli(
+        ["_test-huge"],
+        {
+          stdout: (c) => {
+            mdOut += c;
+          },
+          stderr: () => {},
+        },
+        {
+          env: { POB2_RUNTIME_DIR: tmpRuntime, POB2_NO_CHANGELOG_NOTICE: "1" },
+          outputValveTracker: createOutputValveTracker(),
+        },
+        registry,
+      );
+      assert.equal(mdCode, 0);
+      assert.match(mdOut, /\[POE2-OUTPUT-VALVE\]/);
+      assert.ok(mdOut.length < hugeText.length);
+      assert.deepEqual(
+        fs.readdirSync(tmpRuntime),
+        [],
+        "must write ZERO spill files to runtime dir",
+      );
+
+      // 3rd repeat > 8,000 codepoints on same (rev, commandKey) folds into concise summary
+      const repeatTracker = createOutputValveTracker();
+      const medText = "字".repeat(9_000);
+      registry.register({
+        name: "_test-repeat",
+        summary: "Test repeat fold",
+        usage: "",
+        hidden: true,
+        handler: (ctx) => emitCommandOutput(ctx, { medText }, medText, { rev: 7 }),
+      });
+      const outs: string[] = [];
+      for (let i = 0; i < 3; i += 1) {
+        let out = "";
+        const c = await runCli(
+          ["_test-repeat"],
+          {
+            stdout: (chunk) => {
+              out += chunk;
+            },
+            stderr: () => {},
+          },
+          {
+            env: { POB2_RUNTIME_DIR: tmpRuntime, POB2_NO_CHANGELOG_NOTICE: "1" },
+            outputValveTracker: repeatTracker,
+          },
+          registry,
+        );
+        assert.equal(c, 0);
+        outs.push(out);
+      }
+      assert.equal(outs[0]?.includes("[POE2-OUTPUT-FOLDED]"), false);
+      assert.equal(outs[1]?.includes("[POE2-OUTPUT-FOLDED]"), false);
+      assert.match(outs[2] ?? "", /\[POE2-OUTPUT-FOLDED\]/);
+
+      let jsonOut = "";
+      const jsonCode = await runCli(
+        ["_test-huge", "--json"],
+        {
+          stdout: (c) => {
+            jsonOut += c;
+          },
+          stderr: () => {},
+        },
+        { env: { POB2_RUNTIME_DIR: tmpRuntime, POB2_NO_CHANGELOG_NOTICE: "1" } },
+        registry,
+      );
+      assert.equal(jsonCode, 0);
+      const parsed: unknown = JSON.parse(jsonOut);
+      assert.equal(
+        Reflect.get(Object(parsed), "hugeText"),
+        hugeText,
+        "--json must NEVER be altered",
+      );
+    } finally {
+      fs.rmSync(tmpRuntime, { recursive: true, force: true });
+    }
+  });
+
+  it("locates PoE2 SSOT assets and emits CliErrorEnvelope on unknown commands", async () => {
+    const res = await captureCli(["assets", "--json"]);
     assert.equal(res.code, 0);
     assert.match(res.stdout, /headless_runner\.lua/);
-  });
 
-  it("emits schema-valid JSON error envelope on unknown commands", () => {
-    const res = captureCli(["nonexistent-cmd", "--json"]);
-    assert.equal(res.code, 1);
-    const parsed = ErrorEnvelopeSchema.parse(JSON.parse(res.stdout));
-    assert.equal(parsed.error.code, "POE2-INVALID-ARGS");
-    assert.equal(parsed.meta.command, "nonexistent-cmd");
+    const unknown = await captureCli(["nonexistent-cmd", "--json"]);
+    assert.equal(unknown.code, 1);
+    assert.equal(unknown.stderr, "");
+    const parsed = CliErrorEnvelopeSchema.parse(JSON.parse(unknown.stdout));
+    assert.equal(parsed.code, "POE2-INVALID-ARGS");
+    assert.equal(parsed.game, "poe2");
   });
 });

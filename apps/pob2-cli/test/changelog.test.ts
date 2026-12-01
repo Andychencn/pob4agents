@@ -3,11 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
-import {
-  CHANGELOG_BEGIN_MARKER,
-  CHANGELOG_END_MARKER,
-  type ChangelogPayload,
-} from "@pob4agents/core";
+import { CHANGELOG_BEGIN_MARKER, CHANGELOG_END_MARKER } from "@pob4agents/core";
 import {
   CHANGELOG_SEEN_FILENAME,
   consumeStartupChangelogNotice,
@@ -17,7 +13,7 @@ import {
   shouldRunStartupChangelogNotice,
   writeSeenVersion,
 } from "@pob4agents/pob2-cli";
-import { createSuccessEnvelopeSchema } from "@pob4agents/schema";
+import { createCliSuccessEnvelopeSchema } from "@pob4agents/schema";
 import { z } from "zod";
 
 const FIXTURE_CHANGELOG = `# PoE2 Changelog
@@ -57,7 +53,7 @@ Silent fix 0.1.1.
 Initial release 0.1.0.
 `;
 
-const ChangelogPayloadSchema = z.object({
+const ChangelogCliEnvelopeSchema = createCliSuccessEnvelopeSchema({
   installed: z.string(),
   since: z.string().nullable(),
   lang: z.enum(["zh-CN", "zh-TW", "en"]),
@@ -74,8 +70,6 @@ const ChangelogPayloadSchema = z.object({
   truncated: z.boolean(),
   releasesUrl: z.string(),
 });
-
-const ChangelogSuccessEnvelopeSchema = createSuccessEnvelopeSchema(ChangelogPayloadSchema);
 
 interface TempSandbox {
   readonly rootDir: string;
@@ -116,14 +110,14 @@ function createSandbox(changelogMarkdown?: string): TempSandbox {
   };
 }
 
-function captureCli(
+async function captureCli(
   argv: readonly string[],
   env: Readonly<NodeJS.ProcessEnv>,
   version?: string,
-): { readonly code: number; readonly stdout: string; readonly stderr: string } {
+): Promise<{ readonly code: number; readonly stdout: string; readonly stderr: string }> {
   let stdout = "";
   let stderr = "";
-  const code = runCli(
+  const code = await runCli(
     argv,
     {
       stdout: (chunk) => {
@@ -160,11 +154,11 @@ describe("@pob4agents/pob2-cli changelog and startup watermark", () => {
     }
   });
 
-  it("fresh install seeds watermark silently without printing release notes", () => {
+  it("fresh install seeds watermark silently without printing release notes", async () => {
     const sandbox = createSandbox(FIXTURE_CHANGELOG);
     try {
       assert.equal(readSeenVersion(sandbox.runtimeDir), null);
-      const res = captureCli(["assets"], sandbox.env, "0.1.2");
+      const res = await captureCli(["assets"], sandbox.env, "0.1.2");
       assert.equal(res.code, 0);
       assert.equal(res.stdout.includes(CHANGELOG_BEGIN_MARKER), false);
       assert.equal(readSeenVersion(sandbox.runtimeDir), "0.1.2");
@@ -191,11 +185,11 @@ describe("@pob4agents/pob2-cli changelog and startup watermark", () => {
     }
   });
 
-  it("silent patch upgrade 0.1.0 -> 0.1.1 advances watermark silently", () => {
+  it("silent patch upgrade 0.1.0 -> 0.1.1 advances watermark silently", async () => {
     const sandbox = createSandbox(FIXTURE_CHANGELOG);
     try {
       writeSeenVersion(sandbox.runtimeDir, "0.1.0");
-      const res = captureCli(["assets"], sandbox.env, "0.1.1");
+      const res = await captureCli(["assets"], sandbox.env, "0.1.1");
       assert.equal(res.code, 0);
       assert.equal(res.stdout.includes(CHANGELOG_BEGIN_MARKER), false);
       assert.equal(readSeenVersion(sandbox.runtimeDir), "0.1.1");
@@ -204,18 +198,18 @@ describe("@pob4agents/pob2-cli changelog and startup watermark", () => {
     }
   });
 
-  it("announced upgrade 0.1.0 -> 0.1.2 prints once on non-JSON command then stays silent", () => {
+  it("announced upgrade 0.1.0 -> 0.1.2 prints once on non-JSON command then stays silent", async () => {
     const sandbox = createSandbox(FIXTURE_CHANGELOG);
     try {
       writeSeenVersion(sandbox.runtimeDir, "0.1.0");
-      const first = captureCli(["assets"], sandbox.env, "0.1.2");
+      const first = await captureCli(["assets"], sandbox.env, "0.1.2");
       assert.equal(first.code, 0);
       assert.ok(first.stdout.includes(CHANGELOG_BEGIN_MARKER));
       assert.ok(first.stdout.includes(CHANGELOG_END_MARKER));
       assert.ok(first.stdout.includes("重大更新 0.1.2"));
       assert.equal(readSeenVersion(sandbox.runtimeDir), "0.1.2");
 
-      const second = captureCli(["assets"], sandbox.env, "0.1.2");
+      const second = await captureCli(["assets"], sandbox.env, "0.1.2");
       assert.equal(second.code, 0);
       assert.equal(second.stdout.includes(CHANGELOG_BEGIN_MARKER), false);
     } finally {
@@ -223,50 +217,47 @@ describe("@pob4agents/pob2-cli changelog and startup watermark", () => {
     }
   });
 
-  it("skips watermark on --json and excluded commands without advancing it", () => {
+  it("skips watermark on --json and excluded commands without advancing it", async () => {
     const sandbox = createSandbox(FIXTURE_CHANGELOG);
     try {
       writeSeenVersion(sandbox.runtimeDir, "0.1.0");
 
-      const jsonRun = captureCli(["assets", "--json"], sandbox.env, "0.1.2");
+      const jsonRun = await captureCli(["assets", "--json"], sandbox.env, "0.1.2");
       assert.equal(jsonRun.code, 0);
       const parsedJson: unknown = JSON.parse(jsonRun.stdout);
       assert.ok(
         typeof parsedJson === "object" &&
           parsedJson !== null &&
-          "ok" in parsedJson &&
-          parsedJson.ok === true,
+          Reflect.get(parsedJson, "ok") === true,
       );
       assert.equal(jsonRun.stdout.includes(CHANGELOG_BEGIN_MARKER), false);
       assert.equal(readSeenVersion(sandbox.runtimeDir), "0.1.0");
 
-      const clRes = captureCli(["changelog"], sandbox.env, "0.1.2");
+      const clRes = await captureCli(["changelog"], sandbox.env, "0.1.2");
       assert.equal(clRes.code, 0);
       assert.equal(readSeenVersion(sandbox.runtimeDir), "0.1.0");
 
+      const outTxt = path.join(sandbox.rootDir, "out.txt");
       for (const excluded of [
         ["--help"],
         ["--version"],
         ["assets", "--quiet"],
         ["assets", "--compact"],
-        ["assets", "-o", "out.txt"],
-        ["assets", "--out", "out.txt"],
-        ["assets", "--out=out.txt"],
+        ["assets", "-o", outTxt],
+        ["assets", "--out", outTxt],
+        ["assets", `--out=${outTxt}`],
       ]) {
-        const res = captureCli(excluded, sandbox.env, "0.1.2");
+        const res = await captureCli(excluded, sandbox.env, "0.1.2");
         assert.equal(res.code, 0);
         assert.equal(res.stdout.includes(CHANGELOG_BEGIN_MARKER), false);
         assert.equal(readSeenVersion(sandbox.runtimeDir), "0.1.0");
       }
 
-      for (const cmd of ["export", "import", "save"]) {
+      for (const cmd of ["export", "import", "save", "bootstrap", "update", "setup"]) {
         assert.equal(shouldRunStartupChangelogNotice(cmd, [cmd], 0), false);
       }
-      assert.equal(shouldRunStartupChangelogNotice("assets", ["assets", "--compact"], 0), false);
-      assert.equal(shouldRunStartupChangelogNotice("assets", ["assets", "-o", "x"], 0), false);
-      assert.equal(shouldRunStartupChangelogNotice("assets", ["assets", "--out=x"], 0), false);
 
-      const nextNonJson = captureCli(["assets"], sandbox.env, "0.1.2");
+      const nextNonJson = await captureCli(["assets"], sandbox.env, "0.1.2");
       assert.equal(nextNonJson.code, 0);
       assert.ok(nextNonJson.stdout.includes(CHANGELOG_BEGIN_MARKER));
       assert.equal(readSeenVersion(sandbox.runtimeDir), "0.1.2");
@@ -275,11 +266,11 @@ describe("@pob4agents/pob2-cli changelog and startup watermark", () => {
     }
   });
 
-  it("does not advance watermark when bundled CHANGELOG.md is missing on disk", () => {
+  it("does not advance watermark when bundled CHANGELOG.md is missing on disk", async () => {
     const sandbox = createSandbox();
     try {
       writeSeenVersion(sandbox.runtimeDir, "0.1.0");
-      const first = captureCli(["assets"], sandbox.env, "0.1.2");
+      const first = await captureCli(["assets"], sandbox.env, "0.1.2");
       assert.equal(first.code, 0);
       assert.equal(first.stdout.includes(CHANGELOG_BEGIN_MARKER), false);
       assert.equal(readSeenVersion(sandbox.runtimeDir), "0.1.0");
@@ -289,7 +280,7 @@ describe("@pob4agents/pob2-cli changelog and startup watermark", () => {
         FIXTURE_CHANGELOG,
         "utf8",
       );
-      const second = captureCli(["assets"], sandbox.env, "0.1.2");
+      const second = await captureCli(["assets"], sandbox.env, "0.1.2");
       assert.equal(second.code, 0);
       assert.ok(second.stdout.includes(CHANGELOG_BEGIN_MARKER));
       assert.equal(readSeenVersion(sandbox.runtimeDir), "0.1.2");
@@ -298,7 +289,7 @@ describe("@pob4agents/pob2-cli changelog and startup watermark", () => {
     }
   });
 
-  it("suppresses startup notice when POB2_NO_CHANGELOG_NOTICE is truthy", () => {
+  it("suppresses startup notice when POB2_NO_CHANGELOG_NOTICE is truthy", async () => {
     const sandbox = createSandbox(FIXTURE_CHANGELOG);
     try {
       writeSeenVersion(sandbox.runtimeDir, "0.1.0");
@@ -307,7 +298,7 @@ describe("@pob4agents/pob2-cli changelog and startup watermark", () => {
           ...sandbox.env,
           POB2_NO_CHANGELOG_NOTICE: flag,
         };
-        const res = captureCli(["assets"], env, "0.1.2");
+        const res = await captureCli(["assets"], env, "0.1.2");
         assert.equal(res.code, 0);
         assert.equal(res.stdout.includes(CHANGELOG_BEGIN_MARKER), false);
         assert.equal(readSeenVersion(sandbox.runtimeDir), "0.1.0");
@@ -317,10 +308,10 @@ describe("@pob4agents/pob2-cli changelog and startup watermark", () => {
     }
   });
 
-  it("supports pob2 changelog flags including --since, --announced-only, --mark-seen, and --json", () => {
+  it("supports pob2 changelog flags including --since, --announced-only, --mark-seen, and --json", async () => {
     const sandbox = createSandbox(FIXTURE_CHANGELOG);
     try {
-      const plain = captureCli(
+      const plain = await captureCli(
         ["changelog", "--since", "0.1.0", "--announced-only", "--lang", "en"],
         sandbox.env,
         "0.1.3",
@@ -331,7 +322,7 @@ describe("@pob4agents/pob2-cli changelog and startup watermark", () => {
       assert.equal(plain.stdout.includes("Silent patch 0.1.3"), false);
       assert.equal(readSeenVersion(sandbox.runtimeDir), null);
 
-      const jsonRes = captureCli(
+      const jsonRes = await captureCli(
         [
           "changelog",
           "--since",
@@ -346,15 +337,14 @@ describe("@pob4agents/pob2-cli changelog and startup watermark", () => {
         "0.1.3",
       );
       assert.equal(jsonRes.code, 0);
-      const envelope = ChangelogSuccessEnvelopeSchema.parse(JSON.parse(jsonRes.stdout));
-      const data: ChangelogPayload = envelope.data;
+      const envelope = ChangelogCliEnvelopeSchema.parse(JSON.parse(jsonRes.stdout));
       assert.equal(envelope.ok, true);
-      assert.equal(envelope.meta.command, "changelog");
-      assert.equal(data.installed, "0.1.3");
-      assert.equal(data.since, "0.1.0");
-      assert.equal(data.lang, "en");
-      assert.equal(data.announcedOnly, true);
-      assert.deepEqual(data.versions, ["0.1.2"]);
+      assert.equal(envelope.game, "poe2");
+      assert.equal(envelope.installed, "0.1.3");
+      assert.equal(envelope.since, "0.1.0");
+      assert.equal(envelope.lang, "en");
+      assert.equal(envelope.announcedOnly, true);
+      assert.deepEqual(envelope.versions, ["0.1.2"]);
       assert.equal(readSeenVersion(sandbox.runtimeDir), "0.1.3");
       assert.equal(
         fs.readFileSync(path.join(sandbox.runtimeDir, CHANGELOG_SEEN_FILENAME), "utf8").trim(),
@@ -365,14 +355,14 @@ describe("@pob4agents/pob2-cli changelog and startup watermark", () => {
     }
   });
 
-  it("returns empty release notes gracefully when CHANGELOG.md is absent on disk", () => {
+  it("returns empty release notes gracefully when CHANGELOG.md is absent on disk", async () => {
     const sandbox = createSandbox();
     try {
-      const res = captureCli(["changelog", "--json"], sandbox.env, "0.1.0");
+      const res = await captureCli(["changelog", "--json"], sandbox.env, "0.1.0");
       assert.equal(res.code, 0);
-      const envelope = ChangelogSuccessEnvelopeSchema.parse(JSON.parse(res.stdout));
-      assert.deepEqual(envelope.data.versions, []);
-      assert.equal(envelope.data.text, "");
+      const envelope = ChangelogCliEnvelopeSchema.parse(JSON.parse(res.stdout));
+      assert.deepEqual(envelope.versions, []);
+      assert.equal(envelope.text, "");
     } finally {
       sandbox.cleanup();
     }

@@ -1,0 +1,268 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, it } from "node:test";
+import { xmlToShareCode } from "@pob4agents/core";
+import {
+  type ClipboardExecRunner,
+  type CliRunOptions,
+  readSystemClipboard,
+  resolveCliInput,
+  runCli,
+  validateClipboardPayload,
+} from "@pob4agents/pob2-cli";
+import { CliErrorEnvelopeSchema } from "@pob4agents/schema";
+
+const SAMPLE_TABLET_TEXT = [
+  "Item Class: Tablet",
+  "Rarity: Magic",
+  "Breach Tablet",
+  "--------",
+  "10 uses remaining",
+  "--------",
+  "Monsters have 18% increased Effectiveness",
+].join("\n");
+
+async function captureCli(
+  argv: readonly string[],
+  options: CliRunOptions = {},
+): Promise<{
+  readonly code: number;
+  readonly stdout: string;
+  readonly stderr: string;
+}> {
+  let stdout = "";
+  let stderr = "";
+  const code = await runCli(
+    argv,
+    {
+      stdout: (chunk) => {
+        stdout += chunk;
+      },
+      stderr: (chunk) => {
+        stderr += chunk;
+      },
+    },
+    options,
+  );
+  return { code, stdout, stderr };
+}
+
+describe("#TG-TS1 bare inline guard and zero-echo --clipboard", () => {
+  it("rejects >4,096-char bare inline input with POE2-INPUT-TOO-LARGE exit 1 and ZERO echo", async () => {
+    const secretNeedle = "UNIQUE_INLINE_SECRET_CANARY_98765";
+    const hugeInline = `${secretNeedle}_${"A".repeat(4200)}`;
+
+    const res = await captureCli(["tablet", "inspect", "--text", hugeInline, "--json"]);
+    assert.equal(res.code, 1);
+    assert.equal(res.stderr, "");
+    assert.equal(res.stdout.includes(secretNeedle), false, "must NOT echo inline input text");
+    assert.equal(res.stdout.includes("AAAA"), false, "must NOT echo inline prefix/body");
+
+    const parsed = CliErrorEnvelopeSchema.parse(JSON.parse(res.stdout));
+    assert.equal(parsed.code, "POE2-INPUT-TOO-LARGE");
+    assert.equal(parsed.errorKind, "InputTooLarge");
+    assert.match(parsed.error, /--clipboard/);
+  });
+
+  it("distinguishes empty clipboard vs headless/sandbox permission denial across win32/darwin/linux", () => {
+    const emptyWinRunner: ClipboardExecRunner = () => ({
+      status: 0,
+      stdout: "   \r\n",
+      stderr: "",
+    });
+    assert.throws(
+      () => readSystemClipboard({ platform: "win32", runner: emptyWinRunner }),
+      (err: unknown) => {
+        assert.ok(err instanceof Error);
+        assert.match(err.message, /empty/i);
+        return true;
+      },
+    );
+
+    const headlessLinuxRunner: ClipboardExecRunner = (cmd) => {
+      if (cmd === "wl-paste") {
+        return { status: null, stdout: "", stderr: "", errorCode: "ENOENT" };
+      }
+      return { status: 1, stdout: "", stderr: "Error: Can't open display: (null)" };
+    };
+    assert.throws(
+      () => readSystemClipboard({ platform: "linux", runner: headlessLinuxRunner }),
+      (err: unknown) => {
+        assert.ok(err instanceof Error);
+        assert.match(err.message, /headless|display|sandbox/i);
+        assert.equal(err.message.includes("Can't open display"), false, "must not leak raw stderr");
+        return true;
+      },
+    );
+
+    const darwinOkRunner: ClipboardExecRunner = (cmd) => {
+      assert.equal(cmd, "pbpaste");
+      return { status: 0, stdout: SAMPLE_TABLET_TEXT, stderr: "" };
+    };
+    assert.equal(
+      readSystemClipboard({ platform: "darwin", runner: darwinOkRunner }),
+      SAMPLE_TABLET_TEXT,
+    );
+  });
+
+  it("validates clipboard content in memory and NEVER echoes clipboard plaintext on error", async () => {
+    const poe2Xml = '<PathOfBuilding2><Build level="92"/></PathOfBuilding2>';
+    const poe1Xml = '<PathOfBuilding><Build level="92"/></PathOfBuilding>';
+    const poe2ShareCode = xmlToShareCode(poe2Xml);
+    const poe1ShareCode = xmlToShareCode(poe1Xml);
+
+    assert.equal(validateClipboardPayload(poe2Xml).kind, "xml");
+    assert.equal(validateClipboardPayload(poe2ShareCode).kind, "share_code");
+    assert.equal(
+      validateClipboardPayload("https://www.wegame.com.cn/helper/poe2/share/abc").kind,
+      "url",
+    );
+    assert.equal(validateClipboardPayload(SAMPLE_TABLET_TEXT).kind, "item_text");
+
+    // PoE1 XML in clipboard -> POE2-CROSS-GAME-BLOCK exit 1 with zero echo
+    const poe1Secret = "SECRET_POE1_XML_CANARY_42";
+    const poe1Runner: ClipboardExecRunner = () => ({
+      status: 0,
+      stdout: `<PathOfBuilding><Notes>${poe1Secret}</Notes></PathOfBuilding>`,
+      stderr: "",
+    });
+    const poe1Res = await captureCli(["tablet", "inspect", "--clipboard", "--json"], {
+      platform: "win32",
+      clipboardRunner: poe1Runner,
+    });
+    assert.equal(poe1Res.code, 1);
+    assert.equal(poe1Res.stdout.includes(poe1Secret), false, "zero clipboard echo on PoE1 XML");
+    assert.equal(
+      CliErrorEnvelopeSchema.parse(JSON.parse(poe1Res.stdout)).code,
+      "POE2-CROSS-GAME-BLOCK",
+    );
+
+    // PoE1 share code in clipboard -> POE2-CROSS-GAME-BLOCK
+    assert.throws(
+      () => validateClipboardPayload(poe1ShareCode),
+      (err: unknown) => {
+        assert.ok(err instanceof Error);
+        assert.match(err.message, /POE2-CROSS-GAME-BLOCK/);
+        return true;
+      },
+    );
+
+    // Random sensitive password in clipboard -> POE2-INVALID-CLIPBOARD with ZERO plaintext echo
+    const sensitiveClipboard = "MY_BANK_PASSWORD_DO_NOT_ECHO_XYZ999";
+    const badRunner: ClipboardExecRunner = () => ({
+      status: 0,
+      stdout: sensitiveClipboard,
+      stderr: "",
+    });
+    const badRes = await captureCli(["tablet", "inspect", "--clipboard", "--json"], {
+      platform: "win32",
+      clipboardRunner: badRunner,
+    });
+    assert.equal(badRes.code, 1);
+    assert.equal(badRes.stderr, "");
+    assert.equal(
+      badRes.stdout.includes(sensitiveClipboard),
+      false,
+      "MUST NEVER echo clipboard plaintext in JSON error",
+    );
+    assert.equal(
+      badRes.stdout.includes("MY_BANK"),
+      false,
+      "MUST NEVER echo clipboard prefix snippets",
+    );
+    const badEnv = CliErrorEnvelopeSchema.parse(JSON.parse(badRes.stdout));
+    assert.equal(badEnv.code, "POE2-INVALID-CLIPBOARD");
+
+    // Valid tablet in clipboard succeeds end-to-end via CLI
+    const okRunner: ClipboardExecRunner = () => ({
+      status: 0,
+      stdout: SAMPLE_TABLET_TEXT,
+      stderr: "",
+    });
+    const okRes = await captureCli(["tablet", "inspect", "--clipboard", "--json"], {
+      platform: "win32",
+      clipboardRunner: okRunner,
+    });
+    assert.equal(okRes.code, 0, okRes.stdout);
+    const parsedOk: unknown = JSON.parse(okRes.stdout);
+    assert.equal(Reflect.get(Object(parsedOk), "canonicalBase"), "Breach Tablet");
+    assert.equal(Reflect.get(Object(parsedOk), "verdict"), "UPGRADE_CANDIDATE");
+
+    // @file and '-' stdin resolution work cleanly
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-input-"));
+    try {
+      const fpath = path.join(tmpDir, "tablet.txt");
+      fs.writeFileSync(fpath, SAMPLE_TABLET_TEXT, "utf8");
+      const fromAt = resolveCliInput({ inline: `@${fpath}` });
+      assert.equal(fromAt.content, SAMPLE_TABLET_TEXT);
+      const fromStdin = resolveCliInput({
+        inline: "-",
+        io: { stdout: () => {}, stderr: () => {}, readStdin: () => SAMPLE_TABLET_TEXT },
+      });
+      assert.equal(fromStdin.sourceLabel, "stdin");
+      assert.equal(fromStdin.content, SAMPLE_TABLET_TEXT);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("#TG-TS5 pob2 setup offline skill deployment", () => {
+  it("deploys skills/pob2/ (SKILL.md + references/*.md) to all 4 standard directories", async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-setup-test-"));
+    const workspaceDir = path.join(tmpRoot, "ws");
+    const homeDir = path.join(tmpRoot, "home");
+    const runtimeDir = path.join(tmpRoot, "runtime");
+    fs.mkdirSync(workspaceDir, { recursive: true });
+    fs.mkdirSync(homeDir, { recursive: true });
+
+    try {
+      const res = await captureCli(["setup", "--workspace", workspaceDir, "--json"], {
+        homeDir,
+        runtimeDir,
+        env: { POB2_RUNTIME_DIR: runtimeDir },
+      });
+      assert.equal(res.code, 0, res.stdout + res.stderr);
+      const parsed: unknown = JSON.parse(res.stdout);
+      assert.equal(Reflect.get(Object(parsed), "ok"), true);
+      assert.equal(Reflect.get(Object(parsed), "game"), "poe2");
+
+      const expectedDirs = [
+        path.join(workspaceDir, ".dsh", "skills", "pob2"),
+        path.join(workspaceDir, ".agents", "skills", "pob2"),
+        path.join(homeDir, ".dsh", "skills", "pob2"),
+        path.join(homeDir, ".agents", "skills", "pob2"),
+      ];
+      const expectedFiles = [
+        "SKILL.md",
+        path.join("references", "audit-and-whatif.md"),
+        path.join("references", "craft-and-items.md"),
+        path.join("references", "trade-and-tablets.md"),
+      ];
+
+      for (const dir of expectedDirs) {
+        for (const rel of expectedFiles) {
+          const full = path.join(dir, rel);
+          assert.ok(fs.existsSync(full), `expected deployed skill file: ${full}`);
+          assert.ok(fs.readFileSync(full, "utf8").length > 20);
+        }
+      }
+
+      // --workspace-only vs --global-only conflict fails fast with exit 1
+      const conflict = await captureCli(["setup", "--workspace-only", "--global-only", "--json"], {
+        homeDir,
+        runtimeDir,
+        env: { POB2_RUNTIME_DIR: runtimeDir },
+      });
+      assert.equal(conflict.code, 1);
+      assert.equal(
+        CliErrorEnvelopeSchema.parse(JSON.parse(conflict.stdout)).code,
+        "POE2-INVALID-ARGS",
+      );
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+});

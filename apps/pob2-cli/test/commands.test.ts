@@ -1,0 +1,377 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, it } from "node:test";
+import { findUpDir } from "@pob4agents/lua-bridge";
+import { type CliRunOptions, runCli } from "@pob4agents/pob2-cli";
+import {
+  CliErrorEnvelopeSchema,
+  TabletInspectOutputSchema,
+  TabletPlanOutputSchema,
+  TabletRegexOutputSchema,
+  WaystoneRegexOutputSchema,
+} from "@pob4agents/schema";
+
+const REPO_ROOT = findUpDir("pnpm-workspace.yaml") ?? process.cwd();
+const META_DIR = path.join(REPO_ROOT, "tools", "data-pipeline", "fixtures", "trade2_meta");
+const DRIFTED_META_DIR = path.join(META_DIR, "drifted_1_0");
+const TABLETS_DIR = path.join(REPO_ROOT, "tools", "golden-parity", "fixtures", "tablets");
+const RISKY_SUMMARY = path.join(
+  REPO_ROOT,
+  "tools",
+  "golden-parity",
+  "fixtures",
+  "builds",
+  "sample_summary_risky.json",
+);
+
+async function captureCli(
+  argv: readonly string[],
+  options: CliRunOptions = {},
+): Promise<{
+  readonly code: number;
+  readonly stdout: string;
+  readonly stderr: string;
+}> {
+  let stdout = "";
+  let stderr = "";
+  const code = await runCli(
+    argv,
+    {
+      stdout: (chunk) => {
+        stdout += chunk;
+      },
+      stderr: (chunk) => {
+        stderr += chunk;
+      },
+    },
+    {
+      ...options,
+      env: {
+        POB2_NO_CHANGELOG_NOTICE: "1",
+        POB2_META_FIXTURE_DIR: META_DIR,
+        ...options.env,
+      },
+    },
+  );
+  return { code, stdout, stderr };
+}
+
+describe("Stage-1 CLI command contracts (tablet, regex, relic, craft, fix-gaps, spirit, update)", () => {
+  it("tablet plan enforces securable lock, 1-use uniques, build warnings, and 1.0 drift circuit breaker", async () => {
+    // 1. CN breach plan with risky build summary
+    const breachCn = await captureCli([
+      "tablet",
+      "plan",
+      "--strategy",
+      "breach",
+      "--realm",
+      "cn",
+      "--waystone-mods",
+      "6",
+      "--build-summary",
+      RISKY_SUMMARY,
+      "--offline",
+      "--json",
+    ]);
+    assert.equal(breachCn.code, 0, breachCn.stdout + breachCn.stderr);
+    const parsedBreach = TabletPlanOutputSchema.parse(JSON.parse(breachCn.stdout));
+    assert.equal(parsedBreach.realm, "cn");
+    assert.equal(parsedBreach.unlockedSlots, 3);
+    assert.equal(parsedBreach.minUsesApplied, 10);
+    assert.equal(parsedBreach.queryPayload.query.status.option, "securable");
+    assert.equal(parsedBreach.fallbackApplied, false);
+    assert.ok(
+      (parsedBreach.buildWarnings ?? []).some((w) => w.code === "RANDOM_MODS_BRICK_RISK"),
+      "expected RANDOM_MODS_BRICK_RISK on risky build summary",
+    );
+
+    // 2. 1-use unique auto-locks minUsesApplied = 1
+    const oneUse = await captureCli([
+      "tablet",
+      "plan",
+      "--strategy",
+      "abyss",
+      "--unique",
+      "Unforeseen Consequences",
+      "--offline",
+      "--json",
+    ]);
+    assert.equal(oneUse.code, 0, oneUse.stdout);
+    const parsedOneUse = TabletPlanOutputSchema.parse(JSON.parse(oneUse.stdout));
+    assert.equal(parsedOneUse.minUsesApplied, 1);
+
+    // 3. 1.0 drift fixture triggers circuit breaker with non-empty driftWarnings and candidateStats
+    const drifted = await captureCli(
+      ["tablet", "plan", "--strategy", "breach", "--realm", "intl", "--offline", "--json"],
+      { env: { POB2_META_FIXTURE_DIR: DRIFTED_META_DIR } },
+    );
+    assert.equal(drifted.code, 0, drifted.stdout);
+    const parsedDrift = TabletPlanOutputSchema.parse(JSON.parse(drifted.stdout));
+    assert.equal(parsedDrift.fallbackApplied, true);
+    assert.ok(parsedDrift.driftWarnings.length > 0);
+    assert.ok(parsedDrift.candidateStats.length > 0);
+  });
+
+  it("tablet inspect parses EN/TW/CN fixtures, reforge math, reverse-roll audit, and R-10 disclosure", async () => {
+    const magicFile = path.join(TABLETS_DIR, "en_breach_magic_open.txt");
+    const resMagic = await captureCli([
+      "tablet",
+      "inspect",
+      "--file",
+      magicFile,
+      "--price",
+      "--offline",
+      "--json",
+    ]);
+    assert.equal(resMagic.code, 0, resMagic.stdout + resMagic.stderr);
+    const parsedMagic = TabletInspectOutputSchema.parse(JSON.parse(resMagic.stdout));
+    assert.equal(parsedMagic.canonicalBase, "Breach Tablet");
+    assert.equal(parsedMagic.verdict, "UPGRADE_CANDIDATE");
+    assert.match(parsedMagic.weightDisclosure ?? "", /DropChance=1/);
+    assert.equal(parsedMagic.price?.tier, "L0");
+
+    const twFile = path.join(TABLETS_DIR, "tw_ritual_fodder.txt");
+    const resTw = await captureCli([
+      "tablet",
+      "inspect",
+      "--file",
+      twFile,
+      "--realm",
+      "tw",
+      "--reforge-uses",
+      "3,3,4",
+      "--json",
+    ]);
+    assert.equal(resTw.code, 0, resTw.stdout);
+    const parsedTw = TabletInspectOutputSchema.parse(JSON.parse(resTw.stdout));
+    assert.equal(parsedTw.canonicalBase, "Ritual Tablet");
+    assert.equal(parsedTw.reforgeAudit?.classification, "GOLDEN_RECOVERY");
+    assert.equal(parsedTw.reforgeAudit?.outUses, 10);
+    assert.equal(parsedTw.reforgeAudit?.wastedUses, 0);
+  });
+
+  it("tablet regex, regex waystone, regex starter, and relic plan satisfy Gate 3 & Workload S2", async () => {
+    const tabRe = await captureCli([
+      "tablet",
+      "regex",
+      "--strategy",
+      "ritual",
+      "--realm",
+      "cn",
+      "--bench-iterations",
+      "3",
+      "--offline",
+      "--json",
+    ]);
+    assert.equal(tabRe.code, 0, tabRe.stdout + tabRe.stderr);
+    const parsedTabRe = TabletRegexOutputSchema.parse(JSON.parse(tabRe.stdout));
+    assert.ok(parsedTabRe.charCount <= 50);
+
+    const wsRe = await captureCli([
+      "regex",
+      "waystone",
+      "--avoid",
+      "no_regen,ele_weakness,minus_max_res",
+      "--min-quant",
+      "80",
+      "--min-pack",
+      "30",
+      "--realm",
+      "intl",
+      "--offline",
+      "--json",
+    ]);
+    assert.equal(wsRe.code, 0, wsRe.stdout + wsRe.stderr);
+    const parsedWsRe = WaystoneRegexOutputSchema.parse(JSON.parse(wsRe.stdout));
+    assert.ok(parsedWsRe.charCount <= 50);
+    assert.equal(parsedWsRe.numericFilters?.minQuant, 80);
+    assert.equal(parsedWsRe.numericFilters?.minPack, 30);
+
+    const starterRe = await captureCli([
+      "regex",
+      "starter",
+      "--max-level",
+      "45",
+      "--realm",
+      "tw",
+      "--json",
+    ]);
+    assert.equal(starterRe.code, 0, starterRe.stdout);
+    const starterJson: unknown = JSON.parse(starterRe.stdout);
+    assert.ok(Number(Reflect.get(Object(starterJson), "charCount")) <= 50);
+
+    const relicRes = await captureCli(["relic", "plan", "--json"]);
+    assert.equal(relicRes.code, 0, relicRes.stdout + relicRes.stderr);
+    const relicJson: unknown = JSON.parse(relicRes.stdout);
+    assert.equal(Reflect.get(Object(relicJson), "bestScore"), 965);
+    assert.equal(Reflect.get(Object(relicJson), "nodesExplored"), 630442);
+  });
+
+  it("craft inspect, odds, plan, sweetspot, and legacy --target rejection work end-to-end", async () => {
+    // Base inspection with #34-B3 stale-base prefix warning
+    const staleRes = await captureCli([
+      "craft",
+      "inspect",
+      "--base",
+      "Expert Hexer's Robe",
+      "--ilvl",
+      "82",
+      "--json",
+    ]);
+    assert.equal(staleRes.code, 0, staleRes.stdout + staleRes.stderr);
+    const staleJson: unknown = JSON.parse(staleRes.stdout);
+    assert.equal(Reflect.get(Object(staleJson), "ok"), true);
+    assert.ok(Reflect.get(Object(staleJson), "staleBaseWarning") !== null);
+
+    // #34-B6 CN tablet base resolves cleanly without POE2-UNKNOWN-BASE
+    const cnTablet = await captureCli([
+      "craft",
+      "inspect",
+      "--base",
+      "驱灵仪式石板",
+      "--ilvl",
+      "80",
+      "--json",
+    ]);
+    assert.equal(cnTablet.code, 0, cnTablet.stdout);
+    assert.equal(Reflect.get(Object(JSON.parse(cnTablet.stdout)), "baseType"), "Ritual Tablet");
+
+    // craft odds (--outcomes & --want)
+    const oddsOutcomes = await captureCli([
+      "craft",
+      "odds",
+      "--base",
+      "Attuned Wand",
+      "--ilvl",
+      "82",
+      "--outcomes",
+      "--json",
+    ]);
+    assert.equal(oddsOutcomes.code, 0, oddsOutcomes.stdout + oddsOutcomes.stderr);
+    assert.ok(Number(Reflect.get(Object(JSON.parse(oddsOutcomes.stdout)), "familyCount")) > 0);
+
+    const oddsWant = await captureCli([
+      "craft",
+      "odds",
+      "--base",
+      "Attuned Wand",
+      "--ilvl",
+      "82",
+      "--want",
+      "T2 Spell Damage",
+      "--lever",
+      "Perfect Orb of Transmutation",
+      "--json",
+    ]);
+    assert.equal(oddsWant.code, 0, oddsWant.stdout + oddsWant.stderr);
+    assert.equal(Reflect.get(Object(JSON.parse(oddsWant.stdout)), "ok"), true);
+
+    // craft next with Ctrl+C item text
+    const wandText = [
+      "Item Class: Wands",
+      "Rarity: Magic",
+      "Attuned Wand",
+      "--------",
+      "Item Level: 82",
+      "--------",
+      "78% increased Spell Damage",
+    ].join("\n");
+    const nextRes = await captureCli([
+      "craft",
+      "next",
+      "--text",
+      wandText,
+      "--want",
+      "T2 Cast Speed",
+      "--sims",
+      "40",
+      "--json",
+    ]);
+    assert.equal(nextRes.code, 0, nextRes.stdout + nextRes.stderr);
+    assert.equal(Reflect.get(Object(JSON.parse(nextRes.stdout)), "ok"), true);
+
+    // craft plan on Wand
+    const planRes = await captureCli([
+      "craft",
+      "plan",
+      "--base",
+      "Attuned Wand",
+      "--ilvl",
+      "82",
+      "--want",
+      "T2 Spell Damage",
+      "--sims",
+      "50",
+      "--json",
+    ]);
+    assert.equal(planRes.code, 0, planRes.stdout + planRes.stderr);
+    const planJson: unknown = JSON.parse(planRes.stdout);
+    assert.equal(Reflect.get(Object(planJson), "ok"), true);
+    assert.ok(Number(Reflect.get(Object(planJson), "expectedCostEx")) > 0);
+
+    // craft sweetspot
+    const sweetRes = await captureCli([
+      "craft",
+      "sweetspot",
+      "--base",
+      "Attuned Wand",
+      "--want",
+      "T2 Spell Damage",
+      "--json",
+    ]);
+    assert.equal(sweetRes.code, 0, sweetRes.stdout + sweetRes.stderr);
+    const sweetJson: unknown = JSON.parse(sweetRes.stdout);
+    assert.equal(Reflect.get(Object(sweetJson), "ok"), true);
+    assert.ok(Number(Reflect.get(Object(sweetJson), "optimalMinIlvl")) >= 1);
+
+    // Legacy --target rejected with migration hint
+    const legacyTarget = await captureCli([
+      "craft",
+      "plan",
+      "--base",
+      "Attuned Wand",
+      "--target",
+      "T1 Spell Damage",
+      "--json",
+    ]);
+    assert.equal(legacyTarget.code, 1);
+    const errEnv = CliErrorEnvelopeSchema.parse(JSON.parse(legacyTarget.stdout));
+    assert.equal(errEnv.code, "POE2-INVALID-ARGS");
+    assert.match(errEnv.error, /--want/);
+  });
+
+  it("fix-gaps offline build-summary, spirit --budget, and update --offline work cleanly", async () => {
+    const tmpRuntime = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-rebalance-"));
+    try {
+      const fixRes = await captureCli(
+        ["fix-gaps", "--build-summary", RISKY_SUMMARY, "--overcap", "20", "--json"],
+        { env: { POB2_RUNTIME_DIR: tmpRuntime } },
+      );
+      assert.equal(fixRes.code, 0, fixRes.stdout + fixRes.stderr);
+      const fixJson: unknown = JSON.parse(fixRes.stdout);
+      assert.equal(
+        Reflect.get(Object(fixJson), "policy"),
+        "cap_plus_overcap_buffer_no_equalization",
+      );
+
+      const spiritRes = await captureCli(["spirit", "--budget", "220", "--json"], {
+        env: { POB2_RUNTIME_DIR: tmpRuntime },
+      });
+      assert.equal(spiritRes.code, 0, spiritRes.stdout + spiritRes.stderr);
+      const spiritJson: unknown = JSON.parse(spiritRes.stdout);
+      assert.equal(Reflect.get(Object(spiritJson), "mode"), "pack");
+      assert.ok(Number(Reflect.get(Object(spiritJson), "achievedSpirit")) <= 220);
+      assert.ok(Number(Reflect.get(Object(spiritJson), "achievedSpirit")) > 0);
+
+      const updRes = await captureCli(["update", "--offline", "--json"], {
+        env: { POB2_RUNTIME_DIR: tmpRuntime },
+      });
+      assert.equal(updRes.code, 0, updRes.stdout + updRes.stderr);
+      assert.equal(Reflect.get(Object(JSON.parse(updRes.stdout)), "state"), "bootstrap_missing");
+    } finally {
+      fs.rmSync(tmpRuntime, { recursive: true, force: true });
+    }
+  });
+});

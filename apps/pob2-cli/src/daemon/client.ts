@@ -1,0 +1,362 @@
+import http from "node:http";
+import { AppError, EXIT_CODES, GAME_ID, TOKEN_HEADER } from "@pob4agents/core";
+import { type DaemonStateFile, ErrorCategorySchema, ErrorCodeSchema } from "@pob4agents/schema";
+import { resolveEngineRoot, resolveRuntimeDir } from "@pob4agents/updater";
+import {
+  acquireDaemonStartLock,
+  clearDaemonBootError,
+  isPidAlive,
+  readDaemonBootError,
+  readDaemonState,
+  releaseDaemonStartLock,
+  removeDaemonStateIfOwned,
+  resolveDaemonStatePath,
+  spawnHiddenDaemon,
+} from "./runtime.js";
+import type { DaemonClientOptions } from "./types.js";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export interface HttpRpcReply {
+  readonly statusCode: number;
+  readonly body: Record<string, unknown>;
+}
+
+export function httpPostRpc(
+  host: string,
+  port: number,
+  token: string,
+  payload: Readonly<Record<string, unknown>>,
+  timeoutMs = 30_000,
+): Promise<HttpRpcReply> {
+  return new Promise<HttpRpcReply>((resolve, reject) => {
+    const encoded = Buffer.from(JSON.stringify(payload), "utf8");
+    const req = http.request(
+      {
+        hostname: host,
+        port,
+        path: "/rpc",
+        method: "POST",
+        timeout: timeoutMs,
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Content-Length": String(encoded.length),
+          [TOKEN_HEADER]: token,
+        },
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (chunk: Buffer | string) => {
+          chunks.push(typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk);
+        });
+        res.on("end", () => {
+          const text = Buffer.concat(chunks).toString("utf8");
+          const statusCode = res.statusCode ?? 0;
+          try {
+            const parsed: unknown = text.trim().length > 0 ? JSON.parse(text) : {};
+            resolve({
+              statusCode,
+              body: isRecord(parsed) ? parsed : { ok: false, error: `HTTP ${statusCode}` },
+            });
+          } catch {
+            resolve({
+              statusCode,
+              body: { ok: false, error: `Invalid JSON response (HTTP ${statusCode})` },
+            });
+          }
+        });
+      },
+    );
+
+    req.on("timeout", () => {
+      req.destroy(
+        new AppError(
+          "POE2-DAEMON-ERROR",
+          "DaemonError",
+          `Daemon RPC timed out after ${timeoutMs}ms`,
+          {
+            exitCode: EXIT_CODES.ENGINE_UNAVAILABLE,
+          },
+        ),
+      );
+    });
+    req.on("error", (err) => {
+      reject(err);
+    });
+    req.write(encoded);
+    req.end();
+  });
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+async function probeDaemon(
+  state: DaemonStateFile,
+  timeoutMs = 5_000,
+): Promise<Record<string, unknown> | null> {
+  if (!isPidAlive(state.pid)) {
+    return null;
+  }
+  try {
+    const reply = await httpPostRpc(
+      state.host,
+      state.port,
+      state.token,
+      { action: "status", params: {} },
+      timeoutMs,
+    );
+    if (reply.statusCode === 200 && reply.body.ok === true && isRecord(reply.body.result)) {
+      return reply.body.result;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function unwrapRpcReply(reply: HttpRpcReply): Record<string, unknown> {
+  if (reply.statusCode === 200 && reply.body.ok === true && isRecord(reply.body.result)) {
+    return reply.body.result;
+  }
+  const msg =
+    typeof reply.body.error === "string" && reply.body.error.length > 0
+      ? reply.body.error
+      : `PoB2 daemon RPC failed (HTTP ${reply.statusCode}).`;
+  const parsedCode = ErrorCodeSchema.safeParse(reply.body.code);
+  const parsedKind = ErrorCategorySchema.safeParse(reply.body.errorKind);
+  const isRequestErr =
+    reply.statusCode === 400 ||
+    reply.statusCode === 403 ||
+    (parsedCode.success && parsedCode.data === "POE2-CROSS-GAME-BLOCK");
+  const code = parsedCode.success
+    ? parsedCode.data
+    : isRequestErr
+      ? "POE2-INVALID-ARGS"
+      : "POE2-DAEMON-ERROR";
+  const category = parsedKind.success
+    ? parsedKind.data
+    : isRequestErr
+      ? "InvalidArgs"
+      : "DaemonError";
+  throw new AppError(code, category, msg, {
+    exitCode: isRequestErr ? EXIT_CODES.INVALID_ARGS : EXIT_CODES.ENGINE_UNAVAILABLE,
+  });
+}
+
+async function ensureDaemonStarted(
+  runtimeDir: string,
+  options: DaemonClientOptions,
+): Promise<{ readonly state: DaemonStateFile; readonly statusResult: Record<string, unknown> }> {
+  const acquired = acquireDaemonStartLock(runtimeDir);
+  const startupTimeoutMs = options.startupTimeoutMs ?? 20_000;
+  try {
+    if (acquired) {
+      clearDaemonBootError(runtimeDir);
+      spawnHiddenDaemon({
+        runtimeDir,
+        engineDir: options.engineDir,
+        luaDir: options.luaDir,
+        dataDir: options.dataDir,
+        env: options.env,
+        platform: options.platform,
+        execPath: options.execPath,
+        cliScriptPath: options.cliScriptPath,
+      });
+    }
+
+    const deadline = Date.now() + startupTimeoutMs;
+    while (Date.now() < deadline) {
+      const bootErr = readDaemonBootError(runtimeDir);
+      if (bootErr !== null) {
+        const msg =
+          typeof bootErr.error === "string" ? bootErr.error : "PoB2 daemon failed during startup.";
+        throw new AppError("POE2-DAEMON-ERROR", "DaemonError", msg, {
+          exitCode: EXIT_CODES.ENGINE_UNAVAILABLE,
+        });
+      }
+      const state = readDaemonState(runtimeDir);
+      if (state !== null) {
+        const probed = await probeDaemon(state, 3_000);
+        if (probed !== null) {
+          return { state, statusResult: probed };
+        }
+      }
+      await sleep(80);
+    }
+
+    throw new AppError(
+      "POE2-DAEMON-ERROR",
+      "DaemonError",
+      `Timed out after ${startupTimeoutMs}ms waiting for PoB2 daemon to start.`,
+      { exitCode: EXIT_CODES.ENGINE_UNAVAILABLE },
+    );
+  } finally {
+    if (acquired) {
+      releaseDaemonStartLock(runtimeDir);
+    }
+  }
+}
+
+export async function callDaemon(
+  action: string,
+  params: Readonly<Record<string, unknown>> = {},
+  options: DaemonClientOptions = {},
+): Promise<Record<string, unknown>> {
+  const env = options.env ?? process.env;
+  const platform = options.platform ?? process.platform;
+  const runtimeDir = resolveRuntimeDir(options.runtimeDir, { env, platform });
+  const timeoutMs = options.timeoutMs ?? 60_000;
+
+  let state = readDaemonState(runtimeDir);
+  if (state !== null) {
+    const existingState = state;
+    if (!isPidAlive(existingState.pid)) {
+      removeDaemonStateIfOwned(runtimeDir, existingState.pid);
+      state = null;
+    } else {
+      try {
+        const reply = await httpPostRpc(
+          existingState.host,
+          existingState.port,
+          existingState.token,
+          { action, params },
+          timeoutMs,
+        );
+        if (reply.statusCode === 401 || reply.statusCode === 403 || reply.statusCode === 404) {
+          removeDaemonStateIfOwned(runtimeDir, existingState.pid);
+          state = null;
+        } else {
+          return unwrapRpcReply(reply);
+        }
+      } catch (err) {
+        if (err instanceof AppError) {
+          throw err;
+        }
+        removeDaemonStateIfOwned(runtimeDir, existingState.pid);
+        state = null;
+      }
+    }
+  }
+
+  if (options.autoStart === false) {
+    throw new AppError("POE2-DAEMON-ERROR", "DaemonError", "PoB2 daemon is not running.", {
+      exitCode: EXIT_CODES.ENGINE_UNAVAILABLE,
+      hint: "Run 'pob2 status' (without --no-start) or 'pob2 serve' to start the daemon.",
+    });
+  }
+
+  const started = await ensureDaemonStarted(runtimeDir, options);
+  if (action === "status") {
+    return started.statusResult;
+  }
+  const reply = await httpPostRpc(
+    started.state.host,
+    started.state.port,
+    started.state.token,
+    { action, params },
+    timeoutMs,
+  );
+  return unwrapRpcReply(reply);
+}
+
+export async function getDaemonStatus(
+  options: DaemonClientOptions = {},
+): Promise<Record<string, unknown>> {
+  const env = options.env ?? process.env;
+  const platform = options.platform ?? process.platform;
+  const runtimeDir = resolveRuntimeDir(options.runtimeDir, { env, platform });
+  const stateFile = resolveDaemonStatePath(runtimeDir);
+  const engineDir = options.engineDir ?? resolveEngineRoot(runtimeDir, { env, platform });
+
+  const state = readDaemonState(runtimeDir);
+  if (state !== null) {
+    const probed = await probeDaemon(state, options.timeoutMs ?? 5_000);
+    if (probed !== null) {
+      return {
+        ...probed,
+        ok: true,
+        game: GAME_ID,
+        alive: true,
+        stateFile,
+      };
+    }
+    if (!isPidAlive(state.pid)) {
+      removeDaemonStateIfOwned(runtimeDir, state.pid);
+    }
+  }
+
+  if (options.autoStart === false) {
+    return {
+      ok: true,
+      game: GAME_ID,
+      pid: null,
+      alive: false,
+      winLuaHost: platform === "win32",
+      stateFile,
+      engineDir,
+      runtimeDir,
+      main: {
+        alive: false,
+        hasLoadedBuild: false,
+        buildInfo: null,
+        hello: null,
+      },
+    };
+  }
+
+  const started = await ensureDaemonStarted(runtimeDir, options);
+  return {
+    ...started.statusResult,
+    ok: true,
+    game: GAME_ID,
+    alive: true,
+    stateFile,
+  };
+}
+
+export async function stopDaemon(
+  options: DaemonClientOptions = {},
+): Promise<Record<string, unknown>> {
+  const env = options.env ?? process.env;
+  const platform = options.platform ?? process.platform;
+  const runtimeDir = resolveRuntimeDir(options.runtimeDir, { env, platform });
+  const state = readDaemonState(runtimeDir);
+  if (state === null) {
+    return { ok: true, game: GAME_ID, stopped: false, pid: null };
+  }
+
+  if (!isPidAlive(state.pid)) {
+    removeDaemonStateIfOwned(runtimeDir, state.pid);
+    return { ok: true, game: GAME_ID, stopped: false, pid: null, staleCleaned: true };
+  }
+
+  try {
+    const reply = await httpPostRpc(
+      state.host,
+      state.port,
+      state.token,
+      { action: "stop", params: {} },
+      options.timeoutMs ?? 10_000,
+    );
+    if (reply.statusCode === 200 && reply.body.ok === true) {
+      if (state.pid !== process.pid) {
+        const waitDeadline = Date.now() + 2_000;
+        while (Date.now() < waitDeadline && isPidAlive(state.pid)) {
+          await sleep(30);
+        }
+      }
+      return { ok: true, game: GAME_ID, stopped: true, pid: state.pid };
+    }
+    removeDaemonStateIfOwned(runtimeDir, state.pid);
+    return { ok: true, game: GAME_ID, stopped: false, pid: null, staleCleaned: true };
+  } catch {
+    removeDaemonStateIfOwned(runtimeDir, state.pid);
+    return { ok: true, game: GAME_ID, stopped: false, pid: null, staleCleaned: true };
+  }
+}

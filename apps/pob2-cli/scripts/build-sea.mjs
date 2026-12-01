@@ -9,7 +9,90 @@ import { inject } from "postject";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const APP_ROOT = path.resolve(__dirname, "..");
+const REPO_ROOT = path.resolve(APP_ROOT, "..", "..");
 const SEA_DIST = path.join(APP_ROOT, "dist", "sea");
+const SEA_ASSETS_DIST = path.join(SEA_DIST, "assets");
+const SEA_MANIFEST_PATH = path.join(APP_ROOT, "sea-assets.json");
+
+function loadDeclaredSkillRelPaths() {
+  const raw = JSON.parse(fs.readFileSync(SEA_MANIFEST_PATH, "utf8"));
+  if (!raw || typeof raw !== "object" || !Array.isArray(raw.skills)) {
+    throw new Error(`Invalid sea-assets.json manifest at ${SEA_MANIFEST_PATH}`);
+  }
+  return raw.skills.filter((item) => typeof item === "string" && item.length > 0);
+}
+
+function stageSeaAssets() {
+  fs.rmSync(SEA_ASSETS_DIST, { recursive: true, force: true });
+  fs.mkdirSync(SEA_ASSETS_DIST, { recursive: true });
+
+  const seaAssetsMap = {};
+  const bundledFiles = [];
+
+  // Stage and register repo-root skills/pob2/** SSOT (without copying into tracked folders)
+  const skillRelPaths = loadDeclaredSkillRelPaths();
+  for (const relPosix of skillRelPaths) {
+    const srcAbs = path.join(REPO_ROOT, ...relPosix.split("/"));
+    if (!fs.existsSync(srcAbs)) {
+      throw new Error(`Missing repo-root SSOT skill asset: ${relPosix}`);
+    }
+    const stagedAbs = path.join(SEA_ASSETS_DIST, ...relPosix.split("/"));
+    fs.mkdirSync(path.dirname(stagedAbs), { recursive: true });
+    fs.copyFileSync(srcAbs, stagedAbs);
+    seaAssetsMap[relPosix] = stagedAbs;
+    bundledFiles.push(relPosix);
+  }
+
+  // Stage and register SSOT CHANGELOG.md if present
+  const changelogSrc = path.join(
+    REPO_ROOT,
+    "python",
+    "pob2_cli",
+    "src",
+    "pob2_cli",
+    "data",
+    "CHANGELOG.md",
+  );
+  if (fs.existsSync(changelogSrc)) {
+    const stagedChangelog = path.join(SEA_ASSETS_DIST, "CHANGELOG.md");
+    fs.copyFileSync(changelogSrc, stagedChangelog);
+    seaAssetsMap["CHANGELOG.md"] = stagedChangelog;
+    bundledFiles.push("CHANGELOG.md");
+  }
+
+  return { seaAssetsMap, bundledFiles };
+}
+
+function locateKoffiNativeAddon() {
+  const fromBridge = resolveKoffiAddonPath();
+  if (fromBridge && fs.existsSync(fromBridge)) {
+    return fromBridge;
+  }
+  const pkgName = `koffi-${process.platform}-${process.arch}`;
+  const triplet = `${process.platform}_${process.arch}`;
+  const pnpmDir = path.join(REPO_ROOT, "node_modules", ".pnpm");
+  if (fs.existsSync(pnpmDir)) {
+    const prefix = `@koromix+${pkgName}@`;
+    for (const entry of fs.readdirSync(pnpmDir)) {
+      if (!entry.startsWith(prefix)) {
+        continue;
+      }
+      const candidate = path.join(
+        pnpmDir,
+        entry,
+        "node_modules",
+        "@koromix",
+        pkgName,
+        triplet,
+        "koffi.node",
+      );
+      if (fs.existsSync(candidate)) {
+        return candidate;
+      }
+    }
+  }
+  return undefined;
+}
 
 async function main() {
   fs.mkdirSync(SEA_DIST, { recursive: true });
@@ -37,7 +120,7 @@ async function main() {
     outfile: workerBundlePath,
   });
 
-  const koffiAddonSrc = resolveKoffiAddonPath();
+  const koffiAddonSrc = locateKoffiNativeAddon();
   if (!koffiAddonSrc || !fs.existsSync(koffiAddonSrc)) {
     throw new Error(
       `Native koffi addon not found for ${process.platform}-${process.arch}. Run 'pnpm install' first.`,
@@ -45,6 +128,8 @@ async function main() {
   }
   const koffiDistPath = path.join(SEA_DIST, "koffi.node");
   fs.copyFileSync(koffiAddonSrc, koffiDistPath);
+
+  const { seaAssetsMap, bundledFiles } = stageSeaAssets();
 
   const seaBlobPath = path.join(SEA_DIST, "sea-prep.blob");
   const seaConfigPath = path.join(SEA_DIST, "sea-config.json");
@@ -54,6 +139,7 @@ async function main() {
     disableExperimentalSEAWarning: true,
     useSnapshot: false,
     useCodeCache: true,
+    assets: seaAssetsMap,
   };
   fs.writeFileSync(seaConfigPath, `${JSON.stringify(seaConfig, null, 2)}\n`, "utf8");
 
@@ -86,7 +172,9 @@ async function main() {
     return { name, bytes: st.size, mb: Number((st.size / (1024 * 1024)).toFixed(2)) };
   });
 
-  process.stdout.write(`${JSON.stringify({ ok: true, sea: true, probe, files }, null, 2)}\n`);
+  process.stdout.write(
+    `${JSON.stringify({ ok: true, sea: true, probe, bundledAssets: bundledFiles, files }, null, 2)}\n`,
+  );
 }
 
 main().catch((err) => {
