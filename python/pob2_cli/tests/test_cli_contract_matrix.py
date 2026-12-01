@@ -260,6 +260,12 @@ def test_skill_md_budget() -> None:
     raw = skill_path.read_bytes()
     text = raw.decode("utf-8")
     lines = text.splitlines()
-    assert len(lines) <= 90, f"SKILL.md has {len(lines)} lines (>90)"
-    assert len(raw) <= 10240, f"SKILL.md is {len(raw)} bytes (>10240)"
-    assert all(len(ln) <= 500 for ln in lines), "SKILL.md has a line > 500 chars"
+    assert len(lines) <= 160, f"SKILL.md has {len(lines)} lines (>160)"
+    assert len(raw) <= 6500, f"SKILL.md is {len(raw)} bytes (>6500)"
+    assert all(len(ln) <= 220 for ln in lines), "SKILL.md has a line > 220 chars"
+    assert lines[0].strip() == "---"
+    end_fm = lines.index("---", 1)
+    desc_lines = [ln for ln in lines[1:end_fm] if ln.startswith("description:")]
+    assert len(desc_lines) == 1, "SKILL.md frontmatter must have a single description field"
+    desc = desc_lines[0].split(":", 1)[1].strip()
+    assert 0 < len(desc) <= 420, f"SKILL.md description is {len(desc)} chars (>420)"

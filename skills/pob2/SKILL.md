@@ -1,90 +1,89 @@
 ---
 name: pob-poe2
-description: Path of Exile 2 (PoE2 0.5.x / 流放之路2 / 流放之路：降临) headless PoB2 diagnosis, crafting odds & MDP routes (`pob2 craft`), WeGame share-link import, instillation & rune Pareto ranking, resistance cap+overcap fixing, and Spirit knapsack via `pob2`. Trigger on PoE2, PoB2, pob2, 流放之路2, 流放之路：降临, WeGame 分享链接, 精魂, 护符, 涂灌, 蒸馏情感, 液态情感, 灵魂核心, 符文, 神像, 瓦尔宝珠, 做装, 削切, 预兆, 渎灵, 神圣化, 双武器组, Waystone, Spirit, Charm, Soul Core, Instill, Omen, Desecrated, Sanctified.
+description: PoE2 (Path of Exile 2, 流放之路2/降临) headless PoB2 (pob2): diagnose, what-if, craft, securable trade, tablet/relic, WeGame, Spirit/instill/rune. 精魂 护符 涂灌 符文 做装 市集 碑牌 石板 圣物 预兆 Waystone Charm Omen.
 ---
 
-# PoE2 0.5.5+ Headless PoB2 Skill (`pob24agents`, command `pob2`)
+# PoE2 Headless PoB2 Skill (`pob24agents`, command `pob2`)
+
+> **MANDATORY INPUT RED LINE**: **严禁将聊天框贴入的长导出码原样复写进文件**或拼入命令行参数（`> 4,096` 字符裸内联会被硬拒且烧爆上下文 / 触发 `WinError 206`）。
+> 长导出码或 XML 一律改用 `--clipboard`、`@file` 或 `-` stdin（`pob2 load --clipboard` / `pob2 load @build.xml` / `pob2 import -`），严禁回显原文、剪贴板或 Cookie。
 
 ## 1. Provenance, Isolation & PoE2 Domain Iron Laws
-1. **Measured Numbers Only** — Every DPS, EHP, max-hit, resistance, Spirit, and crafting probability MUST come from `pob2` output. Never estimate from memory or import PoE1 mechanics into PoE2.
-2. **PoE2 `0.5.5+` Rule Boundaries (Never Confuse With PoE1)**:
-   - **Defenses**: Armour applies **BEFORE** Elemental Resistances; 50% base Block cap; Deflection; Chaos deals **2x** vs ES; Bleed & Poison bypass ES.
-   - **Conversion & Quality**: Two-step final-damage-type conversion only (no multi-stage scaling); Quality = **1% MORE**.
-   - **Skills, Spirit & Weapon Sets**: `gemFamily` enforces 1-copy per skill; normal supports stack across skills while only Lineage (`isLineage`) and global reservation supports are 1-copy; Meta Energy replaces fixed trigger-tick breakpoints; Spirit pool (`Spirit - SpiritUnreserved`), `Charm 1..3`, and Dual Weapon Sets (`allocMode 0|1|2`, `set1`/`set2`) are first-class.
-   - **Item & Crafting Legality**: Max **1 `Crafted` mod slot** per item (fractured still occupies it; `Desecrated` max 1 independently). Scouring, Alteration, Homogenising Omens, and Recombinator do not exist in `0.5.5`. Respect `0.5.5` resistance override lines and `Sanctified` (`0.78x–1.22x`) roll bounds.
-3. **Ground Uncertain Mechanics First** — Call `pob2 ground "<kw>"` (`<15ms`, daemon-free) before judging unfamiliar PoE2 uniques, keystones, or skills. If PoB2 genuinely does not model a mechanic, tag it explicitly as **`[PoB2未模拟]`** instead of guessing.
-4. **Resistance Iron Law (Cap + Overcap, Never Equalize)** — Target elemental resistance **cap + overcap headroom** (`--overcap 20` default, `--chaos-floor`/`--chaos-target` for Chaos) against exposure/curse/minus-max maps. **Never** waste affixes trying to equalize Fire/Cold/Lightning ("三抗配平").
-5. **Output & Credential Hygiene** — Markdown is default; pass `--json` (`--compact`, `--out <file>`) for structured data. Core read commands accept `--section <s1,s2>` and `--fields <p1,p2>` projection (invalid paths fail fast with exit `1`). Never read, print, or persist cookies/tokens/secrets.
+1. **Measured Numbers Only**: Every DPS, EHP, max-hit, resistance, Spirit, and craft odd MUST come from `pob2` output. Never guess from memory or apply PoE1 rules.
+2. **PoE2 `0.5.5+` / `1.0` Boundaries**:
+   - **Defenses**: Armour BEFORE Ele Res; 50% base Block cap; Deflection; Chaos 2x vs ES; Bleed & Poison bypass ES.
+   - **Conversion & Quality**: Two-step final-type conversion only; Quality = **1% MORE**.
+   - **Skills & Spirit**: `gemFamily` 1-copy per skill; normal supports stack while Lineage (`isLineage`) & global reservation supports are 1-copy; Meta Energy replaces fixed trigger ticks.
+   - **Loadout**: Spirit pool, `Charm 1..3`, and Dual Weapon Sets (`allocMode 0|1|2`, `set1`/`set2`) are first-class.
+   - **Crafting**: Max **1 `Crafted` mod slot** (fractured occupies it; `Desecrated` max 1). No Scouring, Alteration, Homogenising Omens, or Recombinator. `Sanctified` scales `0.78x-1.22x`.
+3. **Ground Uncertain Mechanics**: Call `pob2 ground "<kw>"` (`<15ms`, daemon-free) first; tag unmodeled mechanics **`[PoB2未模拟]`** instead of guessing.
+4. **Resistance Iron Law (`cap_plus_overcap_buffer`)**: Target cap + overcap headroom (`--overcap 20`, `--chaos-floor`/`--chaos-target`). **Never equalize** Fire/Cold/Lightning ("禁止三抗配平").
+5. **Trade2 `securable` Lock**: All `pob2 trade` and `pob2 tablet` links/searches hard-lock Instant Buyout (`status.option="securable"`). Never In-Person whispers or `--status` overrides.
+6. **`POB2_*` Env Isolation**: Use `POB2_POESESSID` (intl/tw), `POB2_CN_POESESSID` (cn), `POB2_PROXY`, `POB2_RUNTIME_DIR`, `POB2_GITHUB_MIRROR`, `POB2_SOURCE`. Never pass cookies via argv or print secrets.
 
-## 2. Core Workflow & Command Reference (D1=A CLI Contract)
+## 2. Core Workflow & Command Index
+Workflow: `load`/`import` -> `diagnose`/`audit` -> `what-if`/solvers -> `--apply` (`undo`/`redo`) -> `export`.
 
-Workflow: **`load` / `import` -> `diagnose` / `audit` -> `what-if` / solvers (`fix-gaps`, `spirit`, `instill`, `rune`, `item`, `craft`) -> `--apply` (or `undo`/`redo`) -> `export`**.
-
-### Build I/O & Inspection (`--section` / `--fields` supported on core reads)
+### Build I/O & Inspection (`--section` / `--fields` on core reads)
 ```powershell
-pob2 load <source> [--target main|ref]                   # pobb.in, poe2db.tw, poe.ninja/poe2, maxroll, WeGame share link, XML, PoB2 code
-pob2 import <source> [--load] [--xml-out out.xml]        # Decode/convert build (incl. passwordless CN WeGame share link)
+pob2 load <source> [--target main|ref]                 # --clipboard, @file, -, URL, WeGame
+pob2 import <source> [--load] [--xml-out out.xml]      # Decode/convert (incl. CN WeGame)
 pob2 diagnose [--target main] [--overcap 20] [--chaos-floor 0] [--node-power] [--section S] [--fields F]
-pob2 summary [--target main] [--section S] [--fields F]  # Fast build snapshot with PoB2 version/patch stamp
-pob2 audit [--target main] [--overcap 20] [--chaos-floor 0]  # 4-dim dehydration + [PoB2未模拟] warnings
-pob2 compare [REF_SOURCE] [--ref-target ref] [--target main] # 5-dim Compare Power Report
-pob2 diff <source> [--target main]                       # Structural diff against another build source
-pob2 items [--slot S] | pob2 skills | pob2 tree | pob2 config | pob2 notes | pob2 export [--xml]
-pob2 ground "<kw>" [--category C] [--limit 10]           # <15ms daemon-free PoE2 entity & mechanic grounding
+pob2 summary [--target main] [--section S] [--fields F]
+pob2 audit [--target main] [--overcap 20] [--chaos-floor 0]
+pob2 compare [REF] [--ref-target ref] [--target main]
+pob2 diff <source> [--target main]
+pob2 items [--slot S] | pob2 skills | pob2 tree | pob2 config | pob2 notes
+pob2 export [--xml]
+pob2 ground "<kw>" [--category C] [--limit 10]
 ```
 
-### CoW Zero-Residue What-If (Rolls back by default; pass `--apply` to persist, `pob2 undo` / `pob2 redo` to revert)
+### CoW Zero-Residue What-If (Rolls back by default; `--apply` persists; `undo`/`redo` reverts)
 ```powershell
-pob2 what-if equip --slot "Weapon 1" (--item-text "<txt>" | --item-file f | --unequip) [--weapon-swap] [--apply]  # or `--unequip "Body Armour"`
+pob2 what-if equip --slot S (--item-text T | --item-file f | --unequip) [--weapon-swap] [--apply]
 pob2 what-if tree --tree-node <id> [--alloc-mode 0|1|2] [--attribute-node <id> --attribute str|dex|int] [--apply]
-pob2 what-if skill --gem-group G [--gem-index I] [--gem-level N] [--gem-quality Q] [--gem-enabled/--no-gem-enabled] [--set1/--set2] [--apply]
-pob2 what-if config [--level N] [--config-key K --config-value V] [--custom-mods "<txt>"] [--apply]
-pob2 what-if apply --spec '{"config":{"level":95,"enemyLevel":82},"tree":{"tree_node":331}}' [--apply]  # Flat or nested JSON / `--spec-file`
+pob2 what-if skill --gem-group G [--gem-index I] [--gem-level N] [--gem-quality Q] [--set1|--set2] [--apply]
+pob2 what-if config [--level N] [--config-key K --config-value V] [--custom-mods T] [--apply]
+pob2 what-if apply (--spec '<json>' | --spec-file f) [--apply]
 ```
 
-### Solvers: Gear, Instillations, Runes, Gaps & Spirit
+### Solvers, Trade2, Tablets & Crafting
 ```powershell
-pob2 item inspect [--slot S | --text "<txt>" | --file f] [--base B] [--ilvl 82] # Mod pool, open slots, 0.5.5 legality
-pob2 item db --slot S [--sort CombinedDPS|TotalEHP] [--limit 15] [--no-sanctified] # Unique ranking (JSON key: results)
-pob2 instill rank [--metric M] [--budget N] [--limit 15] # Pareto cost-efficiency across 875 ordered amulet instillations
-pob2 instill lookup "<kw>" | pob2 instill bridge "<emotion>"  # Ordered [Slot 1->2->3] & Distilled/Liquid emotion bridge
-pob2 rune rank --slot S [--type T] [--base B] [--shaman] | pob2 rune inspect "<name>" # `--type` auto-maps unique slots (armour/Focus/Shield/Buckler/Quiver); pass `--slot` for weapons/rings
-pob2 fix-gaps [--overcap 20] [--chaos-target 0] [--apply]     # 5-stage zero-buy attribute & res cap/overcap solver
-pob2 spirit [--budget 220] [--apply]                          # Discrete Spirit deficit rescue or forward buff knapsack
-pob2 trade link --slot S [--league L] [--budget N --currency exalted|divine] [--min-weight W] [--no-check]
-#   Instant Buyout (securable) locked; PoB2 weights (all enabled skills if none ticked for Full DPS) -> trade2 `?q=` link sorted by weight;
-#   an anonymous count search first checks listings exist. Open in a browser logged in to pathofexile.com.
-#   Network: league lookup (no --league) + count check (no --no-check); `--league L --no-check` stays local.
-#   Generation runs in the daemon and blocks other calls on that slot until done (seconds; longer on big builds).
-pob2 trade recommend --slot S [--league L] [--budget N --currency exalted|divine] [--ehp-weight 0.5] [--fetch 20] [--limit 5]
-#   Logged-in Instant Buyout (securable) flow: needs POB2_POESESSID in env (never argv). trade2 sorts by PoB2 weight,
-#   the top --fetch listings are swapped into the slot and evaluated in PoB2 -> upgrades + best listing per base.
-#   It picks among those top --fetch only (say so; it is not the whole market). The cookie goes only to
-#   pathofexile.com (keep POB2_PROXY trusted). Evaluation runs in batches of 10 and holds the daemon slot meanwhile.
-#   Choose --ehp-weight yourself (do not leave the default silently): follow the user's stated priority (survival-first
-#   -> 1-2, damage-first -> 0-0.25); otherwise judge from the build (thin EHP / uncapped res -> higher). If unsure, run
-#   0.5 and 1 and compare. Always say which value you used and why; DPS% and EHP% are reported either way.
-```
-
-### PoE2 `0.5.5` Crafting Solver (Always use `--want`, NEVER `--target`)
-```powershell
-pob2 craft inspect [--text "<txt>" | --file f | --base B [--ilvl 82]]  # `--base` works standalone for base mod-pool summary
-pob2 craft odds --base "<Base>" --ilvl 82 (--want "T1 Spell Damage" [--want ...] | --outcomes) [--lever L] [--omen O]
-pob2 craft plan --base "<Base>" --ilvl 82 --want "<mod>" [--want ...] [--base-cost 2] [--buy-price P] [--exclude X]
-pob2 craft next (--text "<txt>" | --file f) --want "<mod>" [--want ...] [--protect-existing] [--buy-price P]
+pob2 item inspect [--slot S | --text T | --file f] [--base B] [--ilvl 82]
+pob2 item db --slot S [--sort CombinedDPS|TotalEHP] [--limit 15] [--no-sanctified]
+pob2 instill rank [--metric M] [--budget N]
+pob2 instill lookup "<kw>" | pob2 instill bridge "<emo>"
+pob2 rune rank --slot S [--type T] [--base B] [--shaman]
+pob2 rune inspect "<name>"
+pob2 fix-gaps [--overcap 20] [--chaos-target 0] [--apply]
+pob2 spirit [--budget 220] [--apply]
+pob2 trade link --slot S [--league L] [--budget N --currency exalted|divine] [--no-check]
+pob2 trade recommend --slot S [--league L] [--budget N] [--ehp-weight W] [--fetch 20] [--limit 5]
+pob2 tablet <plan|inspect|regex> [--realm intl|tw|cn]
+pob2 craft inspect [--text T | --file f | --base B [--ilvl 82]]
+pob2 craft odds --base "<Base>" --ilvl 82 --want "<mod>" [--lever L] [--omen O]
+pob2 craft plan --base "<Base>" --ilvl 82 --want "<mod>" [--base-cost 2] [--buy-price P]
+pob2 craft next (--text T | --file f) --want "<mod>" [--protect-existing] [--buy-price P]
 ```
 
 ### Lifecycle & Language
 ```powershell
-pob2 bootstrap [--proxy URL] [--mirror URL] | pob2 status | pob2 lang [zh-CN|zh-TW|en] | pob2 update [--check] [--mirror URL] | pob2 stop | pob2 help --brief
-# CN direct install via official GitCode mirror + bootstrap acceleration (Ed25519 + SHA256 enforced):
-$env:POB2_SOURCE="gitcode"; $env:POB2_GITHUB_MIRROR="https://gh-proxy.com"; irm https://raw.gitcode.com/exilemoulei/pob4agents/raw/main/install-poe2.ps1 | iex; pob2 bootstrap
-# macOS/Linux: POB2_SOURCE=gitcode POB2_GITHUB_MIRROR=https://gh-proxy.com bash -c 'curl -fsSL https://raw.gitcode.com/exilemoulei/pob4agents/raw/main/install-poe2.sh | bash && pob2 bootstrap'
+pob2 bootstrap [--proxy URL] [--mirror URL]
+pob2 status | pob2 lang [zh-CN|zh-TW|en]
+pob2 update [--check] [--mirror URL] | pob2 stop | pob2 help --brief
 ```
 
-## 3. Slot Contract, Exit Codes & Error Handling
-- **Slot Disambiguation**: `--target SLUG` selects the daemon build slot (`main`, `ref`; defaults to `POB2_SLOT` or `main`). `--slot SLOT` selects an equipment slot (`Weapon 1..2`, `Weapon 1..2 Swap`, `Helmet`, `Body Armour`, `Gloves`, `Boots`, `Amulet`, `Ring 1..3`, `Belt`, `Flask 1..2`, `Charm 1..3`). Crafting goals use repeatable `--want`.
+## 3. Slot Contract, Output & Exit Codes
+- **Build vs Gear Slots**: `--target SLUG` picks daemon build slot (`main`, `ref`; default `POB2_SLOT`/`main`).
+  `--slot SLOT` picks gear slot (`Weapon 1..2`, `Weapon 1..2 Swap`, `Helmet`, `Body Armour`, `Gloves`, `Boots`, `Amulet`, `Ring 1..3`, `Belt`, `Flask 1..2`, `Charm 1..3`).
+- **Crafting Goals**: Always use repeatable `--want` (NEVER `--target`).
+- **Output**: Markdown default; `--json` (`--compact`, `--out <file>`); `--section`/`--fields` fails fast on unknown paths (exit `1`).
 - **Exit Codes**:
-  - `0` — Success.
-  - `1` — Request, parameter, guardrail, or invalid `--section`/`--fields` error. Under `--json`, stdout emits a structured JSON error envelope and `stderr` is empty.
-  - `5` — Local PoB2 daemon or LuaJIT engine fault. Inspect `pob2 status`; recover with `pob2 stop` or `pob2 bootstrap`.
+  - `0`: Success.
+  - `1`: Request, parameter, guardrail, or invalid-field error (`--json`: structured JSON stdout, empty stderr).
+  - `5`: Local daemon/LuaJIT fault (`pob2 status`; recover via `pob2 stop` or `pob2 bootstrap`).
+
+## 4. Deep Reference Guides (Load On Demand)
+- Build I/O, CoW `what-if`, solvers, CN GitCode install & `POB2_RUNTIME_DIR`: `references/audit-and-whatif.md`
+- `pob2 item` & `pob2 craft` flags, PoE2 `0.5.5+` legality & `stale-base`: `references/craft-and-items.md`
+- `pob2 trade` (`--ehp-weight`, `securable`, `POB2_*` auth) & `pob2 tablet`/Relics: `references/trade-and-tablets.md`
