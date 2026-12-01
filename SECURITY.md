@@ -2,8 +2,12 @@
 
 ## Supported versions
 
-Only the latest release of `pob4agents` (the `pob` CLI) receives security fixes.
-Upgrade with `scoop update pob`, the `install.ps1` one-liner, or by reinstalling the latest wheel.
+Each product fixes security issues in its latest release only:
+
+| Product | Supported | Upgrade |
+| :--- | :--- | :--- |
+| `pob4agents` (`pob`, Path of Exile 1) | the latest `v*` release | `pob self-update`, the `install.ps1` / `install.sh` one-liner, or `scoop update pob` |
+| `pob24agents` (`pob2`, Path of Exile 2) | the latest `poe2-v*` release, or `main` until the first one | rerun the `install-poe2.ps1` / `install-poe2.sh` one-liner |
 
 ## Reporting a vulnerability
 
@@ -12,7 +16,7 @@ Please do not open a public issue for security problems.
 Report privately through GitHub: open the repository's **Security** tab and choose
 **Report a vulnerability** (GitHub private vulnerability reporting). Include:
 
-- the affected version (`pob --version`) and platform
+- the affected product and version (`pob --version` or `pob2 --version`) and platform
 - steps or a minimal input that reproduces the issue
 - the impact you expect (for example token leak, loopback daemon exposure, unsafe file write)
 
