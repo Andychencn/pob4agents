@@ -93,7 +93,7 @@ function readRequestBody(req: http.IncomingMessage): Promise<string> {
     const chunks: Buffer[] = [];
     let total = 0;
     req.on("data", (chunk: Buffer | string) => {
-      const buf = typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk;
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, "utf8");
       total += buf.length;
       if (total > MAX_RPC_BODY_BYTES) {
         reject(
@@ -234,6 +234,7 @@ export async function startDaemonServer(
   const manager = new DaemonManager({
     runtimeDir: options.runtimeDir,
     engineDir: options.engineDir,
+    assetsDir: options.assetsDir,
     luaDir: options.luaDir,
     dataDir: options.dataDir,
     token,

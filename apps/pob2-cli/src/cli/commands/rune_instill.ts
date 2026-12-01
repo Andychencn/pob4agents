@@ -83,10 +83,22 @@ function formatParetoMarkdown(data: Readonly<Record<string, unknown>>): string {
   return lines.join("\n");
 }
 
+function isNoBuildError(err: unknown): boolean {
+  if (!(err instanceof AppError)) {
+    return false;
+  }
+  return (
+    String(err.code) === "POE2-NO-BUILD" ||
+    err.details?.hasLoadedBuild === false ||
+    err.message.includes("has no build loaded")
+  );
+}
+
 async function tryLiveDaemonRpc(
   ctx: CliCommandContext,
   action: string,
   params: Readonly<Record<string, unknown>>,
+  propagateNoBuild = false,
 ): Promise<{ readonly data: Record<string, unknown> | null; readonly note: string | null }> {
   if (ctx.flags.offline || readDaemonState(ctx.runtimeDir) === null) {
     return {
@@ -105,6 +117,9 @@ async function tryLiveDaemonRpc(
     return { data, note: null };
   } catch (err) {
     if (err instanceof AppError && err.category === "CrossGameBlock") {
+      throw err;
+    }
+    if (propagateNoBuild && isNoBuildError(err)) {
       throw err;
     }
     const msg = err instanceof Error ? err.message : String(err);
@@ -268,19 +283,25 @@ async function handleRuneRank(ctx: CliCommandContext, args: readonly string[]): 
 
   let dataOut: Record<string, unknown> | null = null;
   let fallbackNote: string | null = null;
+  const explicitTarget = parsed.strings.get("--target");
   if (!offlineHeuristic) {
-    const live = await tryLiveDaemonRpc(ctx, "rune_rank", {
-      target: normalizeSlotName(parsed.strings.get("--target")),
-      slot: canonSlot,
-      item_type: itemType,
-      base_name: baseName,
-      metric,
-      ...(maxBudgetEx !== undefined ? { budget: maxBudgetEx } : {}),
-      limit,
-      top_live_eval: topLive,
-      ...(charLevel !== undefined ? { level: charLevel } : {}),
-      ...(isShaman !== undefined ? { shaman: isShaman } : {}),
-    });
+    const live = await tryLiveDaemonRpc(
+      ctx,
+      "rune_rank",
+      {
+        target: normalizeSlotName(explicitTarget),
+        slot: canonSlot,
+        item_type: itemType,
+        base_name: baseName,
+        metric,
+        ...(maxBudgetEx !== undefined ? { budget: maxBudgetEx } : {}),
+        limit,
+        top_live_eval: topLive,
+        ...(charLevel !== undefined ? { level: charLevel } : {}),
+        ...(isShaman !== undefined ? { shaman: isShaman } : {}),
+      },
+      explicitTarget !== undefined || itemType.length === 0,
+    );
     dataOut = live.data;
     fallbackNote = live.note;
   }
@@ -462,14 +483,20 @@ async function handleInstillRank(ctx: CliCommandContext, args: readonly string[]
 
   let dataOut: Record<string, unknown> | null = null;
   let fallbackNote: string | null = null;
+  const explicitTarget = parsed.strings.get("--target") ?? parsed.strings.get("--slot");
   if (!offlineHeuristic) {
-    const live = await tryLiveDaemonRpc(ctx, "rank_instill", {
-      target: normalizeSlotName(parsed.strings.get("--target") ?? parsed.strings.get("--slot")),
-      metric,
-      ...(maxBudgetEx !== undefined ? { budget: maxBudgetEx } : {}),
-      limit,
-      top_live_eval: topLive,
-    });
+    const live = await tryLiveDaemonRpc(
+      ctx,
+      "rank_instill",
+      {
+        target: normalizeSlotName(explicitTarget),
+        metric,
+        ...(maxBudgetEx !== undefined ? { budget: maxBudgetEx } : {}),
+        limit,
+        top_live_eval: topLive,
+      },
+      explicitTarget !== undefined,
+    );
     dataOut = live.data;
     fallbackNote = live.note;
   }

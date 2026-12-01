@@ -8,6 +8,7 @@ import { parseIntFlag, parseSubFlags } from "../args.js";
 import { resolveCliInput } from "../clipboard.js";
 import { loadCraftEngine, loadTrade2MetaBundle } from "../data_loader.js";
 import { emitCommandOutput } from "../output.js";
+import { resolveEffectiveAssetsDir } from "../ssot_assets.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
 import { formatInspectMarkdown, serializeInspectionReport } from "./craft_format.js";
 import { createCliTrade2Session, parseTrade2RealmFlag } from "./trade_helpers.js";
@@ -424,8 +425,13 @@ async function handleItemDb(ctx: CliCommandContext, args: readonly string[]): Pr
   }
 
   const effectiveQuery = searchQuery.length > 0 ? searchQuery : (rawSlot ?? "");
-  const catalogRes = queryGameData("unique", effectiveQuery, {
+  const effectiveAssetsDir = resolveEffectiveAssetsDir({
     assetsDir: ctx.options.assetsDir,
+    cwd: ctx.cwd,
+    env: ctx.env,
+  });
+  const catalogRes = queryGameData("unique", effectiveQuery, {
+    assetsDir: effectiveAssetsDir,
     realm,
     limit,
   });

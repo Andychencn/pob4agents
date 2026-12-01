@@ -89,7 +89,8 @@ export async function handleTradeRecommend(
     parseIntFlag(parsed.strings.get("--fetch"), "--fetch", { min: 1, max: 50, fallback: 20 }) ?? 20;
   const limit =
     parseIntFlag(parsed.strings.get("--limit"), "--limit", { min: 1, max: 20, fallback: 5 }) ?? 5;
-  const target = normalizeSlotName(parsed.strings.get("--target"));
+  const explicitTarget = parsed.strings.get("--target");
+  const target = normalizeSlotName(explicitTarget);
 
   const queryRaw = parsed.strings.get("--query");
   let baseQuery: Trade2QueryBody;
@@ -120,7 +121,14 @@ export async function handleTradeRecommend(
           ? extractWeightedBodyFromPobQuery(JSON.parse(qJson), { maxFilters: 35 })
           : buildBasicSecurableQuery({ slot: canonSlot });
       daemonAvailable = qJson.length > 0;
-    } catch {
+    } catch (err) {
+      if (
+        explicitTarget !== undefined &&
+        err instanceof AppError &&
+        (String(err.code) === "POE2-NO-BUILD" || err.details?.hasLoadedBuild === false)
+      ) {
+        throw err;
+      }
       baseQuery = buildBasicSecurableQuery({ slot: canonSlot });
     }
   } else {

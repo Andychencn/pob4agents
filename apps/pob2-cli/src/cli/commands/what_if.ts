@@ -6,7 +6,37 @@ import { parseIntFlag, parseSubFlags } from "../args.js";
 import { resolveCliInput } from "../clipboard.js";
 import { parseJsonOrFile } from "../data_loader.js";
 import { emitCommandOutput } from "../output.js";
+import { resolveSchemaErrorCode } from "../ssot_assets.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
+
+const LEGACY_WHATIF_FLAG_DOMAIN: Readonly<Record<string, string>> = {
+  "--tree-node": "tree",
+  "--alloc-mode": "tree",
+  "--attribute-node": "tree",
+  "--isolated-node": "tree",
+  "--anoint-preview": "tree",
+  "--slot": "equip",
+  "--item-file": "equip",
+  "--item-text": "equip",
+  "--unequip": "equip",
+  "--weapon-swap": "equip",
+  "--mod-edit": "equip",
+  "--gem": "skill",
+  "--gem-group": "skill",
+  "--gem-index": "skill",
+  "--gem-level": "skill",
+  "--gem-quality": "skill",
+  "--gem-enabled": "skill",
+  "--set1": "skill",
+  "--set2": "skill",
+  "--level": "config",
+  "--config-key": "config",
+  "--config-value": "config",
+  "--custom-mods": "config",
+  "--spec": "apply",
+  "--spec-file": "apply",
+  "--variants": "apply",
+};
 
 const UNEQUIP_USE_SLOT_SENTINEL = "__USE_SLOT__";
 
@@ -389,15 +419,42 @@ async function handleWhatIfGroup(ctx: CliCommandContext): Promise<number> {
       return handleWhatIfConfig(ctx, rest);
     case "apply":
       return handleWhatIfApply(ctx, rest);
-    default:
+    default: {
+      if (sub?.startsWith("-")) {
+        for (const rawTok of ctx.subArgs) {
+          if (!rawTok.startsWith("-")) {
+            continue;
+          }
+          const eqIdx = rawTok.indexOf("=");
+          const flagName = (eqIdx >= 0 ? rawTok.slice(0, eqIdx) : rawTok).toLowerCase();
+          const suggestedDomain = LEGACY_WHATIF_FLAG_DOMAIN[flagName];
+          if (suggestedDomain !== undefined) {
+            throw new AppError(
+              resolveSchemaErrorCode("POE2-CLI-MIGRATION", "POE2-INVALID-ARGS"),
+              "InvalidArgs",
+              `Legacy flat 'pob2 what-if ${flagName}' syntax requires an explicit domain subcommand (equip|tree|skill|config|apply).`,
+              {
+                exitCode: EXIT_CODES.INVALID_ARGS,
+                hint: "Use 'pob2 what-if <tree|equip|skill|config|apply> ...'.",
+                equivalentCommand: `pob2 what-if ${suggestedDomain} ${ctx.subArgs.join(" ")}`,
+                ruleId: "POE2_CLI_WHATIF_DOMAIN_SUBCOMMAND",
+              },
+            );
+          }
+        }
+      }
       throw new AppError(
         "POE2-INVALID-ARGS",
         "InvalidArgs",
         sub === undefined
           ? "Missing what-if subcommand. Expected one of: equip, tree, skill, config, apply."
           : `Unknown what-if subcommand '${sub}'. Expected one of: equip, tree, skill, config, apply.`,
-        { exitCode: EXIT_CODES.INVALID_ARGS },
+        {
+          exitCode: EXIT_CODES.INVALID_ARGS,
+          hint: "Use 'pob2 what-if <tree|equip|skill|config|apply> ...'.",
+        },
       );
+    }
   }
 }
 

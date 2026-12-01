@@ -43,6 +43,7 @@ export interface DaemonSlotRecord {
 export interface DaemonManagerOptions {
   readonly runtimeDir: string;
   readonly engineDir?: string | undefined;
+  readonly assetsDir?: string | undefined;
   readonly luaDir?: string | undefined;
   readonly dataDir?: string | undefined;
   readonly token: string;
@@ -61,6 +62,7 @@ export interface DaemonManagerOptions {
 export interface DaemonServerOptions {
   readonly runtimeDir: string;
   readonly engineDir?: string | undefined;
+  readonly assetsDir?: string | undefined;
   readonly luaDir?: string | undefined;
   readonly dataDir?: string | undefined;
   readonly host?: string | undefined;
@@ -86,11 +88,14 @@ export type DaemonRpcHandler = (
 export interface DaemonRpcHost {
   readonly runtimeDir: string;
   readonly engineDir: string;
+  readonly assetsDir: string | undefined;
   readonly dataDir: string | undefined;
   readonly offline: boolean;
   getEnv(): Readonly<NodeJS.ProcessEnv>;
   getPlatform(): NodeJS.Platform;
   getBridgePool(): BridgePool | null;
+  hasLoadedSlot(rawSlot?: string | null): boolean;
+  requireLoadedSlot(rawSlot?: string | null): DaemonSlotRecord;
   getSlotRecord(rawSlot?: string | null): DaemonSlotRecord;
   loadIntoSlot(params: Readonly<Record<string, unknown>>): Promise<Record<string, unknown>>;
   runBridgeRpc(params: Readonly<Record<string, unknown>>): Promise<Record<string, unknown>>;

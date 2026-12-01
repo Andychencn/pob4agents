@@ -99,7 +99,7 @@ export function resolveDefaultLeagueForRealm(
       return bundle.targetMeta.league.trim();
     }
   } catch {
-    // Fallback when offline fixture dir is unavailable outside monorepo.
+    // Fallback when offline Trade2 metadata fixtures are unavailable.
   }
   return "Standard";
 }

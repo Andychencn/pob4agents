@@ -87,6 +87,20 @@ export {
   SKILL_ASSET_PREFIX,
   type SkillAssetEntry,
 } from "./cli/setup.js";
+export {
+  assertPackagedAssetsHealth,
+  checkPackagedAssetsHealth,
+  getPackagedSsotCandidateDirs,
+  type PackagedAssetsHealthReport,
+  resolveEffectiveAssetsDir,
+  resolvePackagedRelicPoolPath,
+  resolvePackagedSsotRoot,
+  resolvePackagedTrade2MetaDir,
+  resolvePackagedWaystoneBricksPath,
+  resolveSchemaErrorCode,
+  type SsotDiscoveryOptions,
+  type SsotGroupHealth,
+} from "./cli/ssot_assets.js";
 export type {
   CliCommandContext,
   CliCommandDef,

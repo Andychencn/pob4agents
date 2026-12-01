@@ -112,9 +112,9 @@ async function runAnalyzerOnSlot<T extends object>(
   rawTarget: string | undefined,
   fn: (worker: AnalyzerWorker) => Promise<T>,
 ): Promise<Record<string, unknown>> {
-  const pool = requireEngineAvailable(host);
   const target = normalizeSlotName(rawTarget);
-  const rec = host.getSlotRecord(target);
+  const rec = host.requireLoadedSlot(target);
+  const pool = requireEngineAvailable(host);
   return pool.runOnSlot(target, async (client) => {
     const worker = wrapBridgeClientAsAnalyzerWorker(client, rec, host.engineDir);
     const result = await fn(worker);
@@ -188,7 +188,7 @@ async function handleTreeOptimizeRpc(
     let goldPrices: readonly number[] = [];
     try {
       const cat = loadRuneInstillCatalog({
-        assetsDir: host.dataDir,
+        assetsDir: host.assetsDir,
         env: host.getEnv(),
       });
       goldPrices = cat.goldRespecPrices;
@@ -342,8 +342,8 @@ async function handleExportRpc(
   const target = normalizeSlotName(readStr(params, "target"));
   const includeXml =
     readBool(params, "include_xml") === true || readStr(params, "format") === "xml";
+  const rec = host.requireLoadedSlot(target);
   const pool = host.getBridgePool();
-  const rec = host.getSlotRecord(target);
 
   let code = "";
   let xml = "";
@@ -362,14 +362,9 @@ async function handleExportRpc(
 
   if (code.length === 0 && xml.length === 0) {
     if (rec.committedCode === null) {
-      throw new AppError(
-        "POE2-INVALID-ARGS",
-        "InvalidArgs",
-        `No build is currently loaded in slot '${target}'. Run 'pob2 load <source>' first.`,
-        { exitCode: EXIT_CODES.INVALID_ARGS },
-      );
+      host.requireLoadedSlot(target);
     }
-    const pair = ensureCodeAndXml(rec.committedCode);
+    const pair = ensureCodeAndXml(rec.committedCode ?? "");
     code = pair.code;
     xml = pair.xml;
   } else if (includeXml && xml.length === 0 && code.length > 0) {
@@ -396,6 +391,7 @@ async function handleCompareRpc(
   const refSource = readStr(params, "ref_source");
   const refXml = readStr(params, "ref_xml");
   const refTarget = readStr(params, "ref_target");
+  host.requireLoadedSlot(target);
   const sourceResolver = createDaemonBuildSourceResolver({
     engineDir: host.engineDir,
     env: host.getEnv(),
@@ -413,15 +409,8 @@ async function handleCompareRpc(
         { exitCode: EXIT_CODES.INVALID_ARGS },
       );
     }
-    const refCode = host.getSlotRecord(normRef).committedCode;
-    if (refCode === null) {
-      throw new AppError(
-        "POE2-INVALID-ARGS",
-        "InvalidArgs",
-        `Reference slot '${normRef}' has no loaded build.`,
-        { exitCode: EXIT_CODES.INVALID_ARGS },
-      );
-    }
+    const refRec = host.requireLoadedSlot(normRef);
+    const refCode = refRec.committedCode ?? "";
     const resolvedRefXml = ensureCodeAndXml(refCode).xml;
     return runAnalyzerOnSlot(host, target, (worker) =>
       compareBuilds(worker, {
@@ -446,17 +435,36 @@ function registerMutationAndItemRpcHandlers(host: DaemonRpcHost): void {
   host.registerRpcHandler("what_if", async (params) => {
     const target = normalizeSlotName(readStr(params, "target"));
     const apply = readBool(params, "apply") === true;
+    const rec = host.requireLoadedSlot(target);
+    const revBefore = rec.rev;
     const rawVariants = params.variants;
     if (Array.isArray(rawVariants)) {
       const variants = rawVariants.filter((item): item is Record<string, unknown> =>
         isRecord(item),
       );
-      return runAnalyzerOnSlot(host, target, (worker) =>
-        runWhatIfVariants(worker, variants, { target }),
-      );
+      try {
+        const out = await runAnalyzerOnSlot(host, target, (worker) =>
+          runWhatIfVariants(worker, variants, { target }),
+        );
+        return { ...out, rev: revBefore };
+      } finally {
+        rec.rev = revBefore;
+      }
     }
     const { target: _ignoredTarget, apply: _ignoredApply, ...spec } = params;
-    return runAnalyzerOnSlot(host, target, (worker) => runWhatIf(worker, spec, { apply, target }));
+    try {
+      const out = await runAnalyzerOnSlot(host, target, (worker) =>
+        runWhatIf(worker, spec, { apply, target }),
+      );
+      if (!apply) {
+        rec.rev = revBefore;
+      }
+      return { ...out, rev: rec.rev };
+    } finally {
+      if (!apply) {
+        rec.rev = revBefore;
+      }
+    }
   });
 
   host.registerRpcHandler("item_ablate", async (params) => {
@@ -516,20 +524,12 @@ export function registerAnalysisRpcHandlers(host: DaemonRpcHost): void {
 
   host.registerRpcHandler("notes", async (params) => {
     const target = normalizeSlotName(readStr(params, "target"));
+    const rec = host.requireLoadedSlot(target);
     const pool = host.getBridgePool();
-    const rec = host.getSlotRecord(target);
     if (pool !== null) {
       return runAnalyzerOnSlot(host, target, (worker) => extractBuildNotes(worker));
     }
-    if (rec.committedCode === null) {
-      throw new AppError(
-        "POE2-INVALID-ARGS",
-        "InvalidArgs",
-        `No build is currently loaded in slot '${target}'. Run 'pob2 load <source>' first.`,
-        { exitCode: EXIT_CODES.INVALID_ARGS },
-      );
-    }
-    const { xml } = ensureCodeAndXml(rec.committedCode);
+    const { xml } = ensureCodeAndXml(rec.committedCode ?? "");
     return { ok: true, game: GAME_ID, ...extractNotesFromXmlFallback(xml) };
   });
 
@@ -591,8 +591,15 @@ export function registerAnalysisRpcHandlers(host: DaemonRpcHost): void {
 
   const configHandler = async (
     params: Readonly<Record<string, unknown>>,
-  ): Promise<Record<string, unknown>> =>
-    runAnalyzerOnSlot(host, readStr(params, "target"), (worker) => inspectBuildConfig(worker));
+  ): Promise<Record<string, unknown>> => {
+    const target = normalizeSlotName(readStr(params, "target"));
+    const rec = host.requireLoadedSlot(target);
+    const res = await runAnalyzerOnSlot(host, target, (worker) => inspectBuildConfig(worker));
+    if (isRecord(res.raw) && typeof res.raw.rev === "number") {
+      res.raw = { ...res.raw, rev: rec.rev };
+    }
+    return res;
+  };
   host.registerRpcHandler("config", configHandler);
   host.registerRpcHandler("config_list", configHandler);
 

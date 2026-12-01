@@ -61,9 +61,9 @@ async function runOnSlot<T extends object>(
   rawTarget: string | undefined,
   fn: (worker: AnalyzerWorker) => Promise<T>,
 ): Promise<Record<string, unknown>> {
-  const pool = requirePool(host);
   const target = normalizeSlotName(rawTarget);
-  const rec = host.getSlotRecord(target);
+  const rec = host.requireLoadedSlot(target);
+  const pool = requirePool(host);
   return pool.runOnSlot(target, async (client) => {
     const worker = wrapBridgeClientAsAnalyzerWorker(client, rec, host.engineDir);
     const result = await fn(worker);
@@ -230,8 +230,10 @@ export function registerRebalanceRuneRpcHandlers(host: DaemonRpcHost): void {
   });
 
   host.registerRpcHandler("rune_rank", async (params) => {
-    const catalog = loadRuneInstillCatalog({ assetsDir: host.dataDir, env: host.getEnv() });
-    const report = await runOnSlot(host, readStr(params, "target"), (worker) =>
+    const target = readStr(params, "target");
+    host.requireLoadedSlot(target);
+    const catalog = loadRuneInstillCatalog({ assetsDir: host.assetsDir, env: host.getEnv() });
+    const report = await runOnSlot(host, target, (worker) =>
       evaluateRunesLive(worker, {
         catalog,
         slot: readStr(params, "slot"),
@@ -249,8 +251,10 @@ export function registerRebalanceRuneRpcHandlers(host: DaemonRpcHost): void {
   });
 
   host.registerRpcHandler("rank_instill", async (params) => {
-    const catalog = loadRuneInstillCatalog({ assetsDir: host.dataDir, env: host.getEnv() });
-    const report = await runOnSlot(host, readStr(params, "target"), (worker) =>
+    const target = readStr(params, "target");
+    host.requireLoadedSlot(target);
+    const catalog = loadRuneInstillCatalog({ assetsDir: host.assetsDir, env: host.getEnv() });
+    const report = await runOnSlot(host, target, (worker) =>
       evaluateInstillsLive(worker, {
         catalog,
         metric: readStr(params, "metric") ?? "CombinedDPS",
@@ -263,11 +267,13 @@ export function registerRebalanceRuneRpcHandlers(host: DaemonRpcHost): void {
   });
 
   host.registerRpcHandler("fix_gaps", async (params) => {
+    const target = readStr(params, "target");
+    host.requireLoadedSlot(target);
     const overcapTarget = readNum(params, "overcap") ?? 20;
     const chaosTarget = readNum(params, "chaos_target") ?? 0;
-    const catalog = loadRuneInstillCatalog({ assetsDir: host.dataDir, env: host.getEnv() });
+    const catalog = loadRuneInstillCatalog({ assetsDir: host.assetsDir, env: host.getEnv() });
 
-    return runOnSlot(host, readStr(params, "target"), async (worker) => {
+    return runOnSlot(host, target, async (worker) => {
       const summary = await buildSummary(worker);
       const equipped = await inspectEquippedItems(worker, { includeRaw: true });
       const snap = buildStatSnapshotFromLiveSummary(summary);
@@ -292,10 +298,12 @@ export function registerRebalanceRuneRpcHandlers(host: DaemonRpcHost): void {
   });
 
   host.registerRpcHandler("spirit", async (params) => {
+    const target = readStr(params, "target");
+    host.requireLoadedSlot(target);
     const metric = readStr(params, "metric") ?? "CombinedDPS";
-    const catalog = loadRuneInstillCatalog({ assetsDir: host.dataDir, env: host.getEnv() });
+    const catalog = loadRuneInstillCatalog({ assetsDir: host.assetsDir, env: host.getEnv() });
 
-    return runOnSlot(host, readStr(params, "target"), async (worker) => {
+    return runOnSlot(host, target, async (worker) => {
       const summary = await buildSummary(worker);
       const skills = await inspectSkillGroups(worker).catch(() => null);
       const snap = buildStatSnapshotFromLiveSummary(summary);
@@ -321,6 +329,8 @@ export function registerRebalanceRuneRpcHandlers(host: DaemonRpcHost): void {
   });
 
   host.registerRpcHandler("craft_for_slot", async (params) => {
+    const target = readStr(params, "target");
+    host.requireLoadedSlot(target);
     const slot = readStr(params, "slot");
     const budgetEx = readNum(params, "budgetEx");
     if (slot === undefined || budgetEx === undefined) {
@@ -332,11 +342,11 @@ export function registerRebalanceRuneRpcHandlers(host: DaemonRpcHost): void {
       );
     }
     const candidates = parseCandidateBundles(params.candidates);
-    const engine = loadCraftEngine({ assetsDir: host.dataDir, env: host.getEnv() });
+    const engine = loadCraftEngine({ assetsDir: host.assetsDir, env: host.getEnv() });
     const rawRealm = readStr(params, "realm");
     const realm = rawRealm === "tw" || rawRealm === "cn" ? rawRealm : "intl";
 
-    return runOnSlot(host, readStr(params, "target"), (worker) =>
+    return runOnSlot(host, target, (worker) =>
       optimizeCraftForSlot({
         slot,
         budgetEx,

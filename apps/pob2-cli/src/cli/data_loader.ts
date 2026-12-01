@@ -17,12 +17,21 @@ import {
   type WaystoneBricksDoc,
 } from "@pob4agents/solvers";
 
+import {
+  getModuleAnchorDir,
+  resolveEffectiveAssetsDir,
+  resolvePackagedRelicPoolPath,
+  resolvePackagedTrade2MetaDir,
+  resolvePackagedWaystoneBricksPath,
+} from "./ssot_assets.js";
+
 export interface DataLoadOptions {
   readonly assetsDir?: string | undefined;
   readonly metaDir?: string | undefined;
   readonly bricksPath?: string | undefined;
   readonly cwd?: string | undefined;
   readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
+  readonly execPath?: string | undefined;
 }
 
 const craftEngineCache = new Map<string, ModPoolEngine>();
@@ -55,7 +64,7 @@ function readOptionalJson(filePath: string): unknown {
 
 export function loadCraftEngine(options: DataLoadOptions = {}): ModPoolEngine {
   const assets = locatePoe2Assets({
-    assetsDir: options.assetsDir,
+    assetsDir: resolveEffectiveAssetsDir(options),
     startDir: options.cwd,
     env: options.env,
   });
@@ -83,7 +92,7 @@ export function loadCraftEngine(options: DataLoadOptions = {}): ModPoolEngine {
 
 export function loadRuneInstillCatalog(options: DataLoadOptions = {}): RuneInstillCatalog {
   const assets = locatePoe2Assets({
-    assetsDir: options.assetsDir,
+    assetsDir: resolveEffectiveAssetsDir(options),
     startDir: options.cwd,
     env: options.env,
   });
@@ -110,6 +119,18 @@ export function loadRuneInstillCatalog(options: DataLoadOptions = {}): RuneInsti
   return parsed.value;
 }
 
+function buildSearchAnchors(cwd?: string | undefined): string[] {
+  const anchors: string[] = [];
+  if (cwd !== undefined && cwd.trim().length > 0) {
+    anchors.push(path.resolve(cwd));
+  }
+  const modDir = getModuleAnchorDir();
+  if (modDir !== undefined) {
+    anchors.push(modDir);
+  }
+  return anchors;
+}
+
 export function resolveTrade2MetaDir(options: DataLoadOptions = {}): string {
   const env = options.env ?? process.env;
   const explicit = options.metaDir?.trim() || env.POB2_META_FIXTURE_DIR?.trim();
@@ -122,14 +143,19 @@ export function resolveTrade2MetaDir(options: DataLoadOptions = {}): string {
         `Trade2 metadata directory missing intl_stats.json: ${resolved}`,
         {
           exitCode: EXIT_CODES.ENGINE_UNAVAILABLE,
-          hint: "Set POB2_META_FIXTURE_DIR to a directory containing {intl,tw,cn}_{leagues,items,stats}.json.",
+          hint: "Ensure the bundled 'assets/ssot/trade2_meta/' directory is intact alongside pob2, or set POB2_META_FIXTURE_DIR.",
         },
       );
     }
     return resolved;
   }
 
-  const anchors = options.cwd !== undefined ? [path.resolve(options.cwd)] : [];
+  const packagedMeta = resolvePackagedTrade2MetaDir(options);
+  if (packagedMeta !== undefined) {
+    return packagedMeta;
+  }
+
+  const anchors = buildSearchAnchors(options.cwd);
   const marker = path.join("tools", "data-pipeline", "fixtures", "trade2_meta", "intl_stats.json");
   const repoRoot = findUpDir(marker, anchors);
   if (repoRoot !== undefined) {
@@ -142,7 +168,7 @@ export function resolveTrade2MetaDir(options: DataLoadOptions = {}): string {
     "Could not locate Trade2 offline metadata fixtures ({intl,tw,cn}_{leagues,items,stats}.json).",
     {
       exitCode: EXIT_CODES.ENGINE_UNAVAILABLE,
-      hint: "Set POB2_META_FIXTURE_DIR or run from the monorepo checkout.",
+      hint: "Ensure the bundled 'assets/ssot/trade2_meta/' directory is present alongside pob2, or set POB2_META_FIXTURE_DIR.",
     },
   );
 }
@@ -189,17 +215,20 @@ export function loadWaystoneBricks(options: DataLoadOptions = {}): WaystoneBrick
   if (explicit !== undefined && explicit.length > 0) {
     filePath = path.resolve(options.cwd ?? process.cwd(), explicit);
   } else {
-    const anchors = options.cwd !== undefined ? [path.resolve(options.cwd)] : [];
-    const marker = path.join(
-      "tools",
-      "golden-parity",
-      "fixtures",
-      "builds",
-      "waystone_bricks.json",
-    );
-    const repoRoot = findUpDir(marker, anchors);
-    if (repoRoot !== undefined) {
-      filePath = path.join(repoRoot, marker);
+    filePath = resolvePackagedWaystoneBricksPath(options);
+    if (filePath === undefined) {
+      const anchors = buildSearchAnchors(options.cwd);
+      const marker = path.join(
+        "tools",
+        "golden-parity",
+        "fixtures",
+        "builds",
+        "waystone_bricks.json",
+      );
+      const repoRoot = findUpDir(marker, anchors);
+      if (repoRoot !== undefined) {
+        filePath = path.join(repoRoot, marker);
+      }
     }
   }
 
@@ -207,10 +236,10 @@ export function loadWaystoneBricks(options: DataLoadOptions = {}): WaystoneBrick
     throw new AppError(
       "POE2-ASSET-NOT-FOUND",
       "AssetMissing",
-      "Could not locate waystone_bricks.json fixture.",
+      "Could not locate waystone_bricks.json asset.",
       {
         exitCode: EXIT_CODES.ENGINE_UNAVAILABLE,
-        hint: "Pass --bricks-file <path> or run from the monorepo checkout.",
+        hint: "Pass --bricks-file <path>, set POB2_WAYSTONE_BRICKS_PATH, or ensure bundled 'assets/ssot/builds/waystone_bricks.json' is present alongside pob2.",
       },
     );
   }
@@ -230,17 +259,20 @@ export function loadRelicPoolDoc(
   if (poolPath !== undefined && poolPath.trim().length > 0) {
     filePath = path.resolve(options.cwd ?? process.cwd(), poolPath.trim());
   } else {
-    const anchors = options.cwd !== undefined ? [path.resolve(options.cwd)] : [];
-    const marker = path.join(
-      "tools",
-      "golden-parity",
-      "fixtures",
-      "workloads",
-      "relic_pool_45.json",
-    );
-    const repoRoot = findUpDir(marker, anchors);
-    if (repoRoot !== undefined) {
-      filePath = path.join(repoRoot, marker);
+    filePath = resolvePackagedRelicPoolPath(options);
+    if (filePath === undefined) {
+      const anchors = buildSearchAnchors(options.cwd);
+      const marker = path.join(
+        "tools",
+        "golden-parity",
+        "fixtures",
+        "workloads",
+        "relic_pool_45.json",
+      );
+      const repoRoot = findUpDir(marker, anchors);
+      if (repoRoot !== undefined) {
+        filePath = path.join(repoRoot, marker);
+      }
     }
   }
 
@@ -251,7 +283,7 @@ export function loadRelicPoolDoc(
       `Relic pool file not found${filePath ? `: ${filePath}` : "."}`,
       {
         exitCode: EXIT_CODES.INVALID_ARGS,
-        hint: "Pass --pool <path-to-relic-pool.json> or run from the monorepo checkout.",
+        hint: "Pass --pool <path-to-relic-pool.json> or ensure bundled 'assets/ssot/workloads/relic_pool_45.json' is present alongside pob2.",
       },
     );
   }

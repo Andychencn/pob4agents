@@ -4,6 +4,7 @@ import { bootstrapEngine, checkAndApplyUpdates, OK_STATES } from "@pob4agents/up
 import { getDaemonStatus, runDaemonUntilStopped, stopDaemon } from "../../daemon/index.js";
 import { parseIntFlag, parseSubFlags } from "../args.js";
 import { emitCommandOutput } from "../output.js";
+import { assertPackagedAssetsHealth } from "../ssot_assets.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
 
 async function handleBootstrapCommand(ctx: CliCommandContext): Promise<number> {
@@ -23,6 +24,14 @@ async function handleBootstrapCommand(ctx: CliCommandContext): Promise<number> {
       { exitCode: EXIT_CODES.INVALID_ARGS },
     );
   }
+
+  const assetsHealth = assertPackagedAssetsHealth({
+    assetsDir: ctx.options.assetsDir,
+    metaDir: ctx.options.metaDir,
+    bricksPath: ctx.options.bricksPath,
+    cwd: ctx.cwd,
+    env: ctx.env,
+  });
 
   const fromDirRaw = parsed.strings.get("--from-dir");
   const targetDirRaw = parsed.strings.get("--target-dir");
@@ -48,8 +57,16 @@ async function handleBootstrapCommand(ctx: CliCommandContext): Promise<number> {
     );
   }
 
-  const md = `PoB2 engine bootstrap: state=${snap.state} engineDir=${snap.engineDir}`;
-  return emitCommandOutput(ctx, { ...snap }, md);
+  const md = `PoB2 engine bootstrap: state=${snap.state} engineDir=${snap.engineDir} ssotAssetsReady=${String(assetsHealth.ssotAssetsReady)}`;
+  return emitCommandOutput(
+    ctx,
+    {
+      ...snap,
+      ssotAssetsReady: assetsHealth.ssotAssetsReady,
+      assetsHealth,
+    },
+    md,
+  );
 }
 
 async function handleUpdateCommand(ctx: CliCommandContext): Promise<number> {
@@ -133,7 +150,11 @@ async function handleStatusCommand(ctx: CliCommandContext): Promise<number> {
     `- Engine dir: ${String(statusPayload.engineDir ?? "")}`,
     `- Win Lua Host: ${String(statusPayload.winLuaHost ?? false)}`,
   ].join("\n");
-  return emitCommandOutput(ctx, statusPayload, md);
+  emitCommandOutput(ctx, statusPayload, md);
+  if (noStart && statusPayload.alive !== true) {
+    return EXIT_CODES.ENGINE_UNAVAILABLE;
+  }
+  return EXIT_CODES.OK;
 }
 
 async function handleStopCommand(ctx: CliCommandContext): Promise<number> {

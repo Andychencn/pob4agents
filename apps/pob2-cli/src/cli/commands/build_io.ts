@@ -37,17 +37,38 @@ function formatLoadMarkdown(res: Readonly<Record<string, unknown>>, target: stri
   const lines: string[] = [
     `Loaded PoE2 build into slot \`${target}\` (${srcKind}): ${cls} / ${asc} Lv${lvl}`,
   ];
+  const seen = new Set<string>();
+  const pushWarn = (prefix: string, raw: unknown): void => {
+    if (typeof raw !== "string") {
+      return;
+    }
+    const text = raw.trim();
+    if (text.length === 0 || seen.has(text)) {
+      return;
+    }
+    seen.add(text);
+    lines.push(prefix.length > 0 ? `- ${prefix} ${text}` : `- ${text}`);
+  };
   const fixups = Array.isArray(res.fixupWarnings) ? res.fixupWarnings : [];
   for (const w of fixups) {
-    if (typeof w === "string" && w.length > 0) {
-      lines.push(`- ${w}`);
-    }
+    pushWarn("", w);
   }
   const impWarns = Array.isArray(res.importWarnings) ? res.importWarnings : [];
   for (const w of impWarns) {
-    if (typeof w === "string" && w.length > 0) {
-      lines.push(`- [import] ${w}`);
-    }
+    pushWarn("[import]", w);
+  }
+  const merged = Array.isArray(res.warnings) ? res.warnings : [];
+  for (const w of merged) {
+    pushWarn("", w);
+  }
+  if (
+    typeof res.disconnectedNodesDropped === "number" &&
+    res.disconnectedNodesDropped > 0 &&
+    !lines.some((ln) => ln.includes("[tree-disconnected]"))
+  ) {
+    lines.push(
+      `- [tree-disconnected] ${res.disconnectedNodesDropped} passive node(s) dropped on load.`,
+    );
   }
   const notes = isRecord(res.notes) ? res.notes : {};
   if (notes.hasNotes === true) {

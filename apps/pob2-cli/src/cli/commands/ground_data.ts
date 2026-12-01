@@ -4,6 +4,7 @@ import { type DataQueryKind, groundQuery, queryGameData } from "@pob4agents/impo
 import { resolveEngineRoot } from "@pob4agents/updater";
 import { parseIntFlag, parseSubFlags } from "../args.js";
 import { emitCommandOutput } from "../output.js";
+import { resolveEffectiveAssetsDir } from "../ssot_assets.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
 import { parseTrade2RealmFlag } from "./trade_helpers.js";
 
@@ -49,8 +50,14 @@ function handleGroundCommand(ctx: CliCommandContext): number {
   const category = parsed.strings.get("--category");
   const patch = parsed.strings.get("--patch");
 
-  const res = groundQuery(query, {
+  const effectiveAssetsDir = resolveEffectiveAssetsDir({
     assetsDir: ctx.options.assetsDir,
+    cwd: ctx.cwd,
+    env: ctx.env,
+  });
+
+  const res = groundQuery(query, {
+    assetsDir: effectiveAssetsDir,
     category,
     limit,
     patch,
@@ -115,8 +122,14 @@ function handleDataGroup(ctx: CliCommandContext): number {
       ? path.resolve(ctx.cwd, engineDirRaw)
       : resolveEngineRoot(ctx.runtimeDir, { env: ctx.env, platform: ctx.options.platform });
 
-  const res = queryGameData(rawKind, query, {
+  const effectiveAssetsDir = resolveEffectiveAssetsDir({
     assetsDir: ctx.options.assetsDir,
+    cwd: ctx.cwd,
+    env: ctx.env,
+  });
+
+  const res = queryGameData(rawKind, query, {
+    assetsDir: effectiveAssetsDir,
     engineDir,
     ...(spectresRaw !== undefined ? { spectresLuaPath: path.resolve(ctx.cwd, spectresRaw) } : {}),
     realm,

@@ -250,10 +250,11 @@ export async function runCraftForSlotCommand(
     );
   }
 
+  const explicitTarget = parsed.strings.get("--target");
   // Prefer live daemon gradient optimization when a daemon is already running and online/build loaded.
   if (!ctx.flags.offline && readDaemonState(ctx.runtimeDir) !== null) {
     try {
-      const target = normalizeSlotName(parsed.strings.get("--target"));
+      const target = normalizeSlotName(explicitTarget);
       const liveRes = await callDaemon(
         "craft_for_slot",
         {
@@ -278,7 +279,14 @@ export async function runCraftForSlotCommand(
         liveRes,
         `### PoE2 Craft For-Slot M3 (#18) — ${canonSlot} (live daemon)`,
       );
-    } catch {
+    } catch (err) {
+      if (
+        explicitTarget !== undefined &&
+        err instanceof AppError &&
+        (String(err.code) === "POE2-NO-BUILD" || err.details?.hasLoadedBuild === false)
+      ) {
+        throw err;
+      }
       // Fall through gracefully to offline/pricer optimization.
     }
   }

@@ -1,0 +1,418 @@
+const TREE_BLOCK_RE = /<\s*Tree\b([^>]*)>([\s\S]*?)<\s*\/\s*Tree\s*>/i;
+const ACTIVE_SPEC_RE = /\bactiveSpec\s*=\s*["'](\d+)["']/i;
+const SPEC_TAG_RE = /<\s*Spec\b([^>]*)(?:\/>|>)/gi;
+const NODES_ATTR_RE = /\bnodes\s*=\s*["']([^"']*)["']/i;
+const ITEMS_BLOCK_RE = /<\s*Items\b[^>]*>([\s\S]*?)<\s*\/\s*Items\s*>/i;
+const SLOT_TAG_RE = /<\s*Slot\b([^>]*)\/?>/gi;
+const ITEM_BLOCK_RE = /<\s*Item\b([^>]*)>([\s\S]*?)<\s*\/\s*Item\s*>/gi;
+const ATTR_NAME_RE = /\bname\s*=\s*["']([^"']*)["']/i;
+const ATTR_ITEM_ID_RE = /\bitemId\s*=\s*["'](\d+)["']/i;
+const ATTR_ID_RE = /\bid\s*=\s*["'](\d+)["']/i;
+const BONDED_LINE_RE = /(?:^|\})Bonded:\s*/i;
+const IMPLICITS_HDR_RE = /^Implicits:\s*(\d+)\s*$/i;
+
+export interface TreeDisconnectedFixup {
+  readonly disconnectedNodesDropped: number;
+  readonly requestedNodeCount: number;
+  readonly loadedNodeCount: number;
+  readonly droppedNodeIds: readonly number[];
+  readonly warning: string;
+  readonly fixup: Readonly<Record<string, unknown>>;
+}
+
+export interface BondedNonShamanFixup {
+  readonly warning: string;
+  readonly fixup: Readonly<Record<string, unknown>>;
+}
+
+function unescapeXmlEntities(raw: string): string {
+  return raw
+    .replaceAll("&apos;", "'")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&amp;", "&");
+}
+
+/**
+ * Extract integer passive node IDs from the active `<Spec nodes="..."/>` in PoB2 XML.
+ */
+export function extractActiveSpecNodeIds(xmlText: string): Set<number> {
+  const out = new Set<number>();
+  if (xmlText.length === 0 || !/<Spec\b/i.test(xmlText)) {
+    return out;
+  }
+
+  let nodesAttr = "";
+  const treeMatch = TREE_BLOCK_RE.exec(xmlText);
+  if (treeMatch !== null) {
+    const treeAttrs = treeMatch[1] ?? "";
+    const treeBody = treeMatch[2] ?? "";
+    const activeRaw = ACTIVE_SPEC_RE.exec(treeAttrs)?.[1];
+    const activeIdx = activeRaw !== undefined ? Number.parseInt(activeRaw, 10) : 1;
+    const specAttrsList: string[] = [];
+    SPEC_TAG_RE.lastIndex = 0;
+    let m = SPEC_TAG_RE.exec(treeBody);
+    while (m !== null) {
+      specAttrsList.push(m[1] ?? "");
+      m = SPEC_TAG_RE.exec(treeBody);
+    }
+    if (specAttrsList.length > 0) {
+      const chosen =
+        Number.isInteger(activeIdx) && activeIdx >= 1 && activeIdx <= specAttrsList.length
+          ? specAttrsList[activeIdx - 1]
+          : specAttrsList[0];
+      nodesAttr = NODES_ATTR_RE.exec(chosen ?? "")?.[1] ?? "";
+    }
+  }
+
+  if (nodesAttr.length === 0) {
+    SPEC_TAG_RE.lastIndex = 0;
+    const fallback = SPEC_TAG_RE.exec(xmlText);
+    if (fallback !== null) {
+      nodesAttr = NODES_ATTR_RE.exec(fallback[1] ?? "")?.[1] ?? "";
+    }
+  }
+
+  for (const tok of nodesAttr.match(/\d+/g) ?? []) {
+    const parsed = Number.parseInt(tok, 10);
+    if (Number.isFinite(parsed)) {
+      out.add(parsed);
+    }
+  }
+  return out;
+}
+
+export function computeTreeDisconnectedFixup(
+  requestedNodes: ReadonlySet<number>,
+  allocatedNodes: readonly number[],
+): TreeDisconnectedFixup | null {
+  if (requestedNodes.size === 0) {
+    return null;
+  }
+  const loadedSet = new Set<number>();
+  for (const n of allocatedNodes) {
+    if (typeof n === "number" && Number.isFinite(n)) {
+      loadedSet.add(Math.trunc(n));
+    }
+  }
+  const dropped: number[] = [];
+  for (const id of requestedNodes) {
+    if (!loadedSet.has(id)) {
+      dropped.push(id);
+    }
+  }
+  if (dropped.length === 0) {
+    return null;
+  }
+  dropped.sort((a, b) => a - b);
+  const droppedSlice = dropped.slice(0, 20);
+  const warning =
+    `[tree-disconnected] ${dropped.length} passive node(s) from input XML were dropped on load ` +
+    `(${requestedNodes.size} requested -> ${loadedSet.size} allocated; disconnected from class start ` +
+    "or invalid for active treeVersion).";
+  return {
+    disconnectedNodesDropped: dropped.length,
+    requestedNodeCount: requestedNodes.size,
+    loadedNodeCount: loadedSet.size,
+    droppedNodeIds: droppedSlice,
+    warning,
+    fixup: {
+      issue: "tree_disconnected",
+      kind: "disconnected_passive_nodes_dropped",
+      disconnectedNodesDropped: dropped.length,
+      requestedNodeCount: requestedNodes.size,
+      loadedNodeCount: loadedSet.size,
+      droppedNodeIds: droppedSlice,
+    },
+  };
+}
+
+function stripBondedLinesFromRaw(raw: string): {
+  readonly cleaned: string;
+  readonly removed: readonly string[];
+} {
+  const lines = raw.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
+  const removed: string[] = [];
+  const outLines: string[] = [];
+  let implIdx: number | null = null;
+  let implCount: number | null = null;
+  let implRemoved = 0;
+  let seenAfterImpl = 0;
+
+  for (const ln of lines) {
+    const stripped = ln.trim();
+    const impMatch = IMPLICITS_HDR_RE.exec(stripped);
+    if (impMatch?.[1] !== undefined) {
+      implIdx = outLines.length;
+      implCount = Number.parseInt(impMatch[1], 10);
+      outLines.push(ln);
+      continue;
+    }
+    if (BONDED_LINE_RE.test(stripped)) {
+      removed.push(stripped);
+      if (implCount !== null && seenAfterImpl < implCount) {
+        implRemoved += 1;
+        seenAfterImpl += 1;
+      }
+      continue;
+    }
+    if (implCount !== null && seenAfterImpl < implCount && stripped.length > 0) {
+      seenAfterImpl += 1;
+    }
+    outLines.push(ln);
+  }
+
+  if (implIdx !== null && implCount !== null && implRemoved > 0) {
+    outLines[implIdx] = `Implicits: ${Math.max(0, implCount - implRemoved)}`;
+  }
+  return { cleaned: outLines.join("\n"), removed };
+}
+
+/**
+ * Scan `<Items>` in XML (from `save_xml` after PoB2 rune expansion or input XML) for inactive
+ * `Bonded:` rune modifiers on non-Shaman characters, matching Python `post_load_fixups.py`.
+ */
+export async function detectNonShamanBondedFromXml(
+  xmlText: string,
+  ascendClassName: string,
+  callBridge?: ((method: string, params?: Record<string, unknown>) => Promise<unknown>) | undefined,
+  autoFix = true,
+): Promise<BondedNonShamanFixup | null> {
+  const asc = ascendClassName.trim();
+  if (asc.toLowerCase() === "shaman") {
+    return null;
+  }
+  if (!xmlText.includes("Bonded:")) {
+    return null;
+  }
+
+  const itemsBlock = ITEMS_BLOCK_RE.exec(xmlText)?.[1];
+  if (itemsBlock === undefined || itemsBlock.length === 0) {
+    return null;
+  }
+
+  const equippedSlotById = new Map<number, string>();
+  SLOT_TAG_RE.lastIndex = 0;
+  let slotMatch = SLOT_TAG_RE.exec(itemsBlock);
+  while (slotMatch !== null) {
+    const attrs = slotMatch[1] ?? "";
+    const sname = ATTR_NAME_RE.exec(attrs)?.[1]?.trim() ?? "";
+    const rawItemId = ATTR_ITEM_ID_RE.exec(attrs)?.[1];
+    const itemId = rawItemId !== undefined ? Number.parseInt(rawItemId, 10) : 0;
+    if (sname.length > 0 && itemId > 0 && !equippedSlotById.has(itemId)) {
+      equippedSlotById.set(itemId, sname);
+    }
+    slotMatch = SLOT_TAG_RE.exec(itemsBlock);
+  }
+
+  const affected: Record<string, unknown>[] = [];
+  const strippedSlots: string[] = [];
+
+  ITEM_BLOCK_RE.lastIndex = 0;
+  let itemMatch = ITEM_BLOCK_RE.exec(itemsBlock);
+  while (itemMatch !== null) {
+    const attrs = itemMatch[1] ?? "";
+    const rawId = ATTR_ID_RE.exec(attrs)?.[1];
+    const itemId = rawId !== undefined ? Number.parseInt(rawId, 10) : 0;
+    const slotName = equippedSlotById.get(itemId);
+    const body = unescapeXmlEntities((itemMatch[2] ?? "").trim());
+    itemMatch = ITEM_BLOCK_RE.exec(itemsBlock);
+
+    if (slotName === undefined || !body.includes("Bonded:")) {
+      continue;
+    }
+    const { cleaned, removed } = stripBondedLinesFromRaw(body);
+    if (removed.length === 0) {
+      continue;
+    }
+    const hasRuneHeader = body.split(/\r?\n/).some((ln) => ln.trim().startsWith("Rune:"));
+    let sanitized = false;
+    if (autoFix && !hasRuneHeader && callBridge !== undefined) {
+      try {
+        await callBridge("add_item", { raw: cleaned, slotName });
+        sanitized = true;
+        strippedSlots.push(slotName);
+      } catch {
+        sanitized = false;
+      }
+    }
+    affected.push({
+      slot: slotName,
+      itemId,
+      bondedLines: removed,
+      hasRuneHeader,
+      stripped: sanitized,
+      gatedByEngine: hasRuneHeader && !sanitized,
+    });
+  }
+
+  if (affected.length === 0) {
+    return null;
+  }
+
+  const suffix =
+    strippedSlots.length > 0
+      ? `; stripped explicit lines on [${strippedSlots.join(", ")}]`
+      : " (gated off by engine)";
+  const warning =
+    `[bonded-non-shaman] Non-Shaman build (${asc || "None"}) has inactive 'Bonded:' rune line(s) on ` +
+    `${affected.length} equipped item(s) — Bonded modifiers require Shaman's 'Wisdom of the Maji' ` +
+    `(CanUseBondedModifiers)${suffix}.`;
+
+  return {
+    warning,
+    fixup: {
+      issue: "non_shaman_bonded_runes",
+      kind: "inactive_bonded_rune_lines",
+      ascendClassName: asc || "None",
+      affectedItems: affected,
+      strippedSlots,
+    },
+  };
+}
+
+export function mergeUniqueWarnings(...lists: ReadonlyArray<readonly string[]>): string[] {
+  const out: string[] = [];
+  const seenExact = new Set<string>();
+  let hasTreeDisconnected = false;
+  let hasBondedNonShaman = false;
+
+  for (const list of lists) {
+    for (const raw of list) {
+      const w = raw.trim();
+      if (w.length === 0 || seenExact.has(w)) {
+        continue;
+      }
+      if (w.includes("[tree-disconnected]")) {
+        if (hasTreeDisconnected) {
+          continue;
+        }
+        hasTreeDisconnected = true;
+      }
+      if (w.includes("[bonded-non-shaman]")) {
+        if (hasBondedNonShaman) {
+          continue;
+        }
+        hasBondedNonShaman = true;
+      }
+      seenExact.add(w);
+      out.push(w);
+    }
+  }
+  return out;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function readNumArray(raw: unknown): number[] | null {
+  if (!Array.isArray(raw)) {
+    return null;
+  }
+  const out: number[] = [];
+  for (const item of raw) {
+    if (typeof item === "number" && Number.isFinite(item)) {
+      out.push(Math.trunc(item));
+    }
+  }
+  return out;
+}
+
+export interface AugmentPostLoadFixupsResult {
+  readonly fixupWarnings: readonly string[];
+  readonly postLoadFixups: readonly Readonly<Record<string, unknown>>[];
+  readonly treeDisconnected: TreeDisconnectedFixup | null;
+}
+
+/**
+ * Supplement `applyPostLoadFixups()` with `[tree-disconnected]` and `save_xml`-backed
+ * `[bonded-non-shaman]` detection without duplicating warnings if already emitted.
+ */
+export async function augmentPostLoadFixups(options: {
+  readonly resolvedXml: string;
+  readonly ascendClassName: string;
+  readonly existingWarnings: readonly string[];
+  readonly existingFixups: readonly Readonly<Record<string, unknown>>[];
+  readonly callBridge?:
+    | ((method: string, params?: Record<string, unknown>) => Promise<Record<string, unknown>>)
+    | undefined;
+}): Promise<AugmentPostLoadFixupsResult> {
+  const warnings: string[] = [...options.existingWarnings];
+  const fixups: Readonly<Record<string, unknown>>[] = [...options.existingFixups];
+  let treeDisconnected: TreeDisconnectedFixup | null = null;
+
+  const hasTreeWarn = warnings.some((w) => w.includes("[tree-disconnected]"));
+  if (!hasTreeWarn && options.callBridge !== undefined) {
+    const requestedNodes = extractActiveSpecNodeIds(options.resolvedXml);
+    if (requestedNodes.size > 0) {
+      const treeState = await options.callBridge("get_tree_state", {}).catch(() => null);
+      if (isPlainRecord(treeState)) {
+        const allocated = readNumArray(treeState.allocatedNodes);
+        if (allocated !== null) {
+          treeDisconnected = computeTreeDisconnectedFixup(requestedNodes, allocated);
+          if (treeDisconnected !== null) {
+            warnings.push(treeDisconnected.warning);
+            fixups.push(treeDisconnected.fixup);
+          }
+        }
+      }
+    }
+  }
+
+  const hasBondedWarn = warnings.some((w) => w.includes("[bonded-non-shaman]"));
+  if (!hasBondedWarn) {
+    let xmlForBonded = options.resolvedXml;
+    if (options.callBridge !== undefined) {
+      const saved = await options.callBridge("save_xml", {}).catch(() => null);
+      if (isPlainRecord(saved) && typeof saved.xml === "string" && saved.xml.includes("<")) {
+        xmlForBonded = saved.xml;
+      }
+    }
+    const bonded = await detectNonShamanBondedFromXml(
+      xmlForBonded,
+      options.ascendClassName,
+      options.callBridge,
+      options.callBridge !== undefined,
+    );
+    if (bonded !== null) {
+      warnings.push(bonded.warning);
+      fixups.push(bonded.fixup);
+    }
+  }
+
+  return {
+    fixupWarnings: mergeUniqueWarnings(warnings),
+    postLoadFixups: fixups,
+    treeDisconnected,
+  };
+}
+
+export function buildLoadFixupExtras(
+  augmented: AugmentPostLoadFixupsResult,
+  importResult: unknown,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (augmented.treeDisconnected !== null) {
+    out.disconnectedNodesDropped = augmented.treeDisconnected.disconnectedNodesDropped;
+    out.requestedNodeCount = augmented.treeDisconnected.requestedNodeCount;
+    out.loadedNodeCount = augmented.treeDisconnected.loadedNodeCount;
+    out.droppedNodeIds = augmented.treeDisconnected.droppedNodeIds;
+  }
+  if (isPlainRecord(importResult)) {
+    if (Array.isArray(importResult.droppedItems) && importResult.droppedItems.length > 0) {
+      out.droppedItems = importResult.droppedItems;
+    }
+    if (Array.isArray(importResult.engineWarnings) && importResult.engineWarnings.length > 0) {
+      out.engineWarnings = importResult.engineWarnings;
+    }
+    if (typeof importResult.mainOutputShield === "string" && importResult.mainOutputShield) {
+      out.mainOutputShield = importResult.mainOutputShield;
+    }
+  }
+  if (augmented.postLoadFixups.length > 0) {
+    out.postLoadFixups = augmented.postLoadFixups;
+  }
+  return out;
+}

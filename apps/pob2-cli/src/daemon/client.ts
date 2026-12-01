@@ -49,7 +49,10 @@ export function httpPostRpc(
       (res) => {
         const chunks: Buffer[] = [];
         res.on("data", (chunk: Buffer | string) => {
-          chunks.push(typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk);
+          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, "utf8"));
+        });
+        res.on("error", (err) => {
+          reject(err);
         });
         res.on("end", () => {
           const text = Buffer.concat(chunks).toString("utf8");
@@ -144,8 +147,20 @@ function unwrapRpcReply(reply: HttpRpcReply): Record<string, unknown> {
     : isRequestErr
       ? "InvalidArgs"
       : "DaemonError";
+  const hint = typeof reply.body.hint === "string" ? reply.body.hint : undefined;
+  const remediation =
+    typeof reply.body.remediation === "string" ? reply.body.remediation : undefined;
+  const equivalentCommand =
+    typeof reply.body.equivalentCommand === "string" ? reply.body.equivalentCommand : undefined;
+  const ruleId = typeof reply.body.ruleId === "string" ? reply.body.ruleId : undefined;
+  const details = isRecord(reply.body.details) ? reply.body.details : undefined;
   throw new AppError(code, category, msg, {
     exitCode: isRequestErr ? EXIT_CODES.INVALID_ARGS : EXIT_CODES.ENGINE_UNAVAILABLE,
+    ...(hint !== undefined ? { hint } : {}),
+    ...(remediation !== undefined ? { remediation } : {}),
+    ...(equivalentCommand !== undefined ? { equivalentCommand } : {}),
+    ...(ruleId !== undefined ? { ruleId } : {}),
+    ...(details !== undefined ? { details } : {}),
   });
 }
 

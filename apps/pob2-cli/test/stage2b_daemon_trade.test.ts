@@ -5,6 +5,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
+import { StringDecoder } from "node:string_decoder";
 import { describe, it } from "node:test";
 import { shareCodeToXml, xmlToShareCode } from "@pob4agents/core";
 import {
@@ -332,10 +333,11 @@ function createMockBridgeSpawner(): BridgeChildSpawner {
     const stderr = new PassThrough();
     let killed = false;
     let exitCode: number | null = null;
+    const decoder = new StringDecoder("utf8");
     let buf = "";
 
     stdin.on("data", (chunk: Buffer | string) => {
-      buf += typeof chunk === "string" ? chunk : chunk.toString("utf8");
+      buf += typeof chunk === "string" ? chunk : decoder.write(chunk);
       let idx = buf.indexOf("\n");
       while (idx >= 0) {
         const line = buf.slice(0, idx).trim();

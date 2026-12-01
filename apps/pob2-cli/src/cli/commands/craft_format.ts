@@ -23,6 +23,11 @@ export function serializeInspectionReport(rep: ItemInspectionReport): Record<str
     suffixes: rep.suffixes,
     implicits: rep.implicits,
     craftedModCount: rep.craftedModCount,
+    craftedSlot: {
+      count: rep.craftedModCount,
+      max: 1,
+      occupied: rep.craftedModCount >= 1,
+    },
     desecratedModCount: rep.desecratedModCount,
     fracturedCraftedLocked: rep.fracturedCraftedLocked,
     isLegal055: rep.isLegal055,

@@ -6,6 +6,7 @@ import { AppError, EXIT_CODES, GAME_ID } from "@pob4agents/core";
 import { findUpDir, isRunningAsSea } from "@pob4agents/lua-bridge";
 import { parseSubFlags } from "./args.js";
 import { emitCommandOutput } from "./output.js";
+import { assertPackagedAssetsHealth, type PackagedAssetsHealthReport } from "./ssot_assets.js";
 import type { CliCommandContext } from "./types.js";
 
 export const SKILL_ASSET_PREFIX = "skills/pob2/";
@@ -24,6 +25,7 @@ export interface SetupTargetReport {
   readonly scope: "workspace" | "global";
   readonly dir: string;
   readonly filesWritten: readonly string[];
+  readonly backedUpFiles: readonly string[];
   readonly status: "deployed";
 }
 
@@ -35,6 +37,9 @@ export interface SetupCommandPayload {
   readonly homeDir: string | null;
   readonly files: readonly string[];
   readonly targets: readonly SetupTargetReport[];
+  readonly backedUpFiles: readonly string[];
+  readonly ssotAssetsReady?: boolean | undefined;
+  readonly assetsHealth?: PackagedAssetsHealthReport | undefined;
 }
 
 function walkSkillDir(rootDir: string): SkillAssetEntry[] {
@@ -127,7 +132,7 @@ export function loadBundledSkillAssets(options?: {
     "Could not locate bundled PoE2 skills/pob2/SKILL.md assets.",
     {
       exitCode: EXIT_CODES.ENGINE_UNAVAILABLE,
-      hint: "Run from the monorepo checkout or from a packaged pob2 SEA binary.",
+      hint: "Ensure the packaged pob2 binary with bundled skills/pob2 assets is intact.",
     },
   );
 }
@@ -136,32 +141,58 @@ export interface DeploySkillsOptions {
   readonly workspaceDir?: string | undefined;
   readonly homeDir?: string | undefined;
   readonly globalOnly?: boolean | undefined;
+  readonly global?: boolean | undefined;
+  readonly all?: boolean | undefined;
   readonly workspaceOnly?: boolean | undefined;
   readonly sourceDir?: string | undefined;
   readonly cwd?: string | undefined;
+  readonly assetsHealth?: PackagedAssetsHealthReport | undefined;
 }
 
 export function deployBundledSkills(options: DeploySkillsOptions = {}): SetupCommandPayload {
   const globalOnly = options.globalOnly === true;
+  const includeGlobalFlag = options.global === true;
+  const allFlag = options.all === true;
   const workspaceOnly = options.workspaceOnly === true;
-  if (globalOnly && workspaceOnly) {
+
+  if (workspaceOnly && (globalOnly || includeGlobalFlag || allFlag)) {
     throw new AppError(
       "POE2-INVALID-ARGS",
       "InvalidArgs",
-      "Cannot combine '--global-only' and '--workspace-only'.",
+      "Cannot combine '--workspace-only' with '--global', '--global-only', or '--all'.",
       { exitCode: EXIT_CODES.INVALID_ARGS },
     );
   }
+  if (globalOnly && allFlag) {
+    throw new AppError(
+      "POE2-INVALID-ARGS",
+      "InvalidArgs",
+      "Cannot combine '--global-only' and '--all'.",
+      { exitCode: EXIT_CODES.INVALID_ARGS },
+    );
+  }
+
+  const hasExplicitWorkspace =
+    options.workspaceDir !== undefined && options.workspaceDir.trim().length > 0;
+  // Safe default: workspace-only unless --global, --global-only, or --all is explicitly passed.
+  const includeGlobal = globalOnly || includeGlobalFlag || allFlag;
+  const includeWorkspace = allFlag
+    ? true
+    : globalOnly
+      ? false
+      : includeGlobalFlag
+        ? hasExplicitWorkspace
+        : true;
 
   const bundle = loadBundledSkillAssets({
     sourceDir: options.sourceDir,
     cwd: options.cwd ?? options.workspaceDir,
   });
 
-  const resolvedWorkspace = globalOnly
-    ? null
-    : path.resolve(options.workspaceDir ?? options.cwd ?? process.cwd());
-  const resolvedHome = workspaceOnly ? null : path.resolve(options.homeDir ?? os.homedir());
+  const resolvedWorkspace = includeWorkspace
+    ? path.resolve(options.workspaceDir ?? options.cwd ?? process.cwd())
+    : null;
+  const resolvedHome = includeGlobal ? path.resolve(options.homeDir ?? os.homedir()) : null;
 
   const targetSpecs: Array<{ readonly scope: "workspace" | "global"; readonly dir: string }> = [];
   if (resolvedWorkspace !== null) {
@@ -178,11 +209,22 @@ export function deployBundledSkills(options: DeploySkillsOptions = {}): SetupCom
   }
 
   const targets: SetupTargetReport[] = [];
+  const allBackedUp: string[] = [];
   for (const spec of targetSpecs) {
     const written: string[] = [];
+    const targetBackups: string[] = [];
     for (const file of bundle.files) {
       const destPath = path.join(spec.dir, ...file.relPath.split("/"));
       fs.mkdirSync(path.dirname(destPath), { recursive: true });
+      if (spec.scope === "global" && fs.existsSync(destPath)) {
+        const existingContent = fs.readFileSync(destPath, "utf8");
+        if (existingContent !== file.content) {
+          const backupPath = `${destPath}.bak`;
+          fs.copyFileSync(destPath, backupPath);
+          targetBackups.push(backupPath);
+          allBackedUp.push(backupPath);
+        }
+      }
       fs.writeFileSync(destPath, file.content, "utf8");
       written.push(file.relPath);
     }
@@ -190,6 +232,7 @@ export function deployBundledSkills(options: DeploySkillsOptions = {}): SetupCom
       scope: spec.scope,
       dir: spec.dir,
       filesWritten: written,
+      backedUpFiles: targetBackups,
       status: "deployed",
     });
   }
@@ -202,17 +245,30 @@ export function deployBundledSkills(options: DeploySkillsOptions = {}): SetupCom
     homeDir: resolvedHome,
     files: bundle.files.map((f) => f.relPath),
     targets,
+    backedUpFiles: allBackedUp,
+    ...(options.assetsHealth !== undefined
+      ? {
+          ssotAssetsReady: options.assetsHealth.ssotAssetsReady,
+          assetsHealth: options.assetsHealth,
+        }
+      : {}),
   };
 }
 
 export function formatSetupMarkdown(payload: SetupCommandPayload): string {
   const lines: string[] = [
-    `### PoE2 Skill Setup Complete (source: ${payload.source})`,
+    `### PoE2 Skill Setup Complete (source: ${payload.source}, ssotAssetsReady=${String(payload.ssotAssetsReady ?? true)})`,
     `- Files deployed (${payload.files.length}): ${payload.files.join(", ")}`,
   ];
   for (const target of payload.targets) {
     lines.push(`- [${target.scope}] ${target.dir}`);
   }
+  if (payload.backedUpFiles.length > 0) {
+    lines.push(
+      `- Backed up differing global files (${payload.backedUpFiles.length}): ${payload.backedUpFiles.join(", ")}`,
+    );
+  }
+  lines.push("- Next step: run `pob2 bootstrap` if the PoB2 LuaJIT engine is not installed yet.");
   return lines.join("\n");
 }
 
@@ -220,7 +276,7 @@ export function handleSetupCommand(ctx: CliCommandContext): number {
   const parsed = parseSubFlags(
     ctx.subArgs,
     {
-      booleans: ["--global-only", "--workspace-only"],
+      booleans: ["--global-only", "--workspace-only", "--global", "--all"],
       strings: ["--workspace"],
     },
     "setup",
@@ -234,13 +290,24 @@ export function handleSetupCommand(ctx: CliCommandContext): number {
     );
   }
 
+  const assetsHealth = assertPackagedAssetsHealth({
+    assetsDir: ctx.options.assetsDir,
+    metaDir: ctx.options.metaDir,
+    bricksPath: ctx.options.bricksPath,
+    cwd: ctx.cwd,
+    env: ctx.env,
+  });
+
   const payload = deployBundledSkills({
     workspaceDir: parsed.strings.get("--workspace"),
     homeDir: ctx.options.homeDir,
     globalOnly: parsed.booleans.get("--global-only") === true,
+    global: parsed.booleans.get("--global") === true,
+    all: parsed.booleans.get("--all") === true,
     workspaceOnly: parsed.booleans.get("--workspace-only") === true,
     sourceDir: ctx.options.skillsSourceDir,
     cwd: ctx.cwd,
+    assetsHealth,
   });
 
   return emitCommandOutput(
@@ -251,6 +318,9 @@ export function handleSetupCommand(ctx: CliCommandContext): number {
       homeDir: payload.homeDir,
       files: payload.files,
       targets: payload.targets,
+      backedUpFiles: payload.backedUpFiles,
+      ssotAssetsReady: assetsHealth.ssotAssetsReady,
+      assetsHealth,
     },
     formatSetupMarkdown(payload),
   );
