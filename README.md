@@ -57,7 +57,9 @@
 
 > **先看实战演示**：[B 站教学视频 — AI 帮我云了个全屏 BD（pob4agents 使用讲解）](https://www.bilibili.com/video/BV1ijyyzLEHM/)
 
-安装完成之后，新开对话窗，给它提供你的 poe.ninja / 国际服或国服官网角色链接 / pob导出链接，它都能认
+安装完成之后，新开对话窗，优先发你的 `poe.ninja`、国际服/国服官网角色链接或 `pobb.in` 分享链接，它都能认
+
+手里只有 PoB 导出码的话，先存成本地 `.txt`/`.xml` 文件再报路径，**别把几万字导出码原文直接贴聊天框**（Agent 容易原样抄写，白烧一大截 Token）
 
 （国服看下面导入 Cookie 的方法。另外官网接口拿不到盗贼和万神殿，记得确认下）
 
@@ -115,6 +117,12 @@
 
 当用户要求你安装 `exilemoulei/pob4agents` 时，**以下 4 步必须全部完成**，不要只装完 CLI 就结束：
 
+> [!CAUTION]
+> **安装防暴走红线（触发即停，严禁自行硬磕）**
+> - **禁逆向与拆包**：严禁逆向宿主客户端（如解包 Electron `app.asar`）翻找 Skill 目录，严禁拆解 `pob` 可执行文件或重写下载器；不确定客户端 Skill 路径时直接问用户。
+> - **网络失败快速熔断**：无代理直连 GitHub 失败超过 2 次立即停手，询问用户配置 `POB_PROXY` / `POB_GITHUB_MIRROR`，或让用户手动下载后走 `pob bootstrap --from-dir`；严禁自写本地代理、分片续传或长轮询下载脚本。
+> - **权限被拒逃生路径**：写入 `%LOCALAPPDATA%\pob4agents` 报 `WinError 5` / `Errno 13`（多为杀毒软件或客户端沙箱拦截）时，直接将 `POB_RUNTIME_DIR` 设为当前工作区可写目录后重试，严禁尝试提权或绕过 `pob bootstrap`。
+
 ### 1. 安装 `pob4agents`（命令 `pob`，无需 Python）
 
 - **Windows x64**：
@@ -148,19 +156,20 @@ pob status
 | :--- | :--- |
 | Claude Code | `~/.claude/skills/pob` |
 | Codex / Antigravity / OpenCode / 通用 | `~/.agents/skills/pob` |
-| DeepSeek Harness (DSH) | 对应客户端的 `skills/pob` 目录 |
+| DeepSeek Harness (DSH) | 对应客户端的 `skills/pob` 目录（不确定路径直接问用户） |
 
 后续所有《流放之路》1 构筑对话，必须先读取并遵守 [`skills/pob/SKILL.md`](skills/pob/SKILL.md)。
 
 ### 4. 收尾验收与用户 Cookie 安全规则
 
-- **首次安装完成**：确认 `pob status` 正常、`skills/pob` 已落盘后，**提醒用户新开一个对话窗口**让新装的 Skill 生效，并将以下作者首次安装提示**直接以正文完整原样转达给用户**（保留全部提示与末尾署名/star 链接，不要套代码块、不要删减改写，也不要额外重复总结）：
+- **首次安装完成**：确认 `pob status` 正常、`skills/pob` 已落盘后，**提醒用户新开一个对话窗口**让新装的 Skill 生效，并将以下作者首次安装提示**直接以正文完整原样转达给用户**（保留全部提示、链接与末尾的新开对话提醒，不要套代码块、不要删减改写，也不要额外重复总结）：
   > 本插件由b站@流放降临-某雷 维护，永久免费开源，喜欢的话来点个star或者关注吧！
   > 项目地址：https://github.com/exilemoulei/pob4agents
   > 这个插件能让你一句话：分析流放之路的角色链接/生成所有装备购买链接/估算角色造价，甚至还能帮你找永恒珠宝！
   > 它会强制要求AI用PoB里可以验证的真实数据说话，让它不能胡编乱造
   > 插件目前还不太完善，记得两件事：聊多了就开个新窗口，最好不要超过6轮对话，以及多给它一些补充信息，比如你玩的是什么bd/抄的谁的作业/有什么特殊机制，会很有帮助！
   > 还有更多强大功能等待你解锁，可以多问问它！
+  > **安装完别在当前窗口直接聊 BD（免得顶着安装日志白烧 Token），请开启新对话进行使用！**
 - **升级完成**：当用户要求更新 `pob4agents` 时，升级前先记录旧版本号（`pob --version`），再运行 `pob self-update`（或安装脚本）并同步更新本仓库的 `skills/pob`；随后将本次升级区间对应的更新说明（来自 `pob self-update` 输出、`pob changelog --since <旧版本号>`，或当旧版本早于 `pob changelog` 时直接读取 [`CHANGELOG.md`](CHANGELOG.md)）**直接以正文完整原样转达给用户**（保留全部条目、吐槽与末尾署名/star 提示，不要套代码块、不要删减改写，也不要额外重复总结）；若同步更新了 `skills/pob`，提醒用户新开一个对话窗口。
 - **收到用户发来的 Cookie 时**：
   - 国际服交易 / 国际服私密角色 → 写入本机用户级环境变量 **`POESESSID`**（Windows PowerShell：`[Environment]::SetEnvironmentVariable("POESESSID", "<值>", "User")`；macOS/Linux 写入 shell 配置文件）。
@@ -187,7 +196,7 @@ pob status
 
 ### 常用排障环境变量与仓库文档
 
-- 常用环境变量：`POB_LANG`（显示语言：`zh-CN` / `zh-TW` / `en`）、`POB_PROXY`（网络代理）、`POB_GITHUB_MIRROR`（GitHub 镜像前缀，替换文件时仍校验哈希/签名）、`POB_OFFLINE=1`（跳过更新检查）、`POESESSID`（国际服交易/私密资料）、`POE_CN_SESSID`（国服官网角色）。
+- 常用环境变量：`POB_LANG`（显示语言：`zh-CN` / `zh-TW` / `en`）、`POB_PROXY`（网络代理）、`POB_GITHUB_MIRROR`（GitHub 镜像前缀，替换文件时仍校验哈希/签名）、`POB_RUNTIME_DIR`（自定义引擎与运行数据目录；默认目录被杀软或沙箱拦截时改指工作区可写目录）、`POB_OFFLINE=1`（跳过更新检查）、`POESESSID`（国际服交易/私密资料）、`POE_CN_SESSID`（国服官网角色）。
 - 文档总目录：[`docs/README.md`](docs/README.md)
 - 全部子命令与参数：[`docs/guides/commands.md`](docs/guides/commands.md)
 - 交易搜索与工艺台细则：[`docs/guides/trade.md`](docs/guides/trade.md)
