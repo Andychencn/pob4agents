@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 <#
 .SYNOPSIS
-    One-click installer and updater for pob24agents (standalone Windows x64 `pob2.exe` for Path of Exile 2).
+    One-click installer and updater for pob4agents2 (standalone Windows x64 `pob2.exe` for Path of Exile 2).
 
 .EXAMPLE
     irm https://raw.githubusercontent.com/exilemoulei/pob4agents/main/install-poe2.ps1 | iex
@@ -62,9 +62,9 @@ $ResolvedSource = Resolve-ReleaseSource $Source
 $ChannelManifestUrl = Get-ChannelManifestUrl $ResolvedSource
 if (-not $InstallDir) {
     if ($env:LOCALAPPDATA) {
-        $InstallDir = Join-Path $env:LOCALAPPDATA "pob24agents\bin"
+        $InstallDir = Join-Path $env:LOCALAPPDATA "pob4agents2\bin"
     } else {
-        $InstallDir = Join-Path (Join-Path $HOME ".pob24agents") "bin"
+        $InstallDir = Join-Path (Join-Path $HOME ".pob4agents2") "bin"
     }
 }
 
@@ -362,7 +362,7 @@ if ($SelfTest) {
 }
 
 if ([Environment]::Is64BitOperatingSystem -eq $false) {
-    throw "pob24agents standalone binary requires 64-bit Windows (x64)."
+    throw "pob4agents2 standalone binary requires 64-bit Windows (x64)."
 }
 
 if ($Version) {
@@ -383,7 +383,7 @@ if ($Tag -cnotmatch $TagPattern) {
 }
 
 $TagVersion = $Tag.Substring(6)
-$AssetName = "pob24agents-$TagVersion-windows-x64.zip"
+$AssetName = "pob4agents2-$TagVersion-windows-x64.zip"
 $ReleaseBase = Get-ReleaseBaseUrl $ResolvedSource $Tag
 $SumsUrl = Apply-Mirror "$ReleaseBase/SHA256SUMS.txt"
 
@@ -405,7 +405,7 @@ try {
 
     $sigText = Get-Content -LiteralPath $SigPath -Raw
     if (-not (Test-ReleaseSums ([System.IO.File]::ReadAllBytes($SumsPath)) $sigText)) {
-        throw "SHA256SUMS.txt of $Tag is not signed by a pob24agents release key; refusing to install."
+        throw "SHA256SUMS.txt of $Tag is not signed by a pob4agents2 release key; refusing to install."
     }
     Write-Host "Release signature verified (Ed25519)."
 

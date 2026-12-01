@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
-# Install or upgrade pob24agents (`pob2`, Path of Exile 2) on macOS or Linux.
+# Install or upgrade pob4agents2 (`pob2`, Path of Exile 2) on macOS or Linux.
 #   curl -fsSL https://raw.githubusercontent.com/exilemoulei/pob4agents/main/install-poe2.sh | bash
 # Discovers latest version via bucket/pob2.json (never /releases/latest or api.github.com).
 # Verifies Ed25519 signature + SHA256SUMS.txt; falls back to wheel/sdist if standalone does not run.
@@ -121,7 +121,7 @@ extract_pob2_version() { # version-output
 
 detect_existing_pob2_version() {
   local install_dir bin_dir cand ver_out extracted
-  install_dir="${POB2_INSTALL_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/pob24agents/bin}"
+  install_dir="${POB2_INSTALL_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/pob4agents2/bin}"
   bin_dir="${POB2_BIN_DIR:-$HOME/.local/bin}"
   for cand in "$install_dir/pob2" "$bin_dir/pob2" "$(command -v pob2 2>/dev/null || true)"; do
     if [ -n "$cand" ] && [ -x "$cand" ]; then
@@ -348,13 +348,13 @@ platform_tag() {
 }
 
 remove_old_python_installs() {
-  if command -v uv >/dev/null 2>&1 && uv tool list 2>/dev/null | grep -q "^pob24agents "; then
-    say "Removing the earlier uv tool install (pob24agents) ..."
-    uv tool uninstall pob24agents >/dev/null 2>&1 || true
+  if command -v uv >/dev/null 2>&1 && uv tool list 2>/dev/null | grep -q "^pob4agents2 "; then
+    say "Removing the earlier uv tool install (pob4agents2) ..."
+    uv tool uninstall pob4agents2 >/dev/null 2>&1 || true
   fi
-  if command -v pipx >/dev/null 2>&1 && pipx list --short 2>/dev/null | grep -q "^pob24agents "; then
-    say "Removing the earlier pipx install (pob24agents) ..."
-    pipx uninstall pob24agents >/dev/null 2>&1 || true
+  if command -v pipx >/dev/null 2>&1 && pipx list --short 2>/dev/null | grep -q "^pob4agents2 "; then
+    say "Removing the earlier pipx install (pob4agents2) ..."
+    pipx uninstall pob4agents2 >/dev/null 2>&1 || true
   fi
 }
 
@@ -365,7 +365,7 @@ restore_previous_build() {
 
 install_build() { # archive
   local install_dir bin_dir stage link version moved_link=0
-  install_dir="${POB2_INSTALL_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/pob24agents/bin}"
+  install_dir="${POB2_INSTALL_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/pob4agents2/bin}"
   bin_dir="${POB2_BIN_DIR:-$HOME/.local/bin}"
   stage="${install_dir}.new"
   rm -rf "$stage"
@@ -483,7 +483,7 @@ main() {
     fetch "$(github_url "$base/SHA256SUMS.txt.sig")" "$tmp/SHA256SUMS.txt.sig" "$METADATA_MAX_TIME" ||
       die "Could not download SHA256SUMS.txt.sig for $tag; refusing to install an unsigned PoE2 release."
     verify_sums_signature "$tmp/SHA256SUMS.txt" "$tmp/SHA256SUMS.txt.sig" "$backend" ||
-      die "SHA256SUMS.txt of $tag is not signed by a pob24agents release key; refusing to install."
+      die "SHA256SUMS.txt of $tag is not signed by a pob4agents2 release key; refusing to install."
     say "Release signature verified (Ed25519, $backend)."
   fi
 
@@ -497,13 +497,13 @@ main() {
   }
 
   if [ -z "${POB2_FROM_SOURCE:-}" ] && plat="$(platform_tag)"; then
-    name="pob24agents-$version-$plat.tar.gz"
+    name="pob4agents2-$version-$plat.tar.gz"
     if download_checked "$name"; then
       say "Downloaded $name (SHA-256 verified)."
       rc=0
       install_build "$tmp/$name" || rc=$?
       if [ "$rc" -eq 0 ]; then
-        installed_bin="${POB2_INSTALL_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/pob24agents/bin}/pob2"
+        installed_bin="${POB2_INSTALL_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/pob4agents2/bin}/pob2"
         say ""
         say "Next step, once: pob2 bootstrap   (uses POB2_GITHUB_MIRROR if set; or pass --proxy http://127.0.0.1:7890)"
         handle_post_install_changelog "$installed_bin" "$prev_version"
@@ -516,10 +516,10 @@ main() {
     fi
   fi
 
-  wheel="$(awk '$2 ~ /^(\*)?pob24agents-.*-py3-none-any\.whl$/ { sub(/^\*/, "", $2); print $2; exit }' "$tmp/SHA256SUMS.txt")"
+  wheel="$(awk '$2 ~ /^(\*)?pob4agents2-.*-py3-none-any\.whl$/ { sub(/^\*/, "", $2); print $2; exit }' "$tmp/SHA256SUMS.txt")"
   sdist=""
-  if [ -n "$(sum_of "pob24agents-$version.tar.gz")" ]; then
-    sdist="pob24agents-$version.tar.gz"
+  if [ -n "$(sum_of "pob4agents2-$version.tar.gz")" ]; then
+    sdist="pob4agents2-$version.tar.gz"
   fi
   if [ -n "$wheel" ]; then
     download_checked "$wheel"

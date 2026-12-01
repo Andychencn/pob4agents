@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Release tooling for ``pob24agents`` (PoE2): ``poe2-v*`` tags, archives, Ed25519 sums, and ``bucket/pob2.json``.
+"""Release tooling for ``pob4agents2`` (PoE2): ``poe2-v*`` tags, archives, Ed25519 sums, and ``bucket/pob2.json``.
 
 Pure-PoE2 release contracts:
   - Tags use ``poe2-v<version>`` (never bare ``v*``, preserving ``/releases/latest`` isolation).
   - Channel manifest lives at ``bucket/pob2.json`` (read by ``pob2_cli.updater.releases.latest_release_tag``).
-  - Standalone archives are ``pob24agents-<version>-<platform>.<ext>`` plus ``pob24agents-<platform>.<ext>``,
+  - Standalone archives are ``pob4agents2-<version>-<platform>.<ext>`` plus ``pob4agents2-<platform>.<ext>``,
     with ``pob2.exe`` (Windows) or ``pob2`` (macOS/Linux) at archive root.
-  - POSIX runtime tarballs are ``pob24agents-runtime-<version>-<platform>.tar.gz``.
+  - POSIX runtime tarballs are ``pob4agents2-runtime-<version>-<platform>.tar.gz``.
   - ``SHA256SUMS.txt`` is signed into ``SHA256SUMS.txt.sig`` (Ed25519) and verified via
     ``poe2/oracle/src/pob2_cli/updater/signature.py``.
 """
@@ -32,8 +32,8 @@ from types import ModuleType
 from typing import Any
 
 REPO_SLUG = "exilemoulei/pob4agents"
-PRODUCT = "pob24agents"
-DIST_NAME = "pob24agents"
+PRODUCT = "pob4agents2"
+DIST_NAME = "pob4agents2"
 TAG_PREFIX = "poe2-v"
 SCOOP_MANIFEST_REL = "bucket/pob2.json"
 SUMS_NAME = "SHA256SUMS.txt"
@@ -411,7 +411,7 @@ def build_scoop_manifest(version: str, sha256: str, base_data: dict[str, Any] | 
             "pre_uninstall": "if (Test-Path \"$dir\\pob2.exe\") { try { & \"$dir\\pob2.exe\" stop 2>$null | Out-Null } catch {} }",
             "notes": [
                 "Run `pob2 bootstrap` once to install the headless PoB2 slim engine.",
-                "Runtime state and managed engine live in %LOCALAPPDATA%\\pob24agents (override with POB2_RUNTIME_DIR).",
+                "Runtime state and managed engine live in %LOCALAPPDATA%\\pob4agents2 (override with POB2_RUNTIME_DIR).",
             ],
             "checkver": {
                 "url": f"https://raw.githubusercontent.com/{REPO_SLUG}/main/{SCOOP_MANIFEST_REL}",
@@ -469,7 +469,7 @@ Every asset is listed in `{SUMS_NAME}`, signed in `{SIG_NAME}` (Ed25519), and ta
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Pure-PoE2 release asset helpers for pob24agents")
+    parser = argparse.ArgumentParser(description="Pure-PoE2 release asset helpers for pob4agents2")
     sub = parser.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("pack-windows", help="zip dist/pob2 and write its alias")
     p.add_argument("--dist", type=Path, required=True)

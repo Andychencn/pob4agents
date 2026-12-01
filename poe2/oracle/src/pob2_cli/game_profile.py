@@ -3,8 +3,8 @@
 
 Strict isolation invariants:
   - Reads ONLY ``POB2_*`` environment variables (never ``POB_*``).
-  - Uses dedicated app data dirs (``%LOCALAPPDATA%/pob24agents`` on Windows,
-    ``$XDG_DATA_HOME/pob24agents`` or ``~/.local/share/pob24agents`` on POSIX,
+  - Uses dedicated app data dirs (``%LOCALAPPDATA%/pob4agents2`` on Windows,
+    ``$XDG_DATA_HOME/pob4agents2`` or ``~/.local/share/pob4agents2`` on POSIX,
     and ``poe2/oracle/.runtime`` in source checkouts) so ``pob`` and ``pob2`` never
     share state, ports, locks, or caches.
   - Stamps every daemon/CLI JSON envelope with ``"game": "poe2"`` and uses
@@ -26,12 +26,12 @@ _LOG = logging.getLogger(__name__)
 GAME_ID: str = "poe2"
 GAME_NAME: str = "Path of Exile 2"
 CLI_NAME: str = "pob2"
-PACKAGE_NAME: str = "pob24agents"
+PACKAGE_NAME: str = "pob4agents2"
 LICENSE_SPDX: str = "GPL-3.0-only"
 XML_ROOT_TAG: str = "PathOfBuilding2"
 ENGINE_SUBDIR: str = "PoE2"
 DATA_SUBDIR: str = "poe2"
-APP_DIR_NAME: str = "pob24agents"
+APP_DIR_NAME: str = "pob4agents2"
 
 # Daemon HTTP & lock isolation (distinct from PoE1 X-PoB-Token / daemon.json)
 TOKEN_HEADER: str = "X-PoB2-Token"
@@ -205,8 +205,8 @@ def resolve_runtime_dir(runtime_dir: Path | None = None) -> Path:
       4. Source checkout ``<repo>/poe2/oracle/.runtime`` (gitignored by ``.runtime/``;
          physically separate from PoE1 ``<repo>/.runtime``).
       5. OS user app data dir:
-         - Windows: ``%LOCALAPPDATA%/pob24agents`` (fallback ``~/.pob24agents``)
-         - POSIX: ``$XDG_DATA_HOME/pob24agents`` (fallback ``~/.local/share/pob24agents``)
+         - Windows: ``%LOCALAPPDATA%/pob4agents2`` (fallback ``~/.pob4agents2``)
+         - POSIX: ``$XDG_DATA_HOME/pob4agents2`` (fallback ``~/.local/share/pob4agents2``)
     """
     if runtime_dir is not None:
         return Path(runtime_dir)

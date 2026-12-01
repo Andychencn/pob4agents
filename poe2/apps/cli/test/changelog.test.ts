@@ -144,11 +144,11 @@ describe("@pob4agents/pob2-cli changelog and startup watermark", () => {
       const fakeHome = path.join(sandbox.rootDir, "user-home");
       assert.equal(
         resolveRuntimeDir({ LOCALAPPDATA: fakeLocalAppData }, "win32", fakeHome),
-        path.join(fakeLocalAppData, "pob24agents"),
+        path.join(fakeLocalAppData, "pob4agents2"),
       );
       assert.equal(
         resolveRuntimeDir({}, "linux", fakeHome),
-        path.join(fakeHome, ".local", "share", "pob24agents"),
+        path.join(fakeHome, ".local", "share", "pob4agents2"),
       );
     } finally {
       sandbox.cleanup();

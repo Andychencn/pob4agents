@@ -35,7 +35,7 @@ describe("@pob4agents/updater #TG-TS2 Guards (Permissions, 5s Precheck, Safe Pro
       Object.assign(new Error("EACCES: permission denied, mkdir"), { code: "EACCES", errno: -13 }),
       Object.assign(new Error("EPERM: operation not permitted"), { code: "EPERM" }),
       new Error("[WinError 5] Access is denied"),
-      new Error("[Errno 13] Permission denied: '/var/lib/pob24agents'"),
+      new Error("[Errno 13] Permission denied: '/var/lib/pob4agents2'"),
     ];
 
     for (const simErr of cases) {
@@ -212,7 +212,7 @@ describe("@pob4agents/updater #TG-TS2 Guards (Permissions, 5s Precheck, Safe Pro
     const spkiDer = publicKey.export({ format: "der", type: "spki" });
     const rawPub32 = spkiDer.subarray(spkiDer.length - 32);
     const keyB64 = rawPub32.toString("base64");
-    const sumsText = `${"a".repeat(64)}  pob24agents-0.2.0-windows-x64.zip\n`;
+    const sumsText = `${"a".repeat(64)}  pob4agents2-0.2.0-windows-x64.zip\n`;
     const signature = crypto.sign(null, Buffer.from(sumsText, "utf8"), privateKey);
     const signatureB64 = signature.toString("base64");
 
@@ -230,7 +230,7 @@ describe("@pob4agents/updater #TG-TS2 Guards (Permissions, 5s Precheck, Safe Pro
       publicKeys: [keyB64],
       env: {},
     });
-    assert.deepEqual(parsed, { "pob24agents-0.2.0-windows-x64.zip": "a".repeat(64) });
+    assert.deepEqual(parsed, { "pob4agents2-0.2.0-windows-x64.zip": "a".repeat(64) });
 
     // Tampered 1 byte in SHA256SUMS.txt must be rejected (null)
     const tamperedFetcher: HttpFetcher = async (url) => {

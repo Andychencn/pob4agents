@@ -193,7 +193,7 @@ wheels = [
 ]
 
 [[package]]
-name = "pob24agents"
+name = "pob4agents2"
 source = { editable = "." }
 dependencies = [
     { name = "click" },

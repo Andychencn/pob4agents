@@ -237,7 +237,7 @@ def test_updater_accepts_valid_assets_and_enforces_prefix_and_sha256(tmp_path: P
     assert updater_remote._safe_asset_name("PobTools[20261102].zip") == "PobTools[20261102].zip"
     assert updater_remote._safe_asset_name("console-1.0.zip") == "console-1.0.zip"
     with pytest.raises(UpdateError, match="mismatched asset prefix"):
-        updater_remote._safe_asset_name("other-1.0.zip", expected_prefix="pob24agents-")
+        updater_remote._safe_asset_name("other-1.0.zip", expected_prefix="pob4agents2-")
 
     with pytest.raises(UpdateError, match="unsafe tag"):
         updater_remote._download_and_stage_release_zip(
@@ -647,7 +647,7 @@ def test_release_tools_poe2_tags_archives_checksums_and_scoop_manifest(tmp_path:
         (out_dir / py_name).write_bytes(b"wheel-or-sdist")
     sums_path = rt.write_sums(out_dir)
     parsed_sums = rt.parse_sums(sums_path.read_text(encoding="utf-8"))
-    assert parsed_sums["pob24agents-0.2.0-windows-x64.zip"] == win_sha
+    assert parsed_sums["pob4agents2-0.2.0-windows-x64.zip"] == win_sha
 
     # Verify catches missing signature when SIG_NAME absent, and passes once valid Ed25519 sig is present
     pub_hex = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
@@ -673,8 +673,8 @@ def test_release_tools_poe2_tags_archives_checksums_and_scoop_manifest(tmp_path:
     assert scoop["version"] == "0.2.0"
     assert scoop["license"] == "GPL-3.0-only"
     assert scoop["bin"] == "pob2.exe"
-    assert "/poe2-v0.2.0/pob24agents-0.2.0-windows-x64.zip" in scoop["architecture"]["64bit"]["url"]
-    assert "/poe2-v$version/pob24agents-$version-windows-x64.zip" in scoop["autoupdate"]["architecture"]["64bit"]["url"]
+    assert "/poe2-v0.2.0/pob4agents2-0.2.0-windows-x64.zip" in scoop["architecture"]["64bit"]["url"]
+    assert "/poe2-v$version/pob4agents2-$version-windows-x64.zip" in scoop["autoupdate"]["architecture"]["64bit"]["url"]
 
 
 def _git(repo: Path, *args: str) -> None:

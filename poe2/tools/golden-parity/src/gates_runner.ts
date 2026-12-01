@@ -288,7 +288,7 @@ async function runGate1LiveEngineCheck(
       passed: true,
       skipped: true,
       detail:
-        "Skipped live engine check: PoE2/lua51.dll not found in POB2_ENGINE_DIR or %LOCALAPPDATA%/pob24agents/engine",
+        "Skipped live engine check: PoE2/lua51.dll not found in POB2_ENGINE_DIR or %LOCALAPPDATA%/pob4agents2/engine",
       diffs: [],
     };
   }

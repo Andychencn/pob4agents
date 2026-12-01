@@ -65,11 +65,11 @@ def test_game_profile_installed_app_dirs_windows_and_posix(
 
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "localapp"))
-    assert game_profile.resolve_runtime_dir() == tmp_path / "localapp" / "pob24agents"
+    assert game_profile.resolve_runtime_dir() == tmp_path / "localapp" / "pob4agents2"
 
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
-    assert game_profile.resolve_runtime_dir() == tmp_path / "xdg" / "pob24agents"
+    assert game_profile.resolve_runtime_dir() == tmp_path / "xdg" / "pob4agents2"
 
 
 def test_poe2_class_ids_match_non_contiguous_spec() -> None:

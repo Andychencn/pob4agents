@@ -3,7 +3,7 @@ name: pob-poe2
 description: PoE2 (流放之路2/降临) headless PoB2 (`pob2`): diagnose, what-if, craft, securable trade, tablet/relic, WeGame, Spirit/instill/rune. 精魂 护符 涂灌 符文 PoE2做装 PoE2市集 碑牌 石板 圣物 预兆 Waystone Charm Omen.
 ---
 
-# PoE2 Headless PoB2 Skill (`pob24agents`, `pob2`)
+# PoE2 Headless PoB2 Skill (`pob4agents2`, `pob2`)
 
 > **首屏红线**
 > 1. **禁复写长导出码**：禁把长导出码复写进文件或裸传/回显（`>4,096` 字符触发拒收/`WinError 206`）；优先 `--clipboard`、`@file`、`-` stdin，禁回显原文/Cookie。

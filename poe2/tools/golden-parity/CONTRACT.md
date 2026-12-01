@@ -8,10 +8,10 @@ This document is the single source of truth shared between the **Python Oracle (
 
 | Variable | Purpose | Default / Security Rule |
 |---|---|---|
-| `POB2_ENGINE_DIR` | Engine root containing `PoE2/lua51.dll` and `Data/bridge/bridge.lua` | `%LOCALAPPDATA%/pob24agents/engine` |
+| `POB2_ENGINE_DIR` | Engine root containing `PoE2/lua51.dll` and `Data/bridge/bridge.lua` | `%LOCALAPPDATA%/pob4agents2/engine` |
 | `POB2_ASSETS_DIR` | Directory containing PoE2 SSOT `lua/` and `data/` assets | `<repo>/oracle/src/pob2_cli` |
 | `POB2_DATA_DIR` | Engine `Data/` directory (same meaning as the Python oracle); never the asset data directory | `<POB2_ENGINE_DIR>/Data` |
-| `POB2_RUNTIME_DIR` | Daemon state/log directory | `<repo>/.runtime/<track>` or `%LOCALAPPDATA%/pob24agents` |
+| `POB2_RUNTIME_DIR` | Daemon state/log directory | `<repo>/.runtime/<track>` or `%LOCALAPPDATA%/pob4agents2` |
 | `POB2_META_FIXTURE_DIR` | Offline Trade2 meta directory (`{intl,tw,cn}_{leagues,items,stats}.json`) | `<repo>/tools/data-pipeline/fixtures/trade2_meta` |
 | `POB2_POESESSID` | Optional **temporary & removable** INTL/TW Trade2 session cookie for weighted search/pricing (`pob2 trade recommend`, L1 pricing) until an official GGG replacement is approved | Sent **ONLY** to `https://www.pathofexile.com` (`intl`) or `https://pathofexile.tw` (`tw`). **NEVER** accepted via CLI argv, **NEVER** logged/printed/returned in JSON, and purged from `process.env` immediately after read |
 | `POB2_POE_COOKIE` | Optional **temporary & removable** full Cookie header compatibility alias for `POB2_POESESSID` (`intl`/`tw` only) | Same host whitelist (`www.pathofexile.com` / `pathofexile.tw`), zero-leak, and post-read env-purge rules as `POB2_POESESSID` |
@@ -171,7 +171,7 @@ Applies to all Trade2 surfaces (`pob2 trade link|recommend|shopping-list|apprais
    - Every Trade2 query body, L0 shortlink, L1 search, `trade recommend`, pricing call, special jewel query, and tablet query MUST hard-lock `query.status.option = "securable"` (enforced in `@pob4agents/schema` as Zod `z.literal("securable")` and in the Python Oracle via `lock_securable_query()`).
    - CLI parsers MUST NEVER expose `--status` and MUST NEVER fall back to `available`, `online`, `onlineleague`, or `any` on empty results or rate limits.
 2. **Unified `POB2_*` Tri-Realm Auth & Host Whitelist** (zero `POE2_CN_POESESSID`):
-   - **INTL / TW (temporary & removable until GGG approves an official replacement)**: `POB2_POESESSID` (compat `POB2_POE_COOKIE`) or restricted local secrets config (`~/.config/pob24agents/secrets.json`); host whitelist hard-locked to `www.pathofexile.com` (`intl`) / `pathofexile.tw` (`tw`).
+   - **INTL / TW (temporary & removable until GGG approves an official replacement)**: `POB2_POESESSID` (compat `POB2_POE_COOKIE`) or restricted local secrets config (`~/.config/pob4agents2/secrets.json`); host whitelist hard-locked to `www.pathofexile.com` (`intl`) / `pathofexile.tw` (`tw`).
    - **CN (long-term tiered support)**: `POB2_CN_POESESSID` or restricted local secrets config; host whitelist hard-locked to `poe.game.qq.com` (`cn`; offline unit tests may use loopback-only `POB2_CN_TRADE_BASE_URL = http://127.0.0.1:<port>`, rejecting non-loopback hosts).
    - Cross-realm or off-whitelist cookie injection MUST be rejected.
    - **International OAuth character import (`#32`) is paused** while GGG pauses new OAuth app approvals (users import via `poe.ninja` links, share codes, or CN WeGame links; local PoB2 `Builds/*.xml` zero-auth scan is unaffected).

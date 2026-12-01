@@ -84,7 +84,7 @@ def _stamped(files: dict[Path, Path], staging_dir: Path, pin: str) -> dict[Path,
 
 
 def runtime_asset_name(version: str, platform: str | None = None) -> str:
-    return f"pob24agents-runtime-{version}-{platform or release_platform_tag()}.tar.gz"
+    return f"pob4agents2-runtime-{version}-{platform or release_platform_tag()}.tar.gz"
 
 
 def _extract_tar_gz_safely(tar_path: Path, dest_dir: Path, *, strip_components: int = 0) -> None:

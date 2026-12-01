@@ -1,4 +1,4 @@
-# Changelog (`pob24agents` / `pob2`)
+# Changelog (`pob4agents2` / `pob2`)
 
 ## v0.1.0
 

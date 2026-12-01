@@ -76,15 +76,15 @@ export function resolveRuntimeDir(
   if (platform === "win32") {
     const localAppData = env.LOCALAPPDATA?.trim();
     if (localAppData !== undefined && localAppData.length > 0) {
-      return path.join(localAppData, "pob24agents");
+      return path.join(localAppData, "pob4agents2");
     }
-    return path.join(homeDir, "AppData", "Local", "pob24agents");
+    return path.join(homeDir, "AppData", "Local", "pob4agents2");
   }
   const xdgDataHome = env.XDG_DATA_HOME?.trim();
   if (xdgDataHome !== undefined && xdgDataHome.length > 0) {
-    return path.join(xdgDataHome, "pob24agents");
+    return path.join(xdgDataHome, "pob4agents2");
   }
-  return path.join(homeDir, ".local", "share", "pob24agents");
+  return path.join(homeDir, ".local", "share", "pob4agents2");
 }
 
 export function resolveSeenFilePath(runtimeDir: string): string {

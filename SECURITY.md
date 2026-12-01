@@ -7,7 +7,7 @@ Each product fixes security issues in its latest release only:
 | Product | Supported | Upgrade |
 | :--- | :--- | :--- |
 | `pob4agents` (`pob`, Path of Exile 1) | the latest `v*` release | `pob self-update`, the `install.ps1` / `install.sh` one-liner, or `scoop update pob` |
-| `pob24agents` (`pob2`, Path of Exile 2) | the latest `poe2-v*` release, or `main` until the first one | rerun the `install-poe2.ps1` / `install-poe2.sh` one-liner |
+| `pob4agents2` (`pob2`, Path of Exile 2) | the latest `poe2-v*` release, or `main` until the first one | rerun the `install-poe2.ps1` / `install-poe2.sh` one-liner |
 
 ## Reporting a vulnerability
 

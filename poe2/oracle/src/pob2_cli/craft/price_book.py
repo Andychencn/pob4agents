@@ -388,7 +388,7 @@ def fetch_live_price_book(
     merged_vols: dict[str, float] = {}
     sources: list[str] = []
     fetch_warnings: list[str] = []
-    headers = {"User-Agent": "pob24agents/0.1 (+https://github.com/exilemoulei/pob4agents)"}
+    headers = {"User-Agent": "pob4agents2/0.1 (+https://github.com/exilemoulei/pob4agents)"}
 
     # 1. Official unauthenticated GGG Currency Exchange hourly snapshot
     hour_ts = int(time.time() // 3600) * 3600 - 3600

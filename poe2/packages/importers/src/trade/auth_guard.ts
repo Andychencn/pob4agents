@@ -146,7 +146,7 @@ function normalizeCookieHeader(raw: string): {
 }
 
 function defaultSecretsFilePath(): string {
-  return path.join(os.homedir(), ".config", "pob24agents", "secrets.json");
+  return path.join(os.homedir(), ".config", "pob4agents2", "secrets.json");
 }
 
 function readRestrictedSecretsFile(secretsPath: string): {

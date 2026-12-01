@@ -250,7 +250,7 @@ def get_shared_cache_dir(runtime_dir: Path | None = None) -> Path:
         cache_dir.mkdir(parents=True, exist_ok=True)
         return cache_dir
     except OSError:
-        tmp_fb = Path(tempfile.gettempdir()) / "pob24agents-cache"
+        tmp_fb = Path(tempfile.gettempdir()) / "pob4agents2-cache"
         tmp_fb.mkdir(parents=True, exist_ok=True)
         return tmp_fb
 

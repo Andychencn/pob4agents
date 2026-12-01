@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
-# Build minimal native POSIX headless runtime for pob24agents (Path of Building PoE2):
+# Build minimal native POSIX headless runtime for pob4agents2 (Path of Building PoE2):
 #   - LuaJIT 2.1 (exact 2460b3f commit supporting PoB2 0.5.5+ compound += / ..= syntax)
 #   - lua-utf8.so (starwing/luautf8 0.1.6 single-file C module)
 #

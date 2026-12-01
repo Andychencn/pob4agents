@@ -84,7 +84,7 @@ SPDX_RE = re.compile(r"SPDX-License-Identifier:\s*(\S+)")
 PACKAGE = {"poe1": "pob" + "_cli", "poe2": "pob2" + "_cli"}
 NPM_SCOPE = {"poe2": "@pob4agents/"}
 # Release identity that only PoE2 uses; PoE1 installers and workflows never name it.
-RELEASE_IDENTITY = {"poe2": (r"pob24agents\b", r"poe2-v(?:\d|\*)")}
+RELEASE_IDENTITY = {"poe2": (r"pob4agents2\b", r"poe2-v(?:\d|\*)")}
 
 # What may live under .github/; anything else needs a decision about which product owns it.
 GITHUB_ENTRIES = frozenset(
@@ -400,7 +400,7 @@ def self_test() -> int:
         ("cross-product", base | {"poe1/cli/packaging/b.sh": "cp ./poe2/skill/SKILL.md out/\n"}, ()),
         ("cross-product", base | {"poe1/cli/packaging/c.sh": 'cd "$ROOT/poe2/oracle"\n'}, ()),
         ("installer", base | {"install.ps1": "Copy-Item poe2\\skill\\SKILL.md .\n"}, ()),
-        ("installer", base | {"install.sh": "APP=pob24agents\n"}, ()),
+        ("installer", base | {"install.sh": "APP=pob4agents2\n"}, ()),
         ("installer", base | {"install.ps1": '$src = "$env:ROOT\\poe2\\oracle"\n'}, ()),
         ("workflow-owner", base | {".github/workflows/engine.yml": "run: cd ../poe2\n"}, ()),
         ("workflow-owner", base | {".github/workflows/engine.yml": "run: node x.js --cwd=poe2\n"}, ()),

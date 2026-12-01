@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""pob24agents GitHub release discovery via static bucket/pob2.json + Ed25519 SHA256SUMS."""
+"""pob4agents2 GitHub release discovery via static bucket/pob2.json + Ed25519 SHA256SUMS."""
 
 from __future__ import annotations
 

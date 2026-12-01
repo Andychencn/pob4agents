@@ -9,7 +9,7 @@ Golden contract & parity harness comparing the **Python Oracle (`oracle`)** agai
 - `fixtures/builds/`: Risky build summary & 3-realm Waystone brick mod pool.
 - `fixtures/tablets/`: EN/TW/CN Ctrl+C tablet fixtures and `manifest.json` expected assertions.
 - `fixtures/workloads/`: `craft_cases.json`, `relic_pool_45.json`, and 23-case `chaos_payloads.json`.
-- `src/oracle.ts`: Python Oracle (`oracle`) and TypeScript CLI (`apps/cli`) discovery, isolated `POB2_*` env builder, dynamic engine discovery (`POB2_ENGINE_DIR` / `%LOCALAPPDATA%/pob24agents/engine`), and process runners.
+- `src/oracle.ts`: Python Oracle (`oracle`) and TypeScript CLI (`apps/cli`) discovery, isolated `POB2_*` env builder, dynamic engine discovery (`POB2_ENGINE_DIR` / `%LOCALAPPDATA%/pob4agents2/engine`), and process runners.
 - `src/comparator.ts`: Structural JSON diff comparator (`compareParityJson` / `compareJsonValues` / `compareCommandResults`) with numeric tolerances, `IntentionalTighteningRule` support, and Gate 2/3 contract validators.
 - `src/gates_runner.ts`, `src/gates_tablet.ts`, `src/gates_regex.ts`, `src/gates_workloads.ts`: Live Candidate verification for Gate 1, Gate 2 (including loopback HTTP `401` CN L0 fallback zero-leak check), Gate 3 (`<=50`-rune regex), Workloads S1/S2/S4, `#TG-TS1~TS5`, and `#34-B1~B6`.
 - `src/oracle_parity.ts`, `src/oracle_normalizers.ts`: Python Oracle vs TypeScript Candidate black-box diff runner routed through `compareParityJson` + `IntentionalTighteningRule`.

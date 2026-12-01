@@ -78,7 +78,7 @@ export function resolveParityPaths(repoRoot = discoverRepoRoot()): ParityPaths {
 
 /**
  * Dynamically discover a runnable PoB2 engine directory (`PoE2/lua51.dll`) using
- * `POB2_ENGINE_DIR` or `%LOCALAPPDATA%/pob24agents/engine` (zero hardcoded local paths).
+ * `POB2_ENGINE_DIR` or `%LOCALAPPDATA%/pob4agents2/engine` (zero hardcoded local paths).
  */
 export function discoverEngineDir(
   explicitDir?: string | undefined,
@@ -94,7 +94,7 @@ export function discoverEngineDir(
   }
   const localAppData = env.LOCALAPPDATA?.trim();
   if (localAppData !== undefined && localAppData.length > 0) {
-    candidates.push(path.join(localAppData, "pob24agents", "engine"));
+    candidates.push(path.join(localAppData, "pob4agents2", "engine"));
   }
   for (const dir of candidates) {
     if (fileExists(path.join(dir, "PoE2", "lua51.dll"))) {

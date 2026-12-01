@@ -1,4 +1,4 @@
-# pob24agents (`pob2`, Path of Exile 2)
+# pob4agents2 (`pob2`, Path of Exile 2)
 
 [简体中文](README.md) | **English**
 

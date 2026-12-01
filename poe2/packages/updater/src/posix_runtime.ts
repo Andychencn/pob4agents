@@ -27,7 +27,7 @@ export function runtimePin(): string {
 
 export function runtimeAssetName(version: string, platformTag?: string | undefined): string {
   const cleanVer = version.trim().replace(/^(?:poe2-)?v/i, "");
-  return `pob24agents-runtime-${cleanVer}-${platformTag ?? releasePlatformTag()}.tar.gz`;
+  return `pob4agents2-runtime-${cleanVer}-${platformTag ?? releasePlatformTag()}.tar.gz`;
 }
 
 function isRuntimeOverridden(platform: NodeJS.Platform, env: Readonly<NodeJS.ProcessEnv>): boolean {

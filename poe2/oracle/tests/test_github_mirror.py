@@ -133,7 +133,7 @@ def test_releases_mirror_rewrite_and_mandatory_ed25519_verification(
     monkeypatch.setenv(ENV_GITHUB_MIRROR, "https://mirror.example/")
     seen: list[str] = []
 
-    sums_line = f"{'a' * 64}  pob24agents-runtime-0.2.0-linux-x64.tar.gz\n"
+    sums_line = f"{'a' * 64}  pob4agents2-runtime-0.2.0-linux-x64.tar.gz\n"
 
     def _handler(req: httpx.Request) -> httpx.Response:
         url = str(req.url)

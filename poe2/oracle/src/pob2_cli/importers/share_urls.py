@@ -80,7 +80,7 @@ def extract_active_spec_node_ids(xml_text: str) -> set[int]:
     return out
 
 _DEFAULT_HEADERS = {
-    "User-Agent": "pob24agents/0.1 (PathOfBuilding-PoE2 compatible)",
+    "User-Agent": "pob4agents2/0.1 (PathOfBuilding-PoE2 compatible)",
     "Accept": "text/plain, application/json, */*;q=0.8",
     "Accept-Encoding": "identity",
 }

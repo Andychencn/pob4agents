@@ -1,6 +1,6 @@
 name: Engine (PoE2 Release Gate)
 
-# Clean real-engine release gate for pob24agents (PoE2).
+# Clean real-engine release gate for pob4agents2 (PoE2).
 # Caching is strictly disabled (enable-cache: false) so PR/branch caches can never feed a release gate.
 on:
   workflow_call:

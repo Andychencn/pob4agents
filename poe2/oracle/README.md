@@ -1,4 +1,4 @@
-# pob24agents (`pob2`) — Path of Exile 2 Headless PoB2 CLI
+# pob4agents2 (`pob2`) — Path of Exile 2 Headless PoB2 CLI
 
 Self-contained headless Path of Building (PoE2 `0.5.5+`) CLI, daemon, and crafting solver (`GPL-3.0-only`).
 

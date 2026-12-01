@@ -84,7 +84,7 @@ def test_error_contract_and_formatters_untouched() -> None:
         "error": "Waystones are PoE2 endgame items.",
         "remediation": "Use Maps in PoE1.",
         "equivalentCommand": "pob price Map --category map",
-        "otherProduct": {"name": "pob24agents", "installUrl": POE2_INSTALL_URL},
+        "otherProduct": {"name": "pob4agents2", "installUrl": POE2_INSTALL_URL},
         "ruleId": "POE2_WAYSTONE",
     }
     restored = CrossGameHallucinationError.from_dict(payload)
@@ -103,7 +103,7 @@ def test_error_contract_and_formatters_untouched() -> None:
 def test_poe2_refusal_points_at_the_install_page_never_at_pob2_commands(lang: str, phrase: str) -> None:
     exc = CrossGameHallucinationError(trigger="Waystone", error="PoE2 item.", remediation="Use Maps in PoE1.")
     human = exc.format_human(lang)
-    assert phrase in human and POE2_INSTALL_URL in human and "pob24agents" in human
+    assert phrase in human and POE2_INSTALL_URL in human and "pob4agents2" in human
     assert "`pob2 " not in human and "POB2_" not in human
 
 

@@ -395,7 +395,7 @@ describe("golden-parity fixtures, comparator, and Oracle/TS wiring", () => {
 
     const tmpDir = createTempWorkDir("pob2-parity-env-");
     try {
-      const fakeEngine = path.join(tmpDir, "pob24agents", "engine");
+      const fakeEngine = path.join(tmpDir, "pob4agents2", "engine");
       fs.mkdirSync(path.join(fakeEngine, "PoE2"), { recursive: true });
       fs.writeFileSync(path.join(fakeEngine, "PoE2", "lua51.dll"), "stub", "utf8");
       assert.equal(discoverEngineDir(undefined, { LOCALAPPDATA: tmpDir }), fakeEngine);

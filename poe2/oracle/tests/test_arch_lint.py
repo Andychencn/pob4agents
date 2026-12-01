@@ -25,7 +25,7 @@ def _make_minimal_pkg(tmp_path: Path) -> Path:
     (pkg / "data").mkdir(parents=True)
     (root / "packaging").mkdir(parents=True)
     (root / "pyproject.toml").write_text(
-        '[project]\nname = "pob24agents"\nlicense = { text = "GPL-3.0-only" }\n'
+        '[project]\nname = "pob4agents2"\nlicense = { text = "GPL-3.0-only" }\n'
         'classifiers = ["License :: OSI Approved :: GNU General Public License v3 (GPLv3)"]\n'
         'dependencies = ["click>=8.1.0", "httpx[socks]>=0.25.0", "tabulate>=0.9.0"]\n',
         encoding="utf-8",
@@ -91,7 +91,7 @@ def test_agents_md_under_60_lines_and_uv_lock_valid() -> None:
     assert len(agents_lines) < 60, f"poe2/oracle/AGENTS.md has {len(agents_lines)} lines (must be <60)"
     lock = tomllib.loads((_POB2_ROOT / "uv.lock").read_text(encoding="utf-8"))
     names = [pkg.get("name") for pkg in lock.get("package", [])]
-    assert "pob24agents" in names
+    assert "pob4agents2" in names
     assert "pob4agents" not in names
 
 
@@ -133,7 +133,7 @@ def test_arch_lint_allows_public_repo_handle_without_false_positive(tmp_path: Pa
 def test_arch_lint_rejects_gpl_or_later_and_forbidden_deps(tmp_path: Path) -> None:
     root = _make_minimal_pkg(tmp_path)
     (root / "pyproject.toml").write_text(
-        '[project]\nname = "pob24agents"\nlicense = { text = "GPL-3.0-or-later" }\n'
+        '[project]\nname = "pob4agents2"\nlicense = { text = "GPL-3.0-or-later" }\n'
         'classifiers = ["License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)"]\n'
         'dependencies = ["click>=8.1.0", "pydantic>=2.0"]\n',
         encoding="utf-8",
