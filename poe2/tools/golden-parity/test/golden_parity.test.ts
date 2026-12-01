@@ -411,7 +411,7 @@ describe("golden-parity fixtures, comparator, and Oracle/TS wiring", () => {
     }
   });
 
-  it("enforces Stage 3 setup (--all 4-dir + default workspace-only), POE2-NO-BUILD, and craftedSlot normalization", async () => {
+  it("enforces Stage 3 setup (--all 6-dir + default workspace-only), POE2-NO-BUILD, and craftedSlot normalization", async () => {
     const pyInspect = normalizeCraftInspect({
       ok: true,
       game: "poe2",
@@ -446,11 +446,16 @@ if (cmd === "setup") {
   const isAll = args.includes("--all");
   const home = process.env.HOME || process.env.USERPROFILE || "";
   const dirs = [
+    path.join(ws, ".claude", "skills", "pob2"),
     path.join(ws, ".dsh", "skills", "pob2"),
     path.join(ws, ".agents", "skills", "pob2"),
   ];
   if (isAll) {
-    dirs.push(path.join(home, ".dsh", "skills", "pob2"), path.join(home, ".agents", "skills", "pob2"));
+    dirs.push(
+      path.join(home, ".claude", "skills", "pob2"),
+      path.join(home, ".dsh", "skills", "pob2"),
+      path.join(home, ".agents", "skills", "pob2"),
+    );
   }
   for (const d of dirs) {
     fs.mkdirSync(d, { recursive: true });

@@ -109,13 +109,15 @@ export async function runStage3SetupCheck(
         }
       }
     } else {
-      // Stage 3 strict mode: verify `--all` (4 dirs) AND default workspace-only (2 dirs, HOME untouched).
+      // Stage 3 strict mode: verify `--all` (6 dirs) AND default workspace-only (3 dirs, HOME untouched).
       if (allRes.exitCode !== 0 || !isRecord(allRes.json) || allRes.json.ok !== true) {
         failures.push(`setup --all failed: exit=${allRes.exitCode}`);
       } else {
         const expectedAllPaths = [
+          path.join(wsAll, ".claude", "skills", "pob2", "SKILL.md"),
           path.join(wsAll, ".dsh", "skills", "pob2", "SKILL.md"),
           path.join(wsAll, ".agents", "skills", "pob2", "SKILL.md"),
+          path.join(homeAll, ".claude", "skills", "pob2", "SKILL.md"),
           path.join(homeAll, ".dsh", "skills", "pob2", "SKILL.md"),
           path.join(homeAll, ".agents", "skills", "pob2", "SKILL.md"),
         ];
@@ -127,8 +129,8 @@ export async function runStage3SetupCheck(
           }
         }
         const targets = Array.isArray(allRes.json.targets) ? allRes.json.targets : [];
-        if (targets.length !== 4) {
-          failures.push(`setup --all expected 4 targets, got ${targets.length}`);
+        if (targets.length !== 6) {
+          failures.push(`setup --all expected 6 targets, got ${targets.length}`);
         }
       }
 
@@ -144,6 +146,7 @@ export async function runStage3SetupCheck(
         failures.push(`default setup failed: exit=${defRes.exitCode}`);
       } else {
         const expectedWsPaths = [
+          path.join(wsDef, ".claude", "skills", "pob2", "SKILL.md"),
           path.join(wsDef, ".dsh", "skills", "pob2", "SKILL.md"),
           path.join(wsDef, ".agents", "skills", "pob2", "SKILL.md"),
         ];
@@ -155,14 +158,15 @@ export async function runStage3SetupCheck(
           }
         }
         if (
+          fs.existsSync(path.join(homeDef, ".claude")) ||
           fs.existsSync(path.join(homeDef, ".dsh")) ||
           fs.existsSync(path.join(homeDef, ".agents"))
         ) {
           failures.push("default setup touched HOME/USERPROFILE instead of staying workspace-only");
         }
         const targets = Array.isArray(defRes.json.targets) ? defRes.json.targets : [];
-        if (targets.length !== 2) {
-          failures.push(`default setup expected 2 workspace targets, got ${targets.length}`);
+        if (targets.length !== 3) {
+          failures.push(`default setup expected 3 workspace targets, got ${targets.length}`);
         }
       }
     }

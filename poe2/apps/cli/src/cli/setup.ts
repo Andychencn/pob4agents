@@ -198,12 +198,14 @@ export function deployBundledSkills(options: DeploySkillsOptions = {}): SetupCom
   const targetSpecs: Array<{ readonly scope: "workspace" | "global"; readonly dir: string }> = [];
   if (resolvedWorkspace !== null) {
     targetSpecs.push(
+      { scope: "workspace", dir: path.join(resolvedWorkspace, ".claude", "skills", "pob2") },
       { scope: "workspace", dir: path.join(resolvedWorkspace, ".dsh", "skills", "pob2") },
       { scope: "workspace", dir: path.join(resolvedWorkspace, ".agents", "skills", "pob2") },
     );
   }
   if (resolvedHome !== null) {
     targetSpecs.push(
+      { scope: "global", dir: path.join(resolvedHome, ".claude", "skills", "pob2") },
       { scope: "global", dir: path.join(resolvedHome, ".dsh", "skills", "pob2") },
       { scope: "global", dir: path.join(resolvedHome, ".agents", "skills", "pob2") },
     );

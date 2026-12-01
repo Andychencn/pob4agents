@@ -233,10 +233,12 @@ describe("#TG-TS5 pob2 setup offline skill deployment", () => {
       assert.equal(Reflect.get(Object(parsed), "ssotAssetsReady"), true);
 
       const wsDirs = [
+        path.join(workspaceDir, ".claude", "skills", "pob2"),
         path.join(workspaceDir, ".dsh", "skills", "pob2"),
         path.join(workspaceDir, ".agents", "skills", "pob2"),
       ];
       const homeDirs = [
+        path.join(homeDir, ".claude", "skills", "pob2"),
         path.join(homeDir, ".dsh", "skills", "pob2"),
         path.join(homeDir, ".agents", "skills", "pob2"),
       ];
