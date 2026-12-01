@@ -44,6 +44,24 @@ SHIM_NAME = "pob-cli"
 SUMS_NAME = "SHA256SUMS.txt"
 SIG_NAME = "SHA256SUMS.txt.sig"
 _HERE = Path(__file__).resolve().parent
+# A release's change list covers this product only; the repository also holds the other game's product.
+PRODUCT_PATHS = ("poe1", "install.sh", "install.ps1", "bucket/pob.json")
+
+
+def change_list(since: str | None, until: str = "HEAD", repo: Path = _HERE.parents[2]) -> str:
+    """The `### Changes` section: this product's commits in `since..until`, newest first."""
+    if not since:
+        return ""
+    log = subprocess.run(
+        ["git", "log", "--no-merges", "--format=- %s (%h)", f"{since}..{until}", "--", *PRODUCT_PATHS],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    ).stdout.strip()
+    return f"\n### Changes since {since}\n\n{log or '- No pob changes.'}\n"
+
 SIGNATURE_MODULE = _HERE.parent / "src" / "pob_cli" / "updater" / "signature.py"
 WINDOWS = "windows-x64"
 POSIX_PLATFORMS = ("macos-arm64", "macos-x64", "linux-x64", "linux-arm64")
@@ -378,7 +396,7 @@ def update_scoop_manifest(manifest_path: Path, version: str, sha256: str) -> Non
 
 
 def release_notes(version: str) -> str:
-    """Install instructions placed above GitHub's generated notes."""
+    """Install instructions placed above the change list."""
     tag = f"v{version}"
     wheel = python_asset_names(version)[0]
     return f"""### Install
@@ -444,8 +462,10 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("shim", help=f"write the {SHIM_NAME} PyPI alias project for a version")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--version", required=True)
-    p = sub.add_parser("notes", help="print the install section of the release notes")
+    p = sub.add_parser("notes", help="print the release notes: install section and pob's change list")
     p.add_argument("--version", required=True)
+    p.add_argument("--since", default=None, help="previous release tag; omit for no change list")
+    p.add_argument("--until", default="HEAD")
     args = parser.parse_args(argv)
 
     if args.cmd == "pack-windows":
@@ -483,7 +503,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.cmd == "update-scoop":
         update_scoop_manifest(args.manifest, args.version, args.sha256)
     elif args.cmd == "notes":
-        print(release_notes(check_version(args.version)), end="")
+        print(release_notes(check_version(args.version)) + change_list(args.since, args.until), end="")
     return 0
 
 

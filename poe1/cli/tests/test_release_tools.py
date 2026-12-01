@@ -7,6 +7,7 @@ import importlib.util
 import io
 import json
 import os
+import subprocess
 import tarfile
 import zipfile
 from pathlib import Path
@@ -339,3 +340,32 @@ def test_package_data_ships_every_bundled_data_and_lua_file() -> None:
     ]
     missing = [rel for rel in shipped if not any(fnmatch.fnmatch(rel, pat) for pat in patterns)]
     assert not missing, f"package-data misses {missing}"
+
+
+def _git(repo: Path, *args: str) -> None:
+    ident = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid"}
+    env = {**os.environ, **ident, "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+    cmd = ["git", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", *args]
+    subprocess.run(cmd, cwd=repo, env=env, check=True, capture_output=True)
+
+
+def test_change_list_names_only_this_products_commits(rt: ModuleType, tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+
+    def commit(path: str, message: str) -> None:
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text(message, encoding="utf-8")
+        _git(repo, "add", path)
+        _git(repo, "commit", "-q", "-m", message)
+
+    commit("poe1/a.txt", "feat: before the tag")
+    _git(repo, "tag", "v1.0.0")
+    commit("poe1/b.txt", "fix: own product change")
+    commit("poe2/c.txt", "fix: other product change")
+    commit("install.sh", "fix: own installer change")
+    notes = rt.change_list("v1.0.0", "HEAD", repo=repo)
+    assert "own product change" in notes and "own installer change" in notes, notes
+    assert "other product change" not in notes and "before the tag" not in notes, notes
+    assert rt.change_list(None) == ""

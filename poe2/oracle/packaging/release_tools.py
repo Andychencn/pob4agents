@@ -39,6 +39,24 @@ SCOOP_MANIFEST_REL = "bucket/pob2.json"
 SUMS_NAME = "SHA256SUMS.txt"
 SIG_NAME = "SHA256SUMS.txt.sig"
 _HERE = Path(__file__).resolve().parent
+# A release's change list covers this product only; the repository also holds the other game's product.
+PRODUCT_PATHS = ("poe2", "install-poe2.sh", "install-poe2.ps1", "bucket/pob2.json")
+
+
+def change_list(since: str | None, until: str = "HEAD", repo: Path = _HERE.parents[2]) -> str:
+    """The `### Changes` section: this product's commits in `since..until`, newest first."""
+    if not since:
+        return ""
+    log = subprocess.run(
+        ["git", "log", "--no-merges", "--format=- %s (%h)", f"{since}..{until}", "--", *PRODUCT_PATHS],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    ).stdout.strip()
+    return f"\n### Changes since {since}\n\n{log or '- No pob2 changes.'}\n"
+
 SIGNATURE_MODULE = _HERE.parent / "src" / "pob2_cli" / "updater" / "signature.py"
 
 WINDOWS = "windows-x64"
@@ -477,8 +495,10 @@ def _build_parser() -> argparse.ArgumentParser:
     p.add_argument("--manifest", type=Path, required=True)
     p.add_argument("--version", required=True)
     p.add_argument("--sha256", required=True)
-    p = sub.add_parser("notes", help="print PoE2 release notes install block")
+    p = sub.add_parser("notes", help="print PoE2 release notes: install block and pob2's change list")
     p.add_argument("--version", required=True)
+    p.add_argument("--since", default=None, help="previous poe2-v* tag; omit for no change list")
+    p.add_argument("--until", default="HEAD")
     return parser
 
 
@@ -511,7 +531,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.cmd == "update-scoop":
         update_scoop_manifest(args.manifest, args.version, args.sha256)
     elif args.cmd == "notes":
-        print(release_notes(args.version), end="")
+        print(release_notes(args.version) + change_list(args.since, args.until), end="")
     return 0
 
 

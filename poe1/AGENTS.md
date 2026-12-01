@@ -25,7 +25,7 @@ python poe1/cli/scripts/update_timeless_meta.py ...    # regenerate data/timeles
 gh workflow run engine.yml -R exilemoulei/pob4agents   # the real-engine gate on Windows, macOS and Linux
 ```
 
-Releases are cut by bumping `__version__` in `cli/src/pob_cli/__init__.py` and pushing a `v*` tag; `release.yml` gates on `engine.yml`, builds, signs in the `release` environment (which holds `RELEASE_SIGNING_KEY`, limited to `v*` tags; the architecture guide lists the owner's setup), verifies a draft and publishes. `gh workflow run release.yml -R exilemoulei/pob4agents` on a branch is a dry run that uploads nothing. Tag only when a release is asked for.
+Releases are cut by bumping `__version__` in `cli/src/pob_cli/__init__.py` and pushing a `v*` tag; `release.yml` gates on `engine.yml`, builds, writes notes from the commits under `poe1/` and its installers since the previous `v*` tag (`release_tools.py notes --since`), signs in the `release` environment (which holds `RELEASE_SIGNING_KEY`, limited to `v*` tags; the architecture guide lists the owner's setup), verifies a draft and publishes. `gh workflow run release.yml -R exilemoulei/pob4agents` on a branch is a dry run that uploads nothing. Tag only when a release is asked for.
 
 ## Layout
 

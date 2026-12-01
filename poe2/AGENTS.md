@@ -37,7 +37,7 @@ The oracle's gate is in [oracle/AGENTS.md](oracle/AGENTS.md). A change to `oracl
 - **Namespace.** Never import `pob_cli` or read `POB_*`. Use `POB2_*` env vars (`POB2_RUNTIME_DIR`, `POB2_ENGINE_DIR`, `POB2_DATA_DIR`, `POB2_ASSETS_DIR`, `POB2_LANG`, `POB2_SLOT`, `POB2_OFFLINE`, `POB2_PROXY`, `POB2_GITHUB_MIRROR`, `POB2_SOURCE`), `X-PoB2-Token`, the `pob24agents` app dir, and `"game": "poe2"` in JSON.
 - **Parity.** A behaviour change on either side updates `tools/golden-parity/CONTRACT.md`. Where TS deliberately tightens the oracle's behaviour, the contract records it (section 7); the oracle is not changed to match.
 - **Skill.** `skill/` is the only copy. The SEA bundles the files listed in `apps/cli/sea-assets.json`, and the TS CLI's `pob2 setup` installs them into `.claude/skills/pob2`, `.agents/skills/pob2` and `.dsh/skills/pob2` (workspace, home, or both with `--all`); arch-lint fails a stale or incomplete list.
-- **Releases.** A `poe2-v*` tag that matches the oracle's `__version__` runs `release-poe2.yml`: signed assets, published with `--latest=false` so `/releases/latest` stays PoE1, then `bucket/pob2.json` and PyPI `pob24agents`. Tag only when a release is asked for.
+- **Releases.** A `poe2-v*` tag that matches the oracle's `__version__` runs `release-poe2.yml`: signed assets, published with `--latest=false` so `/releases/latest` stays PoE1, notes listing only commits under `poe2/` and its installers since the previous `poe2-v*` tag, then `bucket/pob2.json` and PyPI `pob24agents`. Tag only when a release is asked for.
 
 ## PoE2 `0.5.5+` mechanics red lines
 

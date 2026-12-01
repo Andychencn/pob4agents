@@ -10,6 +10,7 @@ import io
 import json
 import os
 import stat
+import subprocess
 import tarfile
 import threading
 import time
@@ -674,3 +675,33 @@ def test_release_tools_poe2_tags_archives_checksums_and_scoop_manifest(tmp_path:
     assert scoop["bin"] == "pob2.exe"
     assert "/poe2-v0.2.0/pob24agents-0.2.0-windows-x64.zip" in scoop["architecture"]["64bit"]["url"]
     assert "/poe2-v$version/pob24agents-$version-windows-x64.zip" in scoop["autoupdate"]["architecture"]["64bit"]["url"]
+
+
+def _git(repo: Path, *args: str) -> None:
+    ident = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid"}
+    env = {**os.environ, **ident, "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+    cmd = ["git", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", *args]
+    subprocess.run(cmd, cwd=repo, env=env, check=True, capture_output=True)
+
+
+def test_change_list_names_only_this_products_commits(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+
+    def commit(path: str, message: str) -> None:
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text(message, encoding="utf-8")
+        _git(repo, "add", path)
+        _git(repo, "commit", "-q", "-m", message)
+
+    commit("poe2/a.txt", "feat: before the tag")
+    _git(repo, "tag", "poe2-v1.0.0")
+    commit("poe2/b.txt", "fix: own product change")
+    commit("poe1/c.txt", "fix: other product change")
+    commit("install-poe2.sh", "fix: own installer change")
+    rt = _load_release_tools()
+    notes = rt.change_list("poe2-v1.0.0", "HEAD", repo=repo)
+    assert "own product change" in notes and "own installer change" in notes, notes
+    assert "other product change" not in notes and "before the tag" not in notes, notes
+    assert rt.change_list(None) == ""
