@@ -160,9 +160,9 @@ pob setup --global
 
 | 客户端 | 读取的目录 |
 | :--- | :--- |
-| Claude Code | `~/.claude/skills/pob-poe1` |
-| Codex / Antigravity / OpenCode / 通用 | `~/.agents/skills/pob-poe1` |
-| DeepSeek Harness (DSH) | `~/.dsh/skills/pob-poe1` |
+| Claude Code | `~/.claude/skills/pob` |
+| Codex / Antigravity / OpenCode / 通用 | `~/.agents/skills/pob` |
+| DeepSeek Harness (DSH) | `~/.dsh/skills/pob` |
 
 只装到当前工作区运行 `pob setup`，两处都装运行 `pob setup --all`。后续所有《流放之路》1 构筑对话，必须先读取并遵守其中的 `SKILL.md`。
 

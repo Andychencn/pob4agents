@@ -11,10 +11,11 @@ import click
 
 from .cli_common import _emit_json, _emit_text, _output_options
 
-# Each harness reads `<root>/skills/<name>/SKILL.md`, in the workspace or in the home directory; the
-# directory carries the skill's `name:` (Agent Skills loaders may require the two to match).
+# Each harness reads `<root>/skills/<dir>/SKILL.md`, in the workspace or in the home directory. The
+# directory stays `pob`, where earlier READMEs had users copy the skill, so a setup run replaces that
+# copy instead of leaving a second skill with the same `name:` beside it.
 SKILL_ROOTS = (".claude", ".agents", ".dsh")
-SKILL_NAME = "pob-poe1"
+SKILL_NAME = "pob"
 
 
 def bundled_skill_dir() -> Path:
@@ -76,7 +77,7 @@ def cmd_setup(
     compact: bool,
     out_path: str | None,
 ) -> None:
-    """Deploy the bundled PoE1 skill to `.claude`, `.agents` and `.dsh` `skills/pob-poe1`."""
+    """Deploy the bundled PoE1 skill to `.claude`, `.agents` and `.dsh` `skills/pob`."""
     src = bundled_skill_dir()
     files = skill_files(src)
     workspace = None if global_ and not all_ else Path(workspace_dir or Path.cwd()).resolve()

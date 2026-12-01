@@ -61,7 +61,7 @@ _LAZY_SUBCOMMANDS: dict[str, tuple[str, str, str]] = {
     "setup": (
         ".cli_setup",
         "cmd_setup",
-        "Deploy the bundled PoE1 agent skill to .claude/.agents/.dsh skills/pob-poe1 (workspace, home with --global, or --all).",
+        "Deploy the bundled PoE1 agent skill to .claude/.agents/.dsh skills/pob (workspace, home with --global, or --all).",
     ),
     "stop": (
         ".cli_lifecycle",

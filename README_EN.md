@@ -157,9 +157,9 @@ It writes the Skill (`SKILL.md` and `references/`) into the skills folders of th
 
 | Client | Folder it reads |
 | :--- | :--- |
-| Claude Code | `~/.claude/skills/pob-poe1` |
-| Codex / Antigravity / OpenCode / Generic | `~/.agents/skills/pob-poe1` |
-| DeepSeek Harness (DSH) | `~/.dsh/skills/pob-poe1` |
+| Claude Code | `~/.claude/skills/pob` |
+| Codex / Antigravity / OpenCode / Generic | `~/.agents/skills/pob` |
+| DeepSeek Harness (DSH) | `~/.dsh/skills/pob` |
 
 `pob setup` alone installs into the current workspace only, `pob setup --all` into both. For every subsequent Path of Exile 1 build conversation, you must load and follow its `SKILL.md`.
 

@@ -30,7 +30,7 @@ def test_setup_deploys_to_every_workspace_root(tmp_path: Path) -> None:
     assert {t["scope"] for t in payload["targets"]} == {"workspace"}
     expected = (bundled_skill_dir() / "SKILL.md").read_bytes()
     for root in SKILL_ROOTS:
-        dest = tmp_path / root / "skills" / "pob-poe1"
+        dest = tmp_path / root / "skills" / "pob"
         assert (dest / "SKILL.md").read_bytes() == expected
         assert (dest / "references" / "timeless.md").is_file()
     assert "references/timeless.md" in payload["files"]
@@ -39,7 +39,7 @@ def test_setup_deploys_to_every_workspace_root(tmp_path: Path) -> None:
 def test_setup_global_backs_up_edited_copies(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     home = tmp_path / "home"
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
-    edited = home / ".claude" / "skills" / "pob-poe1" / "SKILL.md"
+    edited = home / ".claude" / "skills" / "pob" / "SKILL.md"
     edited.parent.mkdir(parents=True)
     edited.write_text("my notes", encoding="utf-8")
 
