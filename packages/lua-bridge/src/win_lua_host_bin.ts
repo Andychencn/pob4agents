@@ -1,0 +1,5 @@
+import { runLuaHostCli } from "./win_lua_host.js";
+
+const rawArgs = process.argv.slice(2);
+const effectiveArgs = rawArgs[0] === "_lua-host" ? rawArgs.slice(1) : rawArgs;
+process.exit(runLuaHostCli(effectiveArgs));

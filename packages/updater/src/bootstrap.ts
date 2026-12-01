@@ -19,11 +19,13 @@ import { recoverIdleEngine, STAGING_DIRNAME, withEngineUpdateLock } from "./engi
 import { EngineGateError, EngineLockError, UpdateAppError } from "./errors.js";
 import { ensureWritableDir, type WritableDirFsOps } from "./json_io.js";
 import { diffPobManifest, type PobManifest, parsePobManifest } from "./manifest.js";
+import { fetchPobToolsLatestInfo, stagePobToolsAssets } from "./pobtools_zip.js";
 import { ensurePosixPermissions } from "./posix_runtime.js";
 import { decodeResponseText, defaultHttpFetch, type HttpFetcher } from "./releases.js";
 import {
   applyStagedFilesWithGate,
   collectFilesMap,
+  defaultEngineGateProbe,
   downloadManifestEntriesToStaging,
   type EngineProbeFn,
   makeSnapshotRecord,
@@ -53,6 +55,7 @@ export interface BootstrapEngineOptions {
   readonly mirror?: string | null | undefined;
   readonly source?: string | null | undefined;
   readonly fromDir?: string | undefined;
+  readonly includeZh?: boolean | undefined;
   readonly force?: boolean | undefined;
   readonly precheckTimeoutMs?: number | undefined;
   readonly fetcher?: HttpFetcher | undefined;
@@ -139,7 +142,10 @@ export async function bootstrapEngine(
 
     const effMirror = resolveMirror(options.mirror, env);
     const manifestUrl = rewriteGithubUrl(POB2_MANIFEST_URL, effMirror, env);
-    const mResp = await fetcher(manifestUrl, { timeoutMs: 8_000 });
+    const [toolsInfo, mResp] = await Promise.all([
+      fetchPobToolsLatestInfo({ fetcher, mirror: effMirror, env, timeoutMs: 8_000 }),
+      fetcher(manifestUrl, { timeoutMs: 8_000 }),
+    ]);
     if (mResp.status !== 200) {
       throw new UpdateAppError(
         "POE2-UPDATE-ERROR",
@@ -160,18 +166,31 @@ export async function bootstrapEngine(
       slim: true,
       includeWin32Runtime: plat === "win32",
     });
-    const staged = await downloadManifestEntriesToStaging(manifest, diff.toDownload, stagingDir, {
-      fetcher,
-      mirror: effMirror,
-      env,
-    });
+    const [pobToolsRes, staged] = await Promise.all([
+      stagePobToolsAssets(stagingDir, toolsInfo, {
+        fetcher,
+        includeZh: options.includeZh,
+        mirror: effMirror,
+        env,
+      }),
+      downloadManifestEntriesToStaging(manifest, diff.toDownload, stagingDir, {
+        fetcher,
+        mirror: effMirror,
+        env,
+      }),
+    ]);
+    for (const [rel, full] of pobToolsRes.stagedFiles.entries()) {
+      staged.set(rel, full);
+    }
     const manifestOut = path.join(stagingDir, "PoE2", "manifest.xml");
     fs.mkdirSync(path.dirname(manifestOut), { recursive: true });
     fs.writeFileSync(manifestOut, manifest.rawXml, "utf8");
     staged.set("PoE2/manifest.xml", manifestOut);
 
+    const gateProbe: EngineProbeFn =
+      options.probeFn ?? ((dir) => defaultEngineGateProbe(dir, { env, platform: plat }));
     const applyRes = await applyStagedFilesWithGate(engDir, staged, {
-      probeFn: options.probeFn,
+      probeFn: gateProbe,
     });
     if (!applyRes.ok) {
       const errMsg = applyRes.error ?? "gate_result failed";
@@ -187,6 +206,9 @@ export async function bootstrapEngine(
     return makeSnapshotRecord(STATE_UPDATED, engDir, rtDir, env, {
       localPobVersion: manifest.version,
       remotePobVersion: manifest.version,
+      pobToolsVersion: pobToolsRes.pobToolsVersion,
+      pobToolsTag: pobToolsRes.pobToolsTag,
+      dataVersion: pobToolsRes.dataVersion,
       pobManifestEtag: etag,
       updatedFilesCount: staged.size,
       ...(applyRes.probe !== null ? { probe: applyRes.probe } : {}),

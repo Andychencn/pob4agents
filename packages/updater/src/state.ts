@@ -55,6 +55,9 @@ export interface UpdateStateSnapshot {
   readonly updateAvailable?: boolean | undefined;
   readonly updateSkipped?: string | undefined;
   readonly pobManifestEtag?: string | null | undefined;
+  readonly pobToolsVersion?: string | null | undefined;
+  readonly pobToolsTag?: string | null | undefined;
+  readonly dataVersion?: string | null | undefined;
   readonly updatedFilesCount?: number | undefined;
   readonly deletedFilesCount?: number | undefined;
   readonly pobFilesChanged?: number | undefined;

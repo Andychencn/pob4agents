@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { AppError, EXIT_CODES } from "@pob4agents/core";
 import { locatePoe2Assets } from "./asset_locator.js";
 import { isRunningAsSea } from "./paths.js";
@@ -253,6 +254,29 @@ function resolveRunnerLua(options: EngineLaunchOptions, env: Readonly<NodeJS.Pro
   return assets.headlessRunnerPath;
 }
 
+function resolveWinLuaHostBinPath(): string | null {
+  let moduleDir: string | null = null;
+  if (typeof __dirname === "string" && __dirname.length > 0) {
+    moduleDir = __dirname;
+  } else {
+    try {
+      const metaUrl = import.meta.url;
+      if (typeof metaUrl === "string" && metaUrl.length > 0) {
+        moduleDir = path.dirname(fileURLToPath(metaUrl));
+      }
+    } catch {
+      moduleDir = null;
+    }
+  }
+  if (moduleDir !== null) {
+    const sibling = path.join(moduleDir, "win_lua_host_bin.js");
+    if (isFile(sibling)) {
+      return sibling;
+    }
+  }
+  return null;
+}
+
 export function buildEngineLaunchSpec(options: EngineLaunchOptions): EngineLaunchSpec {
   const env = options.env ?? process.env;
   const plat = options.platform ?? process.platform;
@@ -352,14 +376,19 @@ export function buildEngineLaunchSpec(options: EngineLaunchOptions): EngineLaunc
       );
     }
     const exe = options.execPath ?? process.execPath;
-    const prefix =
-      options.cliEntryArgs !== undefined
-        ? [...options.cliEntryArgs]
-        : isRunningAsSea()
-          ? []
-          : process.argv[1]
-            ? [path.resolve(process.argv[1])]
-            : [];
+    let prefix: string[];
+    if (options.cliEntryArgs !== undefined) {
+      prefix = [...options.cliEntryArgs];
+    } else if (isRunningAsSea()) {
+      prefix = [];
+    } else {
+      const hostBin = resolveWinLuaHostBinPath();
+      if (hostBin !== null) {
+        prefix = [hostBin];
+      } else {
+        prefix = process.argv[1] ? [path.resolve(process.argv[1])] : [];
+      }
+    }
     return {
       exe,
       args: [...prefix, "_lua-host", runnerLua, gameDir, bridgeLua],

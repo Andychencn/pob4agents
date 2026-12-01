@@ -252,6 +252,15 @@ export {
   verifyPobSha1,
 } from "./manifest.js";
 export {
+  type ExtractZipOptions,
+  extractZipSafely,
+  fetchPobToolsLatestInfo,
+  type PobToolsAssetDescriptor,
+  type PobToolsLatestInfo,
+  type StagePobToolsResult,
+  stagePobToolsAssets,
+} from "./pobtools_zip.js";
+export {
   checkPosixRuntimeHealth,
   ensurePosixPermissions,
   POSIX_RUNTIME_FILES,
@@ -285,6 +294,7 @@ export {
   SUMS_NAME,
   verifySums,
 } from "./signature.js";
+export { defaultEngineGateProbe } from "./staging.js";
 export {
   buildUserHint,
   detectLocalVersions,

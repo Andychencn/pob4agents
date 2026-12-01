@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { isValidEngineDir } from "@pob4agents/lua-bridge";
 import {
   BOOTSTRAP_PRECHECK_TIMEOUT_MS,
   POB2_MANIFEST_URL,
@@ -281,6 +282,22 @@ export async function applyStagedFilesWithGate(
   }
 }
 
+export function defaultEngineGateProbe(
+  engineDir: string,
+  options: {
+    readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
+    readonly platform?: NodeJS.Platform | undefined;
+  } = {},
+): EngineProbeResult {
+  if (!isValidEngineDir(engineDir, { env: options.env, platform: options.platform })) {
+    return {
+      ok: false,
+      error: `PoE2 engine layout incomplete at '${engineDir}' (requires PoE2/Launch.lua, runtime DLLs/luajit, and Data/bridge/bridge.lua).`,
+    };
+  }
+  return { ok: true };
+}
+
 export async function downloadManifestEntriesToStaging(
   manifest: PobManifest,
   entries: readonly ManifestFileEntry[],
@@ -289,34 +306,73 @@ export async function downloadManifestEntriesToStaging(
     readonly fetcher: HttpFetcher;
     readonly mirror?: string | null | undefined;
     readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
+    readonly concurrency?: number | undefined;
   },
 ): Promise<Map<string, string>> {
   const staged = new Map<string, string>();
-  for (const entry of entries) {
+  if (entries.length === 0) {
+    return staged;
+  }
+  const maxWorkers = Math.max(1, Math.min(options.concurrency ?? 12, entries.length));
+  let nextIdx = 0;
+
+  const downloadOne = async (entry: ManifestFileEntry): Promise<readonly [string, string]> => {
     const url = buildManifestFileUrl(manifest, entry, {
       mirror: options.mirror,
       env: options.env,
     });
-    const resp = await options.fetcher(url, { timeoutMs: 20_000 });
-    if (resp.status !== 200) {
-      throw new UpdateAppError(
-        "POE2-UPDATE-ERROR",
-        `Failed to download '${entry.localRel}' (HTTP ${resp.status}).`,
-      );
+    let lastErr: unknown;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const resp = await options.fetcher(url, { timeoutMs: 20_000 });
+        if (resp.status !== 200) {
+          throw new UpdateAppError(
+            "POE2-UPDATE-ERROR",
+            `Failed to download '${entry.localRel}' (HTTP ${resp.status}).`,
+          );
+        }
+        if (!verifyPobSha1(resp.body, entry.sha1)) {
+          const got = crypto.createHash("sha1").update(resp.body).digest("hex");
+          throw new UpdateAppError(
+            "POE2-UPDATE-ERROR",
+            `SHA1 mismatch for '${entry.localRel}': expected ${entry.sha1}, got ${got}`,
+          );
+        }
+        const rel = path.posix.join("PoE2", entry.localRel.replaceAll("\\", "/"));
+        const outPath = path.join(stagingDir, rel);
+        fs.mkdirSync(path.dirname(outPath), { recursive: true });
+        fs.writeFileSync(outPath, resp.body);
+        return [rel, outPath];
+      } catch (err) {
+        lastErr = err;
+        if (err instanceof UpdateAppError && err.message.startsWith("SHA1 mismatch")) {
+          throw err;
+        }
+      }
     }
-    if (!verifyPobSha1(resp.body, entry.sha1)) {
-      const got = crypto.createHash("sha1").update(resp.body).digest("hex");
-      throw new UpdateAppError(
-        "POE2-UPDATE-ERROR",
-        `SHA1 mismatch for '${entry.localRel}': expected ${entry.sha1}, got ${got}`,
-      );
-    }
-    const rel = path.posix.join("PoE2", entry.localRel.replaceAll("\\", "/"));
-    const outPath = path.join(stagingDir, rel);
-    fs.mkdirSync(path.dirname(outPath), { recursive: true });
-    fs.writeFileSync(outPath, resp.body);
-    staged.set(rel, outPath);
+    throw lastErr instanceof Error
+      ? lastErr
+      : new UpdateAppError("POE2-UPDATE-ERROR", `Failed to download '${entry.localRel}'.`);
+  };
+
+  const workers: Array<Promise<void>> = [];
+  for (let w = 0; w < maxWorkers; w += 1) {
+    workers.push(
+      (async () => {
+        while (true) {
+          const idx = nextIdx;
+          nextIdx += 1;
+          const entry = entries[idx];
+          if (entry === undefined) {
+            return;
+          }
+          const [rel, outPath] = await downloadOne(entry);
+          staged.set(rel, outPath);
+        }
+      })(),
+    );
   }
+  await Promise.all(workers);
   return staged;
 }
 
@@ -349,6 +405,9 @@ export function makeSnapshotRecord(
     ...(fields.updateAvailable !== undefined ? { updateAvailable: fields.updateAvailable } : {}),
     ...(fields.updateSkipped !== undefined ? { updateSkipped: fields.updateSkipped } : {}),
     ...(fields.pobManifestEtag !== undefined ? { pobManifestEtag: fields.pobManifestEtag } : {}),
+    ...(fields.pobToolsVersion !== undefined ? { pobToolsVersion: fields.pobToolsVersion } : {}),
+    ...(fields.pobToolsTag !== undefined ? { pobToolsTag: fields.pobToolsTag } : {}),
+    ...(fields.dataVersion !== undefined ? { dataVersion: fields.dataVersion } : {}),
     ...(fields.updatedFilesCount !== undefined
       ? { updatedFilesCount: fields.updatedFilesCount }
       : {}),

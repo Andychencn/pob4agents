@@ -4,7 +4,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import zlib from "node:zlib";
 import { CHANGELOG_BEGIN_MARKER, CHANGELOG_END_MARKER, parseChangelog } from "@pob4agents/core";
+import { isValidEngineDir } from "@pob4agents/lua-bridge";
 import {
   assetUrl,
   BACKUP_DIRNAME,
@@ -14,6 +16,7 @@ import {
   consumeStartupChangelogNotice,
   currentLang,
   EngineBusyError,
+  extractZipSafely,
   getActiveLang,
   type HttpFetcher,
   LOCK_FILENAME,
@@ -22,6 +25,8 @@ import {
   POB2_GITCODE_CHANNEL_JSON_URL,
   POB2_GITCODE_DOWNLOAD_BASE,
   POB2_MANIFEST_URL,
+  POBTOOLS_DOWNLOAD_BASE,
+  POBTOOLS_LATEST_URL,
   POSIX_RUNTIME_STAMP,
   readChangelogSeen,
   recoverIdleEngine,
@@ -31,6 +36,7 @@ import {
   STATE_UP_TO_DATE,
   STATE_UPDATED,
   setActiveLang,
+  UpdateAppError,
   verifyPobSha1,
   withEngineUpdateLock,
 } from "@pob4agents/updater";
@@ -334,6 +340,141 @@ describe("@pob4agents/updater Releases, Mirrors, Bootstrap, Incremental SHA-1 & 
       );
     } finally {
       fs.rmSync(tmpRt, { recursive: true, force: true });
+    }
+  });
+
+  it("extracts PobTools-zh zips safely (deflate/store + Zip-Slip guard) and stages Data/bridge/bridge.lua in online bootstrapEngine", async () => {
+    const buildZip = (
+      files: ReadonlyArray<{ name: string; content: string; deflate?: boolean }>,
+    ) => {
+      const localChunks: Buffer[] = [];
+      const cdChunks: Buffer[] = [];
+      let offset = 0;
+      for (const f of files) {
+        const nameBuf = Buffer.from(f.name, "utf8");
+        const raw = Buffer.from(f.content, "utf8");
+        const method = f.deflate ? 8 : 0;
+        const comp = f.deflate ? zlib.deflateRawSync(raw) : raw;
+        const lfh = Buffer.alloc(30);
+        lfh.writeUInt32LE(0x04034b50, 0);
+        lfh.writeUInt16LE(20, 4);
+        lfh.writeUInt16LE(method, 8);
+        lfh.writeUInt32LE(comp.length, 18);
+        lfh.writeUInt32LE(raw.length, 22);
+        lfh.writeUInt16LE(nameBuf.length, 26);
+        localChunks.push(lfh, nameBuf, comp);
+
+        const cd = Buffer.alloc(46);
+        cd.writeUInt32LE(0x02014b50, 0);
+        cd.writeUInt16LE(20, 4);
+        cd.writeUInt16LE(20, 6);
+        cd.writeUInt16LE(method, 10);
+        cd.writeUInt32LE(comp.length, 20);
+        cd.writeUInt32LE(raw.length, 24);
+        cd.writeUInt16LE(nameBuf.length, 28);
+        cd.writeUInt32LE(offset, 42);
+        cdChunks.push(cd, nameBuf);
+        offset += lfh.length + nameBuf.length + comp.length;
+      }
+      const cdBuf = Buffer.concat(cdChunks);
+      const eocd = Buffer.alloc(22);
+      eocd.writeUInt32LE(0x06054b50, 0);
+      eocd.writeUInt16LE(files.length, 8);
+      eocd.writeUInt16LE(files.length, 10);
+      eocd.writeUInt32LE(cdBuf.length, 12);
+      eocd.writeUInt32LE(offset, 16);
+      return Buffer.concat([...localChunks, cdBuf, eocd]);
+    };
+
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-pobtools-zip-"));
+    try {
+      // Zip-Slip path must be rejected immediately.
+      const evilZip = buildZip([{ name: "../escape.lua", content: "evil" }]);
+      assert.throws(() => extractZipSafely(evilZip, path.join(tmpRoot, "evil")), UpdateAppError);
+
+      // Valid PobTools-zh update zip with single wrapper folder + deflate bridge.lua + PoE2 skip
+      const appZip = buildZip([
+        {
+          name: "PobTools-v1.8.15/Data/bridge/bridge.lua",
+          content: "-- bridge v1.8.15\n",
+          deflate: true,
+        },
+        { name: "PobTools-v1.8.15/PoE2/should_skip.lua", content: "skip", deflate: false },
+      ]);
+      const appSha = crypto.createHash("sha256").update(appZip).digest("hex");
+
+      const launchBody = "-- launch 0.23.1\n";
+      const dllBody = "MZ";
+      const manifestXml = `<?xml version="1.0" encoding="UTF-8"?>
+<PoBVersion>
+  <Version number="0.23.1" branch="master" platform="win32"/>
+  <Source part="program" url="https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/{branch}/src/"/>
+  <Source part="runtime" url="https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/{branch}/runtime/win32/"/>
+  <File name="Launch.lua" part="program" sha1="${sha1(launchBody)}"/>
+  <File name="lua51.dll" part="runtime" runtime="win32" sha1="${sha1(dllBody)}"/>
+  <File name="zlib1.dll" part="runtime" runtime="win32" sha1="${sha1(dllBody)}"/>
+</PoBVersion>`;
+
+      const onlineFetcher: HttpFetcher = async (url) => {
+        if (url === POB2_MANIFEST_URL) {
+          return {
+            status: 200,
+            url,
+            headers: { etag: '"e1"' },
+            body: Buffer.from(manifestXml, "utf8"),
+          };
+        }
+        if (url === POBTOOLS_LATEST_URL) {
+          return {
+            status: 302,
+            url,
+            headers: {
+              location: "https://github.com/Hsiung-Shao/PobTools-zh/releases/tag/v1.8.15",
+            },
+            body: new Uint8Array(),
+          };
+        }
+        if (url === `${POBTOOLS_DOWNLOAD_BASE}/v1.8.15/PobTools-manifest-v1.8.15.json`) {
+          return {
+            status: 200,
+            url,
+            headers: {},
+            body: Buffer.from(
+              JSON.stringify({
+                version: "1.8.15",
+                assets: [{ name: "PobTools-update-v1.8.15.zip", sha256: appSha }],
+              }),
+              "utf8",
+            ),
+          };
+        }
+        if (url === `${POBTOOLS_DOWNLOAD_BASE}/v1.8.15/PobTools-update-v1.8.15.zip`) {
+          return { status: 200, url, headers: {}, body: appZip };
+        }
+        if (url.endsWith("/src/Launch.lua")) {
+          return { status: 200, url, headers: {}, body: Buffer.from(launchBody, "utf8") };
+        }
+        if (url.endsWith("/runtime/win32/lua51.dll") || url.endsWith("/runtime/win32/zlib1.dll")) {
+          return { status: 200, url, headers: {}, body: Buffer.from(dllBody, "utf8") };
+        }
+        return { status: 404, url, headers: {}, body: new Uint8Array() };
+      };
+
+      const rtDir = path.join(tmpRoot, "rt");
+      const snap = await bootstrapEngine({
+        runtimeDir: rtDir,
+        fetcher: onlineFetcher,
+        platform: "win32",
+        env: {},
+      });
+      assert.equal(snap.state, STATE_UPDATED);
+      assert.equal(snap.pobToolsVersion, "1.8.15");
+      assert.equal(snap.pobToolsTag, "v1.8.15");
+      assert.equal(isValidEngineDir(snap.engineDir, { platform: "win32", env: {} }), true);
+      assert.equal(fs.existsSync(path.join(snap.engineDir, "Data", "bridge", "bridge.lua")), true);
+      assert.equal(fs.existsSync(path.join(snap.engineDir, "PoE2", "should_skip.lua")), false);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
 });
