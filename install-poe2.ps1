@@ -107,7 +107,7 @@ function Download-File([string]$Url, [string]$OutFile, [string]$ProxyUrl, [int]$
 }
 
 function Resolve-LatestTag([string]$ProxyUrl, [int]$TimeoutSec = $MetadataTimeoutSec) {
-    # Channel discovery reads bucket/pob2.json $.version (never /releases/latest).
+    # PoE2 channel discovery reads bucket/pob2.json $.version (never /releases/latest or api.github.com).
     $manifestUrl = Apply-Mirror $ChannelManifestUrl
     $iwrParams = @{ Uri = $manifestUrl; Headers = @{ "User-Agent" = "pob2-installer/1.0" }; TimeoutSec = $TimeoutSec }
     if ($PSVersionTable.PSVersion.Major -lt 6) { $iwrParams["UseBasicParsing"] = $true }
@@ -248,9 +248,8 @@ function Extract-Pob2Version([string]$VersionText) {
     return $null
 }
 
-function Invoke-Pob2ChangelogUtf8([string]$ExePath, [string[]]$CliArgs, [int]$TimeoutMs = 10000) {
+function Invoke-Pob2Utf8([string]$ExePath, [string[]]$CliArgs, [int]$TimeoutMs = 15000) {
     if (-not $ExePath -or -not (Test-Path -LiteralPath $ExePath)) { return $null }
-    $proc = $null
     try {
         $psi = New-Object System.Diagnostics.ProcessStartInfo
         $psi.FileName = $ExePath
@@ -265,50 +264,46 @@ function Invoke-Pob2ChangelogUtf8([string]$ExePath, [string[]]$CliArgs, [int]$Ti
         $psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8"
         $proc = [System.Diagnostics.Process]::Start($psi)
         if ($null -eq $proc) { return $null }
-        $outTask = $proc.StandardOutput.ReadToEndAsync()
-        $errTask = $proc.StandardError.ReadToEndAsync()
-        if (-not $proc.WaitForExit($TimeoutMs)) {
-            try { $proc.Kill() } catch {}
-            return $null
+        try {
+            $outTask = $proc.StandardOutput.ReadToEndAsync()
+            $errTask = $proc.StandardError.ReadToEndAsync()
+            if (-not $proc.WaitForExit($TimeoutMs)) {
+                try { $proc.Kill() } catch {}
+                return $null
+            }
+            if ($proc.ExitCode -ne 0) { return $null }
+            $stdout = $outTask.GetAwaiter().GetResult()
+            $null = $errTask.GetAwaiter().GetResult()
+            return $stdout
+        } finally {
+            $proc.Dispose()
         }
-        $stdout = $outTask.GetAwaiter().GetResult()
-        $null = $errTask.GetAwaiter().GetResult()
-        if ($proc.ExitCode -ne 0) { return $null }
-        return $stdout
     } catch {
         return $null
-    } finally {
-        if ($null -ne $proc) { $proc.Dispose() }
     }
 }
 
 function Get-InstalledPob2Version([string]$ExePath) {
-    $out = Invoke-Pob2ChangelogUtf8 -ExePath $ExePath -CliArgs @("--version") -TimeoutMs 5000
+    $out = Invoke-Pob2Utf8 -ExePath $ExePath -CliArgs @("--version") -TimeoutMs 5000
     return Extract-Pob2Version $out
 }
 
 function Show-PostInstallChangelog([string]$ExePath, [string]$PrevVer, [string]$NewVer) {
     if ($PrevVer -and $NewVer -and ($PrevVer -ne $NewVer)) {
-        $notes = Invoke-Pob2ChangelogUtf8 -ExePath $ExePath -CliArgs @("changelog", "--since", $PrevVer, "--announced-only", "--mark-seen")
+        $notes = Invoke-Pob2Utf8 -ExePath $ExePath -CliArgs @("changelog", "--since", $PrevVer, "--announced-only", "--mark-seen") -TimeoutMs 15000
         if ($notes -and $notes.Contains("--- BEGIN USER RELEASE NOTES ---")) {
             $prevEnc = $null
+            try { $prevEnc = [Console]::OutputEncoding } catch {}
             try {
-                $prevEnc = [Console]::OutputEncoding
-                [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
-            } catch {
-                $prevEnc = $null
-            }
-            try {
+                try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch {}
                 Write-Host ""
                 Write-Host ($notes.Trim())
             } finally {
-                if ($null -ne $prevEnc) {
-                    try { [Console]::OutputEncoding = $prevEnc } catch {}
-                }
+                if ($null -ne $prevEnc) { try { [Console]::OutputEncoding = $prevEnc } catch {} }
             }
         }
     } else {
-        $null = Invoke-Pob2ChangelogUtf8 -ExePath $ExePath -CliArgs @("changelog", "--mark-seen")
+        $null = Invoke-Pob2Utf8 -ExePath $ExePath -CliArgs @("changelog", "--mark-seen") -TimeoutMs 15000
     }
 }
 
@@ -355,12 +350,13 @@ if ($SelfTest) {
     $badSrcRejected = $false
     try { $null = Resolve-ReleaseSource "gitlab" } catch { $badSrcRejected = $true }
     if (-not $badSrcRejected) { throw "Source self-test: invalid POB2_SOURCE was accepted" }
-    if ((Extract-Pob2Version "pob2, version 0.1.0") -ne "0.1.0") { throw "Version self-test: basic semver extraction failed" }
-    if ((Extract-Pob2Version "pob2, version 10.2.3-rc.1") -ne "10.2.3-rc.1") { throw "Version self-test: multi-digit prerelease extraction failed" }
-    if ((Extract-Pob2Version "pob2, version 0.1.0-rc.1.2.3") -ne "0.1.0-rc.1.2.3") { throw "Version self-test: multi-dot prerelease extraction failed" }
-    if ((Extract-Pob2Version "poe2-v0.2.0") -ne "0.2.0") { throw "Version self-test: poe2-v tag extraction failed" }
-    if ($null -ne (Extract-Pob2Version "no version")) { throw "Version self-test: non-version text unexpectedly matched" }
-    Write-Host "Ed25519 + mirror + source self-test passed (RFC 8032 vectors, PowerShell $($PSVersionTable.PSVersion))."
+    foreach ($vc in @(@("pob2, version 0.1.0","0.1.0"), @("pob2, version 10.2.3-rc.1","10.2.3-rc.1"), @("pob2, version 0.1.0-rc.1.2.3","0.1.0-rc.1.2.3"), @("poe2-v0.2.0","0.2.0"), @("no version",$null))) {
+        if ((Extract-Pob2Version $vc[0]) -ne $vc[1]) { throw "Version self-test failed for '$($vc[0])'" }
+    }
+    if ($MetadataTimeoutSec -le 0 -or $ArchiveTimeoutSec -lt $MetadataTimeoutSec -or -not (Get-Command Download-File).Parameters.ContainsKey("TimeoutSec") -or -not (Get-Command Resolve-LatestTag).Parameters.ContainsKey("TimeoutSec")) {
+        throw "Timeout self-test failed"
+    }
+    Write-Host "Ed25519 + mirror + source + timeout self-test passed (RFC 8032 vectors, PowerShell $($PSVersionTable.PSVersion))."
     return
 }
 

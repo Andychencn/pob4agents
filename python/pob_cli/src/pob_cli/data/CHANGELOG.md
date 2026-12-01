@@ -1,5 +1,45 @@
 # Changelog
 
+## v0.11.3
+
+### 中文
+
+本次为小版本，修 bug 为主，另加了一批防呆护栏和一个新参数：
+1. `pob load` 与 `pob diagnose`（含 `--compare`）现在拒绝超过 4096 字符的内联构筑码，并提示改用文件、URL、剪贴板或标准输入：既避开 Windows 命令行 32767 字符截断（WinError 206），也不再让超长复制粘贴把对话拖成死循环。
+2. 新增 `pob load --clipboard` 与 `pob diagnose --clipboard`：零依赖、跨平台读取剪贴板（Windows 走 Win32，macOS 走 `pbpaste`，Linux 走 `wl-paste`/`xclip`/`xsel`，也支持 WSL）。只接受合法的 PoB 导出码、`<PathOfBuilding` XML 或受支持的构筑链接，出错时绝不回显剪贴板原文。
+3. `pob bootstrap` 增加 5 秒联网预检（离线的 `--from-dir` 跳过），失败时直接给出能照做的提示（`--proxy`/`POB_PROXY`、`POB_GITHUB_MIRROR`、`--from-dir`），不再干等下载超时。
+4. 一批「静默什么都不做」的调用改成直接报错退出：空的 `batch` ops、空的 `sweep` variants（单个 variant 的空 `ops: []` 仍按原样兼容）、`item edit` 的空参数与纯空白、`--remove-mod`/`--replace-mod` 零命中（会顺带列出当前已有的词缀让你挑），以及 `config`/`set_class`/`set_group`/`switch_main`/`modify_skill` 的空操作。
+5. 锁文件、暂存目录、写入权限失败时不再卡住或静默失败，直接给出下一步建议（例如设置 `POB_RUNTIME_DIR` 换个可写目录）；守护进程与自更新路径也改成快速失败。
+
+### English
+
+This is a small release focused on bug fixes, plus a few guardrails and one new flag:
+1. `pob load` and `pob diagnose` (including `--compare`) now reject inline build codes longer than 4096 characters and point you at a file, URL, the clipboard or standard input: this avoids Windows' 32767-character command-line truncation (`WinError 206`) and stops oversized copy-paste from turning a chat into a runaway loop.
+2. Added `pob load --clipboard` and `pob diagnose --clipboard`: zero-dependency, cross-platform clipboard reads (Win32 on Windows, `pbpaste` on macOS, `wl-paste`/`xclip`/`xsel` on Linux, WSL included). Only a valid PoB export code, `<PathOfBuilding` XML or a supported build URL is accepted, and raw clipboard contents are never echoed back on error.
+3. `pob bootstrap` gains a 5-second connectivity precheck (skipped for offline `--from-dir`); on failure it prints guidance you can act on (`--proxy`/`POB_PROXY`, `POB_GITHUB_MIRROR`, `--from-dir`) instead of stalling on a download timeout.
+4. Calls that used to silently do nothing now fail fast: empty `batch` ops, empty `sweep` variants (a single variant with `ops: []` keeps its old meaning), empty or whitespace-only `item edit` arguments, zero-match `--remove-mod`/`--replace-mod` (it lists the mods the item already has), and no-op `config`/`set_class`/`set_group`/`switch_main`/`modify_skill`.
+5. Lockfile, staging and write-permission failures no longer hang or fail silently: you get the next step instead (for example setting `POB_RUNTIME_DIR` to a writable directory), and the daemon and self-update paths fail fast as well.
+
+## v0.11.2
+
+### 中文
+
+本次为小版本，包含一个新特性和若干修复：
+1. 新增「按需更新日志」：版本说明可以标记为需要告知用户，升级后第一次正常命令会一次性显示，且只显示一次；常规修 bug 的小版保持静默。`pob changelog` 新增 `--announced-only` 与 `--mark-seen`，`--json` 输出带 `announced` 字段；`pob self-update`、`install.ps1`、`install.sh` 升级时按同一规则处理，没标记就不弹任何东西。想彻底关掉提示可设 `POB_NO_CHANGELOG_NOTICE=1`。
+2. `pob timeless`：并发上限提到 8 路并加了内存护栏（约 1.3 GB/引擎，超出自动降到安全值）；新增 `--notable` 纯查表即时筛选与 `--lut-only`，可先把候选种子按 Notable 权重秒筛，再交给无头 PoB 精算；`--mod` 的帮助文案纠偏，明确它只给珠宝自身加词缀、不做 Notable 过滤。
+3. `pob trade` 全线的 `--mode` 锁定 Instant Buyout（`securable`），不再产出 In-Person 私聊模式的结果。
+4. `pob map-regex` 改为用无头 PoB 对整套构筑做词缀模拟，按实际影响判定安全词缀，不再只看单条词缀。
+5. 新增离线的最低兼容 PoB 版本校验（当前 `2.69.0`）：本地引擎版本过低时直接给出明确提示，而不是静默算出错误的数值。
+
+### English
+
+This is a small release focused on bug fixes, plus one new feature:
+1. Added opt-in release notes: a version entry can be marked for announcement and is shown once, on the first normal command after an upgrade; routine bug-fix releases stay silent. `pob changelog` gains `--announced-only` and `--mark-seen`, and `--json` now reports `announced` per entry; `pob self-update`, `install.ps1` and `install.sh` follow the same rule on upgrades and print nothing when no entry is marked. Set `POB_NO_CHANGELOG_NOTICE=1` to disable the notice entirely.
+2. `pob timeless`: the worker ceiling is raised to 8 with a memory guardrail (about 1.3 GB per engine; higher values are clamped), plus a new `--notable` instant lookup-table screening and `--lut-only` so candidate seeds are ranked by notable weight before headless PoB runs; the `--mod` help text now says plainly that it only adds mods to the jewel itself and is not a notable filter.
+3. `pob trade` locks `--mode` to Instant Buyout (`securable`) across the board; in-person listings are no longer returned.
+4. `pob map-regex` now judges affixes with headless PoB affix simulations against the whole build instead of looking at single mods.
+5. Added an offline minimum compatible PoB version check (currently `2.69.0`): a too-old local engine gets an explicit hint instead of silently wrong numbers.
+
 ## v0.11.1
 
 ### 中文
@@ -19,6 +59,7 @@ This is a small release focused on bug fixes:
 4. Added `pob changelog`: read the release notes right after a fresh install or an upgrade (bilingual, bundled in the package, no network).
 
 ## v0.11.0
+<!-- announce -->
 
 ### 中文
 

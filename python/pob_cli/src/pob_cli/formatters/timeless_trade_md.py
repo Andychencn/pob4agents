@@ -13,13 +13,10 @@ def _esc(val: Any) -> str:
     return str(val if val is not None else "-").replace("|", "\\|").replace("\n", " ").strip() or "-"
 
 
-def _buyout_badge(trade_mode: str | None, gold_fee: int | None, lang: str) -> str:
-    if trade_mode == "securable":
-        label = "一口价" if lang == "zh-CN" else ("一口價" if lang == "zh-TW" else "Instant")
-        if isinstance(gold_fee, int) and gold_fee > 0:
-            return f"[{label} · {gold_fee:,}G]"
-        return f"[{label}]"
-    label = "私聊" if lang in ("zh-CN", "zh-TW") else "Whisper"
+def _buyout_badge(gold_fee: int | None, lang: str) -> str:
+    label = "一口价" if lang == "zh-CN" else ("一口價" if lang == "zh-TW" else "Instant")
+    if isinstance(gold_fee, int) and gold_fee > 0:
+        return f"[{label} · {gold_fee:,}G]"
     return f"[{label}]"
 
 
@@ -34,7 +31,7 @@ def _fmt_price(item: dict[str, Any], lang: str) -> str:
         base = f"{amt:g}d"
     else:
         base = f"{amt:g} {cur}"
-    return f"{base} {_buyout_badge(item.get('tradeMode'), item.get('goldFee'), lang)}"
+    return f"{base} {_buyout_badge(item.get('goldFee'), lang)}"
 
 
 def _fmt_delta(delta: Any, pct: Any) -> str:
@@ -101,8 +98,11 @@ def format_timeless_trade_markdown(trade_res: dict[str, Any], *, stat: str = "Co
         )
 
     extra_stat = stat not in ("CombinedDPS", "TotalEHP")
+    has_lut = any(m.get("lutScore") is not None for m in matches)
     if matches:
         headers = ["#", "Price", "Socket", "Seed & Conqueror"]
+        if has_lut:
+            headers.append("LUT Score")
         if extra_stat:
             headers.append(f"PoB Δ{stat}")
         headers.extend(["PoB ΔDPS", "PoB ΔEHP", "DPS/Div", "Key Notables", "Seller", "Trade Link"])
@@ -117,6 +117,9 @@ def format_timeless_trade_markdown(trade_res: dict[str, Any], *, stat: str = "Co
             dps_div = fmt_num(m.get("dpsPerDivine")) if m.get("dpsPerDivine") is not None else "-"
             seed_txt = f"`{m.get('seed')}` ({m.get('conqueror') or '-'})"
             row: list[Any] = [idx, _esc(_fmt_price(m, lang)), _esc(_fmt_socket(m)), _esc(seed_txt)]
+            if has_lut:
+                ls = m.get("lutScore")
+                row.append(f"{float(ls):g}" if isinstance(ls, (int, float)) else "-")
             if extra_stat:
                 row.append(_esc(_fmt_delta(m.get("deltaStat"), m.get("deltaStatPct"))))
             row.extend(
@@ -132,7 +135,7 @@ def format_timeless_trade_markdown(trade_res: dict[str, Any], *, stat: str = "Co
     elif mode == "urls_only":
         lines.append("\n> Live Trade API lookup skipped; open the pre-sharded batch URLs below.")
     elif not err:
-        lines.append("\n> No in-stock listings matched the searched top seed batches; widen `--max-trade-batches`, `--budget`, or `--status`.")
+        lines.append("\n> No Instant Buyout (`securable`) listings matched the searched top seed batches; widen `--max-trade-batches`, `--budget`, or relax `--mod` filters.")
 
     unfetched_total = sum(int(b.get("unfetchedCount") or 0) for b in batches if b.get("executed"))
     rem_shards = int(trade_res.get("remainingShardCount") or 0)

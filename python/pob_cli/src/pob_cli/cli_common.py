@@ -10,9 +10,13 @@ from typing import TYPE_CHECKING, Any
 import click
 
 from .cli_inputs import (  # noqa: F401  (re-exported for CLI cmds)
+    MAX_INLINE_SOURCE_CHARS,
     _prepare_load_source,
     _prepare_load_source_with_stage,
+    _read_clipboard_build_source,
     _read_json_input,
+    _read_stdin_build_source,
+    _validate_clipboard_build_source,
     enforce_safe_input_path,
 )
 from .compat import call_compat as _call_with_supported_kwargs  # noqa: F401  (re-exported for CLI cmds)
@@ -222,11 +226,16 @@ class GuardrailGroup(LazyGroup):
         from .guardrails import reset_cli_warnings, warning_context
 
         reset_cli_warnings()
-        if ctx.parent is None and self.name == "main" and not ctx.resilient_parsing:
+        is_root_main = ctx.parent is None and self.name == "main" and not ctx.resilient_parsing
+        if is_root_main:
+            ctx.meta["pob_cmd_ok"] = False
             ctx.call_on_close(lambda: _note_release(self, ctx))
         with warning_context():
             try:
-                return super().invoke(ctx)
+                result = super().invoke(ctx)
+                if is_root_main:
+                    ctx.meta["pob_cmd_ok"] = True
+                return result
             except (CrossGameHallucinationError, LegacyPatchTrapError) as exc:
                 as_json = _ctx_wants_json(ctx)
                 _echo_stderr_utf8(exc.format_human())
@@ -424,7 +433,13 @@ def _daemon_call(
     import http.client
 
     from .daemon import BootstrapMissingError, DaemonRequestError, call_daemon
-    from .errors import CrossGameHallucinationError, LegacyPatchTrapError
+    from .errors import (
+        CrossGameHallucinationError,
+        LegacyPatchTrapError,
+        append_runtime_dir_permission_hint,
+        has_runtime_dir_permission_hint,
+        is_permission_error,
+    )
     from .guardrails import redact_secrets
     from .updater import format_stderr_update_alert
 
@@ -446,10 +461,15 @@ def _daemon_call(
         raise click.ClickException(msg) from exc
     except (RuntimeError, OSError, http.client.HTTPException, ValueError) as exc:
         detail = redact_secrets(str(exc).strip()) or type(exc).__name__
-        err = click.ClickException(
-            f"PoB daemon failure during '{action}': {detail}\n"
-            "Run `pob stop` and retry; check daemon logs in the runtime directory if this persists."
-        )
+        if is_permission_error(exc) or has_runtime_dir_permission_hint(detail):
+            detail = append_runtime_dir_permission_hint(detail, exc)
+            msg = f"PoB daemon failure during '{action}': {detail}"
+        else:
+            msg = (
+                f"PoB daemon failure during '{action}': {detail}\n"
+                "Run `pob stop` and retry; check daemon logs in the runtime directory if this persists."
+            )
+        err = click.ClickException(msg)
         err.exit_code = DAEMON_FAILURE_EXIT_CODE
         raise err from exc
 

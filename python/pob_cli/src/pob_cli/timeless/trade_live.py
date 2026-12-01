@@ -41,7 +41,7 @@ def extract_seed_and_conqueror(raw_item: dict[str, Any]) -> tuple[int | None, st
 
 
 def extract_listing_meta(row: dict[str, Any]) -> dict[str, Any]:
-    """Delegate to shared `trade_client.league_meta.extract_listing_trade_meta` (`securable`/`in_person`)."""
+    """Delegate to shared `trade_client.league_meta.extract_listing_trade_meta` for `securable` filtering."""
     return extract_listing_trade_meta(row)
 
 
@@ -111,13 +111,15 @@ def _within_budget(
     return False
 
 
-def _match_sort_key(item: dict[str, Any]) -> tuple[float, float, int, float, float, int]:
+def _match_sort_key(item: dict[str, Any]) -> tuple[float, float, float, int, float, float, int]:
+    lut_s = item.get("lutScore")
     d_stat = item.get("deltaStat")
     d_dps = item.get("deltaDps")
     rank = int(item.get("pobRank") or 999999)
     p_chaos = item.get("priceChaos")
     p_amt = item.get("priceAmount")
     return (
+        -(float(lut_s) if isinstance(lut_s, (int, float)) and math.isfinite(lut_s) else -1e18),
         -(float(d_stat) if isinstance(d_stat, (int, float)) and math.isfinite(d_stat) else -1e18),
         -(float(d_dps) if isinstance(d_dps, (int, float)) and math.isfinite(d_dps) else -1e18),
         rank,
@@ -344,6 +346,8 @@ def execute_timeless_trade_plan(
 
             for row in rows:
                 meta = extract_listing_meta(row)
+                if meta["tradeMode"] != "securable":
+                    continue
                 lid = meta["listingId"]
                 if lid and lid in seen_ids:
                     continue
@@ -390,6 +394,7 @@ def execute_timeless_trade_plan(
                     "deltaDps": d_dps, "deltaDpsPct": outcome.get("deltaDpsPct"),
                     "ehp": outcome.get("ehp"), "deltaEhp": outcome.get("deltaEhp"),
                     "deltaEhpPct": outcome.get("deltaEhpPct"), "keyNotables": list(outcome.get("keyNotables") or []),
+                    **({"lutScore": outcome["lutScore"]} if outcome.get("lutScore") is not None else {}),
                     "priceAmount": p_amt, "priceCurrency": p_cur, "priceChaos": p_chaos, "priceDivine": p_div,
                     "dpsPerDivine": dps_per_div, "tradeMode": meta["tradeMode"], "goldFee": meta["goldFee"],
                     "priceType": meta["priceType"], "seller": meta["seller"],

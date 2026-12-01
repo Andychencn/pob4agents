@@ -432,9 +432,9 @@ def consume_startup_changelog_notice(
         entries=entries,
         current_version=norm_cur,
     )
-    notice = format_changelog_text(payload) if payload["notes"] else None
+    rendered = format_changelog_text(payload) if payload["notes"] else None
     _mark_seen_best_effort(norm_cur, runtime_dir=runtime_dir)
-    return notice
+    return rendered
 
 
 __all__ = [

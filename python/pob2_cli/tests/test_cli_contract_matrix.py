@@ -264,7 +264,8 @@ def test_skill_md_budget() -> None:
     lines = text.splitlines()
     assert len(lines) <= 160, f"SKILL.md has {len(lines)} lines (>160)"
     assert len(lf_bytes) <= 6250, f"SKILL.md LF is {len(lf_bytes)} bytes (>6250)"
-    assert len(crlf_bytes) <= 6500, f"SKILL.md simulated CRLF is {len(crlf_bytes)} bytes (>6500)"
+    assert len(raw) <= 6500, f"SKILL.md is {len(raw)} bytes (>6500)"
+    assert len(crlf_bytes) <= 6400, f"SKILL.md simulated CRLF is {len(crlf_bytes)} bytes (>6400)"
     assert all(len(ln) <= 220 for ln in lines), "SKILL.md has a line > 220 chars"
     assert lines[0].strip() == "---"
     end_fm = lines.index("---", 1)
@@ -287,5 +288,12 @@ def test_skill_md_budget() -> None:
         "35/50",
         "warnings",
         "securable",
+        "先答后证",
+        "site-packages",
+        "不可上线进图",
     ):
         assert token in text, f"SKILL.md missing required guardrail token: {token}"
+    refs = re.findall(r"`(references/[A-Za-z0-9_.-]+\.md)`", text)
+    assert refs, "SKILL.md must link to progressive disclosure guides under references/*.md"
+    for rel in refs:
+        assert (skill_path.parent / rel).is_file(), f"Missing SKILL.md reference file: {rel}"

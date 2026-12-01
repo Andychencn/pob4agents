@@ -87,14 +87,28 @@ def _h_load(m: DaemonManager, params: dict[str, Any], w: BridgeWorker) -> dict[s
     except CrossGameHallucinationError:
         raise
     except Exception as exc:
+        from ..updater import MIN_COMPATIBLE_POB_VERSION, format_min_compatible_hint, read_local_pob_version
+
         warn = m._current_update_warning()
+        local_pob_ver = (
+            read_local_pob_version(getattr(m, "pob_dir", None))
+            or getattr(w, "pob_version", None)
+            or (getattr(m, "update_status", None) or {}).get("localPobVersion")
+        )
+        min_hint = format_min_compatible_hint(local_pob_ver)
+        extra_parts: list[str] = []
+        if min_hint and min_hint not in str(exc) and (not warn or MIN_COMPATIBLE_POB_VERSION not in warn):
+            extra_parts.append(f"\n[Engine Compatibility Error] {min_hint}")
         if warn:
-            guidance = (
+            extra_parts.append(
                 f"\n[Engine Update Warning] Local PoB engine could not update due to GitHub network failure: {warn}\n"
                 "Guidance for AI Agent: Tell the user to configure a proxy (HTTPS_PROXY / POB_PROXY) and run "
-                "`pob update --proxy http://127.0.0.1:<port>` (or `pob bootstrap --from-dir <local_dir>`). "
+                "`pob update --proxy http://127.0.0.1:<port>` (or `pob update --mirror <mirror_url>`, "
+                "or `pob bootstrap --from-dir <local_dir>`). "
                 "Do NOT assume the build code is corrupted, and NEVER manually parse Build.xml to compute stats (R5)."
             )
+        if extra_parts:
+            guidance = "".join(extra_parts)
             if isinstance(exc, BridgeError):
                 # Same exception, so an engine rejection keeps its errorKind.
                 exc.args = (f"{exc}{guidance}",)

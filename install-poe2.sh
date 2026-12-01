@@ -301,7 +301,7 @@ self_test() {
   fi
   [ "$(extract_pob2_version "pob2, version 0.1.0")" = "0.1.0" ] || die "Version self-test: basic semver extraction failed."
   [ "$(extract_pob2_version "pob2, version 10.2.3-rc.1")" = "10.2.3-rc.1" ] || die "Version self-test: multi-digit prerelease extraction failed."
-  [ "$(extract_pob2_version "pob2, version 0.1.0-rc.1.2.3")" = "0.1.0-rc.1.2.3" ] || die "Version self-test: multi-dot prerelease extraction failed."
+  [ "$(extract_pob2_version "pob2, version 0.1.0-rc.1.2.3")" = "0.1.0-rc.1.2.3" ] || die "Version self-test: dotted prerelease extraction failed."
   [ "$(extract_pob2_version "poe2-v0.2.0")" = "0.2.0" ] || die "Version self-test: poe2-v tag extraction failed."
   curl_args | grep -qx -- '--connect-timeout' || die "Timeout self-test: missing --connect-timeout in curl_args."
   curl_args | grep -qx -- '--max-time' || die "Timeout self-test: missing --max-time in curl_args."

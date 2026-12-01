@@ -6,12 +6,14 @@ import json
 import os
 import re
 import sys
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
 from ..bridge_client import RUNTIME_DIR
 from ..compat import ensure_utf8
 from ..errors import BootstrapMissingError as BootstrapMissingError
+from ..errors import enrich_permission_error, is_permission_error
 from ..os_util import _CREATE_BREAKAWAY_FROM_JOB as _CREATE_BREAKAWAY_FROM_JOB
 from ..os_util import _ERROR_ACCESS_DENIED as _ERROR_ACCESS_DENIED
 from ..os_util import _get_kernel32 as _get_kernel32
@@ -70,11 +72,18 @@ def write_private_json(path: Path, payload: dict[str, Any]) -> None:
     """Atomically write `payload` readable by the owner only (0600 on POSIX): daemon.json holds the token."""
     tmp_path = path.with_suffix(f".{os.getpid()}.tmp")
     # A leftover tmp file of the same name would keep its old mode through O_CREAT, so start from none.
-    tmp_path.unlink(missing_ok=True)
-    fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        fh.write(json.dumps(payload, indent=2))
-    os.replace(tmp_path, path)
+    try:
+        tmp_path.unlink(missing_ok=True)
+        fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(payload, indent=2))
+        os.replace(tmp_path, path)
+    except OSError as exc:
+        with suppress(OSError):
+            tmp_path.unlink(missing_ok=True)
+        if is_permission_error(exc):
+            raise enrich_permission_error(exc, target_path=path) from exc
+        raise
 
 
 def _daemon_lock_file(runtime_dir: Path | None = None) -> Path:
