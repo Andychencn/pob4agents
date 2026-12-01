@@ -1,14 +1,16 @@
+/**
+ * @pob4agents/craft — Pure Isomorphic PoE2 0.5.5+ Crafting Engine, Trilingual ItemDocument Parser,
+ * Bellman MDP Solver, Workload S1 Reference Engine, and Legal-ilvl Sweetspot Solver.
+ *
+ * ZERO `node:*` imports in `src/**`. Pass parsed `CraftingDataCatalog` payloads into constructors.
+ */
+
 import { AppError, EXIT_CODES, err } from "@pob4agents/core";
 import type { CraftCaseSpec, CraftSolver, CraftTargetMod } from "./types.js";
 
-export type {
-  AffixSlot,
-  CraftCaseSpec,
-  CraftPolicyStep,
-  CraftSolveResult,
-  CraftSolver,
-  CraftTargetMod,
-} from "./types.js";
+// ============================================================================
+// Phase 0 Backward-Compatible Exports
+// ============================================================================
 
 export function normalizeCraftTargets(targets: readonly CraftTargetMod[]): CraftTargetMod[] {
   const seen = new Set<string>();
@@ -46,3 +48,268 @@ export function createSkeletonCraftSolver(): CraftSolver {
     },
   };
 }
+
+// ============================================================================
+// Domain Types & State Helpers
+// ============================================================================
+
+export {
+  blockedFamiliesOf,
+  CRAFTED_SOURCE_POOLS,
+  CraftedSlotLimitError,
+  CrossGameBaseError,
+  cloneCraftingState,
+  countCraftedMods,
+  countDesecratedMods,
+  countPrefixes,
+  countSuffixes,
+  craftingModFromEntry,
+  createCraftingState,
+  effectiveTagsOf,
+  extractModValueRange,
+  hasAbyssMark,
+  hasCraftedMod,
+  hasDesecratedMod,
+  hasFracturedCraftedMod,
+  hasFracturedMod,
+  hasOpenPrefix,
+  hasOpenSuffix,
+  isModEntryCraftedPool,
+  isTargetSatisfied,
+  lowestConfidence,
+  MARK_OF_ABYSS_MOD_ID,
+  maxSlotsForRarity,
+  RemovedLeverError,
+  UnknownBaseError,
+  UnknownTargetError,
+  withFracturedMod,
+} from "./state_helpers.js";
+export type {
+  ActionEval,
+  AffixSide,
+  AffixSlot,
+  BaseItemEntry,
+  BaseResolutionResult,
+  BuyVsCraftComparison,
+  BuyVsCraftOption,
+  BuyVsCraftVerdict,
+  CraftBoundaryDisclosure,
+  CraftCaseSpec,
+  CraftingMod,
+  CraftingState,
+  CraftPlan,
+  CraftPolicyStep,
+  CraftRealm,
+  CraftSolveResult,
+  CraftSolver,
+  CraftStructuredWarning,
+  CraftTargetMod,
+  ItemCategory,
+  ItemRarity,
+  LeverEntry,
+  ModDomain,
+  ModEntry,
+  PolicyStep,
+  StaleBaseWarning,
+  TargetSpec,
+  WeightConfidence,
+  WhittlingReport,
+  WhittlingTarget,
+} from "./types.js";
+
+// ============================================================================
+// Catalog Schemas, PRNG & Han Folding
+// ============================================================================
+
+export type {
+  CraftingDataCatalog,
+  CraftL10nRawData,
+  ModWeightOverride,
+  RawClassEntry,
+  RawClassPools,
+  RawModEntry,
+  RawModsViewData,
+  WeightsOverridesData,
+  WorkloadCraftCase,
+  WorkloadCraftCasesDoc,
+  WorkloadCraftTarget,
+  WorkloadSolveResult,
+} from "./catalog_schemas.js";
+
+export {
+  parseCraftingDataCatalog,
+  parseCraftL10nData,
+  parseEnBasesData,
+  parseModsViewData,
+  parseWeightsOverrides,
+  parseWorkloadCraftCasesDoc,
+} from "./catalog_schemas.js";
+
+export {
+  expandZhLocalStatVariants,
+  foldHan,
+  hasCjk,
+  ZH_LOCAL_STAT_PREFIXES,
+} from "./han_fold.js";
+
+export {
+  percentileSorted,
+  roundDecimals,
+  XORSHIFT64STAR_SEED_HI,
+  XORSHIFT64STAR_SEED_LO,
+  Xorshift64Star,
+} from "./prng.js";
+
+// ============================================================================
+// Base Catalog, Localization & Data Store
+// ============================================================================
+
+export type {
+  SpecialBaseSpec,
+  TriRealmBaseEntry,
+  UniqueTabletMeta,
+} from "./base_catalog.js";
+
+export {
+  buildBoundaryDisclosure,
+  buildStaticLevers,
+  checkPoe1BaseHallucination,
+  classifyItemCategory,
+  detectStaleBasePrefix,
+  ELEMENT_LOCK_MAP,
+  FALLBACK_BASE_SUGGESTIONS,
+  getLocalizedBaseName,
+  makeStaleBaseWarning,
+  POE1_ONLY_BASES,
+  RELIC_BASE_ENTRIES,
+  REMOVED_LEVER_MESSAGES,
+  SPECIAL_BASE_SPECS,
+  TABLET_BASE_ENTRIES,
+  TRI_REALM_TABLET_AND_RELIC_BASES,
+  UNIQUE_TABLET_REGISTRY,
+  ZH_BASE_ALIASES,
+  ZH_TARGET_ALIASES,
+} from "./base_catalog.js";
+export type { InspectorSlugIndex } from "./data_store.js";
+export { CraftDataStore, EXPECTED_GAME_PATCH } from "./data_store.js";
+export { CraftL10nIndex } from "./l10n_index.js";
+export {
+  collectForcedLevers,
+  compileSlugMods,
+  normKey,
+  slotLimitsForSlug,
+  stripNumbersToPattern,
+} from "./slug_compiler.js";
+
+// ============================================================================
+// Trilingual ItemDocument Clipboard Parser & Inspector (#12, #34-B1..B6)
+// ============================================================================
+
+export type { ItemDocument, ParsedModLine } from "./clipboard_parser.js";
+export {
+  cleanRichMarkup,
+  detectDomainAndStrip,
+  extractBounds,
+  extractValues,
+  looksLikeStatLine,
+  parseCatalystTag,
+  parseItemDocument,
+  parseItemDocuments,
+  splitClipboardItems,
+} from "./clipboard_parser.js";
+
+export type {
+  BasePoolInspectionReport,
+  InspectedMod,
+  ItemInspectionReport,
+} from "./item_inspector.js";
+export {
+  inspectBasePool,
+  inspectItemText,
+  pickBestModEntry,
+} from "./item_inspector.js";
+
+// ============================================================================
+// Mod Pool Engine, Outcomes & Target Resolution
+// ============================================================================
+
+export { ModPoolEngine } from "./pool_engine.js";
+export type { ParsedOmens } from "./pool_math.js";
+export type {
+  NextStepOutcomesReport,
+  OutcomeFamilyEntry,
+  OutcomeTierDetail,
+} from "./pool_outcomes.js";
+export {
+  CRAFTED_LEVER_CATEGORIES,
+  cleanModPhrase,
+  computeMatchedTiersForState,
+  computeNextStepOutcomes,
+  defaultRarityForLever,
+  exactThreeChoiceUnveilProb,
+  filterPoolWithFamilyExemption,
+  parseOmens,
+  rankTargetSuggestions,
+} from "./pool_outcomes.js";
+export type { TargetQueryInput } from "./target_resolver.js";
+export {
+  extractPrimaryRollBounds,
+  LEVER_ALIASES,
+  resolveLeverEntry,
+  resolveTargetSpec,
+  suggestTargetQueries,
+  translateZhTarget,
+} from "./target_resolver.js";
+
+// ============================================================================
+// Price Book, #23 Buy-vs-Craft, #17 Sweetspot & MDP Solvers (Workload S1 + Prod)
+// ============================================================================
+
+export type { BellmanSolution } from "./mdp_bellman.js";
+export {
+  buildPolicyPlaybook,
+  MDP_INF_COST,
+  replayConcretePolicy,
+  solveBellmanPolicy,
+} from "./mdp_bellman.js";
+export type { AddProbSummary, MdpAction, MdpState } from "./mdp_cache.js";
+export {
+  boneFamilyForSlug,
+  createFreshMdpState,
+  encodeMdpState,
+  mdpStatesEqual,
+  mergeMdpDist,
+  normMdpDist,
+  PoolStatsCache,
+  stateToMdpKey,
+} from "./mdp_cache.js";
+export type { PlanCraftOptions } from "./mdp_solver.js";
+export { CraftMdpSolver } from "./mdp_solver.js";
+export { actionsForMdpState } from "./mdp_transitions.js";
+export { solveCraftWorkloadCase } from "./mdp_workload.js";
+export {
+  CompiledWorkloadContext,
+  mergeDistCanonical,
+  packMdpState,
+} from "./mdp_workload_pool.js";
+export type {
+  BuyVsCraftInput,
+  PriceBookBuildOptions,
+} from "./price_book.js";
+export {
+  compareBuyVsCraft,
+  DEFAULT_CRAFTING_PRICES_EX,
+  DEFAULT_DIVINE_RATE_EX,
+  MIN_TRUSTED_VOLUME_DIV,
+  PriceBook,
+  parseGggCxSnapshot,
+  parsePoeNinjaExchangePayload,
+} from "./price_book.js";
+export type {
+  SweetspotDilutionMod,
+  SweetspotIlvlPoint,
+  SweetspotOptions,
+  SweetspotReport,
+  SweetspotTargetSummary,
+} from "./sweetspot.js";
+export { computeIlvlSweetspot } from "./sweetspot.js";
