@@ -1,17 +1,21 @@
-import { AppError, EXIT_CODES, err, type Result } from "@pob4agents/core";
-import { classifyImportInput, type ParsedImportSource } from "./pure.js";
+import { AppError, EXIT_CODES, err } from "@pob4agents/core";
+import { type BuildImporter, classifyImportInput } from "./build_import/index.js";
 
-export { classifyImportInput, type ImportSourceKind, type ParsedImportSource } from "./pure.js";
+export * from "./build_import/index.js";
+export * from "./game_data/index.js";
+export * from "./http/index.js";
+export {
+  deflateGzipPure,
+  encodeBase64UrlNoPad,
+  gzipDecodeBase64Url,
+  gzipEncodeBase64UrlNoPad,
+} from "./shared/gzip_pure.js";
+export * from "./trade/index.js";
 
-export interface ImportedBuildPayload {
-  readonly source: ParsedImportSource;
-  readonly xml: string;
-}
-
-export interface BuildImporter {
-  importBuild(rawInput: string): Promise<Result<ImportedBuildPayload>>;
-}
-
+/**
+ * Legacy Phase 0 skeleton helper retained for backward compatibility with existing consumers/tests.
+ * Prefer `createBuildImporter()` / `resolvePoe2BuildSource()` for live/full build resolution.
+ */
 export function createSkeletonImporter(): BuildImporter {
   return {
     async importBuild(rawInput: string) {
