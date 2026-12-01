@@ -269,7 +269,7 @@ def fetch_poe_ninja_character_code(url: str) -> str:
     """Resolve a poe.ninja character URL into a raw PoB share code."""
     from .guardrails import validate_url
 
-    validate_url(url, expected_game="poe1", cli_subcommand="load")
+    validate_url(url, expected_game="poe1")
     m = POE_NINJA_CHAR_RE.match(url.strip())
     if not m:
         raise ValueError(f"Not a valid poe.ninja character URL: {url}")
@@ -355,10 +355,10 @@ def fetch_share_url_code_fallback(url: str) -> str:
     from .guardrails import validate_build_xml, validate_url
 
     clean_url = url.strip()
-    validate_url(clean_url, expected_game="poe1", cli_subcommand="load")
+    validate_url(clean_url, expected_game="poe1")
     if POE_NINJA_CHAR_RE.match(clean_url):
         code = fetch_poe_ninja_character_code(clean_url)
-        validate_build_xml(share_code_to_xml(code), expected_game="poe1", source_hint=clean_url)
+        validate_build_xml(share_code_to_xml(code), expected_game="poe1")
         return code
 
     from .profile_import import wrap_share_http_error
@@ -371,7 +371,7 @@ def fetch_share_url_code_fallback(url: str) -> str:
                     resp = client.get(template.format(m.group(1)))
                     resp.raise_for_status()
                     code = resp.text.strip()
-                    validate_build_xml(share_code_to_xml(code), expected_game="poe1", source_hint=clean_url)
+                    validate_build_xml(share_code_to_xml(code), expected_game="poe1")
                     return code
 
             m_maxroll = MAXROLL_POB_RE.match(clean_url)
@@ -384,7 +384,7 @@ def fetch_share_url_code_fallback(url: str) -> str:
                 payload = resp.json()
                 code = payload.get("build") or payload.get("code") or payload.get("data")
                 if isinstance(code, str) and code.strip():
-                    validate_build_xml(share_code_to_xml(code.strip()), expected_game="poe1", source_hint=clean_url)
+                    validate_build_xml(share_code_to_xml(code.strip()), expected_game="poe1")
                     return code.strip()
 
             from .profile_import.share_url_guard import get_public_https
@@ -392,7 +392,7 @@ def fetch_share_url_code_fallback(url: str) -> str:
             resp = get_public_https(client, clean_url)
             resp.raise_for_status()
             text = resp.text.strip()
-            validate_build_xml(share_code_to_xml(text), expected_game="poe1", source_hint=clean_url)
+            validate_build_xml(share_code_to_xml(text), expected_game="poe1")
             return text
     except httpx.HTTPStatusError as exc:
         raise wrap_share_http_error(exc, clean_url) from exc
@@ -471,10 +471,10 @@ def load_build_into_worker(
                 import_method = str(prof_extra.get("importMethod") or "official_profile")
                 res = prof_extra.get("importResult") or {}
             else:
-                validate_url(src, expected_game="poe1", cli_subcommand="load")
+                validate_url(src, expected_game="poe1")
                 if POE_NINJA_CHAR_RE.match(src):
                     code = fetch_poe_ninja_character_code(src)
-                    validate_build_xml(share_code_to_xml(code), expected_game="poe1", source_hint=src)
+                    validate_build_xml(share_code_to_xml(code), expected_game="poe1")
                     res = _import_staged(code)
                     import_method = "poe_ninja_character"
                 elif src.startswith(("http://", "https://")):
@@ -483,7 +483,7 @@ def load_build_into_worker(
                         code = (url_res.get("code") or "").strip()
                         if not code:
                             raise BridgeError("import_from_url returned empty code")
-                        validate_build_xml(share_code_to_xml(code), expected_game="poe1", source_hint=src)
+                        validate_build_xml(share_code_to_xml(code), expected_game="poe1")
                         res = _import_staged(code)
                         import_method = "url_native"
                     except BridgeError:

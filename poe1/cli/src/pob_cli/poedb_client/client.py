@@ -491,7 +491,7 @@ def query_poedb(
     q = query.strip()
     if not q:
         raise ValueError("PoEDB query cannot be empty.")
-    validate_url(q, expected_game="poe1", cli_subcommand="poedb")
+    validate_url(q, expected_game="poe1")
     check_input(q, scope=GuardrailScope.DATA_QUERY, expected_game="poe1")
 
     norm_lang = "us" if lang.strip().lower() in ("us", "en") else "cn"
@@ -529,7 +529,7 @@ def query_poedb_multi(
     if not clean_queries:
         raise ValueError("PoEDB queries cannot be empty.")
     for q_item in clean_queries:
-        validate_url(q_item, expected_game="poe1", cli_subcommand="poedb")
+        validate_url(q_item, expected_game="poe1")
         check_input(q_item, scope=GuardrailScope.DATA_QUERY, expected_game="poe1")
 
     norm_lang = "us" if lang.strip().lower() in ("us", "en") else "cn"

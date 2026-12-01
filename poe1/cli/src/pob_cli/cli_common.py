@@ -107,6 +107,16 @@ class LazyGroup(click.Group):
                 formatter.write_dl(rows)
 
 
+def _human_lang() -> str:
+    """The display language for a refusal; a broken runtime config must not hide the refusal itself."""
+    try:
+        from .locale_cfg import current_lang
+
+        return current_lang()
+    except Exception:
+        return "en"
+
+
 def _ctx_wants_json(ctx: click.Context | None) -> bool:
     """Return True if the active CLI invocation requested `--json`."""
     if ctx is not None:
@@ -239,7 +249,10 @@ class GuardrailGroup(LazyGroup):
                 return result
             except (CrossGameHallucinationError, LegacyPatchTrapError) as exc:
                 as_json = _ctx_wants_json(ctx)
-                _echo_stderr_utf8(exc.format_human())
+                if isinstance(exc, CrossGameHallucinationError):
+                    _echo_stderr_utf8(exc.format_human(_human_lang()))
+                else:
+                    _echo_stderr_utf8(exc.format_human())
                 if as_json:
                     raw_args = ctx.find_root().meta.get("pob_raw_args") or ()
                     eff_compact, eff_out = _resolve_output_flags(compact="--compact" in raw_args)

@@ -444,7 +444,7 @@ def query_wiki(
     q = topic.strip()
     if not q:
         raise ValueError("Wiki topic cannot be empty.")
-    validate_url(q, expected_game="poe1", cli_subcommand="wiki")
+    validate_url(q, expected_game="poe1")
     check_input(q, scope=GuardrailScope.DATA_QUERY, expected_game="poe1")
 
     cache_file = _wiki_cache_path(q, max_chars)
@@ -538,7 +538,7 @@ def query_wiki_multi(
     if not clean_queries:
         raise ValueError("Wiki queries cannot be empty.")
     for q_item in clean_queries:
-        validate_url(q_item, expected_game="poe1", cli_subcommand="wiki")
+        validate_url(q_item, expected_game="poe1")
         check_input(q_item, scope=GuardrailScope.DATA_QUERY, expected_game="poe1")
 
     now = time.time()

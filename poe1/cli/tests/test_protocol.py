@@ -134,7 +134,7 @@ def test_poe_ninja_character_url_regex() -> None:
     assert raw_url("https://poe.ninja/zh-tw/poe1/pob/Abc12") == "https://poe.ninja/poe1/pob/Abc12/raw"
     assert raw_url("https://poe.ninja/ko/pob/Abc12") == "https://poe.ninja/pob/Abc12/raw"
     with pytest.raises(CrossGameHallucinationError):
-        validate_url(url.replace("poe.ninja/poe1/", "poe.ninja/zh-tw/poe2/"), expected_game="poe1", cli_subcommand="load")
+        validate_url(url.replace("poe.ninja/poe1/", "poe.ninja/zh-tw/poe2/"), expected_game="poe1")
 
 
 def test_fmt_delta() -> None:

@@ -80,7 +80,7 @@ def cmd_item_inspect(
     if slot:
         check_input(slot, scope=GuardrailScope.SLOT, expected_game="poe1")
     for w_val in wants:
-        validate_url(w_val, expected_game="poe1", cli_subcommand="item inspect")
+        validate_url(w_val, expected_game="poe1")
         check_input(w_val, scope=GuardrailScope.STAT_QUERY, expected_game="poe1")
 
     ablation_res: dict[str, Any] | None = None

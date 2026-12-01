@@ -168,16 +168,16 @@ def _prepare_load_source_with_stage(
     if is_local_file:
         text = Path(candidate_path).read_text(encoding="utf-8-sig", errors="replace").lstrip("\ufeff").strip()
         if text.lstrip().startswith("<"):
-            validate_build_xml(text, expected_game="poe1", source_hint=candidate_path)
+            validate_build_xml(text, expected_game="poe1")
             from .importers import xml_to_share_code
 
             return None, xml_to_share_code(text), stage_hints
-        validate_url(text, expected_game="poe1", cli_subcommand="load")
+        validate_url(text, expected_game="poe1")
         from .bridge_protocol import _decode_share_code_xml
 
         decoded_file_xml = _decode_share_code_xml(text)
         if decoded_file_xml:
-            validate_build_xml(decoded_file_xml, expected_game="poe1", source_hint=candidate_path)
+            validate_build_xml(decoded_file_xml, expected_game="poe1")
         return text, None, stage_hints
 
     if not from_stream and raw.startswith("@"):
@@ -202,7 +202,7 @@ def _prepare_load_source_with_stage(
 
         return None, xml_to_share_code(raw), stage_hints
 
-    validate_url(raw, expected_game="poe1", cli_subcommand="load")
+    validate_url(raw, expected_game="poe1")
     if not raw.lower().startswith(("http://", "https://")):
         from .bridge_protocol import _decode_share_code_xml
 

@@ -145,7 +145,7 @@ def query_drop_sources(query: str, *, limit: int = 20) -> dict[str, Any]:
     q_clean = str(query or "").strip()
     if not q_clean:
         raise ValueError("Drop query cannot be empty.")
-    validate_url(q_clean, expected_game="poe1", cli_subcommand="data drop")
+    validate_url(q_clean, expected_game="poe1")
     q_tw = normalize_tw_query(q_clean)
     warnings = check_input(q_clean, scope=GuardrailScope.DATA_QUERY, expected_game="poe1")
     if q_tw and q_tw != q_clean:

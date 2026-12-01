@@ -127,8 +127,6 @@ def fetch_profile_listing(
 def _import_english_bundle(
     worker: BridgeWorker,
     bundle: dict[str, Any],
-    *,
-    source_hint: str,
 ) -> tuple[str, dict[str, Any], list[str]]:
     """Import an English character bundle via the host's `import_character_json` or pure-Python PoB XML.
 
@@ -162,7 +160,7 @@ def _import_english_bundle(
     notes = [f"角色 JSON 导入失败（{lua_error}），已改用 PoB XML 导入。"] if lua_error else []
     try:
         xml_text = character_bundle_to_pob_xml(bundle, pob_root=getattr(worker, "pob_root", None))
-        validate_build_xml(xml_text, expected_game="poe1", source_hint=source_hint)
+        validate_build_xml(xml_text, expected_game="poe1")
         res = worker.call("import_code", {"code": _xml_to_share_code(xml_text), "mode": "replace"})
     except Exception:
         if lua_error and prev_code:  # the failed Lua import left a half-imported character loaded
@@ -200,7 +198,7 @@ def load_official_profile_into_worker(
         cn_bundle = fetch_cn_character_bundle(resolved_acc, chosen, proxy=proxy)
         dictionary = Zh2EnDictionary.from_engine_dir(getattr(worker, "pob_root", None))
         en_bundle, translate_warnings = translate_cn_bundle(cn_bundle, dictionary)
-        via, res, fallback_notes = _import_english_bundle(worker, en_bundle, source_hint=target.raw_source)
+        via, res, fallback_notes = _import_english_bundle(worker, en_bundle)
         reconcile_notes, raw_h_cnt, raw_ex_cnt = reconcile_import_integrity(
             en_bundle, res, pob_root=getattr(worker, "pob_root", None)
         )
@@ -239,7 +237,7 @@ def load_official_profile_into_worker(
         proxy=proxy,
         use_cookie=used_cookie,
     )
-    via, res, fallback_notes = _import_english_bundle(worker, bundle, source_hint=target.raw_source)
+    via, res, fallback_notes = _import_english_bundle(worker, bundle)
     reconcile_notes, raw_h_cnt, raw_ex_cnt = reconcile_import_integrity(
         bundle, res, pob_root=getattr(worker, "pob_root", None)
     )

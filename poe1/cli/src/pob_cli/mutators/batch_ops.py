@@ -273,7 +273,7 @@ def _op_import_tree_url(w: BridgeWorker, op: dict[str, Any], cache: _BatchCache,
     title = str(op.get("title") or op.get("name") or "Imported Tree").strip()
     if not url:
         raise ValueError(f"Batch op 'import_tree_url' at step {idx} requires 'url'.")
-    validate_url(url, expected_game="poe1", cli_subcommand="batch")
+    validate_url(url, expected_game="poe1")
     specs_res = w.call("import_tree_url", {"url": url, "title": title})
     cache.invalidate("tree", "classes", "items", "skills")
     cache.specs = specs_res

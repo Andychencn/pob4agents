@@ -142,8 +142,26 @@ class BootstrapMissingError(RuntimeError):
         self.update_status = update_status or {}
 
 
+# The one place pob names the PoE2 product: a refusal points at its install page, never at its commands.
+POE2_PRODUCT = "pob24agents"
+POE2_INSTALL_URL = "https://github.com/exilemoulei/pob4agents/tree/main/poe2"
+_POE2_REDIRECT = {
+    "en": "This is Path of Exile 2 input. pob supports Path of Exile 1 only. "
+    "For Path of Exile 2, install {product} (pob2): {url}",
+    "zh-CN": "这是《流放之路2》(Path of Exile 2) 的内容。pob 只支持《流放之路》1。"
+    "如需 PoE2，请安装 {product}（pob2）：{url}",
+    "zh-TW": "這是《流亡黯道2》(Path of Exile 2) 的內容。pob 只支援《流亡黯道》1。"
+    "如需 PoE2，請安裝 {product}（pob2）：{url}",
+}
+
+
+def poe2_redirect(lang: str = "en") -> str:
+    """The refusal line for PoE2 input, in `lang` (`en`, `zh-CN`, `zh-TW`; anything else is English)."""
+    return _POE2_REDIRECT.get(lang, _POE2_REDIRECT["en"]).format(product=POE2_PRODUCT, url=POE2_INSTALL_URL)
+
+
 class CrossGameHallucinationError(DaemonRequestError):
-    """Raised when a PoE2-only input/mechanic is sent to `pob` (or a PoE1-only input to `pob2`).
+    """Raised when a PoE2-only input or mechanic is sent to `pob`.
 
     Contract:
       - Always exits CLI with code `1` (request/caller error, never `5` daemon crash).
@@ -175,7 +193,7 @@ class CrossGameHallucinationError(DaemonRequestError):
     def _cli_name(self) -> str:
         return "pob2" if self.game == "poe2" else "pob"
 
-    def format_human(self) -> str:
+    def format_human(self, lang: str = "en") -> str:
         prefix = f"[{self.game.upper()}-CROSS-GAME-BLOCK]"
         parts = [
             f"{prefix} Detected {self.detected_game.upper()} input in `{self._cli_name()}` "
@@ -184,6 +202,8 @@ class CrossGameHallucinationError(DaemonRequestError):
         ]
         if self.equivalent_command:
             parts.append(f"Equivalent command: `{self.equivalent_command}`")
+        if self.detected_game == "poe2":
+            parts.append(poe2_redirect(lang))
         return "\n".join(parts)
 
     def to_dict(self) -> dict[str, Any]:
@@ -197,6 +217,8 @@ class CrossGameHallucinationError(DaemonRequestError):
             "remediation": self.remediation,
             "equivalentCommand": self.equivalent_command,
         }
+        if self.detected_game == "poe2":
+            payload["otherProduct"] = {"name": POE2_PRODUCT, "installUrl": POE2_INSTALL_URL}
         if self.rule_id:
             payload["ruleId"] = self.rule_id
         return payload

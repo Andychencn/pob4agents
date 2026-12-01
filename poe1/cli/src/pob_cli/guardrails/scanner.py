@@ -264,7 +264,7 @@ def _scan_poe2_free_text_traps(raw: str, norm: str, zh_compact: str) -> list[dic
                     "ruleId": "POE2_TIMELESS_JEWEL_IN_POB1",
                     "trigger": tj_hit,
                     "error": f"`{tj_hit}` is a PoE2 timeless/radius jewel and does not exist in PoE1.",
-                    "remediation": "Use `pob timeless list` for valid PoE1 Historic jewels, or `pob2` for PoE2.",
+                    "remediation": "Use `pob timeless list` for valid PoE1 Historic jewels.",
                     "equivalentCommand": "pob timeless list",
                 }
             )
@@ -442,8 +442,7 @@ def check_poe2_timeless_jewel(jewel_name: str | None, *, expected_game: str = GA
             trigger=matched,
             error=f"Jewel `{raw}` is a Path of Exile 2 timeless/radius jewel and does not exist in PoE1 `pob timeless`.",
             remediation=(
-                "Use `pob2` for PoE2 timeless/radius jewels, or run `pob timeless list` "
-                "for supported PoE1 Historic jewels (e.g. `Lethal Pride`, `Brutal Restraint`, `Heroic Tragedy`)."
+                "Run `pob timeless list` for supported PoE1 Historic jewels (e.g. `Lethal Pride`, `Brutal Restraint`, `Heroic Tragedy`)."
             ),
             equivalent_command="pob timeless list",
             rule_id="POE2_TIMELESS_JEWEL_IN_POB1",
@@ -470,17 +469,14 @@ def check_poe2_class_or_ascendancy(
             normalize_zh_compact(x) for x in POE2_ONLY_CLASSES_ZH
         }
         kind_label = "class" if is_cls else "ascendancy"
-        equiv = f'pob2 new --class "{raw}"' if field == "class" and is_cls else f'pob2 tree set-class "{raw}"'
         raise CrossGameHallucinationError(
             game="poe1",
             detected_game="poe2",
             trigger=raw,
             error=f"`{raw}` is a Path of Exile 2 {kind_label} and does not exist in PoE1.",
             remediation=(
-                "Use `pob2` for PoE2 classes/ascendancies, or pick a PoE1 class "
-                "(Marauder, Duelist, Ranger, Shadow, Witch, Templar, Scion)."
+                "Pick a PoE1 class (Marauder, Duelist, Ranger, Shadow, Witch, Templar, Scion)."
             ),
-            equivalent_command=equiv,
             rule_id="POE2_CLASS_IN_POB1",
         )
 

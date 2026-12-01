@@ -325,7 +325,7 @@ def _expand_long_research_queries(raw_queries: list[str]) -> tuple[list[str], li
         if not _is_long_nl_research_query(q):
             _add(q)
             continue
-        validate_url(q, expected_game="poe1", cli_subcommand="research")
+        validate_url(q, expected_game="poe1")
         check_input(q, scope=GuardrailScope.DATA_QUERY, expected_game="poe1")
         extracted = _scan_poedb_labels_in_text(q, limit=4)
         if not extracted:

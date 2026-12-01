@@ -212,7 +212,7 @@ def query_local_data(
     if mod_clean and kind_norm not in ("unique", "tattoo", "runegraft"):
         raise ValueError("--mod filter is only supported for kind='unique' or 'tattoo'.")
     if q_clean:
-        validate_url(q_clean, expected_game="poe1", cli_subcommand=f"data {kind_norm}")
+        validate_url(q_clean, expected_game="poe1")
     q_scope = _guardrail_scope_for_kind(kind_norm)
     warnings = check_input(q_clean, scope=q_scope, expected_game="poe1") if q_clean else []
     if q_tw and q_tw != q_clean:
@@ -410,7 +410,7 @@ def query_multi(
     warnings_by_query: dict[str, list[dict[str, Any]]] = {}
     q_tw_map: dict[str, str] = {}
     for q_clean in clean_queries:
-        validate_url(q_clean, expected_game="poe1", cli_subcommand=f"data {kind_norm}")
+        validate_url(q_clean, expected_game="poe1")
         q_tw = normalize_tw_query(q_clean)
         q_tw_map[q_clean] = q_tw
         ws = check_input(q_clean, scope=q_scope, expected_game="poe1")

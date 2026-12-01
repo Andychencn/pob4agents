@@ -6,6 +6,7 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import re
 import threading
 from pathlib import Path
 from socketserver import TCPServer
@@ -24,7 +25,7 @@ from pob_cli import (
 )
 from pob_cli.bridge_client import BridgeWorker
 from pob_cli.cli import _prepare_load_source, main
-from pob_cli.errors import CrossGameHallucinationError, DaemonRequestError
+from pob_cli.errors import POE2_INSTALL_URL, CrossGameHallucinationError, DaemonRequestError
 from pob_cli.formatters import to_json_str
 from pob_cli.guardrails import (
     GuardrailScope,
@@ -83,11 +84,35 @@ def test_error_contract_and_formatters_untouched() -> None:
         "error": "Waystones are PoE2 endgame items.",
         "remediation": "Use Maps in PoE1.",
         "equivalentCommand": "pob price Map --category map",
+        "otherProduct": {"name": "pob24agents", "installUrl": POE2_INSTALL_URL},
         "ruleId": "POE2_WAYSTONE",
     }
     restored = CrossGameHallucinationError.from_dict(payload)
     assert restored.to_dict() == payload
     assert "[POE1-CROSS-GAME-BLOCK]" in exc.format_human()
+
+
+@pytest.mark.parametrize(
+    ("lang", "phrase"),
+    [("en", "pob supports Path of Exile 1 only"), ("zh-CN", "pob 只支持"), ("zh-TW", "pob 只支援"), ("xx", "Path of Exile 1 only")],
+)
+def test_poe2_refusal_points_at_the_install_page_never_at_pob2_commands(lang: str, phrase: str) -> None:
+    exc = CrossGameHallucinationError(trigger="Waystone", error="PoE2 item.", remediation="Use Maps in PoE1.")
+    human = exc.format_human(lang)
+    assert phrase in human and POE2_INSTALL_URL in human and "pob24agents" in human
+    assert "`pob2 " not in human and "POB2_" not in human
+
+
+def test_no_pob_message_tells_the_agent_to_run_pob2_or_set_its_env() -> None:
+    src = Path(__file__).resolve().parents[1] / "src" / "pob_cli"
+    bad = re.compile(r"`pob2[ `]|\bPOB2_[A-Z]")
+    hits = [
+        f"{path.relative_to(src)}:{n}"
+        for path in sorted(src.rglob("*.py"))
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if bad.search(line)
+    ]
+    assert not hits, hits
 
     # Normal PoE1 JSON outputs must NOT be stamped with "game"
     normal = json.loads(to_json_str({"ok": True, "dps": 12345}))
@@ -130,7 +155,7 @@ def test_validate_build_xml_blocks_poe2_builds(xml_body: str, expected_rule: str
     assert ei.value.game == "poe1"
     assert ei.value.detected_game == "poe2"
     assert ei.value.rule_id == expected_rule
-    assert ei.value.equivalent_command and ei.value.equivalent_command.startswith("pob2 load")
+    assert ei.value.equivalent_command is None
 
 
 def test_validate_build_xml_allows_poe1_and_strips_notes() -> None:

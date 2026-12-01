@@ -125,7 +125,7 @@ def cmd_trade_stats(
     import pob_cli.cli_trade as _ct
 
     ctx = click.get_current_context()
-    validate_url(text, expected_game="poe1", cli_subcommand="trade stats")
+    validate_url(text, expected_game="poe1")
     if slot:
         check_input(slot, scope=GuardrailScope.SLOT, expected_game="poe1")
     check_input(text, scope=GuardrailScope.STAT_QUERY, expected_game="poe1")

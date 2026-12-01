@@ -107,8 +107,8 @@ def _guard_foreign_daemon_state(state: dict[str, Any], state_file: Path, rt_dir:
             detected_game="poe2",
             trigger=f"{state_file} (game={recorded_game!r})",
             error=f"Runtime directory `{rt_dir}` belongs to a `poe2` daemon, not `{GAME_ID}`.",
-            remediation="Use separate runtime directories (`POB_RUNTIME_DIR` vs `POB2_RUNTIME_DIR`).",
-            equivalent_command="pob2 status",
+            remediation="Point `POB_RUNTIME_DIR` at a directory of its own for `pob`.",
+            equivalent_command="pob status",
             rule_id="DAEMON_STATE_GAME_MISMATCH",
         )
 
@@ -138,8 +138,8 @@ def _probe_daemon(state: dict[str, Any], *, timeout: float = 5.0) -> dict[str, A
                     detected_game="poe2",
                     trigger=f"status.game={res.get('game')!r}",
                     error="Connected daemon reports `game='poe2'`, not `poe1`.",
-                    remediation="Use separate runtime directories (`POB_RUNTIME_DIR` vs `POB2_RUNTIME_DIR`).",
-                    equivalent_command="pob2 status",
+                    remediation="Point `POB_RUNTIME_DIR` at a directory of its own for `pob`.",
+                    equivalent_command="pob status",
                     rule_id="DAEMON_STATUS_GAME_MISMATCH",
                 )
             return res

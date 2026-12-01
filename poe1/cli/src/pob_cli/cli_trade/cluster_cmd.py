@@ -413,8 +413,8 @@ def cmd_trade_cluster(
     _ = securable  # hidden compatibility no-op: Instant Buyout (`securable`) is always locked on
     status = "securable"
     ctx = click.get_current_context()
-    validate_url(enchant, expected_game="poe1", cli_subcommand="trade cluster")
-    validate_url(notables, expected_game="poe1", cli_subcommand="trade cluster")
+    validate_url(enchant, expected_game="poe1")
+    validate_url(notables, expected_game="poe1")
     check_input(enchant, scope=GuardrailScope.STAT_QUERY, expected_game="poe1")
     check_input(notables, scope=GuardrailScope.STAT_QUERY, expected_game="poe1")
 

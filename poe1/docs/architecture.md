@@ -139,7 +139,7 @@ An engine error is split by `bridge_protocol.py`. A timeout, crash or failed wri
 
 ### PoE1 only
 
-`guardrails/` blocks PoE2 input with exit `1` and `errorKind: "cross_game_hallucination"`, and redirects to the `pob` equivalent or the `pob2` CLI:
+`guardrails/` blocks PoE2 input with exit `1` and `errorKind: "cross_game_hallucination"`. The remediation names only the PoE1 equivalent; the PoE2 product is named once, by `errors.poe2_redirect` (English, `zh-CN` or `zh-TW` with the display language, and `otherProduct` in JSON), as an install page and never as a `pob2` command or a `POB2_*` variable (a test scans the source for both):
 
 - PoE2 builds (`<PathOfBuilding2>`, `treeVersion="0_*"`, PoE2 classes, `Charm 1..3`), PoE2-only engine roots, `daemon.json` with `game == "poe2"` (non-destructive), and `X-PoB2-Token`.
 - PoE2 URLs: `poe2db.tw`, `/trade2/`, `poe.ninja/poe2`, `poe2wiki.net`, `maxroll.gg/poe2`, `mobalytics.gg/poe-2`, `pob2://`.

@@ -82,19 +82,19 @@ def _validate_search_inputs(
     if category:
         check_input(category, scope=GuardrailScope.CATEGORY, expected_game="poe1")
     for s_val in stats:
-        validate_url(s_val, expected_game="poe1", cli_subcommand="trade search")
+        validate_url(s_val, expected_game="poe1")
         check_input(s_val, scope=GuardrailScope.STAT_QUERY, expected_game="poe1")
     for sg_val in sum_groups:
-        validate_url(sg_val, expected_game="poe1", cli_subcommand="trade search")
+        validate_url(sg_val, expected_game="poe1")
         sg_body = re.split(r"(?:>=|<=|=)", sg_val, maxsplit=1)[0]
         for part in sg_body.split("|"):
             if part.strip():
                 check_input(part.strip(), scope=GuardrailScope.STAT_QUERY, expected_game="poe1")
     for w_val in wants:
-        validate_url(w_val, expected_game="poe1", cli_subcommand="trade search")
+        validate_url(w_val, expected_game="poe1")
         check_input(w_val, scope=GuardrailScope.STAT_QUERY, expected_game="poe1")
     for bc_val in bench_crafts:
-        validate_url(bc_val, expected_game="poe1", cli_subcommand="trade search")
+        validate_url(bc_val, expected_game="poe1")
         check_input(bc_val, scope=GuardrailScope.STAT_QUERY, expected_game="poe1")
     if bench_crafts and (pob_mode == "off" or not slot or no_compare or current_item_file):
         raise click.UsageError("--bench-craft requires --slot, PoB verification and the loaded build comparison.")

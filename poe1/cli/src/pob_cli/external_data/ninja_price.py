@@ -354,7 +354,7 @@ def query_price(
     q_raw = query.strip()
     if not q_raw:
         raise ValueError("Price query cannot be empty.")
-    validate_url(q_raw, expected_game="poe1", cli_subcommand="price")
+    validate_url(q_raw, expected_game="poe1")
     check_input(q_raw, scope=GuardrailScope.DATA_QUERY, expected_game="poe1")
     if category and category.strip().lower() != "all":
         check_input(category, scope=GuardrailScope.CATEGORY, expected_game="poe1")
@@ -456,7 +456,7 @@ def query_price_multi(
     if category and category.strip().lower() != "all":
         check_input(category, scope=GuardrailScope.CATEGORY, expected_game="poe1")
     for q_item in clean_queries:
-        validate_url(q_item, expected_game="poe1", cli_subcommand="price")
+        validate_url(q_item, expected_game="poe1")
         check_input(q_item, scope=GuardrailScope.DATA_QUERY, expected_game="poe1")
 
     pkg = _pkg()

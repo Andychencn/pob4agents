@@ -33,8 +33,7 @@ POE2_ONLY_REVERSE_TRAPS_FOR_POB1: tuple[TrapRule, ...] = (
         en_words=("uncut skill gem", "uncut spirit gem", "uncut support gem"),
         zh_phrases=("未切割的技能宝石", "未切割的精魂宝石", "未切割的辅助宝石", "原胚技能石", "精魂宝石"),
         error="Uncut Skill/Spirit/Support Gems (`未切割的宝石`/`精魂宝石`) belong to Path of Exile 2.",
-        remediation="Use `pob2` for PoE2 gems, or query specific PoE1 gems via `pob data gem <name>`.",
-        equivalent_command='pob2 data gem "<query>"',
+        remediation="Query specific PoE1 gems via `pob data gem <name>`.",
     ),
     TrapRule(
         rule_id="POE2_DISTILLED_EMOTIONS",
@@ -73,7 +72,7 @@ POE2_ONLY_REVERSE_TRAPS_FOR_POB1: tuple[TrapRule, ...] = (
         error="Distilled / Liquid Emotions (`涂灌` / `精炼情绪`) are PoE2 Delirium instilling currencies.",
         remediation=(
             "PoE1 amulets/rings/blighted maps use **Blight Oils (`圣油`/`涂油`)** via "
-            "`pob item anoint --notable <name>`, or use `pob2` for PoE2."
+            "`pob item anoint --notable <name>`."
         ),
         equivalent_command='pob item anoint --notable "<name>"',
     ),
@@ -85,7 +84,7 @@ POE2_ONLY_REVERSE_TRAPS_FOR_POB1: tuple[TrapRule, ...] = (
         zh_phrases=("引路石", "界石"),
         exclude_en_re=re.compile(r"ancient\s+waystones", re.IGNORECASE),
         error="Waystones (`引路石`) are PoE2 Atlas endgame items (PoE1 uses Maps / `地图`).",
-        remediation="Use `pob2` for PoE2 Waystones, or query `Map` in `pob`.",
+        remediation="PoE1 has Maps, not Waystones: query `Map` in `pob`.",
         equivalent_command="pob price Map --category map",
     ),
     TrapRule(
@@ -99,10 +98,9 @@ POE2_ONLY_REVERSE_TRAPS_FOR_POB1: tuple[TrapRule, ...] = (
             "belong to PoE2 (`ModRunes.lua`)."
         ),
         remediation=(
-            "In PoE1, use Hideout Crafting Bench (`{crafted}`) via `pob bench suggest`, "
-            "or use `pob2 rune` for PoE2."
+            "In PoE1, use Hideout Crafting Bench (`{crafted}`) via `pob bench suggest`."
         ),
-        equivalent_command="pob2 rune list --slot helmet",
+        equivalent_command="pob bench list --slot helmet",
     ),
     TrapRule(
         rule_id="POE2_WEAPONS_AND_FOCUS_OFFHAND",
@@ -144,10 +142,8 @@ POE2_ONLY_REVERSE_TRAPS_FOR_POB1: tuple[TrapRule, ...] = (
             "and off-hand Focus (`法器`, `armour.focus`) are PoE2 equipment classes."
         ),
         remediation=(
-            "Use `pob2` for PoE2 equipment, or PoE1 weapon/shield/wand/spirit-shield "
-            "slots in `pob`."
+            "Use PoE1 weapon/shield/wand/spirit-shield slots in `pob`."
         ),
-        equivalent_command="pob2 trade search --slot focus",
     ),
     TrapRule(
         rule_id="POE2_FOCUS_AND_QUARTERSTAFF_SLOT_ONLY",
@@ -158,8 +154,7 @@ POE2_ONLY_REVERSE_TRAPS_FOR_POB1: tuple[TrapRule, ...] = (
             "`Focus` (`法器`) and `Quarterstaff` (`节杖`) as equipment slots/categories are PoE2-only "
             "(PoE1 uses `shield`/`quiver` and `staff`/`warstaff`)."
         ),
-        remediation="Use `pob2` for PoE2 Focus/Quarterstaff slots, or `--slot shield` / `--slot staff` in `pob`.",
-        equivalent_command="pob2 trade search --slot quarterstaff",
+        remediation="Use `--slot shield` / `--slot staff` in `pob`.",
     ),
     TrapRule(
         rule_id="POE2_BUCKLER_SLOT_ONLY",
@@ -167,8 +162,7 @@ POE2_ONLY_REVERSE_TRAPS_FOR_POB1: tuple[TrapRule, ...] = (
         scopes=frozenset({S.SLOT, S.CATEGORY}),
         en_exact=("buckler",),
         error="`Buckler` as an equipment slot/category is PoE2-only (in PoE1 a buckler is a `shield` base).",
-        remediation="Use `pob2` for the PoE2 Buckler slot, or `--slot shield` in `pob`.",
-        equivalent_command="pob2 trade search --slot buckler",
+        remediation="Use `--slot shield` in `pob`.",
     ),
     TrapRule(
         rule_id="POE2_CHARM_BELT_SLOTS",
@@ -201,8 +195,7 @@ POE2_ONLY_REVERSE_TRAPS_FOR_POB1: tuple[TrapRule, ...] = (
         zh_exact=("护符 1", "护符 2", "护符 3", "咒符 1", "咒符 2", "咒符 3"),
         zh_phrases=("融冰咒符", "止血咒符", "抗毒咒符"),
         error="`Charm 1..3` belt slots (`护符 1..3`) are PoE2 mechanics; PoE1 uses `Flask 1..5`.",
-        remediation="Use `pob item flask 1..5` for PoE1 flasks, or `pob2` for PoE2 Charms.",
-        equivalent_command='pob2 items --slot "Charm 1"',
+        remediation="PoE1 has no belt Charms: use `pob item flask 1..5` for PoE1 flasks.",
     ),
     TrapRule(
         rule_id="POE2_SPIRIT_RESERVATION",
@@ -219,7 +212,7 @@ POE2_ONLY_REVERSE_TRAPS_FOR_POB1: tuple[TrapRule, ...] = (
         error="`Spirit` (`精魂`) reservation pool does not exist in PoE1.",
         remediation=(
             "PoE1 skills/auras reserve **Mana** (or Life) scaled by `Mana Reservation Efficiency` "
-            "(`魔力保留效能`). Use `pob2 calc Spirit` for PoE2 builds."
+            "(`魔力保留效能`)."
         ),
         equivalent_command='pob calc "Mana Reservation"',
     ),

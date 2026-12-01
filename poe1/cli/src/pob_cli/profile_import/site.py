@@ -85,7 +85,7 @@ def parse_profile_source(
     raw = str(source or "").strip()
     is_http = raw.lower().startswith(("http://", "https://"))
     if is_http:
-        validate_url(raw, expected_game="poe1", cli_subcommand="load")
+        validate_url(raw, expected_game="poe1")
 
     eff_realm = (realm or "").strip().lower()
     qs_char: str | None = None

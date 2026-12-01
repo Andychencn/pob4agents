@@ -78,11 +78,7 @@ def make_handler(manager: DaemonManager) -> type[BaseHTTPRequestHandler]:
                     detected_game="poe2",
                     trigger="Header X-PoB2-Token",
                     error="Received PoE2 auth header `X-PoB2-Token` on a PoE1 (`pob`) daemon.",
-                    remediation=(
-                        "Use `pob2` with its own `POB2_RUNTIME_DIR` for PoE2 requests, "
-                        "or send `X-PoB-Token` for PoE1."
-                    ),
-                    equivalent_command="pob2 status",
+                    remediation="Send `X-PoB-Token` for PoE1 requests.",
                     rule_id="DAEMON_CROSS_GAME_TOKEN_HEADER",
                 )
                 self._send_json(400, {**exc.to_dict(), "type": "CrossGameHallucinationError"})
