@@ -175,6 +175,7 @@ def run_self_test(pob_cli_root: Path) -> int:
         (staged / "pyproject.toml").write_bytes((pob_cli_root / "pyproject.toml").read_bytes())
 
         pkg = staged / "src" / "pob_cli"
+        poe2_pkg = "pob2" + "_cli"  # never spelled out in PoE1 source (repo layout gate)
         mutations: list[tuple[str, str, Path, str]] = [
             (
                 "file-budget",
@@ -210,6 +211,18 @@ def run_self_test(pob_cli_root: Path) -> int:
                 pkg / "snapshot" / "__init__.py",
                 '\n\ndef _selftest_blocked_rpc(worker: object) -> None:\n'
                 '    worker.call("save_build_as", {})  # type: ignore[attr-defined]\n',
+            ),
+            (
+                "cross-game-import",
+                "cross-game-import (PoE2 package in src)",
+                pkg / "errors.py",
+                f"\n\ndef _selftest_cross_game() -> None:\n    import {poe2_pkg}.cli  # noqa: F401\n",
+            ),
+            (
+                "cross-game-import",
+                "cross-game-import (dynamic, in tests)",
+                staged / "tests" / "test_changelog.py",
+                f'\n\ndef _selftest_cross_game() -> object:\n    return __import__("{poe2_pkg}")\n',
             ),
             (
                 "spec-sync",

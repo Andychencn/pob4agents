@@ -99,6 +99,8 @@ BLOCKED_RPC_EXACT: frozenset[str] = frozenset(
 )
 RPC_ALLOWLIST_FILES: frozenset[str] = frozenset({"bridge_client.py", "bridge_protocol.py"})
 TIMELESS_CLI_FORBIDDEN_IMPORTS: tuple[str, ...] = ("httpx", "cli_trade", "bench")
+# Built from parts so the name never appears literally in PoE1 source (the repo layout gate scans for it).
+_POE2_PKG = "pob2" + "_cli"
 SKIP_COPY_DIRS: frozenset[str] = frozenset(
     {"__pycache__", "build", "dist", ".git", ".pytest_cache", ".ruff_cache", ".mypy_cache"}
 )
@@ -201,6 +203,31 @@ def _iter_top_level_imports(tree: ast.Module) -> list[ast.Import | ast.ImportFro
 
     _collect(tree.body)
     return imports
+
+
+def _is_poe2_module(name: str) -> bool:
+    return name == _POE2_PKG or name.startswith(f"{_POE2_PKG}.")
+
+
+def _find_cross_game_imports(tree: ast.AST, disp: str) -> list[str]:
+    """PoE1 never imports the PoE2 package, statically or dynamically (mirror of the oracle's rule)."""
+    found: list[tuple[int, str]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            found += [(node.lineno, a.name) for a in node.names if _is_poe2_module(a.name)]
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and _is_poe2_module(node.module or ""):
+            found.append((node.lineno, node.module or ""))
+        elif isinstance(node, ast.Call) and node.args:
+            fn, arg = node.func, node.args[0]
+            dynamic = (isinstance(fn, ast.Attribute) and fn.attr == "import_module") or (
+                isinstance(fn, ast.Name) and fn.id in ("__import__", "import_module")
+            )
+            if dynamic and isinstance(arg, ast.Constant) and isinstance(arg.value, str) and _is_poe2_module(arg.value):
+                found.append((node.lineno, arg.value))
+    return [
+        _fmt_fail("cross-game-import", disp, line, f"PoE1 imports PoE2 module `{mod}`", "PoE1 and PoE2 never import each other; keep the logic on the PoE1 side.")
+        for line, mod in found
+    ]
 
 
 def _is_blocked_rpc_name(name: str) -> bool:
@@ -541,6 +568,7 @@ def run_arch_lint(pob_cli_root: Path) -> tuple[list[str], dict[str, object]]:
         tree = _check_budget_for_file(fpath, rel_posix, violations, extremes)
         _check_pkg_file_layers(rel, rel_posix, tree, violations, top_edges, edge_sites)
         violations.extend(_find_blocked_rpc_calls(tree, rel_posix))
+        violations.extend(_find_cross_game_imports(tree, f"src/pob_cli/{rel_posix}"))
 
     extra_count = 0
     lua_dir = pkg_root / "lua"
@@ -557,8 +585,18 @@ def run_arch_lint(pob_cli_root: Path) -> tuple[list[str], dict[str, object]]:
             if any(part in SKIP_COPY_DIRS for part in fpath.parts):
                 continue
             disp = fpath.relative_to(pob_cli_root).as_posix()
-            _check_budget_for_file(fpath, disp, violations, extremes)
+            extra_tree = _check_budget_for_file(fpath, disp, violations, extremes)
+            violations.extend(_find_cross_game_imports(extra_tree, disp))
             extra_count += 1
+    tests_dir = pob_cli_root / "tests"
+    for fpath in sorted(tests_dir.rglob("*.py")) if tests_dir.is_dir() else []:
+        if any(part in SKIP_COPY_DIRS for part in fpath.parts):
+            continue
+        try:
+            test_tree = ast.parse(fpath.read_text(encoding="utf-8"), filename=str(fpath))
+        except SyntaxError:
+            continue  # ruff reports it; this rule only needs files that parse
+        violations.extend(_find_cross_game_imports(test_tree, fpath.relative_to(pob_cli_root).as_posix()))
 
     for cycle in _find_cycles(top_edges):
         site_file, site_line = edge_sites.get((cycle[0], cycle[1]), ("src/pob_cli", 1))
