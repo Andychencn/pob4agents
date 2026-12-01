@@ -18,6 +18,21 @@ export interface CpuWorkerSpec {
   readonly execArgv: readonly string[];
 }
 
+function resolveModuleDir(): string | null {
+  if (typeof __dirname === "string" && __dirname.length > 0) {
+    return __dirname;
+  }
+  try {
+    const metaUrl = import.meta.url;
+    if (typeof metaUrl === "string" && metaUrl.length > 0) {
+      return path.dirname(fileURLToPath(metaUrl));
+    }
+  } catch {
+    // Fallback when bundled as CJS without import.meta.url.
+  }
+  return null;
+}
+
 export function resolveCpuWorkerSpec(overrideScriptPath?: string | undefined): CpuWorkerSpec {
   if (overrideScriptPath) {
     return { scriptPath: path.resolve(overrideScriptPath), execArgv: [] };
@@ -36,17 +51,21 @@ export function resolveCpuWorkerSpec(overrideScriptPath?: string | undefined): C
     return { scriptPath: seaSibling, execArgv: [] };
   }
 
-  const compiledSibling = fileURLToPath(new URL("./cpu_worker.js", import.meta.url));
-  if (fs.existsSync(compiledSibling)) {
+  const moduleDir = resolveModuleDir();
+  if (moduleDir !== null) {
+    const compiledSibling = path.join(moduleDir, "cpu_worker.js");
+    if (fs.existsSync(compiledSibling)) {
+      return { scriptPath: compiledSibling, execArgv: [] };
+    }
+    const cjsSibling = path.join(moduleDir, "cpu_worker.cjs");
+    if (fs.existsSync(cjsSibling)) {
+      return { scriptPath: cjsSibling, execArgv: [] };
+    }
     return { scriptPath: compiledSibling, execArgv: [] };
   }
 
-  const cjsSibling = fileURLToPath(new URL("./cpu_worker.cjs", import.meta.url));
-  if (fs.existsSync(cjsSibling)) {
-    return { scriptPath: cjsSibling, execArgv: [] };
-  }
-
-  return { scriptPath: compiledSibling, execArgv: [] };
+  const fallbackSea = path.join(execDir, "cpu_worker.cjs");
+  return { scriptPath: fallbackSea, execArgv: [] };
 }
 
 interface QueuedTask {

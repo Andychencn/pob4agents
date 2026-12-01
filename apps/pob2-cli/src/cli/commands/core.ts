@@ -161,6 +161,7 @@ function handleChangelogCommand(ctx: CliCommandContext): number {
 }
 
 function handleAssetsCommand(ctx: CliCommandContext): number {
+  parseSubFlags(ctx.subArgs, {}, "assets");
   const assets = locatePoe2Assets({
     assetsDir: ctx.options.assetsDir,
     startDir: ctx.cwd,

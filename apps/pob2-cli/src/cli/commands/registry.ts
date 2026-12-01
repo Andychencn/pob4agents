@@ -1,6 +1,59 @@
 import { CLI_NAME } from "@pob4agents/core";
 import type { CliCommandDef, CliCommandRegistry } from "../types.js";
 
+const COMMAND_GROUPS: ReadonlyArray<{
+  readonly title: string;
+  readonly names: readonly string[];
+}> = [
+  {
+    title: "Build I/O & Daemon Lifecycle",
+    names: [
+      "load",
+      "import",
+      "export",
+      "notes",
+      "undo",
+      "redo",
+      "status",
+      "stop",
+      "serve",
+      "bootstrap",
+      "update",
+    ],
+  },
+  {
+    title: "Build Inspection, Audit, Compare & What-If",
+    names: [
+      "summary",
+      "diagnose",
+      "audit",
+      "compare",
+      "diff",
+      "items",
+      "skills",
+      "tree",
+      "config",
+      "what-if",
+    ],
+  },
+  {
+    title: "Items, Crafting, Runes, Instills & Rebalance",
+    names: ["item", "craft", "rune", "instill", "fix-gaps", "spirit"],
+  },
+  {
+    title: "Endgame Tablets, Regex, Relics & Trade2 (securable)",
+    names: ["tablet", "regex", "relic", "trade"],
+  },
+  {
+    title: "Offline Mechanics Grounding & Encyclopedia",
+    names: ["ground", "data"],
+  },
+  {
+    title: "Core, Locale & Agent Setup",
+    names: ["help", "version", "about", "lang", "changelog", "assets", "setup"],
+  },
+];
+
 export class DefaultCommandRegistry implements CliCommandRegistry {
   private readonly commands = new Map<string, CliCommandDef>();
 
@@ -23,8 +76,8 @@ export class DefaultCommandRegistry implements CliCommandRegistry {
     const lines: string[] = [
       `${CLI_NAME} ${version} (poe2) — Headless Path of Exile 2 (0.5.5+) CLI`,
       "Global: [--json] [--compact] [--fields <p1,p2>] [--section <s1,s2>] [--out <file>] [--offline] [--quiet|-q] [-V|--version] [-h|--help]",
-      "Input Guard (#TG-TS1): >4,096-char bare inline strings are rejected; pass --clipboard, @<file>, or '-' (stdin).",
-      "Trade2 Lock: all tablet/trade queries hard-lock status.option='securable' (Instant Buyout only).",
+      "Input Guard (#TG-TS1): >4,096-char bare inline strings rejected; pass --clipboard, @<file>, or '-' (stdin).",
+      "Trade2 Lock: all tablet/trade queries hard-lock status.option='securable' (Instant Buyout only; --status/--cookie/--poesessid forbidden).",
       "",
       "Commands:",
     ];
@@ -40,7 +93,7 @@ export class DefaultCommandRegistry implements CliCommandRegistry {
       }
     }
 
-    const pad = rows.reduce((max, [name]) => Math.max(max, name.length), 14);
+    const pad = rows.reduce((max, [name]) => Math.max(max, name.length), 16);
     for (const [label, usage] of rows) {
       lines.push(`  ${label.padEnd(pad)}  ${usage}`);
     }
@@ -49,6 +102,7 @@ export class DefaultCommandRegistry implements CliCommandRegistry {
 
   formatFullHelp(version: string): string {
     const visible = this.list(false);
+    const byName = new Map(visible.map((d) => [d.name, d]));
     const pad = visible.reduce((max, def) => Math.max(max, def.name.length), 12);
     const lines: string[] = [
       `${CLI_NAME} ${version} (poe2) — Headless Path of Exile 2 CLI`,
@@ -66,15 +120,35 @@ export class DefaultCommandRegistry implements CliCommandRegistry {
       "  --quiet, -q         Suppress startup changelog notices",
       "  -V, --version       Show CLI version",
       "  -h, --help          Show help message",
-      "",
-      "Commands:",
     ];
 
-    for (const def of visible) {
-      lines.push(`  ${def.name.padEnd(pad)}  ${def.summary}`);
+    const emitted = new Set<string>();
+    for (const group of COMMAND_GROUPS) {
+      const members = group.names
+        .map((n) => byName.get(n))
+        .filter((d): d is CliCommandDef => d !== undefined);
+      if (members.length === 0) {
+        continue;
+      }
+      lines.push("", `${group.title}:`);
+      for (const def of members) {
+        emitted.add(def.name);
+        lines.push(`  ${def.name.padEnd(pad)}  ${def.summary}`);
+      }
     }
+
+    const extra = visible.filter((d) => !emitted.has(d.name));
+    if (extra.length > 0) {
+      lines.push("", "Other Commands:");
+      for (const def of extra) {
+        lines.push(`  ${def.name.padEnd(pad)}  ${def.summary}`);
+      }
+    }
+
     lines.push("");
-    lines.push(`Tip: run '${CLI_NAME} help --brief' for a compact 1-screen option cheat-sheet.`);
+    lines.push(
+      `Tip: run '${CLI_NAME} help --brief' for a full subcommand cheat-sheet, or '${CLI_NAME} help <command>' for details.`,
+    );
     return lines.join("\n");
   }
 
