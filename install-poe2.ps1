@@ -96,34 +96,22 @@ function Apply-Mirror([string]$Url, [string]$OverrideMirror = $Mirror) {
     return $Url
 }
 
-function Download-File([string]$Url, [string]$OutFile, [string]$ProxyUrl) {
-    $iwrParams = @{
-        Uri     = $Url
-        OutFile = $OutFile
-        Headers = @{ "User-Agent" = "pob2-installer/1.0" }
-    }
-    if ($PSVersionTable.PSVersion.Major -lt 6) {
-        $iwrParams["UseBasicParsing"] = $true
-    }
-    if ($ProxyUrl) {
-        $iwrParams["Proxy"] = $ProxyUrl
-    }
+$MetadataTimeoutSec = 60
+$ArchiveTimeoutSec = 300
+
+function Download-File([string]$Url, [string]$OutFile, [string]$ProxyUrl, [int]$TimeoutSec = $ArchiveTimeoutSec) {
+    $iwrParams = @{ Uri = $Url; OutFile = $OutFile; Headers = @{ "User-Agent" = "pob2-installer/1.0" }; TimeoutSec = $TimeoutSec }
+    if ($PSVersionTable.PSVersion.Major -lt 6) { $iwrParams["UseBasicParsing"] = $true }
+    if ($ProxyUrl) { $iwrParams["Proxy"] = $ProxyUrl }
     Invoke-WebRequest @iwrParams
 }
 
-function Resolve-LatestTag([string]$ProxyUrl) {
+function Resolve-LatestTag([string]$ProxyUrl, [int]$TimeoutSec = $MetadataTimeoutSec) {
     # PoE2 channel discovery reads bucket/pob2.json $.version (never /releases/latest or api.github.com).
     $manifestUrl = Apply-Mirror $ChannelManifestUrl
-    $iwrParams = @{
-        Uri     = $manifestUrl
-        Headers = @{ "User-Agent" = "pob2-installer/1.0" }
-    }
-    if ($PSVersionTable.PSVersion.Major -lt 6) {
-        $iwrParams["UseBasicParsing"] = $true
-    }
-    if ($ProxyUrl) {
-        $iwrParams["Proxy"] = $ProxyUrl
-    }
+    $iwrParams = @{ Uri = $manifestUrl; Headers = @{ "User-Agent" = "pob2-installer/1.0" }; TimeoutSec = $TimeoutSec }
+    if ($PSVersionTable.PSVersion.Major -lt 6) { $iwrParams["UseBasicParsing"] = $true }
+    if ($ProxyUrl) { $iwrParams["Proxy"] = $ProxyUrl }
     $resp = Invoke-WebRequest @iwrParams
     $raw = if ($resp.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($resp.Content) } else { [string]$resp.Content }
     $data = $raw | ConvertFrom-Json
@@ -362,12 +350,13 @@ if ($SelfTest) {
     $badSrcRejected = $false
     try { $null = Resolve-ReleaseSource "gitlab" } catch { $badSrcRejected = $true }
     if (-not $badSrcRejected) { throw "Source self-test: invalid POB2_SOURCE was accepted" }
-    if ((Extract-Pob2Version "pob2, version 0.1.0") -ne "0.1.0") { throw "Version self-test: basic semver extraction failed" }
-    if ((Extract-Pob2Version "pob2, version 10.2.3-rc.1") -ne "10.2.3-rc.1") { throw "Version self-test: multi-digit prerelease extraction failed" }
-    if ((Extract-Pob2Version "pob2, version 0.1.0-rc.1.2.3") -ne "0.1.0-rc.1.2.3") { throw "Version self-test: dotted prerelease extraction failed" }
-    if ((Extract-Pob2Version "poe2-v0.2.0") -ne "0.2.0") { throw "Version self-test: poe2-v tag extraction failed" }
-    if ($null -ne (Extract-Pob2Version "no version")) { throw "Version self-test: non-version text unexpectedly matched" }
-    Write-Host "Ed25519 + mirror + source self-test passed (RFC 8032 vectors, PowerShell $($PSVersionTable.PSVersion))."
+    foreach ($vc in @(@("pob2, version 0.1.0","0.1.0"), @("pob2, version 10.2.3-rc.1","10.2.3-rc.1"), @("pob2, version 0.1.0-rc.1.2.3","0.1.0-rc.1.2.3"), @("poe2-v0.2.0","0.2.0"), @("no version",$null))) {
+        if ((Extract-Pob2Version $vc[0]) -ne $vc[1]) { throw "Version self-test failed for '$($vc[0])'" }
+    }
+    if ($MetadataTimeoutSec -le 0 -or $ArchiveTimeoutSec -lt $MetadataTimeoutSec -or -not (Get-Command Download-File).Parameters.ContainsKey("TimeoutSec") -or -not (Get-Command Resolve-LatestTag).Parameters.ContainsKey("TimeoutSec")) {
+        throw "Timeout self-test failed"
+    }
+    Write-Host "Ed25519 + mirror + source + timeout self-test passed (RFC 8032 vectors, PowerShell $($PSVersionTable.PSVersion))."
     return
 }
 
@@ -406,9 +395,9 @@ try {
     $StageDir = Join-Path $TempDir "stage"
 
     Write-Host "Downloading SHA256SUMS.txt ($Tag) ..."
-    Download-File -Url $SumsUrl -OutFile $SumsPath -ProxyUrl $Proxy
+    Download-File -Url $SumsUrl -OutFile $SumsPath -ProxyUrl $Proxy -TimeoutSec $MetadataTimeoutSec
     try {
-        Download-File -Url (Apply-Mirror "$ReleaseBase/SHA256SUMS.txt.sig") -OutFile $SigPath -ProxyUrl $Proxy
+        Download-File -Url (Apply-Mirror "$ReleaseBase/SHA256SUMS.txt.sig") -OutFile $SigPath -ProxyUrl $Proxy -TimeoutSec $MetadataTimeoutSec
     } catch {
         throw "Could not download SHA256SUMS.txt.sig for $Tag; refusing to install an unsigned PoE2 release."
     }
@@ -433,7 +422,7 @@ try {
 
     $ZipPath = Join-Path $TempDir $AssetName
     Write-Host "Downloading $AssetName ..."
-    Download-File -Url (Apply-Mirror "$ReleaseBase/$AssetName") -OutFile $ZipPath -ProxyUrl $Proxy
+    Download-File -Url (Apply-Mirror "$ReleaseBase/$AssetName") -OutFile $ZipPath -ProxyUrl $Proxy -TimeoutSec $ArchiveTimeoutSec
 
     $actualHash = (Get-FileHash -LiteralPath $ZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($actualHash -ne $expectedHash) {
