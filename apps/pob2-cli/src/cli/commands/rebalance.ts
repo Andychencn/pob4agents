@@ -207,7 +207,11 @@ async function handleFixGapsCommand(ctx: CliCommandContext): Promise<number> {
     { target, overcap: overcapTarget, chaos_target: chaosTarget, apply: applyFlag },
     { runtimeDir: ctx.runtimeDir, env: ctx.env, platform: ctx.options.platform },
   );
-  return emitCommandOutput(ctx, res, JSON.stringify(res, null, 2));
+  const policy =
+    typeof res.policy === "string" ? res.policy : "cap_plus_overcap_buffer_no_equalization";
+  const met = res.allHardFloorsMet === true;
+  const md = `### PoE2 5-Stage Fix-Gaps (slot=\`${target}\`) | Policy=\`${policy}\` | HardFloorsMet=${met}`;
+  return emitCommandOutput(ctx, res, md);
 }
 
 async function handleSpiritCommand(ctx: CliCommandContext): Promise<number> {
@@ -288,7 +292,11 @@ async function handleSpiritCommand(ctx: CliCommandContext): Promise<number> {
     { target, metric, apply: applyFlag },
     { runtimeDir: ctx.runtimeDir, env: ctx.env, platform: ctx.options.platform },
   );
-  return emitCommandOutput(ctx, res, JSON.stringify(res, null, 2));
+  const mode = typeof res.mode === "string" ? res.mode : "pack";
+  const targetSp = typeof res.targetSpirit === "number" ? res.targetSpirit : 0;
+  const achievedSp = typeof res.achievedSpirit === "number" ? res.achievedSpirit : 0;
+  const md = `### PoE2 Spirit Knapsack (slot=\`${target}\`, mode=${mode}) | target=${targetSp} | achieved=${achievedSp}`;
+  return emitCommandOutput(ctx, res, md);
 }
 
 export function registerRebalanceCommands(registry: CliCommandRegistry): void {

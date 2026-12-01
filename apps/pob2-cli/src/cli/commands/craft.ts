@@ -1,3 +1,4 @@
+import { orchestrateBuyVsCraft } from "@pob4agents/analyzer";
 import { AppError, EXIT_CODES } from "@pob4agents/core";
 import {
   CraftMdpSolver,
@@ -10,6 +11,7 @@ import {
   inspectItemText,
   PriceBook,
 } from "@pob4agents/craft";
+import { TRADE2_LOCKED_STATUS } from "@pob4agents/schema";
 import { parseFloatFlag, parseIntFlag, parseSubFlags } from "../args.js";
 import { resolveCliInput } from "../clipboard.js";
 import { loadCraftEngine } from "../data_loader.js";
@@ -21,6 +23,12 @@ import {
   formatSweetspotMarkdown,
   serializeInspectionReport,
 } from "./craft_format.js";
+import { runCraftBuyVsCraftCommand, runCraftForSlotCommand } from "./craft_m2_m3.js";
+import {
+  createCliSecurableMarketPricer,
+  parseTrade2RealmFlag,
+  resolveDefaultLeagueForRealm,
+} from "./trade_helpers.js";
 
 function rejectLegacyCraftTarget(args: readonly string[]): void {
   for (const token of args) {
@@ -260,11 +268,12 @@ function handleCraftOdds(ctx: CliCommandContext, args: readonly string[]): numbe
   return emitCommandOutput(ctx, payload, md);
 }
 
-function handleCraftPlan(ctx: CliCommandContext, args: readonly string[]): number {
+async function handleCraftPlan(ctx: CliCommandContext, args: readonly string[]): Promise<number> {
   rejectLegacyCraftTarget(args);
   const parsed = parseSubFlags(
     args,
     {
+      booleans: ["--compare-market"],
       strings: [
         "--base",
         "--ilvl",
@@ -273,6 +282,8 @@ function handleCraftPlan(ctx: CliCommandContext, args: readonly string[]): numbe
         "--fractured-buyout",
         "--sims",
         "--seed",
+        "--realm",
+        "--league",
       ],
       multiples: ["--want", "--exclude"],
     },
@@ -317,12 +328,45 @@ function handleCraftPlan(ctx: CliCommandContext, args: readonly string[]): numbe
     600;
   const seed = parseIntFlag(parsed.strings.get("--seed"), "--seed", { fallback: 42 }) ?? 42;
   const excluded = parsed.multiples.get("--exclude") ?? [];
+  const compareMarket = parsed.booleans.get("--compare-market") === true;
 
   const engine = loadCraftEngine({
     assetsDir: ctx.options.assetsDir,
     cwd: ctx.cwd,
     env: ctx.env,
   });
+
+  if (compareMarket) {
+    const realm = parseTrade2RealmFlag(parsed.strings.get("--realm"));
+    const league = resolveDefaultLeagueForRealm(ctx, realm, parsed.strings.get("--league"));
+    const pricer = createCliSecurableMarketPricer(ctx, realm, league);
+    const pb = PriceBook.build(undefined, excluded.length > 0 ? { excluded } : undefined);
+    const bvc = await orchestrateBuyVsCraft({
+      engine,
+      baseName,
+      ilvl,
+      targets: wants,
+      realm,
+      pricer,
+      priceBook: pb,
+      baseCostEx,
+      nSims,
+      seed,
+    });
+    return emitCommandOutput(
+      ctx,
+      {
+        ...bvc.normalPlan,
+        securableLocked: true,
+        authTier: bvc.authTier,
+        buyVsCraft: bvc.comparison,
+        finishedQuote: bvc.finishedQuote,
+        fracturedQuote: bvc.fracturedQuote,
+      },
+      formatCraftPlanMarkdown(bvc.normalPlan, "PoE2 Crafting MDP Plan (Buy-vs-Craft)"),
+    );
+  }
+
   const solver = new CraftMdpSolver(engine);
   const plan = solver.planCraft(baseName, ilvl, wants, {
     baseCostEx,
@@ -340,12 +384,12 @@ function handleCraftPlan(ctx: CliCommandContext, args: readonly string[]): numbe
   );
 }
 
-function handleCraftNext(ctx: CliCommandContext, args: readonly string[]): number {
+async function handleCraftNext(ctx: CliCommandContext, args: readonly string[]): Promise<number> {
   rejectLegacyCraftTarget(args);
   const parsed = parseSubFlags(
     args,
     {
-      booleans: ["--protect-existing", "--clipboard"],
+      booleans: ["--protect-existing", "--clipboard", "--compare-market"],
       strings: [
         "--text",
         "--file",
@@ -355,6 +399,8 @@ function handleCraftNext(ctx: CliCommandContext, args: readonly string[]): numbe
         "--buy-price",
         "--sims",
         "--seed",
+        "--realm",
+        "--league",
       ],
       multiples: ["--want", "--exclude"],
     },
@@ -393,6 +439,26 @@ function handleCraftNext(ctx: CliCommandContext, args: readonly string[]): numbe
     ...(ilvlOverride !== undefined ? { ilvlOverride } : {}),
   });
 
+  let buyPriceEx =
+    parseFloatFlag(parsed.strings.get("--buy-price"), "--buy-price", { min: 0 }) ?? null;
+  let marketQuote: Record<string, unknown> | undefined;
+  if (parsed.booleans.get("--compare-market") === true) {
+    const realm = parseTrade2RealmFlag(parsed.strings.get("--realm"));
+    const league = resolveDefaultLeagueForRealm(ctx, realm, parsed.strings.get("--league"));
+    const pricer = createCliSecurableMarketPricer(ctx, realm, league);
+    const q = await pricer.quoteFinishedItem({
+      baseName: rep.state.base.name,
+      ilvl: rep.state.ilvl,
+      targets: wants,
+      realm,
+      statusOption: TRADE2_LOCKED_STATUS,
+    });
+    if (buyPriceEx === null && q.medianEx !== null && q.medianEx > 0) {
+      buyPriceEx = q.medianEx;
+    }
+    marketQuote = { ...q };
+  }
+
   const solver = new CraftMdpSolver(engine);
   const excluded = parsed.multiples.get("--exclude") ?? [];
   const plan = solver.planCraft(rep.state.base, rep.state.ilvl, wants, {
@@ -401,8 +467,7 @@ function handleCraftNext(ctx: CliCommandContext, args: readonly string[]): numbe
     baseCostEx:
       parseFloatFlag(parsed.strings.get("--base-cost"), "--base-cost", { min: 0, fallback: 2.0 }) ??
       2.0,
-    buyPriceEx:
-      parseFloatFlag(parsed.strings.get("--buy-price"), "--buy-price", { min: 0 }) ?? null,
+    buyPriceEx,
     excluded: excluded.length > 0 ? excluded : null,
     nSims:
       parseIntFlag(parsed.strings.get("--sims"), "--sims", {
@@ -414,7 +479,15 @@ function handleCraftNext(ctx: CliCommandContext, args: readonly string[]): numbe
   });
 
   const md = `${formatInspectMarkdown(rep)}\n\n${formatCraftPlanMarkdown(plan, "PoE2 Next-Step Craft Evaluation")}`;
-  return emitCommandOutput(ctx, { ...plan, inspection: serializeInspectionReport(rep) }, md);
+  return emitCommandOutput(
+    ctx,
+    {
+      ...plan,
+      inspection: serializeInspectionReport(rep),
+      ...(marketQuote !== undefined ? { marketQuote } : {}),
+    },
+    md,
+  );
 }
 
 function handleCraftSweetspot(ctx: CliCommandContext, args: readonly string[]): number {
@@ -477,7 +550,7 @@ function handleCraftSweetspot(ctx: CliCommandContext, args: readonly string[]): 
   return emitCommandOutput(ctx, { ...report }, formatSweetspotMarkdown(report));
 }
 
-function handleCraftGroup(ctx: CliCommandContext): number {
+async function handleCraftGroup(ctx: CliCommandContext): Promise<number> {
   const sub = ctx.subArgs[0];
   const rest = ctx.subArgs.slice(1);
   switch (sub) {
@@ -491,13 +564,17 @@ function handleCraftGroup(ctx: CliCommandContext): number {
       return handleCraftNext(ctx, rest);
     case "sweetspot":
       return handleCraftSweetspot(ctx, rest);
+    case "buy-vs-craft":
+      return runCraftBuyVsCraftCommand(ctx, rest);
+    case "for-slot":
+      return runCraftForSlotCommand(ctx, rest);
     default:
       throw new AppError(
         "POE2-INVALID-ARGS",
         "InvalidArgs",
         sub === undefined
-          ? "Missing craft subcommand. Expected one of: inspect, odds, plan, next, sweetspot."
-          : `Unknown craft subcommand '${sub}'. Expected one of: inspect, odds, plan, next, sweetspot.`,
+          ? "Missing craft subcommand. Expected one of: inspect, odds, plan, next, sweetspot, buy-vs-craft, for-slot."
+          : `Unknown craft subcommand '${sub}'. Expected one of: inspect, odds, plan, next, sweetspot, buy-vs-craft, for-slot.`,
         { exitCode: EXIT_CODES.INVALID_ARGS },
       );
   }
@@ -507,8 +584,8 @@ export function registerCraftCommands(registry: CliCommandRegistry): void {
   registry.register({
     name: "craft",
     summary:
-      "PoE2 0.5.5+ crafting inspector, odds calculator, MDP planner, and ilvl sweetspot solver.",
-    usage: "<inspect|odds|plan|next|sweetspot> [options]",
+      "PoE2 0.5.5+ crafting inspector, odds, MDP planner, Buy-vs-Craft (#23), ilvl sweetspot, and craft for-slot M3 (#18).",
+    usage: "<inspect|odds|plan|next|sweetspot|buy-vs-craft|for-slot> [options]",
     subcommands: [
       {
         name: "inspect",
@@ -525,18 +602,31 @@ export function registerCraftCommands(registry: CliCommandRegistry): void {
       },
       {
         name: "plan",
-        usage: "--base <Base> [--ilvl 82] --want <mod>... [--base-cost 2] [--buy-price <P>]",
-        summary: "Solve optimal Bellman MDP crafting route with P50/P80/P95 cost replay.",
+        usage:
+          "--base <Base> [--ilvl 82] --want <mod>... [--base-cost 2] [--buy-price <P>] [--compare-market]",
+        summary: "Solve optimal Bellman MDP crafting route with P50/P80/P95 replay & Buy-vs-Craft.",
       },
       {
         name: "next",
-        usage: "(--text <txt> | --file <path> | --clipboard) --want <mod>... [--protect-existing]",
+        usage:
+          "(--text <txt> | --file <path> | --clipboard) --want <mod>... [--protect-existing] [--compare-market]",
         summary: "Evaluate optimal next step and stop-loss verdict on an in-progress item.",
       },
       {
         name: "sweetspot",
         usage: "--base <Base> --want <mod>... [--lever <L>] [--omen <O>...] [--max-ilvl 84]",
         summary: "Find optimal legal-low-ilvl window blocking high-ilvl dilution mods.",
+      },
+      {
+        name: "buy-vs-craft",
+        usage: "--base <Base> [--ilvl 82] --want <mod>... [--realm intl|tw|cn] [--base-cost <ex>]",
+        summary: "Deterministic Buy-vs-Craft comparison against securable Trade2 quotes (#23).",
+      },
+      {
+        name: "for-slot",
+        usage:
+          "--slot <S> --budget <ex> (--base <B> --want <mod>... | --candidates <json|@file>) [--target main]",
+        summary: "Rank candidate crafting bundles for an equipment slot under budget (#18 M3).",
       },
     ],
     handler: handleCraftGroup,

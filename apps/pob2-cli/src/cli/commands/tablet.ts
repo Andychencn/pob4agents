@@ -1,8 +1,8 @@
 import { performance } from "node:perf_hooks";
 import { AppError, EXIT_CODES } from "@pob4agents/core";
+import { lockSecurableQuery, priceSingleItem } from "@pob4agents/importers";
 import {
   type BuildStatsSnapshot,
-  buildCnL1DegradedNotice,
   canonicalUniqueName,
   compileTabletRegex,
   extractBuildStatsSnapshot,
@@ -20,6 +20,7 @@ import { resolveCliInput } from "../clipboard.js";
 import { loadTrade2MetaBundle, parseJsonOrFile } from "../data_loader.js";
 import { emitCommandOutput } from "../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
+import { createCliTrade2Session } from "./trade_helpers.js";
 
 function parseReforgeUsesCsv(raw: string): readonly [number, number, number] {
   const parts = raw
@@ -179,7 +180,10 @@ function handleTabletPlan(ctx: CliCommandContext, args: readonly string[]): numb
   return emitCommandOutput(ctx, payload, lines.join("\n"));
 }
 
-function handleTabletInspect(ctx: CliCommandContext, args: readonly string[]): number {
+async function handleTabletInspect(
+  ctx: CliCommandContext,
+  args: readonly string[],
+): Promise<number> {
   const parsed = parseSubFlags(
     args,
     {
@@ -256,14 +260,19 @@ function handleTabletInspect(ctx: CliCommandContext, args: readonly string[]): n
     };
   }
   if (parsed.booleans.get("--price") === true) {
-    // Stage 2A offline-safe L0 securable fallback (Stage 2B connects importers/trade/auth_guard.ts).
-    const notice = buildCnL1DegradedNotice(inspected.tradeUrl, null);
+    const session = createCliTrade2Session(ctx);
+    const lockedQuery = lockSecurableQuery(inspected.queryPayload);
+    const priced = await priceSingleItem({
+      realm: inspected.realm,
+      league: metaBundle.targetMeta.league,
+      queryBody: lockedQuery,
+      currency: "exalted",
+      offline: session.offline,
+      client: session.client,
+    });
     payload.price = {
-      tier: notice.tier,
-      authFallback: notice.authFallback,
-      degradedReason: "offline_blocked",
-      tradeUrl: notice.tradeUrl,
-      note: notice.note,
+      ...priced,
+      ...(priced.note !== undefined ? { note: session.authProvider.redact(priced.note) } : {}),
     };
   }
 
@@ -373,7 +382,7 @@ function handleTabletRegex(ctx: CliCommandContext, args: readonly string[]): num
   return emitCommandOutput(ctx, out, md);
 }
 
-function handleTabletGroup(ctx: CliCommandContext): number {
+async function handleTabletGroup(ctx: CliCommandContext): Promise<number> {
   const sub = ctx.subArgs[0];
   const rest = ctx.subArgs.slice(1);
   switch (sub) {

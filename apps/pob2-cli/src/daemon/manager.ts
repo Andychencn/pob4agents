@@ -1,5 +1,6 @@
 import path from "node:path";
-import { AppError, CrossGameError, EXIT_CODES, GAME_ID, validateBuildXml } from "@pob4agents/core";
+import { AppError, CrossGameError, EXIT_CODES, GAME_ID } from "@pob4agents/core";
+import { applyPostLoadFixups } from "@pob4agents/importers";
 import {
   type BridgeClient,
   BridgePool,
@@ -15,6 +16,8 @@ import {
   setActiveLang,
 } from "@pob4agents/updater";
 import { CpuWorkerPool } from "../workers/cpu_pool.js";
+import { registerAnalysisRpcHandlers } from "./handlers_analysis.js";
+import { registerRebalanceRuneRpcHandlers } from "./handlers_rebalance_rune.js";
 import {
   removeDaemonStateIfOwned,
   resolveDaemonIdleSec,
@@ -23,9 +26,16 @@ import {
 import type {
   DaemonManagerOptions,
   DaemonRpcHandler,
+  DaemonRpcHost,
   DaemonSlotRecord,
   SlotSnapshotEntry,
 } from "./types.js";
+import {
+  ensureCodeAndXml,
+  extractNotesFromXmlFallback,
+  parseBuildInfoFromXml,
+  resolveFullPoe2BuildSource,
+} from "./worker_bridge.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -47,7 +57,7 @@ function readOptionalBoolean(
   return typeof val === "boolean" ? val : undefined;
 }
 
-export class DaemonManager {
+export class DaemonManager implements DaemonRpcHost {
   readonly runtimeDir: string;
   readonly engineDir: string;
   readonly luaDir: string | undefined;
@@ -123,6 +133,9 @@ export class DaemonManager {
       options.cpuWorkerInit ?? {},
       options.cpuPoolOptions ?? {},
     );
+
+    registerAnalysisRpcHandlers(this);
+    registerRebalanceRuneRpcHandlers(this);
   }
 
   setShutdownHook(hook: () => Promise<void> | void): void {
@@ -136,8 +149,28 @@ export class DaemonManager {
     this.customHandlers.set(action, handler);
   }
 
+  getEnv(): Readonly<NodeJS.ProcessEnv> {
+    return this.env;
+  }
+
+  getPlatform(): NodeJS.Platform {
+    return this.platform;
+  }
+
   getBridgePool(): BridgePool | null {
     return this.bridgePool;
+  }
+
+  getSlotRecord(rawSlot?: string | null): DaemonSlotRecord {
+    return this.ensureSlotRecord(rawSlot);
+  }
+
+  loadIntoSlot(params: Readonly<Record<string, unknown>>): Promise<Record<string, unknown>> {
+    return this.handleLoad(params);
+  }
+
+  runBridgeRpc(params: Readonly<Record<string, unknown>>): Promise<Record<string, unknown>> {
+    return this.handleBridgeRpc(params);
   }
 
   async start(): Promise<void> {
@@ -262,11 +295,12 @@ export class DaemonManager {
     params: Readonly<Record<string, unknown>>,
   ): Promise<Record<string, unknown>> {
     const target = normalizeSlotName(readOptionalString(params, "target"));
-    const codeOrXml =
+    const rawInput =
       readOptionalString(params, "code") ??
       readOptionalString(params, "xml") ??
+      readOptionalString(params, "xml_code") ??
       readOptionalString(params, "source");
-    if (codeOrXml === undefined || codeOrXml.trim().length === 0) {
+    if (rawInput === undefined || rawInput.trim().length === 0) {
       throw new AppError(
         "POE2-INVALID-ARGS",
         "InvalidArgs",
@@ -274,43 +308,60 @@ export class DaemonManager {
         { exitCode: EXIT_CODES.INVALID_ARGS },
       );
     }
-    const sourceLabel = readOptionalString(params, "sourceLabel") ?? "inline";
-    if (codeOrXml.trim().startsWith("<")) {
-      validateBuildXml(codeOrXml, { expectedGame: "poe2", sourceHint: sourceLabel });
-    }
 
+    const buildsDir = readOptionalString(params, "builds_dir");
+    const resolved = await resolveFullPoe2BuildSource(rawInput, {
+      engineDir: this.engineDir,
+      buildsDirs: buildsDir !== undefined ? [buildsDir] : undefined,
+      env: this.env,
+      platform: this.platform,
+    });
+    const sourceLabel = readOptionalString(params, "sourceLabel") ?? resolved.sourceLabel;
     const rec = this.ensureSlotRecord(target);
-    let buildInfo: Record<string, unknown> | null = isRecord(params.buildInfo)
+
+    let buildInfo: Record<string, unknown> = isRecord(params.buildInfo)
       ? { ...params.buildInfo }
-      : null;
+      : { ...parseBuildInfoFromXml(resolved.xml) };
+    let notes = extractNotesFromXmlFallback(resolved.xml);
+    let fixupWarnings: readonly string[] = [];
 
     if (this.bridgePool !== null) {
       await this.bridgePool.runOnSlot(target, async (client) => {
-        const method = codeOrXml.trim().startsWith("<") ? "import_xml" : "import_code";
-        const key = method === "import_xml" ? "xml" : "code";
-        await client.call(method, { [key]: codeOrXml, mode: "replace" });
+        await client.call("import_code", { code: resolved.code, mode: "replace" });
+        const fixups = await applyPostLoadFixups({
+          call: (m, p) => client.call(m, p ?? {}),
+          caps: client.getCaps(),
+        });
+        fixupWarnings = fixups.warnings;
+        notes = fixups.notes;
         const info = await client.call("get_build_info", {});
         buildInfo = info;
-        client.recordLoadedBuild(codeOrXml, info);
+        client.recordLoadedBuild(resolved.code, info);
       });
     }
 
     this.pushUndoSnapshot(rec);
-    rec.committedCode = codeOrXml;
+    rec.committedCode = resolved.code;
     rec.sourceLabel = sourceLabel;
     rec.buildInfo = buildInfo;
     rec.rev += 1;
 
+    const allWarnings = [...resolved.warnings, ...fixupWarnings];
     return {
       ok: true,
       game: GAME_ID,
       loaded: true,
       target,
+      sourceKind: resolved.sourceKind,
       sourceLabel,
       rev: rec.rev,
       undoDepth: rec.undoStack.length,
       redoDepth: rec.redoStack.length,
       buildInfo,
+      notes,
+      importWarnings: resolved.warnings,
+      fixupWarnings,
+      ...(allWarnings.length > 0 ? { warnings: allWarnings } : {}),
     };
   }
 
@@ -342,12 +393,12 @@ export class DaemonManager {
     }
 
     if (this.bridgePool !== null) {
+      const restoredCode = ensureCodeAndXml(nextEntry.code).code;
       await this.bridgePool.runOnSlot(target, async (client) => {
         if (client.isAlive()) {
-          const method = nextEntry.code.trim().startsWith("<") ? "import_xml" : "import_code";
-          const key = method === "import_xml" ? "xml" : "code";
-          await client.call(method, { [key]: nextEntry.code, mode: "replace" });
-          client.recordLoadedBuild(nextEntry.code, nextEntry.buildInfo ?? undefined);
+          await client.call("import_code", { code: restoredCode, mode: "replace" });
+          const info = await client.call("get_build_info", {}).catch(() => nextEntry.buildInfo);
+          client.recordLoadedBuild(restoredCode, info ?? undefined);
         }
       });
     }

@@ -7,6 +7,8 @@ export {
   httpPostRpc,
   stopDaemon,
 } from "./client.js";
+export { registerAnalysisRpcHandlers } from "./handlers_analysis.js";
+export { registerRebalanceRuneRpcHandlers } from "./handlers_rebalance_rune.js";
 export { DaemonManager } from "./manager.js";
 export {
   acquireDaemonStartLock,
@@ -36,12 +38,23 @@ export type {
   DaemonConfig,
   DaemonManagerOptions,
   DaemonRpcHandler,
+  DaemonRpcHost,
   DaemonServerOptions,
   DaemonSlotRecord,
   DaemonStatus,
   RunningDaemonServer,
   SlotSnapshotEntry,
 } from "./types.js";
+export {
+  createDaemonBuildSourceResolver,
+  createSlotHistoryBridge,
+  ensureCodeAndXml,
+  extractNotesFromXmlFallback,
+  type FullBuildResolutionOptions,
+  parseBuildInfoFromXml,
+  resolveFullPoe2BuildSource,
+  wrapBridgeClientAsAnalyzerWorker,
+} from "./worker_bridge.js";
 
 export function getDaemonStubStatus(runtimeDir?: string | undefined): DaemonStatus {
   return {

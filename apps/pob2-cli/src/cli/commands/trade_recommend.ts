@@ -1,0 +1,189 @@
+import { AppError, EXIT_CODES, normalizePoe2EquipmentSlot } from "@pob4agents/core";
+import {
+  applyTradeFilters,
+  type EvaluatedCandidateItem,
+  extractWeightedBodyFromPobQuery,
+  lockSecurableQuery,
+  recommendForSlot,
+} from "@pob4agents/importers";
+import { normalizeSlotName } from "@pob4agents/lua-bridge";
+import { TRADE2_LOCKED_STATUS, type Trade2QueryBody } from "@pob4agents/schema";
+import { callDaemon, readDaemonState } from "../../daemon/index.js";
+import { parseFloatFlag, parseIntFlag, parseSubFlags } from "../args.js";
+import { parseJsonOrFile } from "../data_loader.js";
+import { emitCommandOutput } from "../output.js";
+import type { CliCommandContext } from "../types.js";
+import {
+  buildBasicSecurableQuery,
+  createCliTrade2Session,
+  parseTrade2CurrencyFlag,
+  parseTrade2RealmFlag,
+  resolveDefaultLeagueForRealm,
+} from "./trade_helpers.js";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function readStr(obj: Readonly<Record<string, unknown>>, key: string, fallback = ""): string {
+  const val = obj[key];
+  return typeof val === "string" ? val : fallback;
+}
+
+function readNum(obj: Readonly<Record<string, unknown>>, key: string): number | undefined {
+  const val = obj[key];
+  return typeof val === "number" && Number.isFinite(val) ? val : undefined;
+}
+
+export async function handleTradeRecommend(
+  ctx: CliCommandContext,
+  args: readonly string[],
+): Promise<number> {
+  const parsed = parseSubFlags(
+    args,
+    {
+      strings: [
+        "--slot",
+        "--realm",
+        "--league",
+        "--stat",
+        "--ehp-weight",
+        "--budget",
+        "--currency",
+        "--fetch",
+        "--limit",
+        "--query",
+        "--target",
+        "--meta-dir",
+      ],
+    },
+    "trade recommend",
+  );
+  const session = createCliTrade2Session(ctx);
+  const rawSlot = parsed.strings.get("--slot");
+  if (rawSlot === undefined || rawSlot.trim().length === 0) {
+    throw new AppError(
+      "POE2-INVALID-ARGS",
+      "InvalidArgs",
+      "trade recommend requires --slot <SLOT>.",
+      { exitCode: EXIT_CODES.INVALID_ARGS },
+    );
+  }
+  const canonSlot = normalizePoe2EquipmentSlot(rawSlot, { command: "trade recommend" });
+  const realm = parseTrade2RealmFlag(parsed.strings.get("--realm"));
+  const league = resolveDefaultLeagueForRealm(
+    ctx,
+    realm,
+    parsed.strings.get("--league"),
+    parsed.strings.get("--meta-dir"),
+  );
+  const currency = parseTrade2CurrencyFlag(parsed.strings.get("--currency"));
+  const budget = parseFloatFlag(parsed.strings.get("--budget"), "--budget", { min: 0.01 });
+  const statName = parsed.strings.get("--stat");
+  const ehpWeight =
+    parseFloatFlag(parsed.strings.get("--ehp-weight"), "--ehp-weight", {
+      min: 0,
+      fallback: 0.5,
+    }) ?? 0.5;
+  const fetchLimit =
+    parseIntFlag(parsed.strings.get("--fetch"), "--fetch", { min: 1, max: 50, fallback: 20 }) ?? 20;
+  const limit =
+    parseIntFlag(parsed.strings.get("--limit"), "--limit", { min: 1, max: 20, fallback: 5 }) ?? 5;
+  const target = normalizeSlotName(parsed.strings.get("--target"));
+
+  const queryRaw = parsed.strings.get("--query");
+  let baseQuery: Trade2QueryBody;
+  let daemonAvailable = false;
+
+  if (queryRaw !== undefined) {
+    baseQuery = lockSecurableQuery(parseJsonOrFile(queryRaw, ctx.cwd));
+  } else if (readDaemonState(ctx.runtimeDir) !== null) {
+    try {
+      const gen = await callDaemon(
+        "rpc",
+        {
+          target,
+          method: "trade_generate_query",
+          params: { slotName: canonSlot, league, stat: statName, ehpWeight },
+        },
+        {
+          runtimeDir: ctx.runtimeDir,
+          env: ctx.env,
+          platform: ctx.options.platform,
+          autoStart: false,
+          timeoutMs: 120_000,
+        },
+      );
+      const qJson = readStr(gen, "queryJson");
+      baseQuery =
+        qJson.length > 0
+          ? extractWeightedBodyFromPobQuery(JSON.parse(qJson), { maxFilters: 35 })
+          : buildBasicSecurableQuery({ slot: canonSlot });
+      daemonAvailable = qJson.length > 0;
+    } catch {
+      baseQuery = buildBasicSecurableQuery({ slot: canonSlot });
+    }
+  } else {
+    baseQuery = buildBasicSecurableQuery({ slot: canonSlot });
+  }
+
+  const finalQuery = applyTradeFilters(baseQuery, { budget, currency });
+  const evaluateItems = daemonAvailable
+    ? async (
+        items: ReadonlyArray<{ readonly id: string; readonly itemText: string }>,
+      ): Promise<readonly EvaluatedCandidateItem[]> => {
+        const res = await callDaemon(
+          "rpc",
+          {
+            target,
+            method: "trade_eval_items",
+            params: { slotName: canonSlot, stat: statName, ehpWeight, items },
+          },
+          {
+            runtimeDir: ctx.runtimeDir,
+            env: ctx.env,
+            platform: ctx.options.platform,
+            autoStart: false,
+            timeoutMs: 120_000,
+          },
+        );
+        const rows = Array.isArray(res.results) ? res.results : [];
+        return rows.map((r, idx): EvaluatedCandidateItem => {
+          const rec = isRecord(r) ? r : {};
+          return {
+            id: readStr(rec, "id") || items[idx]?.id || String(idx),
+            valid: rec.valid === true,
+            reason: readStr(rec, "reason"),
+            scoreDelta: readNum(rec, "scoreDelta") ?? 0,
+            dpsPct: readNum(rec, "dpsPct") ?? null,
+            ehpPct: readNum(rec, "ehpPct") ?? null,
+          };
+        });
+      }
+    : undefined;
+
+  const rec = await recommendForSlot({
+    slot: canonSlot,
+    realm,
+    league,
+    queryBody: finalQuery,
+    fetchLimit,
+    limit,
+    offline: session.offline,
+    client: session.client,
+    ...(evaluateItems !== undefined ? { evaluateItems } : {}),
+  });
+  const safeWarnings = rec.warnings.map((w) => session.authProvider.redact(w));
+  const payload = {
+    ...rec,
+    statusOption: TRADE2_LOCKED_STATUS,
+    warnings: safeWarnings,
+  };
+  const md = [
+    `### PoE2 Trade2 Upgrades — ${rec.slot} (${rec.tier} | realm=${rec.realm} | authTier=${rec.authTier})`,
+    `- Total: ${rec.total ?? "N/A"} | Evaluated: ${rec.evaluated} | Upgrades: ${rec.upgrades}`,
+    `- URL: ${rec.searchUrl ?? rec.tradeUrl}`,
+    ...safeWarnings.map((w) => `- [warning] ${w}`),
+  ].join("\n");
+  return emitCommandOutput(ctx, payload, md);
+}

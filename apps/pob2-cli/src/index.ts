@@ -38,12 +38,22 @@ export {
 export {
   createDefaultCommandRegistry,
   DefaultCommandRegistry,
+  registerBuildIoCommands,
+  registerCompareDiffCommands,
   registerCoreCommands,
   registerCraftCommands,
+  registerGroundAndDataCommands,
+  registerImportCommand,
+  registerInspectCommands,
+  registerItemCommands,
   registerLifecycleCommands,
   registerRebalanceCommands,
   registerRegexAndRelicCommands,
+  registerRuneInstillCommands,
   registerTabletCommands,
+  registerTradeCommands,
+  registerTreeCommands,
+  registerWhatIfCommands,
 } from "./cli/commands/index.js";
 export {
   type DataLoadOptions,
