@@ -1,6 +1,6 @@
 # Architecture (PoE1 — `poe1/cli`)
 
-How the PoE1 `pob` CLI (`poe1/cli/`) is built and the contracts it keeps. Read this before changing PoE1 code; [AGENTS.md](../../AGENTS.md) is the top-level monorepo router. When this doc and the code disagree, the code wins and this doc gets fixed in the same change.
+How the PoE1 `pob` CLI (`poe1/cli/`) is built and the contracts it keeps. Read this before changing PoE1 code; [../AGENTS.md](../AGENTS.md) holds the PoE1 working rules and [../../AGENTS.md](../../AGENTS.md) the repo-wide ones. When this doc and the code disagree, the code wins and this doc gets fixed in the same change.
 
 ## How a command runs
 

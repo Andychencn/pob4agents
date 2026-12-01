@@ -1,50 +1,40 @@
-# pob4agents — Polyglot Monorepo Router
+# pob4agents
 
-This repository is organised by game: everything for Path of Exile 1 lives in `poe1/`, everything for Path of Exile 2 in `poe2/`. The root keeps only repo plumbing plus the installers and `bucket/`, which installed clients fetch from fixed URLs. Three isolated tracks:
+Headless Path of Building CLIs for AI agents, one product per game. Each game is self-contained: a user installs one without the other.
 
-| Track | Game | CLI / Scope | Directory | License | Developer Guide |
-| --- | --- | --- | --- | --- | --- |
-| PoE1 (Python) | Path of Exile 1 (`3.30`) | `pob` | `poe1/cli/` | `GPL-3.0-or-later` | [poe1/cli/AGENTS.md](poe1/cli/AGENTS.md) |
-| PoE2 Python Oracle | Path of Exile 2 (`0.5.5+`) | `pob2` | `poe2/oracle/` | `GPL-3.0-only` | [poe2/oracle/AGENTS.md](poe2/oracle/AGENTS.md) |
-| PoE2 TypeScript (`p4a2dev`) | Path of Exile 2 (`0.5.5+`) | `pob2` (`@pob4agents/*`) | `poe2/packages/`, `poe2/apps/cli/`, `poe2/tools/` | `GPL-3.0-only` | [poe2/docs/ts-contributor-guide.md](poe2/docs/ts-contributor-guide.md) |
+| Directory | Product | Stack | License |
+| --- | --- | --- | --- |
+| `poe1/` | `pob`, Path of Exile 1 (`3.30`): CLI, agent skill, docs, examples | Python 3.11+ | `GPL-3.0-or-later` |
+| `poe2/` | `pob2`, Path of Exile 2 (`0.5.5+`): TypeScript workspace, Python oracle, agent skill | TypeScript (Node >= 22.14, pnpm) + Python 3.11+ | `GPL-3.0-only` |
+| root | `.github/`, `install.{sh,ps1}`, `install-poe2.{sh,ps1}`, `bucket/` | | |
 
-> **Analyzing a build as a user?** Use `pob` via [poe1/skill/SKILL.md](poe1/skill/SKILL.md) (PoE1) or `pob2` via [poe2/skill/SKILL.md](poe2/skill/SKILL.md) (PoE2) — no need to inspect source.
+Each game's `AGENTS.md` holds its own rules, and `poe2/oracle/AGENTS.md` adds the oracle's. Read the one for the code you touch; this file holds only what is repo-wide.
 
-## Hard Boundaries (Isolation, License & Asset SSOT)
+> **Analyzing a build as a user?** Use `pob` via [poe1/skill/SKILL.md](poe1/skill/SKILL.md) or `pob2` via [poe2/skill/SKILL.md](poe2/skill/SKILL.md); no need to read source.
 
-- **Zero cross-game coupling:** `poe1/cli/` (PoE1) and the PoE2 tracks (`poe2/oracle/`, `poe2/packages/`, `poe2/apps/cli/`, `poe2/tools/`) MUST NEVER import each other or share runtime/env namespaces (`POB_*` vs `POB2_*`).
-- **One-way license boundary:** NEVER copy `GPL-3.0-only` PoE2 code (`poe2/oracle/`, `poe2/packages/`, `poe2/apps/`, `poe2/tools/`) back into `poe1/cli/` (`GPL-3.0-or-later`).
-- **Single-runtime user bundles:** End-user distributions never mix Python and Node.js runtimes; `poe2/oracle/` serves as the development/CI parity oracle until Phase 2 cutover.
-- **PoE2 Asset SSOT (Phase 0/1):** `poe2/oracle/src/pob2_cli/{lua,data}/` is the single physical source of truth for PoE2 runtime Lua and static data (located via `POB2_ASSETS_DIR` or checkout discovery in `@pob4agents/lua-bridge`). NEVER add symlinks or duplicate `.lua` / PoE2 static data bundles under `poe2/packages/`, `poe2/apps/`, or `poe2/tools/`.
-- **TS DAG & runtime purity:** `poe2/packages/{schema,core,craft,solvers}` are Pure Isomorphic (`0 node:*`, `0 koffi` in `src/`); ONLY `poe2/packages/lua-bridge` may depend on or import `koffi`. All layer rules are enforced by `poe2/tools/arch-lint`.
-- **Read the track-specific guide before editing code** in any track.
-
-## Quick Gate Commands
+## Gates
 
 ```bash
-# PoE1 Python track (poe1/cli)
-python poe1/cli/scripts/check.py --fast     # ruff + AST arch lint (<3 s)
-python poe1/cli/scripts/check.py            # fast gate + isolated pytest
-
-# PoE2 Python Oracle track (poe2/oracle)
-python poe2/oracle/scripts/check.py --fast    # ruff + AST arch/isolation/leak lint (<3 s)
-python poe2/oracle/scripts/check.py --typecheck
-python poe2/oracle/scripts/check.py           # fast gate + isolated offline pytest
-
-# PoE2 TypeScript workspace, run from poe2/ (Node >=22.14, pnpm@12.16.1)
-cd poe2
-pnpm install --frozen-lockfile
-pnpm lint                                         # Biome lint & format check
-pnpm arch-lint                                    # TS Compiler API DAG, purity, budget & SSOT gate
-pnpm typecheck                                    # tsc -b composite build & strict typecheck
-pnpm test                                         # tsc -b && pnpm -r --if-present test (node --test)
-pnpm data-pipeline                                # Trade2 offline metadata schema-drift check
-pnpm golden-parity                                # Python Oracle vs TS CLI contract parity
+python poe1/cli/scripts/check.py                                       # PoE1
+python poe2/oracle/scripts/check.py                                    # PoE2 oracle
+cd poe2 && pnpm lint && pnpm arch-lint && pnpm typecheck && pnpm test  # PoE2 TypeScript
 ```
 
-## Quality Budgets, Ratchets & Repo Hygiene
+Each game's `AGENTS.md` lists the rest (fast gates, self-tests, parity, builds) and what to run for a change. Report pass and skip counts.
 
-- **Code budgets (no ignore pragmas):** Source files `<= 650` lines and `<= 24,000` bytes (CRLF); test files `<= 1,000` lines and `<= 38,000` bytes; functions/methods `<= 200` lines.
-- **TS type-safety gate:** `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`; `0` explicit `any`, `0` `@ts-ignore`/`@ts-expect-error`, `0` unsafe `as <Type>` assertions (`as const` only).
-- **CI ratchets:** Regular feature PRs and bugfixes must **not** edit `.github/workflows/engine.yml` ratchets; ratchets are raised once before a release to avoid cross-PR merge collisions.
-- **Repo hygiene:** Never commit hardcoded local machine paths (drive-letter or user home paths), scratch working notes (`*_SPEC.md`, `*_PLAN.md`), engine binaries, or cookies/tokens.
+## Cross-game rules
+
+- **Zero coupling.** Nothing under `poe1/` imports, reads or runs anything under `poe2/`, or the reverse. Namespaces stay apart: `POB_*` vs `POB2_*` env vars, `pob4agents` vs `pob24agents` runtime dirs, `v*` vs `poe2-v*` release tags.
+- **One-way license boundary.** Never copy `GPL-3.0-only` code from `poe2/` into `poe1/` (`GPL-3.0-or-later`).
+- **Single-runtime user bundles.** A distribution never mixes Python and Node.js runtimes.
+- **The root stays plumbing.** Product code, docs and skills live in their game's directory. The installers and `bucket/` stay at the root because installed clients fetch them from fixed `main` URLs; never move or rename them.
+
+## Repo-wide conventions
+
+- **Code budgets (no ignore pragmas):** source files `<= 650` lines and `<= 24,000` bytes (counted with CRLF); test files `<= 1,000` lines and `<= 38,000` bytes; functions `<= 200` lines. Split before the limit rather than raising it.
+- **Hygiene:** never commit local machine paths (drive letters, user homes), scratch notes (`*_SPEC.md`, `*_PLAN.md`, `PROGRESS.md`), engine binaries, real player share codes, or cookies and tokens.
+- **Generated files** (lockfiles, `bucket/*.json`, generated tables and data) change only through their generator or package manager.
+- **Docs move with the code** in the same change. When a doc and the code disagree, the code wins.
+- **Supply chain:** every `uses:` in a workflow is pinned to a commit SHA with a `# vX.Y.Z` comment; release downloads are trusted only through the Ed25519-signed `SHA256SUMS.txt`.
+- **Commits:** Conventional Commits, `type(scope): description`, one concern each. Scopes are listed in each game's `AGENTS.md`; changes spanning the repo use `repo` or `ci`.
+- **Agent files:** `AGENTS.md` is the instruction file at every level; the `CLAUDE.md` beside it only imports it (`@AGENTS.md`).
