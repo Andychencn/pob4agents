@@ -246,7 +246,9 @@ def _ensure_daemon(
         os.write(fd, str(os.getpid()).encode("ascii"))
         os.close(fd)
         acquired_lock = True
-    except OSError:
+    except OSError as exc:
+        if is_permission_error(exc):
+            raise enrich_permission_error(exc, target_path=lock_file) from exc
         acquired_lock = False
 
     spawned_proc: subprocess.Popen[Any] | None = None

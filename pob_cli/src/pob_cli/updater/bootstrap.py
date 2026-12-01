@@ -10,7 +10,11 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from ..errors import enrich_permission_error, is_permission_error
+from ..errors import (
+    append_runtime_dir_permission_hint,
+    enrich_permission_error,
+    is_permission_error,
+)
 from .constants import (
     _CHECK_TIMEOUT_SPEC,
     LEGACY_SEED_DIRS,
@@ -146,7 +150,9 @@ def _apply_staged_files_with_gate(
             "ok": False,
             "rolledBack": rolled_back,
             "probe": None,
-            "error": f"{type(exc).__name__}: {exc}",
+            "error": append_runtime_dir_permission_hint(
+                f"{type(exc).__name__}: {exc}", exc, target_path=eng
+            ),
         }
     except BaseException:
         # Ctrl-C or an exit mid-swap. A second one inside the rollback leaves `.bak` for the next run.

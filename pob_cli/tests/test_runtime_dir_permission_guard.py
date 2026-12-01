@@ -24,7 +24,9 @@ from pob_cli.errors import (
     is_permission_error,
 )
 from pob_cli.game_data import paths as gd_paths_mod
+from pob_cli.updater import bootstrap as bootstrap_mod
 from pob_cli.updater import state as state_mod
+from pob_cli.updater import sync as sync_mod
 from pob_cli.updater.engine_lock import EngineBusyError, EngineLockError, engine_update_lock
 from pob_cli.updater.state import save_update_state
 
@@ -242,6 +244,131 @@ def test_daemon_and_runtime_aux_writers_enrich_permission_errors(
     assert res_lang.exit_code == 5, res_lang.output
     assert "Traceback" not in res_lang.output
     assert "POB_RUNTIME_DIR" in res_lang.output
+
+
+def test_ensure_daemon_lock_permission_fails_fast_while_file_exists_waits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("POB_RUNTIME_DIR", raising=False)
+    rt = tmp_path / "existing-rt"
+    rt.mkdir()
+    lock_file = rt / "daemon.start.lock"
+
+    # Case 1: rt_dir exists, os.open(daemon.start.lock) raises WinError 5 -> fail fast, never sleep/wait 60s.
+    sleep_calls = 0
+
+    def _no_sleep(_sec: float) -> None:
+        nonlocal sleep_calls
+        sleep_calls += 1
+
+    monkeypatch.setattr(daemon_client_mod.time, "sleep", _no_sleep)
+    monkeypatch.setattr(
+        daemon_client_mod.os,
+        "open",
+        lambda *_a, **_k: (_ for _ in ()).throw(_make_winerror5(lock_file)),
+    )
+    with pytest.raises(PermissionError) as caught:
+        daemon_client_mod._ensure_daemon(rt)
+    assert sleep_calls == 0
+    assert str(lock_file) in str(caught.value)
+    assert "POB_RUNTIME_DIR" in str(caught.value)
+    assert _count_hint_occurrences(str(caught.value)) == 1
+
+    # Case 2: FileExistsError still enters the normal concurrent-wait branch and succeeds when peer starts.
+    fake_state = {"pid": 12345, "port": 54321, "token": "tok"}
+    fake_status = {"ok": True, "pid": 12345}
+    monkeypatch.setattr(
+        daemon_client_mod.os,
+        "open",
+        lambda *_a, **_k: (_ for _ in ()).throw(FileExistsError(errno.EEXIST, "File exists", str(lock_file))),
+    )
+    monkeypatch.setattr(daemon_mod, "read_daemon_state", lambda *_a, **_k: fake_state)
+    monkeypatch.setattr(daemon_client_mod, "_probe_daemon", lambda *_a, **_k: fake_status)
+
+    st, status = daemon_client_mod._ensure_daemon(rt)
+    assert st == fake_state
+    assert status == fake_status
+
+
+def test_apply_and_finalize_update_staging_permission_raises_not_network_degraded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("POB_RUNTIME_DIR", raising=False)
+    rt = tmp_path / "rt"
+    write_dir = rt / "engine"
+    write_dir.mkdir(parents=True)
+
+    monkeypatch.setattr(
+        sync_mod,
+        "_stage_incremental_updates",
+        lambda *_a, **_k: (_ for _ in ()).throw(_make_winerror5(write_dir / ".staging")),
+    )
+    with pytest.raises(PermissionError) as caught:
+        sync_mod._apply_and_finalize_update(
+            write_dir=write_dir,
+            rt_dir=rt,
+            prev_state={},
+            local_vers={"localPobVersion": "2.69.0", "pobToolsVersion": "1.0.0", "pobToolsTag": "v1.0.0", "dataVersion": "d1"},
+            remote_manifest=None,
+            remote_pob_ver="2.70.0",
+            new_etag=None,
+            pob_needs_update=True,
+            to_download=[],
+            to_delete=[],
+            tools_info={"tag": "v1.0.0", "version": "1.0.0"},
+            tools_needs_update=False,
+            data_needs_update=False,
+            remote_data_tag=None,
+            proxy=None,
+            mirror=None,
+            probe_callable=lambda _p: {"ok": True},
+        )
+    msg = str(caught.value)
+    assert "POB_RUNTIME_DIR" in msg
+    assert _count_hint_occurrences(msg) == 1
+    assert not (rt / updater.UPDATE_STATE_FILENAME).exists()
+
+
+def test_apply_staged_files_with_gate_replace_permission_rolls_back_with_single_hint(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("POB_RUNTIME_DIR", raising=False)
+    engine = tmp_path / "engine"
+    main_dst = engine / "PoE1" / "Modules" / "Main.lua"
+    extra_dst = engine / "PoE1" / "Modules" / "Extra.lua"
+    main_dst.parent.mkdir(parents=True)
+    main_dst.write_bytes(b"old main\n")
+    extra_dst.write_bytes(b"old extra\n")
+
+    staging = engine / ".staging" / "PoE1" / "Modules"
+    staging.mkdir(parents=True)
+    staged_main = staging / "Main.lua"
+    staged_extra = staging / "Extra.lua"
+    staged_main.write_bytes(b"new main\n")
+    staged_extra.write_bytes(b"new extra\n")
+
+    real_replace = bootstrap_mod.os.replace
+
+    def _deny_extra(src: Any, dst: Any) -> None:
+        if Path(dst) == extra_dst and Path(src) == staged_extra:
+            raise _make_winerror5(dst)
+        real_replace(src, dst)
+
+    monkeypatch.setattr(bootstrap_mod.os, "replace", _deny_extra)
+    res = bootstrap_mod._apply_staged_files_with_gate(
+        engine,
+        {
+            Path("PoE1/Modules/Main.lua"): staged_main,
+            Path("PoE1/Modules/Extra.lua"): staged_extra,
+        },
+        probe_fn=lambda _p: {"ok": True},
+    )
+    assert res["ok"] is False
+    assert res["rolledBack"] is True
+    assert main_dst.read_bytes() == b"old main\n"
+    assert extra_dst.read_bytes() == b"old extra\n"
+    assert "POB_RUNTIME_DIR" in res["error"]
+    assert _count_hint_occurrences(res["error"]) == 1
 
 
 # ---------------------------------------------------------------------------
