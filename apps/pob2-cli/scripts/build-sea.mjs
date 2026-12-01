@@ -292,11 +292,24 @@ async function main() {
   const exePath = path.join(SEA_DIST, exeName);
   fs.copyFileSync(process.execPath, exePath);
 
+  // macOS kills a Mach-O whose signature no longer matches its contents, and
+  // Node only looks for the blob in the NODE_SEA segment there, so strip the
+  // copied node signature, inject into that segment, then ad-hoc re-sign.
+  const isMac = process.platform === "darwin";
+  if (isMac) {
+    execFileSync("codesign", ["--remove-signature", exePath], { stdio: "inherit" });
+  }
+
   const blobData = fs.readFileSync(seaBlobPath);
   await inject(exePath, "NODE_SEA_BLOB", blobData, {
     sentinelFuse: "NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2",
     overwrite: true,
+    ...(isMac ? { machoSegmentName: "NODE_SEA" } : {}),
   });
+
+  if (isMac) {
+    execFileSync("codesign", ["--sign", "-", exePath], { stdio: "inherit" });
+  }
 
   fs.unlinkSync(seaBlobPath);
   fs.unlinkSync(seaConfigPath);
