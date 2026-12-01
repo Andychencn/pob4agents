@@ -134,7 +134,7 @@
   curl -fsSL https://raw.githubusercontent.com/exilemoulei/pob4agents/main/install.sh | bash
   ```
 
-两个安装脚本都会自动校验发布的 Ed25519 签名与 SHA256。若直连 GitHub 失败，先询问用户本地代理地址并设置 `POB_PROXY`（如 `http://127.0.0.1:<端口>`）或 `POB_GITHUB_MIRROR` 后重试。后续升级直接运行 `pob self-update`，再运行 `pob setup --all` 同步 Skill。
+两个安装脚本都会自动校验发布的 Ed25519 签名与 SHA256。若直连 GitHub 失败，先询问用户本地代理地址并设置 `POB_PROXY`（如 `http://127.0.0.1:<端口>`）或 `POB_GITHUB_MIRROR` 后重试。后续升级直接运行 `pob self-update`，再运行 `pob setup --global` 同步 Skill。
 
 ### 2. 初始化本地 PoB 引擎与语言
 
@@ -153,18 +153,18 @@ pob status
 Skill 随 `pob` 一起发布，版本始终与 `pob` 一致。运行：
 
 ```powershell
-pob setup --all
+pob setup --global
 ```
 
-它把 Skill（`SKILL.md` 及 `references/`）写入当前工作区和用户主目录下的技能目录（主目录里被改过的文件先备份为 `*.bak`）：
+它把 Skill（`SKILL.md` 及 `references/`）写入用户主目录下的技能目录（被改过的文件先备份为 `*.bak`）：
 
 | 客户端 | 读取的目录 |
 | :--- | :--- |
-| Claude Code | `.claude/skills/pob` |
-| Codex / Antigravity / OpenCode / 通用 | `.agents/skills/pob` |
-| DeepSeek Harness (DSH) | `.dsh/skills/pob` |
+| Claude Code | `~/.claude/skills/pob-poe1` |
+| Codex / Antigravity / OpenCode / 通用 | `~/.agents/skills/pob-poe1` |
+| DeepSeek Harness (DSH) | `~/.dsh/skills/pob-poe1` |
 
-只装到当前工作区运行 `pob setup`，只装到主目录运行 `pob setup --global`。后续所有《流放之路》1 构筑对话，必须先读取并遵守其中的 `SKILL.md`。
+只装到当前工作区运行 `pob setup`，两处都装运行 `pob setup --all`。后续所有《流放之路》1 构筑对话，必须先读取并遵守其中的 `SKILL.md`。
 
 ### 4. 收尾验收与用户 Cookie 安全规则
 
@@ -176,7 +176,7 @@ pob setup --all
   > 插件目前还不太完善，记得两件事：聊多了就开个新窗口，最好不要超过6轮对话，以及多给它一些补充信息，比如你玩的是什么bd/抄的谁的作业/有什么特殊机制，会很有帮助！
   > 还有更多强大功能等待你解锁，可以多问问它！
   > **安装完别在当前窗口直接聊 BD（免得顶着安装日志白烧 Token），请开启新对话进行使用！**
-- **升级完成**：当用户要求更新 `pob4agents` 时，升级前先记录旧版本号（`pob --version`），再运行 `pob self-update`（或安装脚本）和 `pob setup --all`；随后将本次升级区间对应的更新说明（来自 `pob self-update` 输出、`pob changelog --since <旧版本号>`，或当旧版本早于 `pob changelog` 时直接读取 [`poe1/CHANGELOG.md`](poe1/CHANGELOG.md)）**直接以正文完整原样转达给用户**（保留全部条目、吐槽与末尾署名/star 提示，不要套代码块、不要删减改写，也不要额外重复总结）；并提醒用户新开一个对话窗口让新 Skill 生效。
+- **升级完成**：当用户要求更新 `pob4agents` 时，升级前先记录旧版本号（`pob --version`），再运行 `pob self-update`（或安装脚本）和 `pob setup --global`；随后将本次升级区间对应的更新说明（来自 `pob self-update` 输出、`pob changelog --since <旧版本号>`，或当旧版本早于 `pob changelog` 时直接读取 [`poe1/CHANGELOG.md`](poe1/CHANGELOG.md)）**直接以正文完整原样转达给用户**（保留全部条目、吐槽与末尾署名/star 提示，不要套代码块、不要删减改写，也不要额外重复总结）；并提醒用户新开一个对话窗口让新 Skill 生效。
 - **收到用户发来的 Cookie 时**：
   - 国际服交易 / 国际服私密角色 → 写入本机用户级环境变量 **`POESESSID`**（Windows PowerShell：`[Environment]::SetEnvironmentVariable("POESESSID", "<值>", "User")`；macOS/Linux 写入 shell 配置文件）。
   - 国服官网（`poe.game.qq.com`）角色导入 → 写入本机用户级环境变量 **`POE_CN_SESSID`**（或完整 `POE_CN_COOKIE`）。

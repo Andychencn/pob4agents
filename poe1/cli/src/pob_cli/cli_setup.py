@@ -11,9 +11,10 @@ import click
 
 from .cli_common import _emit_json, _emit_text, _output_options
 
-# Each harness reads `<root>/skills/<name>/SKILL.md`, in the workspace or in the home directory.
+# Each harness reads `<root>/skills/<name>/SKILL.md`, in the workspace or in the home directory; the
+# directory carries the skill's `name:` (Agent Skills loaders may require the two to match).
 SKILL_ROOTS = (".claude", ".agents", ".dsh")
-SKILL_NAME = "pob"
+SKILL_NAME = "pob-poe1"
 
 
 def bundled_skill_dir() -> Path:
@@ -35,7 +36,7 @@ def skill_files(src: Path) -> dict[str, bytes]:
 def deploy_skill(
     files: dict[str, bytes], *, workspace: Path | None, home: Path | None
 ) -> list[dict[str, Any]]:
-    """Write the skill to every target; a differing file in the home directory is kept as `<file>.bak`."""
+    """Write the skill to every target; an existing file that differs is kept as `<file>.bak` first."""
     targets: list[dict[str, Any]] = []
     for scope, base in (("workspace", workspace), ("global", home)):
         if base is None:
@@ -46,7 +47,7 @@ def deploy_skill(
             for rel, content in files.items():
                 dest = dest_dir / rel
                 dest.parent.mkdir(parents=True, exist_ok=True)
-                if scope == "global" and dest.is_file() and dest.read_bytes() != content:
+                if dest.is_file() and dest.read_bytes() != content:
                     backup = dest.with_name(dest.name + ".bak")
                     backup.write_bytes(dest.read_bytes())
                     backups.append(str(backup))
@@ -75,7 +76,7 @@ def cmd_setup(
     compact: bool,
     out_path: str | None,
 ) -> None:
-    """Deploy the bundled PoE1 skill to `.claude/skills/pob`, `.agents/skills/pob` and `.dsh/skills/pob`."""
+    """Deploy the bundled PoE1 skill to `.claude`, `.agents` and `.dsh` `skills/pob-poe1`."""
     src = bundled_skill_dir()
     files = skill_files(src)
     workspace = None if global_ and not all_ else Path(workspace_dir or Path.cwd()).resolve()

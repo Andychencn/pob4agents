@@ -130,7 +130,7 @@ When a user asks you to install `exilemoulei/pob4agents`, **complete all 4 steps
   curl -fsSL https://raw.githubusercontent.com/exilemoulei/pob4agents/main/install.sh | bash
   ```
 
-Both installers verify the release's Ed25519 signature and SHA-256 checksums automatically. If direct GitHub access fails, ask the user for their proxy URL and set `POB_PROXY` (e.g. `http://127.0.0.1:<port>`) or `POB_GITHUB_MIRROR` before retrying. For future updates, run `pob self-update`, then `pob setup --all` to refresh the Skill.
+Both installers verify the release's Ed25519 signature and SHA-256 checksums automatically. If direct GitHub access fails, ask the user for their proxy URL and set `POB_PROXY` (e.g. `http://127.0.0.1:<port>`) or `POB_GITHUB_MIRROR` before retrying. For future updates, run `pob self-update`, then `pob setup --global` to refresh the Skill.
 
 ### 2. Bootstrap the Local PoB Engine & Language
 
@@ -150,18 +150,18 @@ pob status
 The Skill ships inside `pob`, so its version always matches. Run:
 
 ```powershell
-pob setup --all
+pob setup --global
 ```
 
-It writes the Skill (`SKILL.md` and `references/`) into the skills folders of the current workspace and the home directory (an edited copy in the home directory is kept as `*.bak` first):
+It writes the Skill (`SKILL.md` and `references/`) into the skills folders of the home directory (an edited copy is kept as `*.bak` first):
 
 | Client | Folder it reads |
 | :--- | :--- |
-| Claude Code | `.claude/skills/pob` |
-| Codex / Antigravity / OpenCode / Generic | `.agents/skills/pob` |
-| DeepSeek Harness (DSH) | `.dsh/skills/pob` |
+| Claude Code | `~/.claude/skills/pob-poe1` |
+| Codex / Antigravity / OpenCode / Generic | `~/.agents/skills/pob-poe1` |
+| DeepSeek Harness (DSH) | `~/.dsh/skills/pob-poe1` |
 
-`pob setup` alone installs into the workspace only, `pob setup --global` into the home directory only. For every subsequent Path of Exile 1 build conversation, you must load and follow its `SKILL.md`.
+`pob setup` alone installs into the current workspace only, `pob setup --all` into both. For every subsequent Path of Exile 1 build conversation, you must load and follow its `SKILL.md`.
 
 ### 4. Final Verification & Cookie Security Rules
 
@@ -173,7 +173,7 @@ It writes the Skill (`SKILL.md` and `references/`) into the skills folders of th
   > It's still evolving, so remember two things: start a fresh chat window before going past ~6 turns, and share extra context (what build you're playing, whose guide/PoB you're following, and any special mechanics) — it helps a ton!
   > There are plenty more powerful features waiting for you — just ask your agent!
   > **Don't start analyzing your build in this install thread (carrying setup logs wastes tokens) — please start a new chat window before using it!**
-- **Upgrade completion**: when the user asks to update `pob4agents`, record the old version (`pob --version`) first, run `pob self-update` (or the install script) and `pob setup --all`; then include the release notes for the upgraded version range (from `pob self-update` output, `pob changelog --since <old_ver>`, or [`poe1/CHANGELOG.md`](poe1/CHANGELOG.md) when upgrading from a build predating `pob changelog`) **verbatim as normal reply text** (preserving all items, remarks, and closing credit/Star link — do not wrap in a code block, summarize, rewrite, omit, or add a duplicate summary), and remind the user to open a new chat window so the refreshed Skill takes effect.
+- **Upgrade completion**: when the user asks to update `pob4agents`, record the old version (`pob --version`) first, run `pob self-update` (or the install script) and `pob setup --global`; then include the release notes for the upgraded version range (from `pob self-update` output, `pob changelog --since <old_ver>`, or [`poe1/CHANGELOG.md`](poe1/CHANGELOG.md) when upgrading from a build predating `pob changelog`) **verbatim as normal reply text** (preserving all items, remarks, and closing credit/Star link — do not wrap in a code block, summarize, rewrite, omit, or add a duplicate summary), and remind the user to open a new chat window so the refreshed Skill takes effect.
 - **When the user sends a `POESESSID`**:
   - Save it to the local user-level environment variable **`POESESSID`** (Windows PowerShell: `[Environment]::SetEnvironmentVariable("POESESSID", "<value>", "User")`; macOS/Linux: write to shell profile).
   - **NEVER** pass cookies in CLI arguments, commit them to files/repos, or write them to logs. **NEVER** run `Get-ChildItem Env:` / `printenv` to inspect or print environment variables, and never echo the raw value back in your reply. To check whether credentials are configured, run `pob status` only.

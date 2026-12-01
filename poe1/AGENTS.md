@@ -37,7 +37,7 @@ Releases are cut by bumping `__version__` in `cli/src/pob_cli/__init__.py` and p
 - `cli/packaging/`: `pob.spec` (PyInstaller), `build_posix_runtime.sh`, `smoke_frozen.sh`, `release_tools.py` (asset names, packing, sums, signing).
 - `cli/uv.lock`: the locked dev and build environment.
 - `cli/LICENSE` (the GPL text) and `cli/NOTICES.md` (third-party notices): inside the project so the wheel (`license-files`) and the frozen build both ship them.
-- `cli/src/pob_cli/skill/`: the agent skill (`SKILL.md`, `references/`). It lives in the package so the wheel and the frozen build ship it, and `pob setup` deploys that copy to `.claude/skills/pob`, `.agents/skills/pob` and `.dsh/skills/pob`.
+- `cli/src/pob_cli/skill/`: the agent skill (`SKILL.md`, `references/`). It lives in the package so the wheel and the frozen build ship it, and `pob setup` deploys that copy to `skills/pob-poe1` under `.claude`, `.agents` and `.dsh`.
 - `docs/`: [docs/README.md](docs/README.md) indexes the guides (`docs/guides/`) and design notes (`docs/design/`, historical, in Chinese).
 - `CHANGELOG.md`: release notes, byte-identical to the packaged copy (`test_changelog.py`).
 - `examples/`: sample builds.
