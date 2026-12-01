@@ -179,6 +179,18 @@ function stageSeaAssets() {
     bundledFiles.push(relPosix);
   }
 
+  // The GPL text and attribution ship next to the binary, outside the blob, so they stay readable.
+  for (const [src, name] of [
+    [path.join(REPO_ROOT, "LICENSE"), "LICENSE"],
+    [path.join(REPO_ROOT, "oracle", "ATTRIBUTION.md"), "ATTRIBUTION.md"],
+  ]) {
+    if (!fs.existsSync(src)) {
+      throw new Error(`build-sea: missing ${src}`);
+    }
+    fs.mkdirSync(SEA_DIST, { recursive: true });
+    fs.copyFileSync(src, path.join(SEA_DIST, name));
+  }
+
   // Stage and register SSOT CHANGELOG.md if present
   const changelogSrc = path.join(REPO_ROOT, "oracle", "src", "pob2_cli", "data", "CHANGELOG.md");
   if (fs.existsSync(changelogSrc)) {

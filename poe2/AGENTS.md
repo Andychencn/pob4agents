@@ -6,7 +6,7 @@
 
 | Path | What |
 | --- | --- |
-| `oracle/` | Python `pob2_cli`; `src/pob2_cli/{lua,data}/` is the PoE2 asset SSOT both tracks read |
+| `oracle/` | Python `pob2_cli`; `src/pob2_cli/{lua,data}/` is the PoE2 asset SSOT both tracks read; `ATTRIBUTION.md` is the PoE2 attribution that every distribution ships |
 | `skill/` | The PoE2 agent skill (`SKILL.md`, `references/`), single source for every copy shipped |
 | `packages/` | 8 `@pob4agents/*` libraries, L0 -> L2 (see TypeScript rules) |
 | `apps/cli/` | `@pob4agents/pob2-cli`: CLI, daemon, worker pool, SEA build (`scripts/build-sea.mjs`, `sea-assets.json`) |

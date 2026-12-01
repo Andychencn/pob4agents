@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """PyInstaller --onedir spec for standalone ``pob2`` on Windows, macOS, and Linux.
 
-Bundles ``pob2_cli/lua/*.lua``, ``pob2_cli/data/*.{json,json.gz,md}``, ``ATTRIBUTION.md``, and all
+Bundles ``pob2_cli/lua/*.lua``, ``pob2_cli/data/*.{json,json.gz,md}``, ``LICENSE``, ``ATTRIBUTION.md``, and all
 ``pob2_cli`` CLI/subpackage hidden imports. On macOS and Linux, set ``POB2_BUNDLE_RUNTIME`` to a
 directory holding ``bin/luajit`` and ``bin/lua-utf8.so`` (from ``build_posix_runtime.sh``) to
 embed the pinned 2460b3f LuaJIT runtime inside the standalone archive.
@@ -84,12 +84,16 @@ _SUBPACKAGES = (
 
 _LUA_DIR = os.path.join(src_dir, "pob2_cli", "lua")
 _DATA_DIR = os.path.join(src_dir, "pob2_cli", "data")
-_ATTRIBUTION = os.path.abspath(os.path.join(spec_dir, "..", "ATTRIBUTION.md"))
+# GPL text and attribution ship next to the binary; a build without them must not happen.
+_LEGAL = [os.path.abspath(os.path.join(spec_dir, "..", name)) for name in ("LICENSE", "ATTRIBUTION.md")]
+for _legal in _LEGAL:
+    if not os.path.isfile(_legal):
+        raise SystemExit(f"pob2.spec: missing {_legal}")
 
 datas = (
     collect_data_files("certifi")
     + [(os.path.join(_DATA_DIR, name), os.path.join("pob2_cli", "data")) for name in _DATA_ASSETS]
-    + ([(_ATTRIBUTION, ".")] if os.path.isfile(_ATTRIBUTION) else [])
+    + [(path, ".") for path in _LEGAL]
     + [(os.path.join(_LUA_DIR, name), os.path.join("pob2_cli", "lua")) for name in _LUA_ASSETS]
 )
 

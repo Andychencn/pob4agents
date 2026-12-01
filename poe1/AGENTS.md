@@ -36,9 +36,10 @@ Releases are cut by bumping `__version__` in `cli/src/pob_cli/__init__.py` and p
 - `cli/scripts/`: `check.py` and `arch_lint.py` (the gate) and the generators.
 - `cli/packaging/`: `pob.spec` (PyInstaller), `build_posix_runtime.sh`, `smoke_frozen.sh`, `release_tools.py` (asset names, packing, sums, signing).
 - `cli/uv.lock`: the locked dev and build environment.
+- `cli/LICENSE` (the GPL text) and `cli/NOTICES.md` (third-party notices): inside the project so the wheel (`license-files`) and the frozen build both ship them.
 - `skill/`: the agent skill shipped to users (`SKILL.md`, `references/`).
 - `docs/`: [docs/README.md](docs/README.md) indexes the guides (`docs/guides/`) and design notes (`docs/design/`, historical, in Chinese).
-- `CHANGELOG.md`: release notes, byte-identical to the packaged copy (`test_changelog.py`). `NOTICES.md`: third-party notices, bundled into the frozen build.
+- `CHANGELOG.md`: release notes, byte-identical to the packaged copy (`test_changelog.py`).
 - `examples/`: sample builds.
 - At the root, for PoE1: `install.ps1`, `install.sh` (one-line installers) and `bucket/pob.json` (the Scoop manifest, updated by `release.yml`). Workflows: `ci.yml` (PRs, engine-less), `engine-pr.yml`, `engine.yml` (real engine: nightly via `engine-nightly.yml`, on dispatch, as the release gate), `release.yml`.
 

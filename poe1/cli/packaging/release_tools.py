@@ -334,9 +334,10 @@ def write_shim_project(out_dir: Path, version: str) -> Path:
         f"with uv or pipx, install `{DIST_NAME}` instead.\n",
         encoding="utf-8",
     )
+    shutil.copyfile(_HERE.parent / "LICENSE", out_dir / "LICENSE")
     (out_dir / "pyproject.toml").write_text(
         f"""[build-system]
-requires = ["setuptools>=68.0"]
+requires = ["setuptools>=77.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -344,7 +345,8 @@ name = "{SHIM_NAME}"
 version = "{version}"
 description = "Earlier name of pob4agents; installs pob4agents"
 readme = "README.md"
-license = {{ text = "GPL-3.0-or-later" }}
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = ["{DIST_NAME}=={version}"]
 

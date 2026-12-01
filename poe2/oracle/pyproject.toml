@@ -1,18 +1,19 @@
 [build-system]
-requires = ["setuptools>=68.0", "wheel"]
+# 77 is the first setuptools with PEP 639 license expressions and license-files.
+requires = ["setuptools>=77.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "pob24agents"
 dynamic = ["version"]
 description = "Path of Building (PoE2) headless daemon and high-SNR CLI for agents"
-license = { text = "GPL-3.0-only" }
+license = "GPL-3.0-only"
+license-files = ["LICENSE", "ATTRIBUTION.md"]
 requires-python = ">=3.11"
 keywords = ["path-of-exile-2", "poe2", "path-of-building", "pob2", "cli", "agent"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
-    "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
     "Operating System :: MacOS",
     "Operating System :: Microsoft :: Windows",
     "Operating System :: POSIX :: Linux",

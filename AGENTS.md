@@ -26,7 +26,7 @@ Each game's `AGENTS.md` lists the rest (fast gates, self-tests, parity, builds) 
 ## Cross-game rules
 
 - **Zero coupling.** Nothing under `poe1/` imports, reads or runs anything under `poe2/`, or the reverse (the layout gate scans code, config, installers and workflows; each product's lint bans the other's package). Namespaces stay apart: `POB_*` vs `POB2_*` env vars, `pob4agents` vs `pob24agents` runtime dirs, `v*` vs `poe2-v*` release tags.
-- **One-way license boundary.** Never copy `GPL-3.0-only` code from `poe2/` into `poe1/` (`GPL-3.0-or-later`).
+- **One-way license boundary.** Never copy `GPL-3.0-only` code from `poe2/` into `poe1/` (`GPL-3.0-or-later`). Every code file starts (after any shebang) with its product's `SPDX-License-Identifier`, and every `LICENSE` copy (`poe1/cli/`, `poe2/`, `poe2/oracle/`, kept inside each distributable project so its wheel or binary ships it) matches the root `LICENSE`; the layout gate checks both.
 - **Single-runtime user bundles.** A distribution never mixes Python and Node.js runtimes.
 - **The root stays plumbing.** Product code, docs and skills live in their game's directory. The installers and `bucket/` stay at the root because installed clients fetch them from fixed `main` URLs; never move or rename them. A new root entry, required product file or workflow is registered in `.github/scripts/check_layout.py`.
 

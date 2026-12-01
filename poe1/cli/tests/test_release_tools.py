@@ -216,6 +216,8 @@ def test_shim_installs_pob4agents_under_the_old_name(rt: ModuleType, tmp_path: P
     assert data["name"] == "pob-cli"
     assert data["version"] == VERSION
     assert data["dependencies"] == ["pob4agents==0.9.0"]
+    assert data["license"] == "GPL-3.0-or-later" and data["license-files"] == ["LICENSE"]
+    assert (project / "LICENSE").read_bytes() == (REPO / "LICENSE").read_bytes()
     main = tomllib.loads((REPO / "poe1" / "cli" / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     assert main["name"] == "pob4agents"
     # pob4agents owns the `pob` launcher; uninstalling the alias must not delete it.

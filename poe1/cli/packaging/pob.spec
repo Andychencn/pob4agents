@@ -26,11 +26,15 @@ _DATA_FILES = sorted(
     name for name in os.listdir(_DATA_DIR) if name.endswith((".json", ".json.gz", ".lua.gz", ".md"))
 )
 
-_NOTICES = os.path.abspath(os.path.join(spec_dir, "..", "..", "NOTICES.md"))
+# GPL text and third-party notices ship next to the binary; a build without them must not happen.
+_LEGAL = [os.path.abspath(os.path.join(spec_dir, "..", name)) for name in ("LICENSE", "NOTICES.md")]
+for _legal in _LEGAL:
+    if not os.path.isfile(_legal):
+        raise SystemExit(f"pob.spec: missing {_legal}")
 datas = collect_data_files("certifi") + [
     (os.path.join(_DATA_DIR, name), os.path.join("pob_cli", "data"))
     for name in _DATA_FILES
-] + ([(_NOTICES, ".")] if os.path.isfile(_NOTICES) else []) + [
+] + [(path, ".") for path in _LEGAL] + [
     (os.path.join(_LUA_DIR, name), os.path.join("pob_cli", "lua"))
     for name in _LUA_FILES
 ] + [

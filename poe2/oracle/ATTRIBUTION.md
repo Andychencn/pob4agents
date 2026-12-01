@@ -1,7 +1,7 @@
 # Attribution & Third-Party Notices (`pob24agents` / `pob2_cli`)
 
 `pob24agents` (`poe2/oracle/`) is licensed under **GNU General Public License v3.0 only (`GPL-3.0-only`)**.
-See the repository root `LICENSE` for the full text of the GNU General Public License version 3.
+See `LICENSE` for the full text of the GNU General Public License version 3.
 
 ---
 

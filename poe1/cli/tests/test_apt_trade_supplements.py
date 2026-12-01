@@ -22,7 +22,7 @@ SCRIPTS_DIR = REPO_ROOT / "poe1" / "cli" / "scripts"
 
 
 def test_apt_bundle_total_size_cap_and_notices() -> None:
-    notices = REPO_ROOT / "poe1" / "NOTICES.md"
+    notices = REPO_ROOT / "poe1" / "cli" / "NOTICES.md"
     assert notices.is_file()
     assert "SnosMe/awakened-poe-trade" in notices.read_text(encoding="utf-8")
 

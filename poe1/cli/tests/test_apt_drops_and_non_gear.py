@@ -24,7 +24,7 @@ SCRIPTS_DIR = REPO_ROOT / "poe1" / "cli" / "scripts"
 
 
 def test_third_party_notices_and_packaging_configuration() -> None:
-    notices = REPO_ROOT / "poe1" / "NOTICES.md"
+    notices = REPO_ROOT / "poe1" / "cli" / "NOTICES.md"
     assert notices.is_file()
     txt = notices.read_text(encoding="utf-8")
     assert "SnosMe/awakened-poe-trade" in txt

@@ -12,6 +12,8 @@ Rules (each failure line names its rule):
   cross-product    code and config of one product never name the other's paths or package
   installer        each installer only knows its own product
   workflow-owner   every workflow belongs to one product (or is shared) and names only its paths
+  license-copy     every LICENSE copy is byte-identical to the root LICENSE
+  spdx             every product code file opens with its product's SPDX-License-Identifier
 """
 
 from __future__ import annotations
@@ -52,9 +54,10 @@ PRODUCT_FILES = {
         "AGENTS.md",
         "CLAUDE.md",
         "CHANGELOG.md",
-        "NOTICES.md",
         "skill/SKILL.md",
         "cli/pyproject.toml",
+        "cli/LICENSE",
+        "cli/NOTICES.md",
     ),
     "poe2": (
         "AGENTS.md",
@@ -62,11 +65,17 @@ PRODUCT_FILES = {
         "skill/SKILL.md",
         "package.json",
         "pnpm-lock.yaml",
+        "LICENSE",
         "oracle/pyproject.toml",
+        "oracle/LICENSE",
         "oracle/ATTRIBUTION.md",
     ),
 }
 OTHER = {"poe1": "poe2", "poe2": "poe1"}
+# The one-way license boundary, visible per file: GPL-3.0-only code never lands in poe1/.
+LICENSE_ID = {"poe1": "GPL-3.0-or-later", "poe2": "GPL-3.0-only"}
+SPDX_SUFFIXES = frozenset({".py", ".pyi", ".spec", ".sh", ".ps1", ".lua", ".ts", ".mts", ".cts", ".js", ".mjs", ".cjs"})
+SPDX_RE = re.compile(r"SPDX-License-Identifier:\s*(\S+)")
 # Python package names, split so this file never trips its own scan.
 PACKAGE = {"poe1": "pob" + "_cli", "poe2": "pob2" + "_cli"}
 NPM_SCOPE = {"poe2": "@pob4agents/"}
@@ -238,6 +247,23 @@ def check(files: list[Tracked], read: Callable[[str], str]) -> list[str]:
             )
         )
 
+    root_license = read("LICENSE") if "LICENSE" in paths else None
+    for f in sorted(files, key=lambda t: t.path):
+        head = f.path.split("/", 1)[0]
+        if f.path.rsplit("/", 1)[-1] == "LICENSE" and f.path != "LICENSE" and read(f.path) != root_license:
+            errors.append(
+                fail("license-copy", f.path, 1, "differs from the root LICENSE", "Copy the root LICENSE over it.")
+            )
+        owner = INSTALLERS.get(f.path) or (head if head in LICENSE_ID else None)
+        if owner and f.mode != "120000" and Path(f.path).suffix in SPDX_SUFFIXES:
+            want = LICENSE_ID[owner]
+            found = next((m.group(1) for m in map(SPDX_RE.search, read(f.path).splitlines()[:3]) if m), None)
+            if found != want:
+                problem = "no SPDX-License-Identifier in the first lines" if found is None else f"declares {found}"
+                errors.append(
+                    fail("spdx", f.path, 1, problem, f"Start the file (after any shebang) with the {want} SPDX line.")
+                )
+
     for f in files:
         if f.mode == "120000":
             errors.append(
@@ -309,13 +335,23 @@ def git_files(root: Path) -> list[Tracked]:
 def self_test() -> int:
     poe1_pkg, poe2_pkg = PACKAGE["poe1"], PACKAGE["poe2"]
     base = {f"{product}/{rel}": "" for product, required in PRODUCT_FILES.items() for rel in required}
+    or_later, only = "# SPDX-License-Identifier: GPL-3.0-or-later\n", "# SPDX-License-Identifier: GPL-3.0-only\n"
+    gpl = "GNU GENERAL PUBLIC LICENSE\n"
     base |= {
+        f"{product}/{rel}": gpl
+        for product, required in PRODUCT_FILES.items()
+        for rel in required
+        if rel.endswith("LICENSE")
+    }
+    base |= {
+        "LICENSE": gpl,
         "README.md": "",
-        "install.sh": 'echo "https://poe.ninja/poe2/builds"  # poe2-version\n',
-        "install-poe2.sh": "pip install 'git+https://x#subdirectory=poe2/oracle'\n",
-        "poe1/cli/src/x.py": 'URL = "https://poe.ninja/poe2/x"  # Data/poe2/gems.json\nRE = r"poe2\\.ninja"\n',
-        "poe2/oracle/src/y.py": 'SRC = "poe1/gems.json"\n',
-        "poe2/apps/cli/x.ts": 'import { z } from "@pob4agents/core";\n',
+        "install.sh": "#!/bin/sh\n" + or_later + 'echo "https://poe.ninja/poe2/builds"  # poe2-version\n',
+        "install-poe2.sh": only + "pip install 'git+https://x#subdirectory=poe2/oracle'\n",
+        "poe1/cli/src/x.py": or_later
+        + 'URL = "https://poe.ninja/poe2/x"  # Data/poe2/gems.json\nRE = r"poe2\\.ninja"\n',
+        "poe2/oracle/src/y.py": only + 'SRC = "poe1/gems.json"\n',
+        "poe2/apps/cli/x.ts": "// SPDX-License-Identifier: GPL-3.0-only\n" + 'import { z } from "@pob4agents/core";\n',
         ".github/workflows/ci.yml": "paths: ['poe1/**']\nworking-directory: poe1/cli\n",
         ".github/workflows/ci-ts.yml": "working-directory: poe2\nrun: pnpm -C poe2 test\n",
         ".github/workflows/release.yml": '  "poe2/",\n',
@@ -332,9 +368,14 @@ def self_test() -> int:
         print("SELF-TEST FAILED: clean baseline has errors:\n" + "\n".join(baseline))
         return 1
     removed = dict(base)
-    del removed["poe1/NOTICES.md"]
+    del removed["poe1/cli/NOTICES.md"]
     cases: list[tuple[str, dict[str, str], tuple[str, ...]]] = [
         ("root-entries", base | {"package.json": "{}"}, ()),
+        ("license-copy", base | {"poe2/oracle/LICENSE": "MIT License\n"}, ()),
+        ("spdx", base | {"poe1/cli/src/new.py": "x = 1\n"}, ()),
+        ("spdx", base | {"poe1/cli/src/copied.py": only + "x = 1\n"}, ()),
+        ("spdx", base | {"poe2/packages/core/a.ts": "// SPDX-License-Identifier: GPL-3.0-or-later\n"}, ()),
+        ("spdx", base | {"install-poe2.ps1": "# SPDX-License-Identifier: GPL-3.0-or-later\n"}, ()),
         ("product-files", removed, ()),
         ("symlink", base | {"poe2/skill/link.md": ""}, ("poe2/skill/link.md",)),
         ("cross-product", base | {"poe1/cli/src/z.py": f"import {poe2_pkg}\n"}, ()),
