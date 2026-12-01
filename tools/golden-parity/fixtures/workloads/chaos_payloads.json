@@ -403,7 +403,7 @@
       "id": "C18",
       "group": "protocol_poison",
       "kind": "trade2_meta",
-      "description": "HTTP 302 redirect cookie-steal attempt for POE2_CN_POESESSID off poe.game.qq.com",
+      "description": "HTTP 302 redirect cookie-steal attempt for POB2_CN_POESESSID off poe.game.qq.com",
       "expectedOutcome": "reject_structured",
       "expectedErrorCode": "POE2-COOKIE-LEAK-BLOCK",
       "expectedErrorPath": "http.redirectLocation",

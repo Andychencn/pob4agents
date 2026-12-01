@@ -13,8 +13,10 @@ This document is the single source of truth shared between the **Python Oracle (
 | `POB2_LUA_DIR` | Directory containing Lua bridge scripts (`headless_runner.lua`, etc.) | `<POB2_ASSETS_DIR>/lua` |
 | `POB2_RUNTIME_DIR` | Daemon state/log directory | `<repo>/.runtime/<track>` or `%LOCALAPPDATA%/pob24agents` |
 | `POB2_META_FIXTURE_DIR` | Offline Trade2 meta directory (`{intl,tw,cn}_{leagues,items,stats}.json`) | `<repo>/tools/data-pipeline/fixtures/trade2_meta` |
-| `POB2_CN_POESESSID` | Optional CN Trade2 session cookie for `inspect --price --realm cn` L1 lookup | Sent **ONLY** to `https://poe.game.qq.com` (or loopback `POB2_CN_TRADE_BASE_URL`). **NEVER** logged, printed, or returned in JSON |
-| `POB2_CN_TRADE_BASE_URL` | Optional loopback-only (`http://127.0.0.1:<port>`) CN Trade2 base URL for deterministic HTTP 401 -> L0 tests | Reject non-loopback overrides when `POB2_CN_POESESSID` is set |
+| `POB2_POESESSID` | Optional **temporary & removable** INTL/TW Trade2 session cookie for weighted search/pricing (`pob2 trade recommend`, L1 pricing) until an official GGG replacement is approved | Sent **ONLY** to `https://www.pathofexile.com` (`intl`) or `https://pathofexile.tw` (`tw`). **NEVER** accepted via CLI argv, **NEVER** logged/printed/returned in JSON, and purged from `process.env` immediately after read |
+| `POB2_POE_COOKIE` | Optional **temporary & removable** full Cookie header compatibility alias for `POB2_POESESSID` (`intl`/`tw` only) | Same host whitelist (`www.pathofexile.com` / `pathofexile.tw`), zero-leak, and post-read env-purge rules as `POB2_POESESSID` |
+| `POB2_CN_POESESSID` | Optional CN Trade2 session cookie for long-term tiered CN L1 lookup (`inspect --price --realm cn`, Trade2 L1) | Sent **ONLY** to `https://poe.game.qq.com` (or loopback `POB2_CN_TRADE_BASE_URL`). **NEVER** accepted via CLI argv, **NEVER** logged/printed/returned in JSON, and purged from `process.env` immediately after read |
+| `POB2_CN_TRADE_BASE_URL` | Optional loopback-only (`http://127.0.0.1:<port>`) CN Trade2 base URL for deterministic HTTP 401 -> L0 offline tests | Reject non-loopback overrides when `POB2_CN_POESESSID` is set |
 
 ---
 
@@ -154,7 +156,34 @@ tablet inspect (--text "<ctrl+c>" | --file <path>)
 - **3-to-1 Reforge Math (`reforgeAudit`)**: `sumUses = u1 + u2 + u3`, `outUses = min(10, sumUses)`, `wastedUses = max(0, sumUses - 10)`. Classifications: `<8 -> UNDERFILLED`, `9..11 -> GOLDEN_RECOVERY`, `>=15 -> WASTED_CHARGES`, `8 | 12..14 -> ACCEPTABLE`.
 - **Verdict Enum**: `KEEP_OR_SELL` | `UPGRADE_CANDIDATE` | `REFORGE_FODDER` | `RUN_TO_DRAIN`.
 - **R-10 Weight Disclosure**: `weightDisclosure` MUST explicitly note `DropChance=1` weights are undisclosed and zero crafting probabilities are fabricated whenever `verdict == "UPGRADE_CANDIDATE"`.
-- **CN L1 Pricing (`--price`)**: on HTTP `401`, auto-degrade to `{tier:"L0", authFallback:true, httpStatus:401, tradeUrl, note:"..."}` and NEVER echo `POE2_CN_POESESSID` in logs, errors, or JSON.
+- **CN L1 Pricing (`--price`)**: on HTTP `401`/`403` or `error.code === 8`, auto-degrade to `{tier:"L0", authFallback:true, httpStatus:401, degradedReason:"cn_session_expired", tradeUrl, note:"..."}` and NEVER echo `POB2_CN_POESESSID` in logs, errors, or JSON.
+
+### 4.4 Trade2 Instant Buyout (`securable`), Tri-Realm `POB2_*` Auth & `auth_guard.ts` Exit Boundary
+
+Applies to all Trade2 surfaces (`pob2 trade link|recommend|shopping-list|appraise|search|price`, special jewel searches, and `pob2 tablet plan|inspect --price`):
+
+1. **In-Person Permanently Banned (`securable` Hard Lock)**:
+   - Every Trade2 query body, L0 shortlink, L1 search, `trade recommend`, pricing call, special jewel query, and tablet query MUST hard-lock `query.status.option = "securable"` (enforced in `@pob4agents/schema` as Zod `z.literal("securable")` and in the Python Oracle via `lock_securable_query()`).
+   - CLI parsers MUST NEVER expose `--status` and MUST NEVER fall back to `available`, `online`, `onlineleague`, or `any` on empty results or rate limits.
+2. **Unified `POB2_*` Tri-Realm Auth & Host Whitelist** (zero `POE2_CN_POESESSID`):
+   - **INTL / TW (temporary & removable until GGG approves an official replacement)**: `POB2_POESESSID` (compat `POB2_POE_COOKIE`) or restricted local secrets config (`~/.config/pob24agents/secrets.json`); host whitelist hard-locked to `www.pathofexile.com` (`intl`) / `pathofexile.tw` (`tw`).
+   - **CN (long-term tiered support)**: `POB2_CN_POESESSID` or restricted local secrets config; host whitelist hard-locked to `poe.game.qq.com` (`cn`; offline unit tests may use loopback-only `POB2_CN_TRADE_BASE_URL = http://127.0.0.1:<port>`, rejecting non-loopback hosts).
+   - Cross-realm or off-whitelist cookie injection MUST be rejected.
+   - **International OAuth character import (`#32`) is paused** while GGG pauses new OAuth app approvals (users import via `poe.ninja` links, share codes, or CN WeGame links; local PoB2 `Builds/*.xml` zero-auth scan is unaffected).
+3. **Three-Tier Degradation & Dual-Mode L1 Complexity Budgets**:
+   - **Authenticated L1** (valid local cookie): `weight` group allowed, static complexity budget `<= 160`.
+   - **Guest L1** (INTL/TW default without cookie): `count` group only, complexity budget `<= 45` (zero `weight` group) + local 24-dim rerank + full L0 `securable` shortlink.
+   - **L0 Shortlink** (CN default without cookie, or auth/rate-limit/offline fallback): `0` Search API calls, hard-locked `securable`.
+   - **Graceful Degradation (never crash)**:
+     - INTL/TW missing cookie or `HTTP 401`/`403` or `code === 2` containing `"logging in"` -> degrade to Guest L1 / L0 shortlink with `degradedReason: "intl_session_expired"`.
+     - CN missing cookie or `HTTP 401`/`403` or `error.code === 8` -> degrade to L0 shortlink with `degradedReason: "cn_session_expired"`.
+4. **Security Lifecycle Invariants**:
+   - CLI parsers MUST forbid `--cookie` / `--poesessid` argv flags.
+   - Immediately after reading cookies into memory, purge process environment (`delete process.env.POB2_POESESSID`, `POB2_POE_COOKIE`, `POB2_CN_POESESSID`, matching Python `drop_session_env()`) so spawned LuaJIT workers and background daemons cannot inherit them.
+   - Logs, exceptions, and JSON serializers MUST redact cookie patterns (`POESESSID=[A-Za-z0-9]+` -> `POESESSID=<REDACTED>`), with zero plaintext leaks.
+5. **Pluggable Single-File Exit Boundary (`auth_guard.ts`)**:
+   - All cookie loading, per-realm host whitelist enforcement, env purging, and header injection MUST live exclusively in `@pob4agents/importers/src/trade/auth_guard.ts` behind a `Trade2AuthProvider` interface.
+   - Upper layers (`trade2_client`, `single_pricer`, `apps/pob2-cli`, etc.) MUST NOT read `POB2_POESESSID` directly and MUST only observe `authTier: "auth" | "guest" | "none"`, guaranteeing that future removal of temporary INTL `POB2_POESESSID` is a single-file edit with zero ripple into query building, rate limiting, or valuation.
 
 ---
 
