@@ -341,6 +341,21 @@ def test_an_oversized_version_still_needs_a_signature(release: tuple[_Release, s
 
 
 @posix_only
+def test_wheel_fallback_never_picks_another_products_wheel(release: tuple[_Release, str], run_installer) -> None:  # type: ignore[no-untyped-def]
+    rel = release[0]
+    rel.publish(runs=False)
+    rel.files["pob24agents-9.9.9-py3-none-any.whl"] = b"another product"  # sorts before pob4agents
+    payload = {n: d for n, d in rel.files.items() if not n.startswith("SHA256SUMS")}
+    sums = "".join(f"{hashlib.sha256(d).hexdigest()}  {n}\n" for n, d in sorted(payload.items())).encode()
+    rel.files["SHA256SUMS.txt"] = sums
+    rel.files["SHA256SUMS.txt.sig"] = sign_sums_text(sums).encode()
+    run_installer()
+    log = run_installer.log.read_text(encoding="utf-8")
+    assert re.search(r"^uv tool install --force .*/pob4agents-9\.9\.9-py3-none-any\.whl$", log, re.M), log
+    assert "pob24agents" not in log
+
+
+@posix_only
 def test_falls_back_to_the_verified_wheel(release: tuple[_Release, str], run_installer, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
     release[0].publish(runs=False)
     proc = run_installer()

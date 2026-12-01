@@ -464,7 +464,8 @@ main() {
   fi
 
   # Only files the signed SHA256SUMS.txt lists are installed here; a git tag can be moved.
-  wheel="$(awk '$2 ~ /-py3-none-any\.whl$/ { sub(/^\*/, "", $2); print $2; exit }' "$tmp/SHA256SUMS.txt")"
+  # Anchored on this product's names (pob_cli before 0.9): a sums file never hands over another product's wheel.
+  wheel="$(awk '$2 ~ /^\*?(pob4agents|pob_cli)-[^-]+-py3-none-any\.whl$/ { sub(/^\*/, "", $2); print $2; exit }' "$tmp/SHA256SUMS.txt")"
   sdist=""
   for name in "pob4agents-$version.tar.gz" "pob_cli-$version.tar.gz"; do
     if [ -n "$(sum_of "$name")" ]; then sdist="$name"; break; fi
