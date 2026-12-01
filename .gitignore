@@ -8,6 +8,7 @@ exports/
 # Runtime state, logs, caches, advisor scratch
 .runtime/
 .hc/
+.pi/
 .pit/
 .lore.json
 
