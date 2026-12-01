@@ -1,6 +1,301 @@
 import { AppError, EXIT_CODES, err, ok, type Result } from "@pob4agents/core";
-import type { RelicPackRequest, RelicSolver } from "./types.js";
+import { reconstructRelicPlacements, solveRelicPool } from "./relic/exact_cover.js";
+import type { RelicPackRequest, RelicPlacement, RelicSolver } from "./types.js";
 
+export { type SolveFixGapsInput, solveFixGaps } from "./rebalance/fix_gaps.js";
+export {
+  type AugmentSideEffects,
+  formatMaxResDeltas,
+  formatMaxResDropWarning,
+  inspectAugmentSideEffects,
+  parseAugmentStatVector,
+} from "./rebalance/rune_effects.js";
+export {
+  buildOfflineSpiritPackOptions,
+  CAMPAIGN_SPIRIT_QUESTS,
+  detectMissingCampaignSpiritQuests,
+  isSpiritActiveGemName,
+  OFFLINE_SPIRIT_BUFF_PRESETS,
+  type SolveSpiritPlanInput,
+  SPIRIT_ACTIVE_NAMES,
+  solveDeficitKnapsack,
+  solveForwardSpiritKnapsack,
+  solveSpiritPlan,
+} from "./rebalance/spirit.js";
+export {
+  ATTRIBUTE_NODE_STEP,
+  buildStage5Fallback,
+  type CatalystSpec,
+  estimateCatalystGains,
+  type NonSpiritStatKey,
+  POE2_CATALYSTS,
+  solveAttributeRespec,
+  solveCatalystUpgrades,
+} from "./rebalance/step_attributes_catalysts.js";
+export {
+  type SolveRuneAllocationOptions,
+  solveRuneAllocation,
+} from "./rebalance/step_runes.js";
+export {
+  type AttributeKey,
+  type AttributeNodeInfo,
+  type AttributeSwapAction,
+  allHardFloorsMet,
+  auditResistances,
+  type CatalystUpgradeAction,
+  type ElementalKey,
+  type EquippedSlotAudit,
+  effectiveAttrDeficits,
+  effectiveAttrSurpluses,
+  type FixGapsReport,
+  type MissingSpiritQuest,
+  REBALANCE_STAT_KEYS,
+  RESISTANCE_POLICY,
+  type RebalanceStatKey,
+  type ResistanceAuditReport,
+  type ResistanceElementAudit,
+  type ResistanceKey,
+  type ResistancePolicy,
+  resistanceHardDeficits,
+  resistanceOvercapNeeds,
+  type SocketAssignment,
+  type SpiritKnapsackPlan,
+  type SpiritOption,
+  type Stage1AttributePlan,
+  type Stage2RunePlan,
+  type Stage3CatalystPlan,
+  type Stage5PurchaseFallback,
+  type StatSnapshot,
+  spiritDeficit,
+} from "./rebalance/types.js";
+export {
+  type AssembledRegex,
+  assembleBoundedRegex,
+  greedySetCover,
+  gteIntRegex,
+  lteIntRegex,
+  runeCount,
+  type SetCoverResult,
+} from "./regex/compressor.js";
+export {
+  MAX_REGEX_CHARS,
+  parseWaystoneBricksDoc,
+  type RegexCompileResult,
+  type RegexMode,
+  type RegexNumericFilters,
+  type StarterCurrency,
+  type StarterVendorRegexOptions,
+  type TabletRegexPreset,
+  type WaystoneBrickEntry,
+  type WaystoneBricksDoc,
+  type WaystoneBuildProfile,
+  type WaystoneDecoyEntry,
+} from "./regex/types.js";
+export {
+  type CompileTabletRegexOptions,
+  type CompileWaystoneOptions,
+  compileStarterVendorRegex,
+  compileTabletRegex,
+  compileWaystoneRegex,
+  deriveWaystoneBricksForBuild,
+} from "./regex/waystone.js";
+
+export {
+  type BuildRelicTradeQueryOptions,
+  buildRelicTradeQuery,
+  findRelicShape,
+  findRelicShapeByKey,
+  localizedRelicBase,
+  type RelicStatFilterInput,
+  type ValidateRelicAffixOptions,
+  validateRelicAffixes,
+} from "./relic/affix_and_trade.js";
+export {
+  generatePlacements,
+  reconstructRelicPlacements,
+  solveRelicPool,
+} from "./relic/exact_cover.js";
+export {
+  parseRelicPoolDoc,
+  RELIC_R10_DISCLOSURE,
+  type RelicAffixValidationResult,
+  type RelicBoardSpec,
+  type RelicCellPlacement,
+  type RelicExactCoverResult,
+  type RelicLayout,
+  type RelicPoolDoc,
+  type RelicPoolItem,
+  type RelicShapeKey,
+  type RelicShapeSpec,
+  type RelicTradeQueryResult,
+  SEKHEMA_DEFAULT_BOARD,
+  SEKHEMA_RELIC_SHAPES,
+  type SecurableRelicQueryPayload,
+} from "./relic/types.js";
+
+export {
+  type EmotionEntry,
+  goldRespecCostForLevel,
+  type InstillRecipe,
+  lookupInstill,
+  lookupInstillByRecipe,
+  lookupRune,
+  parseRuneInstillCatalog,
+  type RuneEntry,
+  type RuneInstillCatalog,
+  type RuneSlotEffect,
+  recipeKey,
+  type SpiritSupportEntry,
+  searchInstills,
+} from "./rune/catalog.js";
+export {
+  DEFAULT_CATALYST_PRICES_EX,
+  DEFAULT_EMOTION_PRICES_EX,
+  DEFAULT_RUNE_PRICES_EX,
+  formatOrderedRecipe,
+  isExcludedJewelEmotion,
+  normalizeEmotionName,
+  type PricedInstillRecipe,
+  type PriceLookup,
+  priceInstillRecipe,
+  resolveEmotionPriceEx,
+  resolveRunePriceEx,
+} from "./rune/pricing.js";
+export {
+  computeParetoFrontier,
+  type ParetoRankingReport,
+  type RankedCandidate,
+  type RankInstillationsOptions,
+  type RankRunesOptions,
+  rankInstillationsOffline,
+  rankRunesOffline,
+  scoreStatLinesOffline,
+} from "./rune/ranker.js";
+export {
+  applyAnointToAmuletRaw,
+  applyRunesToItemRaw,
+  eligibleRunesForItem,
+  extractExistingAnoint,
+  parseSocketedAugmentOverride,
+  parseSocketedEffectModifiers,
+  type ResolveAugmentTypesOptions,
+  resolveItemAugmentTypes,
+  resolveRuneEffectsForItem,
+  type SocketParityResult,
+  socketEffectMultiplier,
+  VALID_MODRUNE_SLOT_KEYS,
+} from "./rune/socket_rules.js";
+export {
+  compareAscii,
+  compareStringArrays,
+  encodeTrade2SearchUrl,
+  isRealm,
+  isRecord,
+  makeSecurableStatus,
+  normLookupKey,
+  parseRealm,
+  REALM_URLS,
+  REALMS,
+  type Realm,
+  roundDecimals,
+  type SecurableTrade2Status,
+} from "./shared/guards.js";
+export {
+  auditReverseRoll,
+  buildCnL1DegradedNotice,
+  computeReforgeAudit,
+  detectTabletRealm,
+  type InspectTabletOptions,
+  inspectTablet,
+} from "./tablet/inspect.js";
+export {
+  candidateMapStats,
+  type ResolvedRealmMetaPair,
+  resolveRealmMetaBundle,
+  resolveSemanticIntent,
+  TABLET_SEMANTIC_INTENTS,
+} from "./tablet/meta_resolver.js";
+export {
+  canonicalUniqueName,
+  evaluateBuildWarnings,
+  extractBuildStatsSnapshot,
+  isTabletBudget,
+  isTabletStrategy,
+  type PlanTabletOptions,
+  parseBudget,
+  parseStrategy,
+  planTablet,
+  STRATEGY_BASES,
+  STRATEGY_INTENTS,
+  unlockedSlotsForWaystone,
+} from "./tablet/plan.js";
+export {
+  type BuildStatsSnapshot,
+  type BuildWarning,
+  CANONICAL_TABLET_BASES,
+  type CandidateStat,
+  type CnL1DegradedNotice,
+  ONE_USE_TABLET_UNIQUES,
+  type OpenSlots,
+  type ParsedTabletMod,
+  PSEUDO_USES_REMAINING_ID,
+  type RawTrade2RealmDocs,
+  type RealmMeta,
+  type ReforgeAudit,
+  type ReforgeClassification,
+  type ResolvedStat,
+  type ReverseRollAudit,
+  type SecurableTabletQueryBody,
+  type SecurableTabletQueryPayload,
+  TABLET_BASE_LOCALIZATION_HINTS,
+  TABLET_BUDGETS,
+  TABLET_R10_DISCLOSURE,
+  TABLET_STRATEGIES,
+  TABLET_UNIQUE_BASE_MAP,
+  TABLET_UNIQUE_LOCALIZATION_HINTS,
+  type TabletBudget,
+  type TabletInspectResult,
+  type TabletPlanResult,
+  type TabletRarity,
+  type TabletStrategy,
+  type TabletVerdict,
+  TEN_USE_TABLET_UNIQUES,
+  type Trade2StatFilter,
+  type Trade2StatGroup,
+} from "./tablet/types.js";
+export {
+  ASCENDANCY_RESPEC_MULTIPLIER,
+  buildTreeGraph,
+  computeGoldRespecCost,
+  isSubgraphConnectedToRoots,
+  NORMAL_RESPEC_MULTIPLIER,
+  type PruneNodesOptions,
+  pruneNodes,
+  type RankWheelsOptions,
+  rankWheels,
+  steinerShortestPath,
+} from "./tree/optimizers.js";
+export type {
+  GoldRespecBreakdown,
+  PassiveNodeKind,
+  PruneCandidate,
+  SteinerPathResult,
+  TreeGraph,
+  TreeNode,
+  WeaponSetAllocMode,
+  WeaponSetCandidateNode,
+  WeaponSetPlanInput,
+  WeaponSetPlanResult,
+  WeaponSwapAuditOptions,
+  WeaponSwapGapFinding,
+  WeaponSwapSurvivalAudit,
+  WheelRankItem,
+} from "./tree/types.js";
+export {
+  auditWeaponSwapSurvival,
+  MAX_WEAPON_SET_POINTS,
+  planWeaponSetAllocation,
+} from "./tree/weapon_set.js";
 export type {
   CraftAssistedPlan,
   RelicItem,
@@ -50,6 +345,53 @@ export function createSkeletonRelicSolver(): RelicSolver {
           { exitCode: EXIT_CODES.INVALID_ARGS },
         ),
       );
+    },
+  };
+}
+
+export function createRelicSolver(blockedCells: readonly number[] = []): RelicSolver {
+  return {
+    solve(request: RelicPackRequest) {
+      const dims = validateRelicGridDimensions(request.gridWidth, request.gridHeight);
+      if (!dims.ok) {
+        return dims;
+      }
+      const totalCells = request.gridWidth * request.gridHeight;
+      const legalCells = Math.max(1, totalCells - blockedCells.length);
+      const board = {
+        rows: request.gridHeight,
+        cols: request.gridWidth,
+        blockedCells,
+        legalCells,
+      };
+      const poolRelics = request.relics.map((r) => ({
+        id: r.id,
+        width: r.width,
+        height: r.height,
+        score: Math.max(0, Math.round(r.score)),
+        tags: [],
+      }));
+      const solved = solveRelicPool({
+        board,
+        maxTagCaps: {},
+        relics: poolRelics,
+      });
+      const best = solved.top5[0];
+      if (best === undefined) {
+        return ok({ totalScore: 0, placedCount: 0, placements: [] });
+      }
+      const coords = reconstructRelicPlacements(board, poolRelics, best.relicIds) ?? [];
+      const placements: RelicPlacement[] = coords.map((p) => ({
+        relicId: p.relicId,
+        x: p.col,
+        y: p.row,
+        rotated: false,
+      }));
+      return ok({
+        totalScore: best.score,
+        placedCount: placements.length,
+        placements,
+      });
     },
   };
 }

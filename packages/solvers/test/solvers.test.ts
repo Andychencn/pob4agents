@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createSkeletonRelicSolver, validateRelicGridDimensions } from "@pob4agents/solvers";
+import {
+  createRelicSolver,
+  createSkeletonRelicSolver,
+  validateRelicGridDimensions,
+} from "@pob4agents/solvers";
 
 describe("@pob4agents/solvers", () => {
   it("validates relic grid bounds cleanly", () => {
@@ -14,7 +18,7 @@ describe("@pob4agents/solvers", () => {
     }
   });
 
-  it("returns POE2-NOT-IMPLEMENTED for valid skeleton solve requests", () => {
+  it("keeps createSkeletonRelicSolver backward-compatible", () => {
     const solver = createSkeletonRelicSolver();
     const res = solver.solve({
       gridWidth: 6,
@@ -24,6 +28,25 @@ describe("@pob4agents/solvers", () => {
     assert.equal(res.ok, false);
     if (!res.ok) {
       assert.equal(res.error.code, "POE2-NOT-IMPLEMENTED");
+    }
+  });
+
+  it("packs relics cleanly via createRelicSolver", () => {
+    const solver = createRelicSolver([0, 19]);
+    const res = solver.solve({
+      gridWidth: 5,
+      gridHeight: 4,
+      relics: [
+        { id: "a", width: 1, height: 2, score: 100 },
+        { id: "b", width: 2, height: 1, score: 90 },
+        { id: "c", width: 2, height: 2, score: 180 },
+      ],
+    });
+    assert.equal(res.ok, true);
+    if (res.ok) {
+      assert.equal(res.value.totalScore, 370);
+      assert.equal(res.value.placedCount, 3);
+      assert.equal(res.value.placements.length, 3);
     }
   });
 });
