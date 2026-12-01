@@ -78,6 +78,8 @@ describe("@pob4agents/schema", () => {
       "POE2-RUNTIME-DIR-PERMISSION",
       "POE2-BOOTSTRAP-PRECHECK-FAILED",
       "POE2-NO-OP",
+      "POE2-NO-BUILD",
+      "POE2-CLI-MIGRATION",
       "POE2-RATE-LIMITED",
       "POE2-OFFLINE-BLOCKED",
       "POE2-DRIFT-CIRCUIT-BREAKER",

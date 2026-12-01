@@ -35,11 +35,38 @@ describe("@pob4agents/lua-bridge", () => {
         (err: unknown) => {
           assert.ok(err instanceof AppError);
           assert.equal(err.code, "POE2-ASSET-NOT-FOUND");
+          assert.match(err.hint ?? "", /assets\/ssot\//);
+          assert.doesNotMatch(err.hint ?? "", /monorepo checkout/i);
           return true;
         },
       );
     } finally {
       fs.rmSync(missingDir, { recursive: true, force: true });
+    }
+  });
+
+  it("discovers packaged SEA assets/ssot/ alongside execPath (and sibling ../assets/ssot/) before monorepo walk", () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-packaged-ssot-"));
+    try {
+      const seaBin = path.join(tmpRoot, "dist", "pob2.exe");
+      const ssotDir = path.join(tmpRoot, "dist", "assets", "ssot");
+      fs.mkdirSync(path.join(ssotDir, "lua"), { recursive: true });
+      fs.mkdirSync(path.join(ssotDir, "data"), { recursive: true });
+      fs.writeFileSync(path.join(ssotDir, "lua", "headless_runner.lua"), "-- mock\n", "utf8");
+      fs.writeFileSync(path.join(ssotDir, "data", "mechanics_facts.json"), "[]", "utf8");
+      fs.writeFileSync(path.join(ssotDir, "data", "modsview_weights.json.gz"), "", "utf8");
+
+      const direct = locatePoe2Assets({ execPath: seaBin, env: {} });
+      assert.equal(direct.source, "packaged-ssot");
+      assert.equal(direct.assetsRoot, ssotDir);
+
+      // Also resolves sibling ../assets/ssot/ when binary sits under bin/pob2.exe
+      const nestedBin = path.join(tmpRoot, "dist", "bin", "pob2.exe");
+      const sibling = locatePoe2Assets({ execPath: nestedBin, env: {} });
+      assert.equal(sibling.source, "packaged-ssot");
+      assert.equal(sibling.assetsRoot, ssotDir);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
 

@@ -1,16 +1,29 @@
 import { stripPobColorCodes } from "@pob4agents/core";
 import {
+  findDisconnectedPassiveNodes,
+  loadTreeGraphFromTree,
+  type TreeGraphData,
+} from "@pob4agents/lua-bridge";
+import {
   isRecord,
   readOptionalBoolean,
   readOptionalNumber,
   readOptionalString,
 } from "../shared/guards.js";
+import { extractActiveSpecNodeIds } from "./classify.js";
 import {
   type EquippedItemRawTuple,
   type ResOverrideScanResult,
   scanResOverrideLinesInItems,
   stripBondedLinesFromItemRaw,
 } from "./res_override.js";
+import {
+  extractEquippedItemsFromXml,
+  formatBondedNonShamanWarning,
+  formatTreeDisconnectedWarning,
+  parseBuildMetaFromXml,
+  type XmlEquippedItem,
+} from "./xml_fixup_scan.js";
 
 export interface FixupBridgeCaller {
   call(method: string, params?: Record<string, unknown>): Promise<unknown>;
@@ -25,10 +38,22 @@ export interface CleanBuildNotes {
   readonly hasNotes: boolean;
 }
 
+export interface PostLoadFixupsOptions {
+  readonly autoFix?: boolean | undefined;
+  readonly inputXml?: string | undefined;
+  readonly requestedNodeIds?: readonly number[] | undefined;
+  readonly engineDir?: string | undefined;
+  readonly treeGraph?: TreeGraphData | undefined;
+}
+
 export interface PostLoadFixupsResult {
   readonly fixups: readonly Record<string, unknown>[];
   readonly warnings: readonly string[];
   readonly notes: CleanBuildNotes;
+  readonly disconnectedNodesDropped?: number | undefined;
+  readonly requestedNodeCount?: number | undefined;
+  readonly loadedNodeCount?: number | undefined;
+  readonly droppedNodeIds?: readonly number[] | undefined;
 }
 
 export async function fetchCleanNotes(worker: FixupBridgeCaller): Promise<CleanBuildNotes> {
@@ -228,10 +253,27 @@ async function detectAndFix2536MainSkill(
   return { fixups, warnings };
 }
 
-export async function detectWorkerResOverrideLines(
+async function fetchWorkerSavedXml(worker: FixupBridgeCaller): Promise<string | null> {
+  try {
+    const res = await worker.call("save_xml", {});
+    const xml = isRecord(res) ? readOptionalString(res, "xml") : undefined;
+    return xml?.includes("<Items") ? xml : null;
+  } catch {
+    return null;
+  }
+}
+
+async function collectWorkerEquippedItems(
   worker: FixupBridgeCaller,
-): Promise<ResOverrideScanResult> {
-  const equipped: EquippedItemRawTuple[] = [];
+  savedXml: string | null,
+): Promise<readonly XmlEquippedItem[]> {
+  if (savedXml !== null) {
+    const fromXml = extractEquippedItemsFromXml(savedXml);
+    if (fromXml.length > 0) {
+      return fromXml;
+    }
+  }
+  const equipped: XmlEquippedItem[] = [];
   try {
     const listing = await worker.call("list_items", {});
     if (isRecord(listing) && Array.isArray(listing.slots) && Array.isArray(listing.items)) {
@@ -270,6 +312,7 @@ export async function detectWorkerResOverrideLines(
         if (rawText.length > 0) {
           equipped.push({
             slotName: sname,
+            itemId: selId,
             itemName:
               readOptionalString(meta, "name") ?? readOptionalString(meta, "baseName") ?? "",
             rawText,
@@ -280,12 +323,27 @@ export async function detectWorkerResOverrideLines(
   } catch {
     // Empty scan if worker doesn't support list_items.
   }
+  return equipped;
+}
+
+export async function detectWorkerResOverrideLines(
+  worker: FixupBridgeCaller,
+  savedXml?: string | null | undefined,
+): Promise<ResOverrideScanResult> {
+  const effectiveXml = savedXml !== undefined ? savedXml : await fetchWorkerSavedXml(worker);
+  const items = await collectWorkerEquippedItems(worker, effectiveXml);
+  const equipped: EquippedItemRawTuple[] = items.map((it) => ({
+    slotName: it.slotName,
+    itemName: it.itemName,
+    rawText: it.rawText,
+  }));
   return scanResOverrideLinesInItems(equipped);
 }
 
 async function detectAndSanitizeNonShamanBonded(
   worker: FixupBridgeCaller,
   autoFix: boolean,
+  savedXml: string | null,
 ): Promise<{ readonly fixups: Record<string, unknown>[]; readonly warnings: string[] }> {
   const fixups: Record<string, unknown>[] = [];
   const warnings: string[] = [];
@@ -300,64 +358,31 @@ async function detectAndSanitizeNonShamanBonded(
     return { fixups, warnings };
   }
 
-  let listing: unknown;
-  try {
-    listing = await worker.call("list_items", {});
-  } catch {
-    return { fixups, warnings };
-  }
-  if (!isRecord(listing) || !Array.isArray(listing.slots) || !Array.isArray(listing.items)) {
-    return { fixups, warnings };
-  }
-
-  const byId = new Map<number, Record<string, unknown>>();
-  for (const it of listing.items) {
-    if (isRecord(it)) {
-      const id = readOptionalNumber(it, "id");
-      if (id !== undefined) {
-        byId.set(id, it);
-      }
-    }
-  }
-
+  const equipped = await collectWorkerEquippedItems(worker, savedXml);
   const affected: Record<string, unknown>[] = [];
   const strippedSlots: string[] = [];
-  for (const sl of listing.slots) {
-    if (!isRecord(sl)) {
+  for (const item of equipped) {
+    if (!item.rawText.includes("Bonded:")) {
       continue;
     }
-    const slotName = (readOptionalString(sl, "name") ?? "").trim();
-    const selId =
-      readOptionalNumber(sl, "selItemId") ??
-      readOptionalNumber(sl, "selectedId") ??
-      readOptionalNumber(sl, "itemId") ??
-      0;
-    const meta = byId.get(selId);
-    if (slotName.length === 0 || meta === undefined) {
-      continue;
-    }
-    const rawText = readOptionalString(meta, "raw") ?? "";
-    if (!rawText.includes("Bonded:")) {
-      continue;
-    }
-    const { cleaned, removed } = stripBondedLinesFromItemRaw(rawText);
+    const { cleaned, removed } = stripBondedLinesFromItemRaw(item.rawText);
     if (removed.length === 0) {
       continue;
     }
-    const hasRuneHeader = rawText.split(/\r?\n/).some((ln) => ln.trim().startsWith("Rune:"));
+    const hasRuneHeader = item.rawText.split(/\r?\n/).some((ln) => ln.trim().startsWith("Rune:"));
     let sanitized = false;
     if (autoFix && !hasRuneHeader) {
       try {
-        await worker.call("add_item", { raw: cleaned, slotName });
+        await worker.call("add_item", { raw: cleaned, slotName: item.slotName });
         sanitized = true;
-        strippedSlots.push(slotName);
+        strippedSlots.push(item.slotName);
       } catch {
         sanitized = false;
       }
     }
     affected.push({
-      slot: slotName,
-      itemId: selId,
+      slot: item.slotName,
+      itemId: item.itemId,
       bondedLines: removed,
       hasRuneHeader,
       stripped: sanitized,
@@ -373,23 +398,125 @@ async function detectAndSanitizeNonShamanBonded(
       affectedItems: affected,
       strippedSlots,
     });
-    warnings.push(
-      `[bonded-non-shaman] Non-Shaman build (${asc || "None"}) has inactive 'Bonded:' rune line(s) on ${affected.length} equipped item(s).`,
-    );
+    warnings.push(formatBondedNonShamanWarning(asc, affected.length, strippedSlots));
   }
   return { fixups, warnings };
 }
 
+interface TreeDisconnectedCheckResult {
+  readonly fixups: readonly Record<string, unknown>[];
+  readonly warnings: readonly string[];
+  readonly disconnectedNodesDropped?: number | undefined;
+  readonly requestedNodeCount?: number | undefined;
+  readonly loadedNodeCount?: number | undefined;
+  readonly droppedNodeIds?: readonly number[] | undefined;
+}
+
+async function detectDisconnectedTreeNodes(
+  worker: FixupBridgeCaller,
+  options: PostLoadFixupsOptions,
+): Promise<TreeDisconnectedCheckResult> {
+  const rawRequested =
+    options.requestedNodeIds ??
+    (options.inputXml !== undefined ? extractActiveSpecNodeIds(options.inputXml) : []);
+  const requestedSet = new Set<number>();
+  for (const nid of rawRequested) {
+    if (Number.isInteger(nid) && nid > 0) {
+      requestedSet.add(nid);
+    }
+  }
+  if (requestedSet.size === 0) {
+    return { fixups: [], warnings: [] };
+  }
+
+  let droppedIds: number[] | null = null;
+  let loadedCount = requestedSet.size;
+  try {
+    const ts = await worker.call("get_tree_state", {});
+    if (isRecord(ts) && Array.isArray(ts.allocatedNodes)) {
+      const loadedSet = new Set<number>();
+      for (const n of ts.allocatedNodes) {
+        if (typeof n === "number" && Number.isInteger(n)) {
+          loadedSet.add(n);
+        }
+      }
+      loadedCount = loadedSet.size;
+      droppedIds = [...requestedSet].filter((id) => !loadedSet.has(id)).sort((a, b) => a - b);
+    }
+  } catch {
+    // Fall back to TreeData graph connectivity when available.
+  }
+
+  if (droppedIds === null && (options.treeGraph !== undefined || options.engineDir !== undefined)) {
+    const meta = options.inputXml !== undefined ? parseBuildMetaFromXml(options.inputXml) : null;
+    let className = meta?.className ?? "";
+    let ascendClassName = meta?.ascendClassName ?? "";
+    let classId = meta?.classId;
+    let treeVersion = meta?.treeVersion;
+    try {
+      const info = await worker.call("get_build_info", {});
+      if (isRecord(info)) {
+        className = readOptionalString(info, "className") ?? className;
+        ascendClassName = readOptionalString(info, "ascendClassName") ?? ascendClassName;
+        classId = readOptionalNumber(info, "classId") ?? classId;
+        treeVersion = readOptionalString(info, "treeVersion") ?? treeVersion;
+      }
+    } catch {
+      // Keep XML-derived metadata.
+    }
+    const graph =
+      options.treeGraph ??
+      (options.engineDir !== undefined
+        ? loadTreeGraphFromTree(options.engineDir, treeVersion)
+        : null);
+    if (graph !== null) {
+      const disc = findDisconnectedPassiveNodes([...requestedSet], graph, {
+        className,
+        classId,
+        ascendClassName,
+      });
+      droppedIds = [...disc.droppedNodeIds];
+      loadedCount = disc.connectedNodeCount;
+    }
+  }
+
+  if (droppedIds === null || droppedIds.length === 0) {
+    return { fixups: [], warnings: [] };
+  }
+  const capped = droppedIds.slice(0, 20);
+  return {
+    fixups: [
+      {
+        issue: "tree_disconnected",
+        kind: "disconnected_passive_nodes",
+        disconnectedNodesDropped: droppedIds.length,
+        requestedNodeCount: requestedSet.size,
+        loadedNodeCount: loadedCount,
+        droppedNodeIds: capped,
+      },
+    ],
+    warnings: [formatTreeDisconnectedWarning(requestedSet.size, loadedCount, droppedIds)],
+    disconnectedNodesDropped: droppedIds.length,
+    requestedNodeCount: requestedSet.size,
+    loadedNodeCount: loadedCount,
+    droppedNodeIds: capped,
+  };
+}
+
 /**
- * Run post-load PoE2 fixups (#2401 Spirit, #2536 main skill, non-Shaman Bonded, res_override, Notes).
+ * Run post-load PoE2 fixups (tree-disconnected, #2401 Spirit, #2536 main skill, non-Shaman Bonded, res_override, Notes).
  */
 export async function applyPostLoadFixups(
   worker: FixupBridgeCaller,
-  options: { readonly autoFix?: boolean | undefined } = {},
+  options: PostLoadFixupsOptions = {},
 ): Promise<PostLoadFixupsResult> {
   const autoFix = options.autoFix !== false;
   const fixups: Record<string, unknown>[] = [];
   const warnings: string[] = [];
+
+  const treeDisc = await detectDisconnectedTreeNodes(worker, options);
+  fixups.push(...treeDisc.fixups);
+  warnings.push(...treeDisc.warnings);
 
   const r1 = await detectAndFix2401Spirit(worker, autoFix);
   fixups.push(...r1.fixups);
@@ -399,11 +526,12 @@ export async function applyPostLoadFixups(
   fixups.push(...r2.fixups);
   warnings.push(...r2.warnings);
 
-  const r3 = await detectAndSanitizeNonShamanBonded(worker, autoFix);
+  const savedXml = await fetchWorkerSavedXml(worker);
+  const r3 = await detectAndSanitizeNonShamanBonded(worker, autoFix, savedXml);
   fixups.push(...r3.fixups);
   warnings.push(...r3.warnings);
 
-  const resScan = await detectWorkerResOverrideLines(worker);
+  const resScan = await detectWorkerResOverrideLines(worker, savedXml);
   if (resScan.matches.length > 0) {
     fixups.push({
       issue: "res_override_lines",
@@ -416,5 +544,17 @@ export async function applyPostLoadFixups(
   }
 
   const notes = await fetchCleanNotes(worker);
-  return { fixups, warnings, notes };
+  return {
+    fixups,
+    warnings,
+    notes,
+    ...(treeDisc.disconnectedNodesDropped !== undefined
+      ? {
+          disconnectedNodesDropped: treeDisc.disconnectedNodesDropped,
+          requestedNodeCount: treeDisc.requestedNodeCount,
+          loadedNodeCount: treeDisc.loadedNodeCount,
+          droppedNodeIds: treeDisc.droppedNodeIds,
+        }
+      : {}),
+  };
 }

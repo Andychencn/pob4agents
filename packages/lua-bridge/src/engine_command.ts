@@ -249,6 +249,7 @@ function resolveRunnerLua(options: EngineLaunchOptions, env: Readonly<NodeJS.Pro
   }
   const assets = locatePoe2Assets({
     assetsDir: options.assetsDir,
+    execPath: options.execPath,
     env,
   });
   return assets.headlessRunnerPath;

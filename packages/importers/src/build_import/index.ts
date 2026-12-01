@@ -26,6 +26,7 @@ export {
   detectWorkerResOverrideLines,
   type FixupBridgeCaller,
   fetchCleanNotes,
+  type PostLoadFixupsOptions,
   type PostLoadFixupsResult,
 } from "./post_load_fixups.js";
 export {
@@ -112,3 +113,17 @@ export {
   WeGameTranslator,
   type WeGameTranslatorCatalog,
 } from "./wegame_translate.js";
+export {
+  type AnalyzeBuildXmlOptions,
+  analyzeBuildXmlPostLoadWarnings,
+  type BondedAffectedItem,
+  decodeXmlEntities,
+  extractEquippedItemsFromXml,
+  formatBondedNonShamanWarning,
+  formatTreeDisconnectedWarning,
+  parseBuildMetaFromXml,
+  scanNonShamanBondedInXml,
+  type XmlBuildMeta,
+  type XmlEquippedItem,
+  type XmlPostLoadAnalysisResult,
+} from "./xml_fixup_scan.js";

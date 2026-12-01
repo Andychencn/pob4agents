@@ -118,6 +118,14 @@ export {
   withCowSnapshot,
 } from "./snapshot/index.js";
 export {
+  type DisconnectedTreeNodesResult,
+  type FindDisconnectedNodesOptions,
+  findDisconnectedPassiveNodes,
+  loadTreeGraphFromTree,
+  parseTreeGraphFromLua,
+  type TreeGraphData,
+} from "./tree_graph.js";
+export {
   discoverLatestTreeVersion,
   enumerateJewelSocketsFromLua,
   estimateRespecCost,

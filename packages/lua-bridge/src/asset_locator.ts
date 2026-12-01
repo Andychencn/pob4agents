@@ -8,15 +8,19 @@ export const SSOT_RELATIVE_ASSET_ROOT = path.join("python", "pob2_cli", "src", "
 export const REQUIRED_LUA_ENTRY = "headless_runner.lua";
 export const REQUIRED_DATA_FILES = ["mechanics_facts.json", "modsview_weights.json.gz"] as const;
 
-export type AssetSource = "option" | "env" | "repo-ssot";
+export type AssetSource = "option" | "env" | "packaged-ssot" | "repo-ssot";
 
 export interface LocateAssetsOptions {
   readonly assetsDir?: string | undefined;
   readonly luaDir?: string | undefined;
   readonly dataDir?: string | undefined;
   readonly startDir?: string | undefined;
+  readonly execPath?: string | undefined;
   readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
 }
+
+const ASSET_NOT_FOUND_HINT =
+  "Ensure the 'assets/ssot/' directory shipped alongside pob2 is present, or set POB2_ASSETS_DIR.";
 
 export interface Poe2AssetLocations {
   readonly assetsRoot: string;
@@ -37,6 +41,14 @@ function getModuleAnchorDir(): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+function hasRequiredSsotFiles(luaDir: string, dataDir: string): boolean {
+  return (
+    fs.existsSync(path.join(luaDir, REQUIRED_LUA_ENTRY)) &&
+    fs.existsSync(path.join(dataDir, REQUIRED_DATA_FILES[0])) &&
+    fs.existsSync(path.join(dataDir, REQUIRED_DATA_FILES[1]))
+  );
 }
 
 function validateAssetDirs(
@@ -66,7 +78,7 @@ function validateAssetDirs(
       `Required PoE2 SSOT asset files not found: ${missing.join(", ")}`,
       {
         exitCode: EXIT_CODES.ENGINE_UNAVAILABLE,
-        hint: "Set POB2_ASSETS_DIR to a directory containing lua/ and data/, or run from the monorepo checkout.",
+        hint: ASSET_NOT_FOUND_HINT,
         details: { assetsRoot, luaDir, dataDir, missing, source },
       },
     );
@@ -106,6 +118,19 @@ export function locatePoe2Assets(options: LocateAssetsOptions = {}): Poe2AssetLo
     return validateAssetDirs(assetsRoot, luaDir, dataDir, "env");
   }
 
+  const execDir = path.dirname(path.resolve(options.execPath ?? process.execPath));
+  const packagedCandidates = [
+    path.join(execDir, "assets", "ssot"),
+    path.resolve(execDir, "..", "assets", "ssot"),
+  ];
+  for (const candidate of packagedCandidates) {
+    const luaDir = path.resolve(optLua ?? envLua ?? path.join(candidate, "lua"));
+    const dataDir = path.resolve(optData ?? envData ?? path.join(candidate, "data"));
+    if (hasRequiredSsotFiles(luaDir, dataDir)) {
+      return validateAssetDirs(candidate, luaDir, dataDir, "packaged-ssot");
+    }
+  }
+
   const anchors: string[] = [];
   if (options.startDir) {
     anchors.push(path.resolve(options.startDir));
@@ -121,10 +146,10 @@ export function locatePoe2Assets(options: LocateAssetsOptions = {}): Poe2AssetLo
     throw new AppError(
       "POE2-ASSET-NOT-FOUND",
       "AssetMissing",
-      `Could not locate PoE2 SSOT assets (${SSOT_RELATIVE_ASSET_ROOT}/{lua,data}) from current directory.`,
+      "Could not locate PoE2 SSOT assets (assets/ssot/{lua,data}) alongside executable or from current directory.",
       {
         exitCode: EXIT_CODES.ENGINE_UNAVAILABLE,
-        hint: "Set POB2_ASSETS_DIR to the directory containing PoE2 lua/ and data/ assets.",
+        hint: ASSET_NOT_FOUND_HINT,
       },
     );
   }

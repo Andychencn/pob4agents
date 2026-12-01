@@ -31,6 +31,7 @@ pob2 trade recommend --slot S [--league L] [--budget N --currency exalted|divine
 | `cn` | `POB2_CN_POESESSID` (never legacy `POE2_CN_POESESSID`) | `poe.game.qq.com` | Degrades to L0 `securable` link (`0` live Search calls) |
 
 - Cookies are sent ONLY to their realm's allowlisted host (keep `POB2_PROXY` trusted), scrubbed from process env immediately after load (`delete process.env.*`), and redacted from all logs/errors/JSON.
+- **Bundled Trade2 Metadata**: Tri-realm `{intl,tw,cn}_{leagues,items,stats}.json` metadata ships bundled under `assets/ssot/trade2_meta` alongside the `pob2` binary (zero extra setup required for `--offline` or fallback mode); set `POB2_META_FIXTURE_DIR` only if you want to override it with a custom snapshot directory.
 
 ## 3. Map Device Tablets (`pob2 tablet`) & Sekhema Relics
 ```powershell

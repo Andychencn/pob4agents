@@ -67,6 +67,12 @@ export const LoadOutputSchema = z.object({
   sourceLabel: z.string().min(1),
   buildInfo: BuildInfoSchema,
   warnings: z.array(z.string()).optional(),
+  fixupWarnings: z.array(z.string()).optional(),
+  importWarnings: z.array(z.string()).optional(),
+  disconnectedNodesDropped: z.number().int().nonnegative().optional(),
+  requestedNodeCount: z.number().int().nonnegative().optional(),
+  loadedNodeCount: z.number().int().nonnegative().optional(),
+  droppedNodeIds: z.array(z.number().int()).optional(),
 });
 
 export type LoadOutput = z.infer<typeof LoadOutputSchema>;

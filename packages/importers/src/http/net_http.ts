@@ -119,13 +119,14 @@ function dispatchHttpRequest(
   const clientReq = mod.request(reqOpts, (res) => {
     const chunks: Buffer[] = [];
     let total = 0;
-    res.on("data", (chunk: Buffer) => {
-      total += chunk.length;
+    res.on("data", (chunk: Buffer | string) => {
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, "utf8");
+      total += buf.length;
       if (total > maxBytes) {
         res.destroy(new Error(`Response exceeded max size (${maxBytes} bytes).`));
         return;
       }
-      chunks.push(chunk);
+      chunks.push(buf);
     });
     res.on("end", () => {
       const normHeaders = normalizeHeaders(res.headers);

@@ -11,7 +11,6 @@ import {
   type Result,
 } from "@pob4agents/core";
 import {
-  appendStderrLines,
   type BatchCallItem,
   type BridgeChildProcess,
   type BridgeChildSpawner,
@@ -19,7 +18,6 @@ import {
   DEFAULT_REQUEST_TIMEOUT_MS,
   DEFAULT_STARTUP_TIMEOUT_MS,
   defaultSpawnChild,
-  drainNdjsonLines,
   formatRpcErrorMessage,
   LONG_RPC_METHODS,
   LONG_RPC_TIMEOUT_MS,
@@ -27,6 +25,7 @@ import {
   type PendingRpc,
   toBridgeAppError,
   validateBatchCalls,
+  wireChildStreamDecoders,
 } from "./bridge_protocol.js";
 import { buildEngineLaunchSpec, type EngineLaunchSpec } from "./engine_command.js";
 import { isRecord, readBoolean, readNumber, readString, sanitizeBridgeError } from "./guards.js";
@@ -296,21 +295,20 @@ export class BridgeClient implements BridgeTransport {
         makePipeBridgeError(`PoB2 Lua stdin pipe error: ${errObj.message}`, errObj),
       );
     });
-    child.stdout.on("data", (chunk: Buffer | string) => {
-      if (this.proc !== child) {
-        return;
-      }
-      this.stdoutBuf = drainNdjsonLines(this.stdoutBuf, chunk, (line) =>
-        this.handleStdoutLine(line),
-      );
-    });
-    child.stderr.on("data", (chunk: Buffer | string) => {
-      appendStderrLines(this.stderrTail, chunk);
+    const { flushStderr } = wireChildStreamDecoders(child, {
+      isCurrent: () => this.proc === child,
+      getStdoutBuf: () => this.stdoutBuf,
+      setStdoutBuf: (next) => {
+        this.stdoutBuf = next;
+      },
+      onStdoutLine: (line) => this.handleStdoutLine(line),
+      stderrTail: this.stderrTail,
     });
     child.on("error", (errObj: Error) => {
       this.handleTransportCrash(child, toBridgeAppError(errObj));
     });
     child.on("exit", (code: number | null, signal: NodeJS.Signals | null) => {
+      flushStderr();
       const tail = this.stderrTail.slice(-6).join(" | ");
       this.handleTransportCrash(
         child,

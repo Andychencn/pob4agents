@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import type { Readable, Writable } from "node:stream";
+import { StringDecoder } from "node:string_decoder";
 import { AppError, EXIT_CODES } from "@pob4agents/core";
 import type { EngineLaunchSpec } from "./engine_command.js";
 import { isRecord, readString, validatePoe2XmlRoot, validateRpcMethod } from "./guards.js";
@@ -89,8 +90,15 @@ export function drainNdjsonLines(
   buffer: string,
   chunk: Buffer | string,
   onLine: (line: string) => void,
+  decoder?: StringDecoder,
 ): string {
-  let acc = buffer + (typeof chunk === "string" ? chunk : chunk.toString("utf8"));
+  const text =
+    typeof chunk === "string"
+      ? chunk
+      : decoder !== undefined
+        ? decoder.write(chunk)
+        : new StringDecoder("utf8").end(chunk);
+  let acc = buffer + text;
   let newlineIdx = acc.indexOf("\n");
   while (newlineIdx >= 0) {
     const line = acc.slice(0, newlineIdx).replace(/\r$/, "").trim();
@@ -103,12 +111,30 @@ export function drainNdjsonLines(
   return acc;
 }
 
+export function flushNdjsonLines(
+  buffer: string,
+  decoder: StringDecoder,
+  onLine: (line: string) => void,
+): string {
+  const acc = (buffer + decoder.end()).replace(/\r$/, "").trim();
+  if (acc.length > 0) {
+    onLine(acc);
+  }
+  return "";
+}
+
 export function appendStderrLines(
   tail: string[],
   chunk: Buffer | string,
   maxLines = MAX_STDERR_TAIL,
+  decoder?: StringDecoder,
 ): void {
-  const text = typeof chunk === "string" ? chunk : chunk.toString("utf8");
+  const text =
+    typeof chunk === "string"
+      ? chunk
+      : decoder !== undefined
+        ? decoder.write(chunk)
+        : new StringDecoder("utf8").end(chunk);
   for (const rawLine of text.split(/\r?\n/)) {
     const trimmed = rawLine.trim();
     if (trimmed.length > 0) {
@@ -118,6 +144,58 @@ export function appendStderrLines(
       }
     }
   }
+}
+
+export function flushStderrLines(
+  tail: string[],
+  decoder: StringDecoder,
+  maxLines = MAX_STDERR_TAIL,
+): void {
+  const rem = decoder.end();
+  if (rem.length > 0) {
+    appendStderrLines(tail, rem, maxLines);
+  }
+}
+
+export function wireChildStreamDecoders(
+  child: BridgeChildProcess,
+  options: {
+    readonly isCurrent: () => boolean;
+    readonly getStdoutBuf: () => string;
+    readonly setStdoutBuf: (next: string) => void;
+    readonly onStdoutLine: (line: string) => void;
+    readonly stderrTail: string[];
+  },
+): { readonly flushStderr: () => void } {
+  const stdoutDecoder = new StringDecoder("utf8");
+  const stderrDecoder = new StringDecoder("utf8");
+  const flushStdout = (): void => {
+    if (!options.isCurrent()) {
+      return;
+    }
+    options.setStdoutBuf(
+      flushNdjsonLines(options.getStdoutBuf(), stdoutDecoder, options.onStdoutLine),
+    );
+  };
+  const flushStderr = (): void => {
+    flushStderrLines(options.stderrTail, stderrDecoder);
+  };
+  child.stdout.on("data", (chunk: Buffer | string) => {
+    if (!options.isCurrent()) {
+      return;
+    }
+    options.setStdoutBuf(
+      drainNdjsonLines(options.getStdoutBuf(), chunk, options.onStdoutLine, stdoutDecoder),
+    );
+  });
+  child.stdout.on("end", flushStdout);
+  child.stdout.on("close", flushStdout);
+  child.stderr.on("data", (chunk: Buffer | string) => {
+    appendStderrLines(options.stderrTail, chunk, MAX_STDERR_TAIL, stderrDecoder);
+  });
+  child.stderr.on("end", flushStderr);
+  child.stderr.on("close", flushStderr);
+  return { flushStderr };
 }
 
 export function validateBatchCalls(calls: readonly BatchCallItem[]): boolean {

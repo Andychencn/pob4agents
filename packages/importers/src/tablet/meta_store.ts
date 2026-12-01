@@ -42,6 +42,7 @@ export interface LoadTrade2MetaOptions {
 export function resolveTrade2MetaFixtureDir(
   options: {
     readonly fixtureDir?: string | undefined;
+    readonly execPath?: string | undefined;
     readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
   } = {},
 ): string | null {
@@ -54,6 +55,20 @@ export function resolveTrade2MetaFixtureDir(
   if (envDir.length > 0) {
     const resolved = path.resolve(envDir);
     return fs.existsSync(resolved) ? resolved : null;
+  }
+  const execDir = path.dirname(path.resolve(options.execPath ?? process.execPath));
+  const packagedCandidates = [
+    path.join(execDir, "assets", "ssot", "trade2_meta"),
+    path.resolve(execDir, "..", "assets", "ssot", "trade2_meta"),
+  ];
+  const envAssetsDir = (env.POB2_ASSETS_DIR ?? "").trim();
+  if (envAssetsDir.length > 0) {
+    packagedCandidates.push(path.join(path.resolve(envAssetsDir), "trade2_meta"));
+  }
+  for (const candidate of packagedCandidates) {
+    if (fs.existsSync(path.join(candidate, "intl_stats.json"))) {
+      return candidate;
+    }
   }
   const repoRoot = findUpDir(
     path.join("tools", "data-pipeline", "fixtures", "trade2_meta", "intl_stats.json"),

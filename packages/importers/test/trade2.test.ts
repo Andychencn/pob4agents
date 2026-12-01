@@ -621,5 +621,26 @@ Rune: Soul Core of Tacati
       assert.ok(bundle.intlStatTextById.size > 0);
       assert.ok(bundle.league.length > 0);
     }
+
+    // Packaged SEA assets/ssot/trade2_meta alongside execPath takes precedence over monorepo fixture walk
+    const tmpPack = makeTempDir("pob2-trade2-packaged-");
+    try {
+      const packedMeta = path.join(tmpPack, "assets", "ssot", "trade2_meta");
+      fs.mkdirSync(packedMeta, { recursive: true });
+      fs.writeFileSync(path.join(packedMeta, "intl_stats.json"), '{"result":[]}', "utf8");
+      const resolvedDirect = resolveTrade2MetaFixtureDir({
+        execPath: path.join(tmpPack, "pob2.exe"),
+        env: {},
+      });
+      assert.equal(resolvedDirect, packedMeta);
+
+      const resolvedSibling = resolveTrade2MetaFixtureDir({
+        execPath: path.join(tmpPack, "bin", "pob2.exe"),
+        env: {},
+      });
+      assert.equal(resolvedSibling, packedMeta);
+    } finally {
+      fs.rmSync(tmpPack, { recursive: true, force: true });
+    }
   });
 });
