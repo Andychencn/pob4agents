@@ -1,0 +1,176 @@
+import { compareSemver, parseSemverTuple } from "@pob4agents/core";
+import { isRecord, readString } from "@pob4agents/lua-bridge";
+import {
+  POB2_CHANNEL_JSON_URL,
+  POB2_DOWNLOAD_BASE,
+  POB2_GITCODE_CHANNEL_JSON_URL,
+  POB2_GITCODE_DOWNLOAD_BASE,
+  resolveReleaseSource,
+  rewriteGithubUrl,
+  USER_AGENT,
+} from "./constants.js";
+import { parseSha256Sums, SIG_NAME, SUMS_NAME, verifySums } from "./signature.js";
+
+export interface HttpFetchInit {
+  readonly method?: "GET" | "HEAD" | undefined;
+  readonly headers?: Readonly<Record<string, string>> | undefined;
+  readonly timeoutMs?: number | undefined;
+  readonly redirect?: "follow" | "manual" | undefined;
+}
+
+export interface HttpFetchResponse {
+  readonly status: number;
+  readonly url: string;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly body: Uint8Array;
+}
+
+export type HttpFetcher = (url: string, init?: HttpFetchInit) => Promise<HttpFetchResponse>;
+
+export interface ReleaseFetchOptions {
+  readonly fetcher?: HttpFetcher | undefined;
+  readonly mirror?: string | null | undefined;
+  readonly source?: string | null | undefined;
+  readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
+  readonly timeoutMs?: number | undefined;
+  readonly publicKeys?: readonly string[] | undefined;
+}
+
+export async function defaultHttpFetch(
+  url: string,
+  init: HttpFetchInit = {},
+): Promise<HttpFetchResponse> {
+  const timeoutMs = init.timeoutMs ?? 8_000;
+  const headers: Record<string, string> = {
+    "User-Agent": USER_AGENT,
+    ...(init.headers ?? {}),
+  };
+  const resp = await fetch(url, {
+    method: init.method ?? "GET",
+    headers,
+    redirect: init.redirect ?? "follow",
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const body = new Uint8Array(await resp.arrayBuffer());
+  const outHeaders: Record<string, string> = {};
+  resp.headers.forEach((value, key) => {
+    outHeaders[key.toLowerCase()] = value;
+  });
+  return {
+    status: resp.status,
+    url: resp.url || url,
+    headers: outHeaders,
+    body,
+  };
+}
+
+export function decodeResponseText(resp: HttpFetchResponse): string {
+  return Buffer.from(resp.body).toString("utf8");
+}
+
+export function releasePlatformTag(
+  platform: NodeJS.Platform = process.platform,
+  arch: string = process.arch,
+): string {
+  if (platform === "win32") {
+    return "windows-x64";
+  }
+  const osPart = platform === "darwin" ? "macos" : "linux";
+  const normArch = arch === "arm64" ? "arm64" : "x64";
+  return `${osPart}-${normArch}`;
+}
+
+export function isNewerReleaseVersion(candidate: string, current: string): boolean {
+  if (parseSemverTuple(candidate) === null || parseSemverTuple(current) === null) {
+    return false;
+  }
+  return compareSemver(candidate, current) > 0;
+}
+
+export function channelJsonUrl(
+  options: {
+    readonly source?: string | null | undefined;
+    readonly mirror?: string | null | undefined;
+    readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
+  } = {},
+): string {
+  const effSource = resolveReleaseSource(options.source, options.env);
+  const baseUrl = effSource === "gitcode" ? POB2_GITCODE_CHANNEL_JSON_URL : POB2_CHANNEL_JSON_URL;
+  // GitCode URLs are never rewritten by POB2_GITHUB_MIRROR (only github.com / raw.githubusercontent.com).
+  return rewriteGithubUrl(baseUrl, options.mirror, options.env);
+}
+
+export function assetUrl(
+  tag: string,
+  name: string,
+  options: {
+    readonly source?: string | null | undefined;
+    readonly mirror?: string | null | undefined;
+    readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
+  } = {},
+): string {
+  const effSource = resolveReleaseSource(options.source, options.env);
+  const base = effSource === "gitcode" ? POB2_GITCODE_DOWNLOAD_BASE : POB2_DOWNLOAD_BASE;
+  return rewriteGithubUrl(`${base}/${tag}/${name}`, options.mirror, options.env);
+}
+
+/**
+ * Resolve latest stable `poe2-vX.Y.Z` tag via static `bucket/pob2.json`
+ * (GitHub or GitCode; never `/releases/latest` so PoE1 releases remain isolated).
+ */
+export async function latestReleaseTag(options: ReleaseFetchOptions = {}): Promise<string | null> {
+  const fetcher = options.fetcher ?? defaultHttpFetch;
+  const url = channelJsonUrl({
+    source: options.source,
+    mirror: options.mirror,
+    env: options.env,
+  });
+  try {
+    const resp = await fetcher(url, { timeoutMs: options.timeoutMs ?? 8_000 });
+    if (resp.status !== 200) {
+      return null;
+    }
+    const parsed: unknown = JSON.parse(decodeResponseText(resp));
+    if (!isRecord(parsed)) {
+      return null;
+    }
+    const ver = (readString(parsed, "version") ?? "").trim();
+    if (ver.length === 0 || parseSemverTuple(ver) === null) {
+      return null;
+    }
+    return ver.startsWith("poe2-v") ? ver : `poe2-v${ver.replace(/^v/i, "")}`;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Fetch and Ed25519-verify `SHA256SUMS.txt` + `SHA256SUMS.txt.sig` for `tag`.
+ * Returns null if either download fails or Ed25519 verification fails.
+ */
+export async function fetchSignedSums(
+  tag: string,
+  options: ReleaseFetchOptions = {},
+): Promise<Record<string, string> | null> {
+  const fetcher = options.fetcher ?? defaultHttpFetch;
+  const sumsUrl = assetUrl(tag, SUMS_NAME, options);
+  const sigUrl = assetUrl(tag, SIG_NAME, options);
+  const timeoutMs = options.timeoutMs ?? 8_000;
+
+  try {
+    const [sumsResp, sigResp] = await Promise.all([
+      fetcher(sumsUrl, { timeoutMs }),
+      fetcher(sigUrl, { timeoutMs }),
+    ]);
+    if (sumsResp.status !== 200 || sigResp.status !== 200) {
+      return null;
+    }
+    const sigText = decodeResponseText(sigResp);
+    if (!verifySums(sumsResp.body, sigText, options.publicKeys)) {
+      return null;
+    }
+    return parseSha256Sums(decodeResponseText(sumsResp));
+  } catch {
+    return null;
+  }
+}

@@ -1,0 +1,344 @@
+import os from "node:os";
+import path from "node:path";
+import { EXIT_CODES } from "@pob4agents/core";
+import { isValidEngineDir, POSIX_LUAJIT_COMMIT, POSIX_LUAUTF8_TAG } from "@pob4agents/lua-bridge";
+import { redactProxyUrl, UpdateAppError } from "./errors.js";
+
+export { POSIX_LUAJIT_COMMIT, POSIX_LUAUTF8_TAG };
+
+export const APP_DIR_NAME = "pob24agents" as const;
+export const PACKAGE_VERSION = "0.1.0" as const;
+export const USER_AGENT = `pob24agents/${PACKAGE_VERSION} (+https://github.com/exilemoulei/pob4agents)`;
+
+export const POBTOOLS_LATEST_URL = "https://github.com/Hsiung-Shao/PobTools-zh/releases/latest";
+export const POBTOOLS_DOWNLOAD_BASE =
+  "https://github.com/Hsiung-Shao/PobTools-zh/releases/download";
+export const POB2_MANIFEST_URL =
+  "https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/master/manifest.xml";
+export const POB2_DEFAULT_BRANCH = "master" as const;
+
+export const POB2_CHANNEL_JSON_URL =
+  "https://raw.githubusercontent.com/exilemoulei/pob4agents/main/bucket/pob2.json";
+export const POB2_DOWNLOAD_BASE = "https://github.com/exilemoulei/pob4agents/releases/download";
+export const POB2_GITCODE_CHANNEL_JSON_URL =
+  "https://raw.gitcode.com/exilemoulei/pob4agents/raw/main/bucket/pob2.json";
+export const POB2_GITCODE_DOWNLOAD_BASE =
+  "https://gitcode.com/exilemoulei/pob4agents/releases/download";
+
+export const RELEASE_SOURCES = ["github", "gitcode"] as const;
+export type ReleaseSource = (typeof RELEASE_SOURCES)[number];
+
+export const POSIX_LUAJIT_TARBALL_URL = `https://github.com/LuaJIT/LuaJIT/archive/${POSIX_LUAJIT_COMMIT}.tar.gz`;
+export const POSIX_LUAUTF8_TARBALL_URL = `https://github.com/starwing/luautf8/archive/refs/tags/${POSIX_LUAUTF8_TAG}.tar.gz`;
+export const POSIX_LUAJIT_TARBALL_SHA256 =
+  "5c52d06876d86aa199f9b8cdc65f6f9ac086fdfa8a4489ebf8dc4516e194550b";
+export const POSIX_LUAUTF8_TARBALL_SHA256 =
+  "b76873b4afb09abd00508a66887ae1658492078869f9414c334dea35b5769656";
+
+export const POBTOOLS_APP_ONLY_PREFIXES = [
+  "Data/bridge",
+  "Data/poe2/zh-rCN",
+  "Data/poe2/zh-rTW",
+] as const;
+
+export const POBTOOLS_DATA_ONLY_PREFIXES = [
+  "Data/bridge",
+  "Data/poe2/zh-rCN",
+  "Data/poe2/zh-rTW",
+  "Data/translations_version.json",
+] as const;
+
+export const BOOTSTRAP_PRECHECK_TIMEOUT_MS = 5_000;
+export const UPDATE_STATE_FILENAME = "update_state.json" as const;
+export const POBTOOLS_META_FILENAME = ".pobtools_poe2_version.json" as const;
+
+export const STATE_UP_TO_DATE = "up_to_date" as const;
+export const STATE_UPDATED = "updated" as const;
+export const STATE_DEGRADED_NETWORK = "degraded_network_error" as const;
+export const STATE_DEGRADED_ROLLBACK = "degraded_gate_rollback" as const;
+export const STATE_BOOTSTRAP_MISSING = "bootstrap_missing" as const;
+
+export const OK_STATES: ReadonlySet<string> = new Set([STATE_UP_TO_DATE, STATE_UPDATED]);
+
+export const SEED_POE2_SUBDIRS = ["Classes", "Data", "Modules", "lua", "TreeData"] as const;
+export const SEED_DATA_SUBDIRS = ["bridge", "poe2"] as const;
+
+export const GITHUB_MIRROR_PREFIXES = [
+  "https://github.com/",
+  "https://raw.githubusercontent.com/",
+] as const;
+
+const PROXY_ENV_VARS = [
+  "POB2_PROXY",
+  "HTTPS_PROXY",
+  "https_proxy",
+  "HTTP_PROXY",
+  "http_proxy",
+  "ALL_PROXY",
+  "all_proxy",
+] as const;
+
+const MIRROR_SCHEME_HOST_RE = /^(https?):\/\/([^/?#]+)(.*)$/i;
+const HOST_PORT_RE = /^(\[[0-9a-fA-F:]+\]|[^:\s]+)(?::([^/]*))?$/;
+
+function hasControlOrWhitespace(text: string): boolean {
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code <= 0x20 || code === 0x7f) {
+      return true;
+    }
+  }
+  return /\s/.test(text);
+}
+
+export function resolveProxy(
+  proxy?: string | null | undefined,
+  env: Readonly<NodeJS.ProcessEnv> = process.env,
+): string | null {
+  if (proxy !== undefined && proxy !== null && proxy.trim().length > 0) {
+    return proxy.trim();
+  }
+  for (const key of PROXY_ENV_VARS) {
+    const val = (env[key] ?? "").trim();
+    if (val.length > 0) {
+      return val;
+    }
+  }
+  return null;
+}
+
+export function validateProxyUrl(proxy: string): string {
+  const cleaned = proxy.trim();
+  const safe = redactProxyUrl(cleaned);
+  if (cleaned.length === 0 || hasControlOrWhitespace(cleaned)) {
+    throw new UpdateAppError(
+      "POE2-INVALID-ARGS",
+      `Invalid proxy URL '${safe}': must not be empty or contain whitespace/control characters.`,
+      { exitCode: EXIT_CODES.INVALID_ARGS },
+      "POE2-INVALID-ARGS",
+    );
+  }
+  const schemeMatch = /^(https?|socks5h?):\/\/([^/?#]+)(.*)$/i.exec(cleaned);
+  if (schemeMatch === null) {
+    throw new UpdateAppError(
+      "POE2-INVALID-ARGS",
+      `Invalid proxy URL '${safe}': expected http(s):// or socks5:// scheme with host.`,
+      { exitCode: EXIT_CODES.INVALID_ARGS },
+      "POE2-INVALID-ARGS",
+    );
+  }
+  const authority = schemeMatch[2] ?? "";
+  const atIdx = authority.lastIndexOf("@");
+  const hostPort = atIdx >= 0 ? authority.slice(atIdx + 1) : authority;
+  const hpMatch = HOST_PORT_RE.exec(hostPort);
+  if (hpMatch === null || !hpMatch[1]) {
+    throw new UpdateAppError(
+      "POE2-INVALID-ARGS",
+      `Invalid proxy URL '${safe}': missing host.`,
+      { exitCode: EXIT_CODES.INVALID_ARGS },
+      "POE2-INVALID-ARGS",
+    );
+  }
+  const portStr = hpMatch[2];
+  if (portStr !== undefined) {
+    if (!/^\d+$/.test(portStr)) {
+      throw new UpdateAppError(
+        "POE2-INVALID-ARGS",
+        `Invalid proxy URL '${safe}': invalid port.`,
+        { exitCode: EXIT_CODES.INVALID_ARGS },
+        "POE2-INVALID-ARGS",
+      );
+    }
+    const portNum = Number.parseInt(portStr, 10);
+    if (portNum < 1 || portNum > 65535) {
+      throw new UpdateAppError(
+        "POE2-INVALID-ARGS",
+        `Invalid proxy URL '${safe}': port out of range (1..65535).`,
+        { exitCode: EXIT_CODES.INVALID_ARGS },
+        "POE2-INVALID-ARGS",
+      );
+    }
+  }
+  return cleaned;
+}
+
+export function resolveReleaseSource(
+  source?: string | null | undefined,
+  env: Readonly<NodeJS.ProcessEnv> = process.env,
+): ReleaseSource {
+  const raw = source !== undefined && source !== null ? source : (env.POB2_SOURCE ?? "");
+  const cleaned = raw.trim().toLowerCase();
+  if (cleaned.length === 0) {
+    return "github";
+  }
+  if (cleaned === "github" || cleaned === "gitcode") {
+    return cleaned;
+  }
+  throw new UpdateAppError(
+    "POE2-UPDATE-ERROR",
+    `Invalid release source '${raw.trim()}': expected one of ${RELEASE_SOURCES.join(", ")}.`,
+    { exitCode: EXIT_CODES.INVALID_ARGS },
+  );
+}
+
+/**
+ * Resolve & validate `POB2_GITHUB_MIRROR` safely without bare `new URL()` crashes on malformed
+ * ports (`:notaport`, `:99999`), redacting any embedded credentials in error messages.
+ */
+export function resolveMirror(
+  mirror?: string | null | undefined,
+  env: Readonly<NodeJS.ProcessEnv> = process.env,
+): string | null {
+  const raw = mirror !== undefined && mirror !== null ? mirror : (env.POB2_GITHUB_MIRROR ?? "");
+  const cleaned = raw.trim();
+  if (cleaned.length === 0) {
+    return null;
+  }
+  const safe = redactProxyUrl(cleaned);
+  if (hasControlOrWhitespace(cleaned)) {
+    throw new UpdateAppError(
+      "POE2-UPDATE-ERROR",
+      `Invalid GitHub mirror prefix '${safe}': must not contain whitespace or control characters.`,
+      { exitCode: EXIT_CODES.INVALID_ARGS },
+    );
+  }
+  const m = MIRROR_SCHEME_HOST_RE.exec(cleaned);
+  if (m === null) {
+    throw new UpdateAppError(
+      "POE2-UPDATE-ERROR",
+      `Invalid GitHub mirror prefix '${safe}': expected http(s)://host[/path].`,
+      { exitCode: EXIT_CODES.INVALID_ARGS },
+    );
+  }
+  const authority = m[2] ?? "";
+  const rest = m[3] ?? "";
+  if (rest.includes("?") || rest.includes("#")) {
+    throw new UpdateAppError(
+      "POE2-UPDATE-ERROR",
+      `Invalid GitHub mirror prefix '${safe}': query strings and fragments are not allowed.`,
+      { exitCode: EXIT_CODES.INVALID_ARGS },
+    );
+  }
+  const atIdx = authority.lastIndexOf("@");
+  const hostPort = atIdx >= 0 ? authority.slice(atIdx + 1) : authority;
+  const hpMatch = HOST_PORT_RE.exec(hostPort);
+  if (hpMatch === null || !hpMatch[1]) {
+    throw new UpdateAppError(
+      "POE2-UPDATE-ERROR",
+      `Invalid GitHub mirror prefix '${safe}': expected http(s)://host[/path].`,
+      { exitCode: EXIT_CODES.INVALID_ARGS },
+    );
+  }
+  const portStr = hpMatch[2];
+  if (portStr !== undefined) {
+    if (!/^\d+$/.test(portStr)) {
+      throw new UpdateAppError(
+        "POE2-UPDATE-ERROR",
+        `Invalid GitHub mirror prefix '${safe}': invalid port.`,
+        { exitCode: EXIT_CODES.INVALID_ARGS },
+      );
+    }
+    const portNum = Number.parseInt(portStr, 10);
+    if (portNum < 1 || portNum > 65535) {
+      throw new UpdateAppError(
+        "POE2-UPDATE-ERROR",
+        `Invalid GitHub mirror prefix '${safe}': invalid port.`,
+        { exitCode: EXIT_CODES.INVALID_ARGS },
+      );
+    }
+  }
+  return cleaned.replace(/\/+$/, "");
+}
+
+export function rewriteGithubUrl(
+  url: string,
+  mirror?: string | null | undefined,
+  env: Readonly<NodeJS.ProcessEnv> = process.env,
+): string {
+  const effMirror = resolveMirror(mirror, env);
+  if (effMirror === null) {
+    return url;
+  }
+  const isGithub = GITHUB_MIRROR_PREFIXES.some((prefix) => url.startsWith(prefix));
+  if (!isGithub) {
+    return url;
+  }
+  return `${effMirror}/${url}`;
+}
+
+export function resolveRuntimeDir(
+  runtimeDir?: string | null | undefined,
+  options: {
+    readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
+    readonly platform?: NodeJS.Platform | undefined;
+    readonly homeDir?: string | undefined;
+  } = {},
+): string {
+  if (runtimeDir !== undefined && runtimeDir !== null && runtimeDir.trim().length > 0) {
+    return path.resolve(runtimeDir.trim());
+  }
+  const env = options.env ?? process.env;
+  const envRt = (env.POB2_RUNTIME_DIR ?? "").trim();
+  if (envRt.length > 0) {
+    return path.resolve(envRt);
+  }
+  const envHome = (env.POB2_HOME ?? "").trim();
+  if (envHome.length > 0) {
+    return path.join(path.resolve(envHome), ".runtime");
+  }
+  const plat = options.platform ?? process.platform;
+  const home = options.homeDir ?? os.homedir();
+  if (plat === "win32") {
+    const localAppData = (env.LOCALAPPDATA ?? "").trim();
+    if (localAppData.length > 0) {
+      return path.join(localAppData, APP_DIR_NAME);
+    }
+    return path.join(home, `.${APP_DIR_NAME}`);
+  }
+  const xdgData = (env.XDG_DATA_HOME ?? "").trim();
+  if (xdgData.length > 0) {
+    return path.join(xdgData, APP_DIR_NAME);
+  }
+  return path.join(home, ".local", "share", APP_DIR_NAME);
+}
+
+export function resolveCacheDir(
+  runtimeDir?: string | null | undefined,
+  env: Readonly<NodeJS.ProcessEnv> = process.env,
+): string {
+  const envCache = (env.POB2_CACHE_DIR ?? "").trim();
+  if (envCache.length > 0) {
+    return path.resolve(envCache);
+  }
+  return path.join(resolveRuntimeDir(runtimeDir, { env }), "cache");
+}
+
+export function resolveEngineRoot(
+  runtimeDir?: string | null | undefined,
+  options: {
+    readonly legacyDir?: string | null | undefined;
+    readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
+    readonly platform?: NodeJS.Platform | undefined;
+  } = {},
+): string {
+  const env = options.env ?? process.env;
+  const envOverride = (env.POB2_ENGINE_DIR ?? "").trim() || (env.POB2_ROOT ?? "").trim();
+  if (envOverride.length > 0) {
+    return path.resolve(envOverride);
+  }
+  const managed = path.join(
+    resolveRuntimeDir(runtimeDir, { env, platform: options.platform }),
+    "engine",
+  );
+  if (isValidEngineDir(managed, { env, platform: options.platform })) {
+    return managed;
+  }
+  const legacyRaw = options.legacyDir?.trim() || (env.POB2_LEGACY_DIR ?? "").trim();
+  if (legacyRaw.length > 0) {
+    const legacy = path.resolve(legacyRaw);
+    if (isValidEngineDir(legacy, { env, platform: options.platform })) {
+      return legacy;
+    }
+  }
+  return managed;
+}
