@@ -91,6 +91,10 @@ def test_error_contract_and_formatters_untouched() -> None:
     assert restored.to_dict() == payload
     assert "[POE1-CROSS-GAME-BLOCK]" in exc.format_human()
 
+    # Normal PoE1 JSON outputs must NOT be stamped with "game"
+    normal = json.loads(to_json_str({"ok": True, "dps": 12345}))
+    assert "game" not in normal
+
 
 @pytest.mark.parametrize(
     ("lang", "phrase"),
@@ -113,10 +117,6 @@ def test_no_pob_message_tells_the_agent_to_run_pob2_or_set_its_env() -> None:
         if bad.search(line)
     ]
     assert not hits, hits
-
-    # Normal PoE1 JSON outputs must NOT be stamped with "game"
-    normal = json.loads(to_json_str({"ok": True, "dps": 12345}))
-    assert "game" not in normal
 
 
 # ---------------------------------------------------------------------------
