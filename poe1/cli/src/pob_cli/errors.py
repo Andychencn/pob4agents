@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Errors shared by the CLI, guardrails, and daemon request handlers."""
 
 from __future__ import annotations

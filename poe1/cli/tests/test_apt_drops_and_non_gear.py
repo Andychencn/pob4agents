@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline unit tests for APT item drops, non-gear bilingual dictionary, and Chinese `pob price` resolution."""
 
 from __future__ import annotations

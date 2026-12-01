@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Click CLI entry point for `pob` (lazy-loaded for fast cold startup)."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Comprehensive unit tests for pob_cli.trade_item (PoE1 3.30 trade/PoB item model & Harvest rules)."""
 
 from __future__ import annotations

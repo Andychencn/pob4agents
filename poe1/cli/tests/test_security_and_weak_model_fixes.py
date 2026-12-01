@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit tests for secret redaction, official profile URL parsing, batch_ops aliases, and tar fallback."""
 
 from __future__ import annotations

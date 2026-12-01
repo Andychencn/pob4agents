@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """PoB's Vestigial unique implicits: the mods, their donor uniques and the item type each may go on."""
 
 from __future__ import annotations

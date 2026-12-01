@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tier 1 (Crafting Bench Recraft) and Tier 2 (Harvest Resistance Swap) candidate enumerators (L2)."""
 
 from __future__ import annotations

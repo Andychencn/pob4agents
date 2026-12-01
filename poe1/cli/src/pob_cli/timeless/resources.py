@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Cross-platform memory guardrail and adaptive worker-budget resolver for timeless searches."""
 
 from __future__ import annotations

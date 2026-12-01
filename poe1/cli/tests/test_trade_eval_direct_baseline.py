@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Trade candidates measured by `direct_calc` are compared with a baseline from the same pass."""
 
 from __future__ import annotations

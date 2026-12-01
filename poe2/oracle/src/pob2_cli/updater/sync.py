@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Incremental PoB2 (dev) + PobTools-zh updater with offline degradation and atomic gate rollback."""
 
 from __future__ import annotations

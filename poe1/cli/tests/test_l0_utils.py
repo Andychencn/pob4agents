@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit tests for L0 shared utility modules (`os_util`, `compat`, `json_io`) and their re-exports."""
 
 from __future__ import annotations

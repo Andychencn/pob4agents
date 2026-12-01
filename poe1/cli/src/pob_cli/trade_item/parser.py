@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Item text builder, tier extraction, and PoB clipboard text parser."""
 
 from __future__ import annotations

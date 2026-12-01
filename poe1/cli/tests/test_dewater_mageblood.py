@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit tests for slot-exact Mageblood Magic Utility Flask dewatering filter."""
 
 from __future__ import annotations

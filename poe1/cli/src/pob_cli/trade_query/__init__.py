@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """PoE1 trade stat catalog loader, bilingual/slot-aware stat resolver, and query builder."""
 
 from __future__ import annotations

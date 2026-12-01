@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import type { RebalanceStatKey, StatSnapshot } from "./types.js";
 
 const POS_PATTERNS: ReadonlyArray<readonly [RegExp, readonly RebalanceStatKey[]]> = [

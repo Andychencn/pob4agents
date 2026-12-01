@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- Single-pass direct calc (C1/C3): one CALCULATOR-mode pass whose stats, warnings and points
 -- match what get_stats / get_sidebar / get_build_info report after a full MAIN-mode rebuild.
 local t_insert, m_huge, m_ceil = table.insert, math.huge, math.ceil

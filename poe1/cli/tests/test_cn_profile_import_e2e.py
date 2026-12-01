@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline & real-engine tests for CN profile import: clusters, jump jewels, Runegrafts, -60% res, and reconciliation."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { AppError, EXIT_CODES } from "./errors.js";
 
 const LEN_BASE = new Uint16Array([

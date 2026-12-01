@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Runtime directory, engine root, cache directory, and platform command resolution."""
 
 from __future__ import annotations

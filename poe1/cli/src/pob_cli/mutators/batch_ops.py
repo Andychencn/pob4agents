@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Composite batch op handlers and dispatcher (`_execute_batch_ops`)."""
 
 from __future__ import annotations

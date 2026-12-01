@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /**
  * #17 `craft sweetspot` — Pure offline legal-low-ilvl pool locking solver.
  * Computes the optimal legal `ilvl` window `[optimalMinIlvl, optimalMaxIlvl]` that unlocks

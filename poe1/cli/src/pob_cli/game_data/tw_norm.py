@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Text folding, Traditional Chinese normalization, and legacy Awakened gem helpers."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Markdown formatters for local game data queries (`pob data <gem|unique|mod|base|translate>`)."""
 
 from __future__ import annotations

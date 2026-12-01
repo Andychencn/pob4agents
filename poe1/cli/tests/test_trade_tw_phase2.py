@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for P1 Phase 2: `zh-TW -> EN` reverse item translation into PoB `trade eval` & TW pricing."""
 
 from __future__ import annotations

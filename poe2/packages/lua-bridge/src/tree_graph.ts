@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import fs from "node:fs";
 import { extractLuaTableBody } from "./lua_table_parser.js";
 import { findTreeLua, parseClassSpecsFromLua } from "./tree_runtime.js";

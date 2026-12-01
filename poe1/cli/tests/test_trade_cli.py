@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """CLI integration tests for `pob trade` and `pob bench` (fully offline, mocked network & daemon)."""
 
 from __future__ import annotations

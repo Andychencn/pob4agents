@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { AppError, EXIT_CODES } from "./errors.js";
 
 export const RELEASES_URL = "https://github.com/exilemoulei/pob4agents/releases";

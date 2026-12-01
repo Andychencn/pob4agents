@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """PoB Lua gem and skill data parsers (Gems.lua + Data/Skills/*.lua)."""
 
 from __future__ import annotations

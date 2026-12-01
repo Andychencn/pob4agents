@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-only
 -- Trade kernel RPC for headless PoB2:
 --   trade_generate_query: drive PoB2's TradeQueryGenerator coroutine synchronously and return
 --   the weighted-sum trade2 query it builds for one equipped slot (no network, no build mutation).

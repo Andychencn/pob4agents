@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for poe.ninja importers, expanded economy/meta queries, and PoEDB client."""
 
 from __future__ import annotations

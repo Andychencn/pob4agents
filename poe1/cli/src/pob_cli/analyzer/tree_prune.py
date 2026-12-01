@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Passive tree branch pruning analyzer (`pob tree prune`) using Tarjan graph + batch CoW `eval_node_paths`."""
 
 from __future__ import annotations

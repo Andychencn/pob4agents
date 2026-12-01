@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Markdown formatter for `pob interactions` (ModParser interactions, flag mismatches, and red mods)."""
 
 from __future__ import annotations

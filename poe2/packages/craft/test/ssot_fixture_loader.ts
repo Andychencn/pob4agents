@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /**
  * Shared SSOT fixture loader for `@pob4agents/craft` unit & parity tests.
  * Reads real `oracle/src/pob2_cli/data/*.json[.gz]` and

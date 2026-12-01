@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Remote metadata fetching and safe asset staging for PathOfBuilding-PoE2 (dev) and PobTools-zh."""
 
 from __future__ import annotations

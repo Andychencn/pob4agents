@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Curated Chinese PoE1 stat aliases and bilingual stat query translation."""
 
 from __future__ import annotations

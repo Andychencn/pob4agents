@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """`pob matrix` takes `--no-auto-keep` like `audit`, `compare` and `diagnose`, so their Pinnacle numbers can agree."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Passive-tree and cluster sub-socket (`nodeId >= 65536`) transplant helpers for `comparator.borrow`."""
 
 from __future__ import annotations

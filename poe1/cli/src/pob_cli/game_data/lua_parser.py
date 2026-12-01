@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Single-pass Lua lexer and recursive-descent parser for PoB data tables."""
 
 from __future__ import annotations

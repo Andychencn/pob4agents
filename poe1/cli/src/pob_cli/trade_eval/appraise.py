@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """3-tier deterministic PoE1 build valuation (`item 55`: Tier A ninja, Tier B live P25, Tier C rares)."""
 
 from __future__ import annotations

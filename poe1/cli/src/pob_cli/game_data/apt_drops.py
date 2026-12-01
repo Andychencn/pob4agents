@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline boss/invitation/fragment/map drop lookup backed by trimmed APT `item-drop.json`."""
 
 from __future__ import annotations

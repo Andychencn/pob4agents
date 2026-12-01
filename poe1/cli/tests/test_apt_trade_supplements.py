@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline unit tests for APT trade stat polarity (`better`), Chinese stat supplements, and size caps."""
 
 from __future__ import annotations

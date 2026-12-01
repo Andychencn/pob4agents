@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /**
  * Deterministic stochastic state transition sampler for `ModPoolEngine`.
  * Pure isomorphic module (0 node:* imports).

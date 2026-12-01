@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """PoB2 manifest.xml parsing, slim-engine filtering, SHA1 verification, and diffing."""
 
 from __future__ import annotations

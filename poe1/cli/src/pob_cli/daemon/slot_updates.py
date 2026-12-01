@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Engine update check, atomic hot-reload, and slot status snapshot helpers for `DaemonManager`."""
 
 from __future__ import annotations

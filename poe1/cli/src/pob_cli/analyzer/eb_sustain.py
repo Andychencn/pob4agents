@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Eldritch Battery detection, Replica Sorrow of the Divine flask awareness, and Mana/ES sustain audit."""
 
 from __future__ import annotations

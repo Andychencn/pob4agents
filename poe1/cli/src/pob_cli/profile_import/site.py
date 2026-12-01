@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """International official PoE1 profile URL parsing, character listing, disambiguation, and import (L1)."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Table D PoE2-only reverse trap rules, timeless jewels, and PoE2 classes/ascendancies."""
 
 from __future__ import annotations

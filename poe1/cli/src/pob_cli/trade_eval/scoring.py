@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Candidate modifier scoring, numeric safety helpers, and evaluation data models."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 export const TRADE2_REALMS = ["intl", "tw", "cn"] as const;
 export type Trade2Realm = (typeof TRADE2_REALMS)[number];
 

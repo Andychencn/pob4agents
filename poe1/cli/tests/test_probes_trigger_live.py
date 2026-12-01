@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Real-engine check: agent_probe_build's trigger rate cap equals PoB's own TriggerRateCap."""
 
 from __future__ import annotations

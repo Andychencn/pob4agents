@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- Preserve and apply per-gem calculation state (skillPart, skillStageCount, minion/statSet flags)
 -- and socket-group active-skill selection across group/gem mutations.
 local host = require("pob_host")

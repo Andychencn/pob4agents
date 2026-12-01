@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Build inspection, offence/defence summary, 4-part inflation audit, and calcs breakdown."""
 
 from __future__ import annotations

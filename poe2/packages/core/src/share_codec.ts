@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { AppError, EXIT_CODES } from "./errors.js";
 import { deflateZlib } from "./zlib_deflate.js";
 import { inflateGzip, inflateRaw, inflateZlib } from "./zlib_inflate.js";

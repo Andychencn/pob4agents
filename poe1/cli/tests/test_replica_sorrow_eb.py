@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for Replica Sorrow of the Divine (Eldritch Battery flask) dewater notes and Mana sustain audit."""
 
 from __future__ import annotations

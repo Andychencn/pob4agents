@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """`pob trade plan`: budget-limited upgrade plan across slots from saved `pob trade search --json` results."""
 
 from __future__ import annotations

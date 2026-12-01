@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline tests for L0 NO_SECRET_ENV_DUMP file guard, CLI wiring, Tencent tables, and `data translate`."""
 
 from __future__ import annotations

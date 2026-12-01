@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Build digests: one pipelined stats/sidebar/info/header capture, direct-calc digests, and diffs."""
 
 from __future__ import annotations

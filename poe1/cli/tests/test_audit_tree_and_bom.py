@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit tests for conquered 0-stat passives, socket-radius bounds, mismatch hints, tree waste audit, and BOM-free JSON."""
 
 from __future__ import annotations

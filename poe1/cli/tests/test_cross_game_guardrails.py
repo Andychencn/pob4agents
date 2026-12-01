@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Reverse PoE2 -> PoE1 cross-game anti-hallucination guardrail tests (<0.5s, daemon-free)."""
 
 from __future__ import annotations

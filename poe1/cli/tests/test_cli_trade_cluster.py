@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """CLI tests for `pob trade cluster` 8p2s Front-2 Back-1 Large Cluster Jewel solver."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Traditional Chinese (`zh-rTW`) -> English reverse item text translation for `pathofexile.tw` eval."""
 
 from __future__ import annotations

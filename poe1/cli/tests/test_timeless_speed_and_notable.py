@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit and real-engine tests for P0 timeless parallelism/memory guardrail and P1 pure-LUT notable screening."""
 
 from __future__ import annotations

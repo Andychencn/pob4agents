@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import type { RuneInstillCatalog } from "../rune/catalog.js";
 import type { PriceLookup } from "../rune/pricing.js";
 import { roundDecimals } from "../shared/guards.js";

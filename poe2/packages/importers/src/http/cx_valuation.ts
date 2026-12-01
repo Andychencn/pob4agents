@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { isRecord, readOptionalNumber, readOptionalString, roundTo } from "../shared/guards.js";
 import {
   ANCHOR_META_CHAOS,

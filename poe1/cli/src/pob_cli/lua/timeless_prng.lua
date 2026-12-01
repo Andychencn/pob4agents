@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- Pure LuaJIT TinyMT32 + Abyss Walk Timeless Jewel Engine with timeless_mmap fallback.
 -- Hooks data.readLUT & data.readAbyssJewelLUT using compact timeless_meta_3_30.lua.gz (~3.7 KiB).
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for 3.30 Wickerman Viscera slot resolution, node:<nodeId> sockets, and compare diffs."""
 
 from __future__ import annotations

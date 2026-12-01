@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import type { CraftPlan, ItemInspectionReport, SweetspotReport } from "@pob4agents/craft";
 
 export function serializeInspectionReport(rep: ItemInspectionReport): Record<string, unknown> {

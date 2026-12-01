@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import type { ResistancePolicy, StatSnapshot } from "../rebalance/types.js";
 
 export type PassiveNodeKind =

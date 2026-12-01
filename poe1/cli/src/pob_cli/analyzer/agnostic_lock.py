@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Detect the `The Agnostic` ES=0 lock that Cast when Stunned / Valyrium / Bloodnotch loops depend on.
 
 Pure functions over `list_items` / `list_skills` payloads, shared by the tree mutators

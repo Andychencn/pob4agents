@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Read-only build inspectors for ConfigTab, equipped items, and skill groups."""
 
 from __future__ import annotations

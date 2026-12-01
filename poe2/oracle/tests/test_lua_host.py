@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Tests for PoB2 Slim LuaJIT host, POSIX pin, manifest parser, #2529/#2582 shields, and live read-only engine."""
 
 from __future__ import annotations

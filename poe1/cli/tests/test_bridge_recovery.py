@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """BridgeWorker crash and timeout recovery: one bounded owner, no nested boots, bad codes put aside."""
 
 from __future__ import annotations

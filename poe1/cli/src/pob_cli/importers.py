@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Multi-source build importers (XML, Base64 share code, 8 share URLs, poe.ninja character URLs)."""
 
 from __future__ import annotations

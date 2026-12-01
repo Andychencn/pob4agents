@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Support gem conflict filtering, trigger CDR caveats, and dynamic Sadism math."""
 
 from __future__ import annotations

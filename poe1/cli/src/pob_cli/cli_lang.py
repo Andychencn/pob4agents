@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Display language (`zh-CN`/`zh-TW`/`en`) and trade realm (`global`/`tw`) Click command (`pob lang`)."""
 
 from __future__ import annotations

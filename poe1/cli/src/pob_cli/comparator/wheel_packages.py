@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Pure-graph (<5ms) passive wheel package aggregation & Mastery Uniqueness Invariant."""
 
 from __future__ import annotations

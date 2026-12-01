@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Strict parsers for JSON mutation arguments (batch steps and daemon RPC params) (L2).
 
 Each raises `ValueError` (exit 1) on a wrong type instead of coercing it: `bool("false")` is True,

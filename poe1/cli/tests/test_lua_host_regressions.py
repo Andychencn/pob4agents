@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Real-engine regressions for the native Lua host's own RPCs (lua/*.lua beside headless_runner).
 
 Each test drives the shipped example build through a real engine and skips without one.

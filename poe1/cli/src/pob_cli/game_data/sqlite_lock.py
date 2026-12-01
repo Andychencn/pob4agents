@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """SQLite schema DDL, index validation, and atomic cross-process build lockfile."""
 
 from __future__ import annotations

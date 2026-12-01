@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /**
  * Workload S1 (`WORKLOAD_SPEC.md#s1-craft-mdp`) Bellman Policy Iteration + xorshift64* Replay.
  * Matches verified golden reference values (`wand_3t`, `wand_4t`, `ring_5t`) bit-for-bit.

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Per-item PoB water attribution and full static + de-watered Pinnacle build audit."""
 
 from __future__ import annotations

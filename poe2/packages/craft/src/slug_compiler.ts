@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /**
  * Pure isomorphic per-slug ModsView compiler and pattern normalization helpers.
  * Zero `node:*` imports.

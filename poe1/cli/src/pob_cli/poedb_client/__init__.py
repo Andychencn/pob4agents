@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Structured PoEDB (poedb.tw) client with 24h CN/US autocomplete index & 12h page/mod-pool cache."""
 
 from __future__ import annotations

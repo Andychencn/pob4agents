@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Markdown formatters for `pob tree diff` and multi-stage `pob load` Progression Stages."""
 
 from __future__ import annotations

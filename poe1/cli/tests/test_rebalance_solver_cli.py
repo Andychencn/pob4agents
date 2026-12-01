@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline & real-engine tests for Layer 4: `pob rebalance` CoW-verified solver, ranking, Tier 5 trade fallback, and CLI."""
 
 from __future__ import annotations

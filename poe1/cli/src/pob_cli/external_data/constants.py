@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Constants and category mappings for poe.ninja economy and wiki queries."""
 
 from __future__ import annotations

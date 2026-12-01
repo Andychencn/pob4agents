@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Click CLI entry point for ``pob2`` (lazy-loaded with optional extension mounting)."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit tests for pob_cli.trade_eval (scoring, inf/NaN-safe PoB eval, batch RPC, reporting)."""
 
 from __future__ import annotations

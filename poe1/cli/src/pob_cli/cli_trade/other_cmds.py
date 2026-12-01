@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """`pob trade stats`, `pob trade convert`, `pob bench list`, and `pob bench suggest` commands."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Gem candidate resolution, spec normalization, and Vaal skill default flags."""
 
 from __future__ import annotations

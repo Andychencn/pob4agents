@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The ablation run: toggle each mod line off inside a rolled-back transaction and collect its delta."""
 
 from __future__ import annotations

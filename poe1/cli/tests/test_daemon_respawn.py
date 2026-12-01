@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """call_daemon must never resend an action or start a second daemon while the first one is alive."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Strict argument types for batch steps and mutation RPCs: wrong types exit 1, never coerce."""
 
 from __future__ import annotations

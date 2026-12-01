@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Slot persistence and rollback robustness: save failures, exception-path verify, stale flag, daemon.json mode."""
 
 from __future__ import annotations

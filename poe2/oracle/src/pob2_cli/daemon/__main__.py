@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Allow launching the PoE2 daemon via ``python -m pob2_cli.daemon``."""
 
 from __future__ import annotations

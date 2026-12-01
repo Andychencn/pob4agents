@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Passive tree conquered 0-stat dead-end and redundant cycle node audit (`Price of Glory`)."""
 
 from __future__ import annotations

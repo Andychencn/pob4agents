@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- Cross-platform (Windows / macOS / Linux) headless runner for Path of Building + PobTools bridge.lua.
 -- Usage: luajit headless_runner.lua <game_dir> <bridge_lua_path> (or via `pob _lua-host` on Windows)
 local ffi, bit = require("ffi"), require("bit")

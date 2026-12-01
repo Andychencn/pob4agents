@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 const URL_USERINFO_SECRET_RE = /:\/\/[^/@\s]+@/g;
 const POESESSID_RE = /\b(POESESSID)=([A-Za-z0-9]+)/gi;
 const OTHER_COOKIE_SECRET_RE =

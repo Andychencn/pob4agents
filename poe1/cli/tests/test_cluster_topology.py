@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit & real-engine tests for PoE1 8p2s Large Cluster Jewel Front-2 Back-1 topology solver."""
 
 from __future__ import annotations

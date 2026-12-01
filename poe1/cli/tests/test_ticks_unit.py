@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Breakpoint-boundary unit tests for `pob_cli.ticks` (0.033s server-tick cooldown math, daemon-free)."""
 
 from __future__ import annotations

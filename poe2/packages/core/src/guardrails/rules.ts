@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import type { HallucinationWarning } from "@pob4agents/schema";
 import { CrossGameError, LegacyPatchError } from "../errors.js";
 import {

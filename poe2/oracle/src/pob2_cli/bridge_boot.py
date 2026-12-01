@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Boot-time child environment setup and bounded build restore for PoB2 ``BridgeWorker``."""
 
 from __future__ import annotations

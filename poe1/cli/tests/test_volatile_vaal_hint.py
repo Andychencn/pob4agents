@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for zero-noise PoE1 3.30 Volatile Vaal Orb diagnostic opportunity hints."""
 
 from __future__ import annotations

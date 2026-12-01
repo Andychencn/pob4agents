@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Markdown renderer for poe.ninja price search results (L2)."""
 
 from __future__ import annotations

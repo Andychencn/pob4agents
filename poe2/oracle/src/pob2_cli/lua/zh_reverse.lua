@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-only
 -- PoE2 Chinese item text -> English item text reverse translator for PoB2 Item:ParseRaw.
 local H = require("pob_host")
 local zj = require("zh_json")

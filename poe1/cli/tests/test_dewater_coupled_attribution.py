@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit tests for extracted `dewater_attribution` and atomic coupled ailment attribution."""
 
 from __future__ import annotations

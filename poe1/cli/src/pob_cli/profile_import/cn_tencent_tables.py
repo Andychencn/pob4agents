@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Static Tencent CN cluster enchant tables and re-exported entity aliases (L1)."""
 
 from __future__ import annotations

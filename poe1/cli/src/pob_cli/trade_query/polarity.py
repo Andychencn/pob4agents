@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Trade stat polarity inversion (`reduced`/`less` and Chinese negative forms -> canonical `increased`/`more`)."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline tests for Chinese Replica (`仿品` / `赝品` / `贗品`) unique search, translation, and grounding."""
 
 from __future__ import annotations

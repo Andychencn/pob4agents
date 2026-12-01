@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Boot-time build restore for `BridgeWorker`: one bounded attempt, and a code that fails is put aside.
 
 Every call here goes through `_raw_call_unlocked(..., recover=False)`: a restore that hangs or

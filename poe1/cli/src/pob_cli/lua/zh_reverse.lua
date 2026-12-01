@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- Item text copied from the Chinese game client -> English item text for PoB's parser.
 -- Installs _G.PobToolsReverseText, which bridge.lua's normalize_item_text calls for add_item,
 -- parse_item_text, item_tooltip and item_edit_begin. pob-zh.exe used to provide it natively;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { AppError, EXIT_CODES, GAME_ID, parseCsvTokens } from "@pob4agents/core";
 import { normalizeSlotName } from "@pob4agents/lua-bridge";
 import {

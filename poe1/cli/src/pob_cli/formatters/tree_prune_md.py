@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Markdown formatters for `pob tree prune` and threshold gap probes."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-only
 -- Fast flat string-map JSON reader for PobTools PoE2 zh dictionaries ({"entries": {...}, "templates": {...}}).
 local bit = require("bit")
 

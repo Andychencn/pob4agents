@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Two-pass Pinnacle dewater physical engine: Pass 1 constants/clamps + Pass 2 clean-base clamp/verify (L2)."""
 
 from __future__ import annotations

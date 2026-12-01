@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit tests for Layer 3: 3.30 Pact skills, Overloaded Intensity ramp, and negative-water checks."""
 
 from __future__ import annotations

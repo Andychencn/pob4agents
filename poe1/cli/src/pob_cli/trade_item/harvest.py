@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """PoE1 3.30 single-element Harvest conversion rules and template matching."""
 
 from __future__ import annotations

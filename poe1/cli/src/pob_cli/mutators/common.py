@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Shared helpers, gem level validation, Agnostic CWS guard, and per-batch tab cache."""
 
 from __future__ import annotations

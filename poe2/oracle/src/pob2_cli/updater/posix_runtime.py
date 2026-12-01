@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """POSIX (macOS/Linux) pinned LuaJIT 2460b3f + luautf8 0.1.6 runtime management.
 
 Stock system ``luajit`` is strictly rejected because Path of Building (PoE2) 0.5.5+

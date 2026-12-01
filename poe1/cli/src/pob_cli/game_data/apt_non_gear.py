@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline bilingual non-gear dictionary (divination cards, currencies, fragments, maps) from APT."""
 
 from __future__ import annotations

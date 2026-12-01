@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit and regression tests for v0.10.1 Layer 2 wild-build diagnose accuracy & CLI hook removal."""
 
 from __future__ import annotations

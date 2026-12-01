@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """AST architecture, file/function budget, layer-DAG, blocked-RPC, and spec-sync linter for `pob_cli`."""
 
 from __future__ import annotations

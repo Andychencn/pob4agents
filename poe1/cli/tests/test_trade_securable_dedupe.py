@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline tests for Layer 1: `--securable`, buyout/gold-fee tagging, price-floor divergence, and seller dedupe."""
 
 from __future__ import annotations

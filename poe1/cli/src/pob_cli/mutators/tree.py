@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Passive tree allocation/deallocation with R12 check and cascade deallocation guard."""
 
 from __future__ import annotations

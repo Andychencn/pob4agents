@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Local version detection, persisted update state, alerts, and engine gate probe."""
 
 from __future__ import annotations

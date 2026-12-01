@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Skill-group and gem batch operation handlers for `mutators.batch_ops`."""
 
 from __future__ import annotations

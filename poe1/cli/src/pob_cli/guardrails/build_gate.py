@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Gates 1-3: Build XML, bidirectional URL, and engine root cross-game isolation."""
 
 from __future__ import annotations

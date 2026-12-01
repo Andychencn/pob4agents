@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import dns from "node:dns/promises";
 import net from "node:net";
 import { AppError, EXIT_CODES, MAX_SHARE_XML_BYTES, redactSecrets } from "@pob4agents/core";

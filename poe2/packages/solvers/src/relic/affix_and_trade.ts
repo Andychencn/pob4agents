@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { encodeTrade2SearchUrl, makeSecurableStatus, type Realm } from "../shared/guards.js";
 import {
   RELIC_R10_DISCLOSURE,

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for P1 Phase 1: `pathofexile.tw` realm config, manual `zh-TW` prompt, TW names & leagues."""
 
 from __future__ import annotations

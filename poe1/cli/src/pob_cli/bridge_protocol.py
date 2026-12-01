@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Headless PoB bridge protocol constants, blocklist (R1/R3/R4/R7/R11), and transport/state helpers."""
 
 from __future__ import annotations

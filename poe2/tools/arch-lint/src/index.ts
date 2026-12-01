@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 export { runCli } from "./cli.js";
 export { checkCodeFileAst } from "./rules_ast.js";
 export { checkNoLocalPaths, scanWorkspaceTrees, verifySeaSkillBundling } from "./rules_fs.js";

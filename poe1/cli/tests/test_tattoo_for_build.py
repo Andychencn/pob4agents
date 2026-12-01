@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline & real-engine tests for `analyzer/tattoo_slots.py`, `tree_tattoo_slots`, stale-daemon upgrade, and `--for-build`."""
 
 from __future__ import annotations

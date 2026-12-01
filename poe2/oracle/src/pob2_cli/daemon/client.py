@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Loopback HTTP client helpers, auto-start locking, stop_daemon, and CLI entrypoint for PoB2 daemon."""
 
 from __future__ import annotations

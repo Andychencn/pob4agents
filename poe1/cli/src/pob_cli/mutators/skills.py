@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Skill group and gem mutation operations (`add_skill_group`, `replace_skill_group`, `modify_skill`, etc.)."""
 
 from __future__ import annotations

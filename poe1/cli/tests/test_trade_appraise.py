@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for Layer 4: 3-tier build valuation (`pob trade appraise` and `shopping-list --live`)."""
 
 from __future__ import annotations

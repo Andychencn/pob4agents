@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- Read-only PoB mechanics interactions probe (`scan_unsupported_mods`, `inspect_mod_interactions`).
 -- All PoB internal lookups are wrapped in pcall for 2.67.2+ dual-engine compatibility.
 local bit = require("bit")

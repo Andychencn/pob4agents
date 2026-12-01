@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Per-engine exclusive file lock and interrupted-swap recovery for PoB2 updates."""
 
 from __future__ import annotations

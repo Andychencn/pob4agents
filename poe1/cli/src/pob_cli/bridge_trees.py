@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Stage the `TreeData/<ver>/` files an RPC needs before the engine sees it.
 
 The slim engine keeps only the newest trees. Every RPC that makes PoB load a tree version comes

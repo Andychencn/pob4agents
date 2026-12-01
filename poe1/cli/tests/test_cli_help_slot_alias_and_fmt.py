@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline checks: `help --brief` filtering, the `--slot` build-slot alias guard, `fmt_num` below 1, diagnose resists."""
 
 from __future__ import annotations

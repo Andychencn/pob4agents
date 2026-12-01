@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /**
  * Pure isomorphic anti-poisoning crafting price book, GGG CX / poe.ninja JSON parsers,
  * and #23 deterministic Buy-vs-Craft comparison helper (ZERO market arbitrage per B-01~B-05).

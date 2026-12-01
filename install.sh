@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Install or upgrade pob4agents (`pob`) on macOS or Linux.
 #   curl -fsSL https://raw.githubusercontent.com/exilemoulei/pob4agents/main/install.sh | bash
 # Verifies Ed25519 signature + SHA256SUMS.txt; falls back to wheel/sdist if standalone does not run.

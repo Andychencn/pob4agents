@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """install.sh end to end against a fake release served on localhost.
 
 The release is reached through POB_GITHUB_MIRROR, or, for runs that must look like a download

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Tests for PoE2 daemon isolation, read cache, cross-game token guard, and PoE1/PoE2 coexistence."""
 
 from __future__ import annotations

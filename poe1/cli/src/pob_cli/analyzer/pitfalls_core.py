@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Core orchestrator for build mechanics, anti-synergy links, triggers, and defensive brick detection."""
 
 from __future__ import annotations

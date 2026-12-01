@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Shared 3.30 mod-entry unwrapping, rich-text markup stripping, and mainSocketGroup heuristic (L1)."""
 
 from __future__ import annotations

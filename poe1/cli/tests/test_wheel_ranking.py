@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for Layer 4: `pob tree rank-wheels` wheel bundling, tag pre-filtering,
 Mastery Uniqueness Invariant, hard vetoes, strictly isolated `[Proxy Benchmark]`, and real-engine latency."""
 

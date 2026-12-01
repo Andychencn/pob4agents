@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /**
  * Pure isomorphic PoE2 0.5.5+ Crafting Modifier Pool Engine.
  * Zero `node:*` imports.

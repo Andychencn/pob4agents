@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Request shape, CLI overlay and complexity budget for PoB-generated (`--auto-query`) trade searches."""
 
 from __future__ import annotations

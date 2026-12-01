@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Affix occupancy must be conservative when item lines are incomplete or ambiguous."""
 
 from __future__ import annotations

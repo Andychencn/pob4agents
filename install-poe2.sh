@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-only
 # Install or upgrade pob24agents (`pob2`, Path of Exile 2) on macOS or Linux.
 #   curl -fsSL https://raw.githubusercontent.com/exilemoulei/pob4agents/main/install-poe2.sh | bash
 # Discovers latest version via bucket/pob2.json (never /releases/latest or api.github.com).

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Deterministic offline generator for trimmed awakened-poe-trade (MIT) data supplements.
 
 Reads `renderer/public/data/` from a local `SnosMe/awakened-poe-trade` checkout and emits

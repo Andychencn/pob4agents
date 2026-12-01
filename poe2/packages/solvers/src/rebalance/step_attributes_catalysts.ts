@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { goldRespecCostForLevel } from "../rune/catalog.js";
 import { DEFAULT_CATALYST_PRICES_EX, type PriceLookup } from "../rune/pricing.js";
 import { normLookupKey, roundDecimals } from "../shared/guards.js";

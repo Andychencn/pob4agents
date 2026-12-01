@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Layer 2 tests: constants cleanup, Pass 1 clamps/AVERAGE, Pass 2 ailments/charges/rage/fortify/wither/Indigon."""
 
 from __future__ import annotations

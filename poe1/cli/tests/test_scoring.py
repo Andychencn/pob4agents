@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """`--score` / `--floor`: parsing, weighted % math, and their use in `pob weights`."""
 
 from __future__ import annotations

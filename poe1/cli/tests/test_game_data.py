@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit and benchmark tests for local PoB game data parser and SQLite index."""
 
 from __future__ import annotations

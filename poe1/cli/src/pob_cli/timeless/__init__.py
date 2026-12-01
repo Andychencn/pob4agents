@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Timeless jewel seed search (`pob timeless`).
 
 Every reported number comes from headless PoB (R5): the seed is socketed and the build recalculated.

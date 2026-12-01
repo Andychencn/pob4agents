@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Hardening tests for mutators (Exceptional gem max-level, Agnostic CWS guard),
 comparator (`rank_gems` legacy filter + caveats, `rank_nodes` Minion fallback + weapon mastery filter),
 and CLI (`skill add --level`, `rank-gems --include-legacy`).

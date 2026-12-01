@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- Cross-platform zero-copy mmap fallback for PoB timeless jewel LUTs (Win32 MapViewOfFile + POSIX mmap)
 -- plus PRNG seed grouping and the PoB FindTimelessJewel driver.
 

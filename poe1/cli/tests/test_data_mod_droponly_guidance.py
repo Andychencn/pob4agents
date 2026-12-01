@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for `pob data mod` drop-only guidance, full stat-template resolution for short/affix/multi-line queries,
 multi-word slot quoting, `dropOnlyReason` semantics, and SKILL.md trade Ground Truth + offline fallback rules."""
 

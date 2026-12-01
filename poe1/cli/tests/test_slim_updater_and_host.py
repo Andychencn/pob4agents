@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit & real-DLL tests for slim manifest filtering, PobTools slim extraction, and Windows LuaJIT host."""
 
 from __future__ import annotations

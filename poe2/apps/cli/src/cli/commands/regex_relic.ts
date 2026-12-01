@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { performance } from "node:perf_hooks";
 import { AppError, EXIT_CODES, foldHan, GAME_ID, parseCsvTokens } from "@pob4agents/core";
 import {

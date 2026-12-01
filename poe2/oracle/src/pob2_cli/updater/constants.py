@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Constants, exceptions, dataclasses, and HTTP/version helpers for the PoB2 updater."""
 
 from __future__ import annotations

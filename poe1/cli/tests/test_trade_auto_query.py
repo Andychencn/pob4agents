@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """`pob trade search --auto-query`: the exact request body, the complexity budget and the reuse
 of the generated query by the --max-age fallback and the --bargain market search."""
 

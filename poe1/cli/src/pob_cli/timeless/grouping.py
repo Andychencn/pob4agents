@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """PRNG and flat-LUT seed grouping helpers for `TimelessSearchEngine`."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """PoE2 daemon runtime paths, slot slug validation, PID liveness, redaction, and stderr alerts."""
 
 from __future__ import annotations

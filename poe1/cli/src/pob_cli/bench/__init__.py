@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Authoritative PoE1 crafting bench catalog and bilingual search.
 
 Dual-source design:

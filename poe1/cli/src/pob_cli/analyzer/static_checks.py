@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Small static build checks used by the audit: resistance cap gaps and slot-emptying keystones."""
 
 from __future__ import annotations

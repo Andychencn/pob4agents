@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 const INT_TOKEN_RE = /\d+/g;
 const ATTR_RE = /([A-Za-z_][A-Za-z0-9_:-]*)\s*=\s*"([^"]*)"/g;
 

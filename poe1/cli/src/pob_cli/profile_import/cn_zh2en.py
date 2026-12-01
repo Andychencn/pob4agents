@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Pure-Python ZH -> EN translator for CN PoE1 character JSON using local 3.30 PobTools-zh dictionaries (L1)."""
 
 from __future__ import annotations

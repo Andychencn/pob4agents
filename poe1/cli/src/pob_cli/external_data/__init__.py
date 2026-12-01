@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """External PoE 1 data queries: poe.ninja economy prices/meta (15m cache) and poewiki.net MediaWiki API (24h cache)."""
 
 from __future__ import annotations

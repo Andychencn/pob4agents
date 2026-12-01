@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /**
  * Clean-room PoE2 0.5.5+ Crafting MDP Solver (`planCraft` & `evaluateNextActions`)
  * with #23 deterministic Buy-vs-Craft comparison hook (ZERO market arbitrage per B-01~B-05).

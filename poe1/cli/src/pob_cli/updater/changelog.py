@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Bundled bilingual release notes parser and formatter for `pob changelog` (zero network, zero daemon)."""
 
 from __future__ import annotations

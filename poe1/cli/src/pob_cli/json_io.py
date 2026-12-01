@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Fail-safe JSON object file reading and atomic writing (L0 pure module).
 
 Canonical helpers shared by bridge_protocol (slot state), daemon.client

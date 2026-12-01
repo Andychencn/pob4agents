@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Validated PoE1 passive-tree Tattoo & Runegraft mutator (`pob tree tattoo`, `batch`/`sweep` op `tattoo`)."""
 
 from __future__ import annotations

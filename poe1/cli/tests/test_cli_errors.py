@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Daemon errors must surface as clean `Error: ...` messages, never Python tracebacks.
 
 Two kinds are kept apart:

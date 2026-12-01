@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for zh-CN / zh-TW / en locale configuration, zh_translate.lua, and dual-locale game_data."""
 
 from __future__ import annotations

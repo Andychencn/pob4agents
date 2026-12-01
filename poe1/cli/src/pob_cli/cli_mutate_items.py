@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Item mutation, inspection, flask, anoint, and PoE2 reverse-guardrail trap Click commands."""
 
 from __future__ import annotations

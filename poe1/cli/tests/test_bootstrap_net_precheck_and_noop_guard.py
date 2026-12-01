@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline unit tests for Item 227 S2: bootstrap 5s precheck/error guidance and mutator no-op fail-fast."""
 
 from __future__ import annotations

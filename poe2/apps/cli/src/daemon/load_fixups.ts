@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 const TREE_BLOCK_RE = /<\s*Tree\b([^>]*)>([\s\S]*?)<\s*\/\s*Tree\s*>/i;
 const ACTIVE_SPEC_RE = /\bactiveSpec\s*=\s*["'](\d+)["']/i;
 const SPEC_TAG_RE = /<\s*Spec\b([^>]*)(?:\/>|>)/gi;

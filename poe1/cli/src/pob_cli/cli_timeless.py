@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """`pob timeless` — timeless jewel seed search CLI (every reported number verified by headless PoB)."""
 
 from __future__ import annotations

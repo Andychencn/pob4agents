@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """AST architecture, budget, layer-DAG, intra-pkg cycle, spec-sync, and isolation linter for ``pob2_cli``."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Locate real PoB engines for integration tests without machine-specific paths.
 
 Real-engine tests skip unless an engine is found. Lookup order:

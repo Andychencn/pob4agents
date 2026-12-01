@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline CLI tests and real-engine integration tests for `pob map-regex`."""
 
 from __future__ import annotations

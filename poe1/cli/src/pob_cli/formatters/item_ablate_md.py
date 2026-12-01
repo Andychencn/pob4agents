@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Markdown formatter for single-mod item ablation (`pob item inspect <slot> --ablate`)."""
 
 from __future__ import annotations

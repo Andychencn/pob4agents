@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- Windows FFI platform & zlib1.dll bindings for headless LuaJIT host.
 -- Exposes M.install(game_dir) -> platform helper table M and installs PoB host globals:
 --   GetTime, GetWorkDir, SetWorkDir, MakeDir, RemoveDir, NewFileSearch, Inflate, Deflate.

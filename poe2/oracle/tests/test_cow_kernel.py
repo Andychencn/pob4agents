@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Tests for PoE2 BuildTransaction, BuildScope, SlotHistory, CoW kernel, node_power_kernel, and agent_probes."""
 
 from __future__ import annotations

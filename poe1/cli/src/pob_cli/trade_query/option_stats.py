@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Enumerated trade stat option index for Cluster Jewels, Forbidden Flesh/Flame, Thread of Hope, and Impossible Escape."""
 
 from __future__ import annotations

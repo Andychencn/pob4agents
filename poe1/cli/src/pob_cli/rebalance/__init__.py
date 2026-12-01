@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Zero-buy PoE1 build stat rebalance deficit analyzer and low-cost fix enumerators (L2)."""
 
 from __future__ import annotations

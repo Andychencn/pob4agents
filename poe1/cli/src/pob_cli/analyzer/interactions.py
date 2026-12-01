@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """ModParser mechanics interaction analyzer and PoB-faithful flag compatibility classifier."""
 
 from __future__ import annotations

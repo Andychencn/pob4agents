@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Click CLI command `pob rebalance` for CoW-verified zero-buy stat rebalancing (L4)."""
 
 from __future__ import annotations

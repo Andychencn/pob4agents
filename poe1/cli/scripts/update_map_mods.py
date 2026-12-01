@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline deterministic generator for `poe1/cli/src/pob_cli/data/map_mods_3_30.json`.
 
 Builds a clean-room T16 + T17 (Nightmare / Uber) PoE1 map modifier and collision corpus from:

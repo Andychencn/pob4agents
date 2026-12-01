@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Opt-in multi-objective scoring for `pob weights`: `--score STAT=W` and `--floor STAT>=N`.
 
 A score is the weighted sum of percent changes against the baseline, so stats of very

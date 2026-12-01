@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /**
  * Bellman Policy Iteration core (including 558ae24 5+ targets initialization &
  * `tol = min(curQ, 1e6)` convergence fix), xorshift64* policy replay, and playbook builder.

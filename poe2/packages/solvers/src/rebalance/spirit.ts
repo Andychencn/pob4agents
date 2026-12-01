@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import type { SpiritSupportEntry } from "../rune/catalog.js";
 import { compareAscii } from "../shared/guards.js";
 import type { MissingSpiritQuest, SpiritKnapsackPlan, SpiritOption } from "./types.js";

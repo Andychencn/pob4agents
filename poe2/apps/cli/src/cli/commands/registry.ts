@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { CLI_NAME } from "@pob4agents/core";
 import type { CliCommandDef, CliCommandRegistry } from "../types.js";
 

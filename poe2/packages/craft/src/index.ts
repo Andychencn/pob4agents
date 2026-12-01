@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /**
  * @pob4agents/craft — Pure Isomorphic PoE2 0.5.5+ Crafting Engine, Trilingual ItemDocument Parser,
  * Bellman MDP Solver, Workload S1 Reference Engine, and Legal-ilvl Sweetspot Solver.

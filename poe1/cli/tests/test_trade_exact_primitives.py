@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for Layer 2: enumerated option stats, exact item primitives, domain/range stats, and Foulborn guard."""
 
 from __future__ import annotations

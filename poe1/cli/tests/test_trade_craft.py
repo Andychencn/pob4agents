@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Trade bench variants retain the listing and require certain legal occupancy."""
 from types import SimpleNamespace
 

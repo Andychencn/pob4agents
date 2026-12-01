@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Atomic staging/rollback gate and dual-upstream engine bootstrapper."""
 
 from __future__ import annotations

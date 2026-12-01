@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit & integration tests for `pob_cli.bench` dual-source crafting bench catalog."""
 
 from __future__ import annotations

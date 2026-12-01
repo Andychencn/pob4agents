@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /**
  * Compressed-state MDP Bellman transition synthesis for PoE2 0.5.5+ crafting.
  * Enforces 0.5.0+ max-1 Crafted slot lock, independent max-1 Desecrated slot,

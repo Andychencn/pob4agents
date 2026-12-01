@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Reflect map-modifier classification (`reflect_ele` / `reflect_phys`) with residual-chip thresholds."""
 
 from __future__ import annotations

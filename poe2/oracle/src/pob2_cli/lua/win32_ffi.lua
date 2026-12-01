@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-only
 -- Windows FFI platform & PoE2/zlib1.dll bindings for headless LuaJIT host.
 local ffi = require("ffi")
 local bit = require("bit")

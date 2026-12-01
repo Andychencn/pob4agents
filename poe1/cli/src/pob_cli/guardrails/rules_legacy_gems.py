@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """PoE1 3.28-3.30 gem, trigger, and build-synergy patch trap rules."""
 
 from __future__ import annotations

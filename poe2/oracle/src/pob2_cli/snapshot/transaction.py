@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """``BuildTransaction`` & ``BuildScope``: transactional CoW/code checkpoints for every PoE2 build edit."""
 
 from __future__ import annotations

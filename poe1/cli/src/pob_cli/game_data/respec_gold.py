@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """PoE1 3.30 Gold passive-tree respec cost lookup (from PoB `Data/Misc.lua` & `Classes/TreeTab.lua`)."""
 
 from __future__ import annotations

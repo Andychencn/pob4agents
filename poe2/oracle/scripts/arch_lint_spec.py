@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Spec-sync, ghost LAYER_MAP, pyproject policy, and local-path leak checks for ``pob2_cli``."""
 
 from __future__ import annotations

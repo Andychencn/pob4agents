@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Official PoE1 profile import facade (International `pathofexile.com` + CN `poe.game.qq.com`, L1)."""
 
 from __future__ import annotations

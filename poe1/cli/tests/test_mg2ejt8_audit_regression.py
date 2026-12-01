@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Layer 4 tests: DX-2 calc minion actor auto-switch, DX-1 batch flask aliases, and 10-item regression."""
 
 from __future__ import annotations

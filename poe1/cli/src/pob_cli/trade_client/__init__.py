@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Client for the official Path of Exile 1 Trade API with dynamic GGG rate limiting.
 
 Implements the endpoints needed for upgrade search and market lookup:

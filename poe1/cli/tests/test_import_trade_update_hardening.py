@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline tests for import, trade and updater hardening (share codes, SSRF, league fallback, assets)."""
 
 from __future__ import annotations

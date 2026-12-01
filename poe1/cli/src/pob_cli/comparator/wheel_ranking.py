@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Wheel-level batch CoW ROI ranking (`pob tree rank-wheels`), hard vetoes, and `[Proxy Benchmark]` isolation."""
 
 from __future__ import annotations

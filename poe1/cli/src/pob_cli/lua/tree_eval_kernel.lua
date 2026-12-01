@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- Zero-residue batch passive path CoW evaluator using PoB's GetMiscCalculator().
 -- Mounted in headless_runner.lua (`eval_node_paths` RPC, caps.evalNodePaths = true).
 

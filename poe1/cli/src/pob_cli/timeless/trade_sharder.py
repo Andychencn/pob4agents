@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Complexity-budgeted batch sharder, pre-encoded URL builder, and exact `(conqueror, seed)` lookup."""
 
 from __future__ import annotations

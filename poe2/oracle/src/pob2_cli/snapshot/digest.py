@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """PoE2 build digests: pipelined stats/sidebar/info/header capture, compact summaries, and diffs."""
 
 from __future__ import annotations

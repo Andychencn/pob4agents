@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { AppError, EXIT_CODES, err, ok, type Result } from "@pob4agents/core";
 import { compareAscii, normLookupKey, roundDecimals } from "../shared/guards.js";
 import type { EmotionEntry, InstillRecipe, RuneEntry, RuneInstillCatalog } from "./catalog.js";

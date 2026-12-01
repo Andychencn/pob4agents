@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- The one reader of PobTools' flat zh dictionaries ({"entries": {...}, "templates": {...}}) for
 -- zh_translate.lua and zh_reverse.lua: a flat string-map parser (no full JSON decode), and each
 -- file parsed once per process. Callers get the cached tables and must not change them.

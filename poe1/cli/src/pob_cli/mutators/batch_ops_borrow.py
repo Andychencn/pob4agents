@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Cross-slot `borrow` (alias `transplant`) batch operation handler for `pob batch` / `pob sweep`."""
 
 from __future__ import annotations

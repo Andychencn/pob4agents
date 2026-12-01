@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """PoEDB, PoE Wiki, and dual-source `research` Click commands & helpers for `pob` CLI."""
 
 from __future__ import annotations

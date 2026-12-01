@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Static PoE1 3.30 timeless jewel trade specs, devotion stat IDs, mod regexes, and conqueror resolvers."""
 
 from __future__ import annotations

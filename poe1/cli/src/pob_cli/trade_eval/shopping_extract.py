@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Extract equipped gear, flasks, active jewels, key gems, and anoints from a loaded PoB build."""
 
 from __future__ import annotations

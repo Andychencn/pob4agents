@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for Layer 3: L0 zero-HTTP full-build shopping list (`pob trade shopping-list`)."""
 
 from __future__ import annotations

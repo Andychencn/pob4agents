@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { normalizeCanonicalKey } from "../shared/guards.js";
 
 export const MIN_TRUSTED_VOLUME_DIV = 0.08;

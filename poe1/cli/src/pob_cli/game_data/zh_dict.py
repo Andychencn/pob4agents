@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Simplified Chinese dictionary loader and stat-template translator."""
 
 from __future__ import annotations

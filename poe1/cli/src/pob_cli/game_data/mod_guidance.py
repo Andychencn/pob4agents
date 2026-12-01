@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Drop-only / zero-weight slot blind-spot guidance and official trade stat filter builder."""
 
 from __future__ import annotations

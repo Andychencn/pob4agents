@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-only
 -- PoE2 4-Dim Honest Dehydration (preserving quest* & resistancePenalty, stripping Charm/Utopia bloat)
 -- and #2536 Smart Main-Skill Group + StatSetIndex Selector.
 local calcs = require("Modules.Calcs")

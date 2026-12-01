@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """L0 locale configuration, Han folding re-exports, and runtime config.json persistence.
 
 Supports ``zh-CN`` (default), ``zh-TW``, and ``en``. Strictly reads ``POB2_LANG``

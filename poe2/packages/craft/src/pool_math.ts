@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /**
  * Omen parsing, GGG/CoE2 family lower-tier exemption, exact 3-choice unveil math,
  * and target suggestion ranking. Pure isomorphic module (0 node:* imports).

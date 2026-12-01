@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit tests for unlocked inspect/data/research caps, daemon (slot, rev) read cache, and fast diagnose."""
 
 from __future__ import annotations

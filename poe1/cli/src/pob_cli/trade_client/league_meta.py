@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Shared L2 league resolution (preserving RateLimited/CookieRequired) and listing metadata extraction."""
 
 from __future__ import annotations

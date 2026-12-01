@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit tests for upstream PoB kernels, agent probes, caps gating, and P3 K>=50 surrogate floor."""
 
 from __future__ import annotations

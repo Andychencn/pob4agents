@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { runLuaHostCli } from "./win_lua_host.js";
 
 const rawArgs = process.argv.slice(2);

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Zero-RPC (<20ms) build threshold gap probes: Suppression, MRE (25%/50% aura), CoC/Trigger cliffs, Accuracy & Attributes."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Strict type checks for `pob batch` step fields, run before a step's handler (L2).
 
 `normalize_batch_op_types` returns a shallow copy whose booleans and integers are canonical, so the

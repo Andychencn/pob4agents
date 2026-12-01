@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Click CLI subcommand `pob map-regex` (daemon-backed or `--preset-only` offline)."""
 
 from __future__ import annotations

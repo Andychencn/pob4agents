@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """PoB Unique/Rare item database search, slot/type filtering, and PoB-engine stat sorting."""
 
 from __future__ import annotations

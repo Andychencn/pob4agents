@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Seven-link, ascendancy flask sustain, Ramako, Frost Bomb, Spectre, and 0-DPS archetype detectors."""
 
 from __future__ import annotations

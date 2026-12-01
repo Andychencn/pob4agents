@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for Layer 1: bilingual/slang `pob price` resolution and Watcher's Eye aura disambiguation."""
 
 from __future__ import annotations

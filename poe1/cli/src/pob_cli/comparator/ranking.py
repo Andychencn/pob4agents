@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """ROI node and gem ranking (`rank_nodes`, `rank_gems`)."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Multi-conqueror PoB evaluation helper for `pob timeless search --conqueror any`."""
 
 from __future__ import annotations

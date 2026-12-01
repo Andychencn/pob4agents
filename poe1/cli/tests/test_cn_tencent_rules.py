@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline + optional real-dict unit tests for Tencent CN cluster, jump/timeless, tattoo, and runegraft rules."""
 
 from __future__ import annotations

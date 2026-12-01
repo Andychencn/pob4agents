@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """CLI, Markdown formatter, lossless JSON, and real-engine tests for `pob item db`."""
 
 from __future__ import annotations

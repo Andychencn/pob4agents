@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for item 73 Layer 1: jewel/cluster socket classification, BFS reachability,
 N1-N4 noise-reduction rules, `pob tree` Markdown socket panel, and `node_power_kernel.lua`."""
 

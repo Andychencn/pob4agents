@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """3.30 Greater Viscera prefix strip and wombgift <-> viscera sibling fallback for `ninja_price`."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """`pob trade` & `pob bench` — official read-only PoE1 trade search and crafting bench CLI."""
 
 from __future__ import annotations

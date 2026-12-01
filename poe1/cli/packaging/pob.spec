@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 # -*- mode: python ; coding: utf-8 -*-
 """PyInstaller spec for standalone `pob` on Windows, macOS and Linux.
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """L0 security guardrail: block CLI file-input reads of PoE session secrets (`NO_SECRET_ENV_DUMP`)."""
 
 from __future__ import annotations

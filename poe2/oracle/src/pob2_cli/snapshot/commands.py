@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Slot-level PoE2 build commands on ``BuildTransaction``: what-if/apply mutations, undo/redo, and load."""
 
 from __future__ import annotations

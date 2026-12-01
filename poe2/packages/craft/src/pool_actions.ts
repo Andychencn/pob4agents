@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /**
  * Action probability evaluation and deterministic stochastic state transitions
  * for `ModPoolEngine`. Pure isomorphic module (0 node:* imports).

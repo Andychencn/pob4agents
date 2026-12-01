@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit and headless integration tests for updater.py and bridge_client.py (v0.2 engine-updater)."""
 
 from __future__ import annotations

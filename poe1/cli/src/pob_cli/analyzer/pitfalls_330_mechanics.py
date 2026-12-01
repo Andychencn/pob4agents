@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """PoE1 3.30 mechanic audits: Pact skills, Overloaded Intensity ramp, and under-configured ('negative water') checks (L2)."""
 
 from __future__ import annotations

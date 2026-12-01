@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Build digests, checkpoints, slot history and the transactions every build edit runs in."""
 
 from __future__ import annotations

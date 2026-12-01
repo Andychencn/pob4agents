@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-only
 -- PoE2 Agent-Native Probes: agent_probe_build, eval_scenario_envelope, compute_grad_build.
 -- Clean PoE2 model: Spirit / Deflection / Charm 1..3 / Flask 1..2 / dual weapon sets.
 -- Explicitly excludes PoE1 0.033s trigger cliffs, PoE1 guard skills, Utility flasks, and Tinctures.

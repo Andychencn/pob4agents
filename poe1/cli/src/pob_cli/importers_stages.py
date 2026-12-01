@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Multi-stage PoB XML (`Spec` / `ItemSet` / `SkillSet`) inspection and stage selection (L1)."""
 
 from __future__ import annotations

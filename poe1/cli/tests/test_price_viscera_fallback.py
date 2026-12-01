@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline tests for 3.30 Greater Viscera prefix stripping and wombgift <-> viscera fallback."""
 
 from __future__ import annotations

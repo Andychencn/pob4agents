@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { AppError, EXIT_CODES, err, ok, type Result } from "@pob4agents/core";
 import { reconstructRelicPlacements, solveRelicPool } from "./relic/exact_cover.js";
 import type { RelicPackRequest, RelicPlacement, RelicSolver } from "./types.js";

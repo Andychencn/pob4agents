@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Structured passive tree diff (`pob tree diff`) between two slots or two `<Spec>` stages."""
 
 from __future__ import annotations

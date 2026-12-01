@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """PoE1 Large Cluster Jewel 8-passive 2-socket Front-2 Back-1 topology solver.
 
 Faithfully mirrors PoB's ``PoE1/Modules/ItemTools.lua`` (``getClusterJewelNotableIndices``

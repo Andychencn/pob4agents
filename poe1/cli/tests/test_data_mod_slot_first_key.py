@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """`pob data mod --slot` decides by PoB's own rule: the first weight key a base carries wins."""
 
 from __future__ import annotations

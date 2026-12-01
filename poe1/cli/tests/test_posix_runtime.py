@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """macOS/Linux runtime sources (updater/posix_runtime.py): bundled, signed prebuilt download, pinned source."""
 
 from __future__ import annotations

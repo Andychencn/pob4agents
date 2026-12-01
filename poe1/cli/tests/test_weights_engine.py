@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Real-engine `pob weights`: probe deltas come from PoB and the build is left untouched (skips without an engine)."""
 
 from __future__ import annotations

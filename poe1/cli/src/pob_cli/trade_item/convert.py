@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Strict PoE1 3.30 Harvest conversion of parsed item text."""
 
 from __future__ import annotations

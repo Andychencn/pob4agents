@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Daemon lifecycle and engine bootstrap/update Click commands for `pob` CLI."""
 
 from __future__ import annotations

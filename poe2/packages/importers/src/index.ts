@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { AppError, EXIT_CODES, err } from "@pob4agents/core";
 import { type BuildImporter, classifyImportInput } from "./build_import/index.js";
 

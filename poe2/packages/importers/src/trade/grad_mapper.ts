@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import type { Trade2QueryBody, Trade2StatFilter, Trade2StatGroup } from "@pob4agents/schema";
 import { roundTo } from "../shared/guards.js";
 import {

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Skill group and gem mutation Click command group (`pob skill`) for `pob` CLI."""
 
 from __future__ import annotations

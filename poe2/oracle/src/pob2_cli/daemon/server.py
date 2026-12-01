@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Loopback HTTP server, X-PoB2-Token authenticated RPC handler, and server entrypoints."""
 
 from __future__ import annotations

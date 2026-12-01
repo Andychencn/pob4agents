@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { foldHan, POE1_ZH_TO_POE2_ALIAS } from "@pob4agents/core";
 import {
   BUNDLED_COMMON_BASES,

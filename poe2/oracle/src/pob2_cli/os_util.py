@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """OS process liveness, stale lockfile detection, stale-lock reclaim, and hidden subprocess launch (L0).
 
 Single canonical implementations shared by updater, bridge, daemon, and game_data.

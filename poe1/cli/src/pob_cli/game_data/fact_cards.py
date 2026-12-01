@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Gem and Unique 3.30 fact card builders, stat line normalizer, and ground context formatter."""
 
 from __future__ import annotations

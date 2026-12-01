@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Cluster jewel `hashes_ex` -> PoB synthetic node ID conversion and import reconciliation (L1)."""
 
 from __future__ import annotations

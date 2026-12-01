@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Click subcommand `pob tree rank-wheels` (mounted onto `grp_tree` in `cli_tree.py`)."""
 
 from __future__ import annotations

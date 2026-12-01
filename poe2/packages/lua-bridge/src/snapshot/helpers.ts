@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import type { BatchCallItem } from "../bridge_protocol.js";
 import { isRecord } from "../guards.js";
 import type { SnapshotWorker } from "./types.js";

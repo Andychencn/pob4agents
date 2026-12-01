@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 export type LuaValue = null | boolean | number | string | LuaTableValue;
 
 export interface LuaTableValue {

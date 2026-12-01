@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline & real-engine tests for Layer 1: tree override base visibility, Tattoo Slots summary, customMods bypass, and XML `<Override>` audit."""
 
 from __future__ import annotations

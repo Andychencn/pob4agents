@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Batch, sweep, matrix, and ROI ranking Click commands for `pob` CLI."""
 
 from __future__ import annotations

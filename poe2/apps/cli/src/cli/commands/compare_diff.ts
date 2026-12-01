@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import fs from "node:fs";
 import { AppError, EXIT_CODES } from "@pob4agents/core";
 import { normalizeSlotName } from "@pob4agents/lua-bridge";

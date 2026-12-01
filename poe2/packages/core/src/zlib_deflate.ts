@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { computeAdler32 } from "./zlib_inflate.js";
 
 const LEN_BASE = new Uint16Array([

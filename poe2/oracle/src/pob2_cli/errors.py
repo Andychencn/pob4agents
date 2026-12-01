@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Errors and standard exit codes shared by CLI, guardrails, craft, and daemon handlers (L0).
 
 Exit-code contract:

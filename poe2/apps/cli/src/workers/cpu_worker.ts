@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { parentPort, threadId, workerData } from "node:worker_threads";
 import { createSkeletonCraftSolver } from "@pob4agents/craft";
 import { createSkeletonRelicSolver } from "@pob4agents/solvers";

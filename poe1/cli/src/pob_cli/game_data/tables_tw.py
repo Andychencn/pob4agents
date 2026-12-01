@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Traditional Chinese (TW) alias dictionary and Trad->Simp character table."""
 
 from __future__ import annotations

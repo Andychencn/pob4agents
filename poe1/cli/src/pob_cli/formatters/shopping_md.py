@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Markdown formatters for `pob trade shopping-list` and `pob trade appraise`."""
 
 from __future__ import annotations

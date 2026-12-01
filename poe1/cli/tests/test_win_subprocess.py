@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Windows windowless subprocess launch tests and DETACHED_PROCESS regression guard."""
 
 from __future__ import annotations

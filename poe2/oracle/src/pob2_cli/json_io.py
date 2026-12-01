@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Fail-safe JSON object file reading and atomic writing (L0 pure module)."""
 
 from __future__ import annotations

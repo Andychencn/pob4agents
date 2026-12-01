@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Enable ``python -m pob2_cli`` execution."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import type { Realm, SecurableTrade2Status } from "../shared/guards.js";
 
 export const TABLET_STRATEGIES = [

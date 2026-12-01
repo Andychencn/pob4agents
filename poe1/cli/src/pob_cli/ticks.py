@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """PoE1 server-tick (0.033s / 33ms) cooldown math and breakpoint tables (L0 pure module)."""
 
 from __future__ import annotations

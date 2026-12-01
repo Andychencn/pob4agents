@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Slot-level build commands on `BuildTransaction`: what-if/apply mutations, undo/redo and loads."""
 
 from __future__ import annotations

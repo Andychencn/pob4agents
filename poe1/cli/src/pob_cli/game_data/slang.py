@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Player slang resolution and grounding stopword sets for PoE1 CN/EN queries."""
 
 from __future__ import annotations

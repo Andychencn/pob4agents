@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Test-only Ed25519 signing (RFC 8032, section 5.1.6) on top of the verifier's curve arithmetic.
 
 pob only ever verifies; release.yml signs with OpenSSL. Tests sign with this so they need no

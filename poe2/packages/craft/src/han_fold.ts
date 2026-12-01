@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /**
  * Traditional -> Simplified Chinese character folding and CN/TW local stat prefix normalization.
  * Pure isomorphic module (0 node:* imports).

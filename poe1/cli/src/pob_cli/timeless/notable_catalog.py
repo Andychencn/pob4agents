@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Timeless jewel notable catalog, bilingual EN/ZH lookup, and PoB `searchList` parser."""
 
 from __future__ import annotations

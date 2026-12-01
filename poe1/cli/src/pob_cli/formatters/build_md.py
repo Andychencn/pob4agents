@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Markdown formatters for matrix, sweep, cautions, and mutation reports."""
 
 from __future__ import annotations

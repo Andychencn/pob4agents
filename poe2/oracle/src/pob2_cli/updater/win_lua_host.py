@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Windows native ctypes LuaJIT host embedding Path of Building (PoE2) lua51.dll.
 
 Invoked via ``pob2 _lua-host <runner_lua> <game_dir> [bridge_lua ...]`` (or

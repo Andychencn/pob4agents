@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-only
 -- PoE2 Node Power Ranking Kernel:
 --   * Strictly PoE2 8-class model (integerIds: 1, 2, 6, 7, 8, 9, 10, 11)
 --   * Dual weapon-set allocMode (0 | 1 | 2) metadata per node and weapon-set summary

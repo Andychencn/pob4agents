@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- Pinnacle dewater V2 read-only provenance probes & scenario envelope (L1 Lua ext).
 local calcs, H = require("Modules.Calcs"), require("pob_host")
 local now_ms, get_build, M = H.now_ms, H.get_build, {}

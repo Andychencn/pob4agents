@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Jewel & cluster socket classification, BFS reachability fallback, and N1-N4 noise-reduction rules."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-only
 -- PoE2 PassiveSpec / allocMode / hashOverrides CoW snapshot, restore, and weapon-set RPC helpers.
 local H = require("pob_host")
 local M = {}

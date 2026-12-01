@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tencent CN localization rules for clusters, jump/timeless jewels, tattoos, and runegrafts (L1)."""
 
 from __future__ import annotations

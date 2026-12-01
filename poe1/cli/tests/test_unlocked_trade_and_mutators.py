@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline unit tests for unlocked trade fetch caps, `--surrogate-k`, unclamped `item inspect --limit`,
 `cli_mutate_skills` module split, and `--allow-legacy` / `--allow-illegal-level` mutator escape flags."""
 

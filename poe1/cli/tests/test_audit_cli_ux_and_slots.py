@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Regression tests for Layer 3 CLI UX & dynamic jewel slots:
 - `pob tree change` repeatable `--allocate` / `--deallocate`, noop warnings, and unreachable allocate errors.
 - `pob calc` `--group` and `--skill` selectors with read-only `calcsTab` restoration.

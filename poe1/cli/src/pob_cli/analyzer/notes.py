@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Author Notes passthrough and PoB color-escape cleaning (`get_notes`)."""
 
 from __future__ import annotations

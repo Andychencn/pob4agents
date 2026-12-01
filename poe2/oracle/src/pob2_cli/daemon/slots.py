@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """``DaemonManager``: named PoB2 worker lifecycle, RW barriers, idle recycling, and dispatch."""
 
 from __future__ import annotations

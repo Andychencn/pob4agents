@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline unit tests for PoE1 inline >4KB size guard and `--clipboard` input flow."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Static Tencent CN entity alias tables for bases, uniques, tattoos, and all 32 Runegrafts (L1)."""
 
 from __future__ import annotations

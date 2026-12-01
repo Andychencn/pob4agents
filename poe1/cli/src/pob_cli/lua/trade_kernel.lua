@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- Trade kernel RPCs for headless PoB:
 --   - M.rpc_handlers.trade_generate_query: synchronous TradeQueryGenerator coroutine driver
 --   - M.rpc_handlers.trade_add_item: lossless two-step +20% quality normalization before PoB eval

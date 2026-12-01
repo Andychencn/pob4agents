@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Read-only items, skills, passive tree, and calcs breakdown Click commands for `pob` CLI."""
 
 from __future__ import annotations

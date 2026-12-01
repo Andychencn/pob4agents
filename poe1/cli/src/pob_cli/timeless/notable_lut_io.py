@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """NodeIndexMapping loader, radius node collector, and Glorious Vanity LUT scanner."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 export { runDriftCli } from "./check_drift.js";
 export {
   compareSnapshots,

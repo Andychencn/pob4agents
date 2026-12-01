@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 const LUA_SCAN_RE = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|--[^\n]*|[{}]/g;
 const LUA_RETURN_RE = /\breturn\s*\{/;
 const KEYED_INT_RE = /\[\s*(\d+)\s*\]\s*=\s*(\d+)/g;

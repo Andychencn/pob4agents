@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Pure-Python passive tree topology, wheel grouping, and Tarjan branch-pruning graph (L1)."""
 
 from __future__ import annotations

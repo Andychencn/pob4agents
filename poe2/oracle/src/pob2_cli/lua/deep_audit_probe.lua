@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-only
 -- PoE2 S4/T3.4 Deep Audit Probe: conversion dead-mods, Tabulate attribution, ArmourRatio=10 ladder,
 -- Deflection 95% illusion vs raw MaxHit, 50% Block cap, Crossbow EffectiveReloadTime, Chaos 2x ES / CI lock,
 -- Pinnacle Stun/Freeze/Electrocute buildup, [PoB2未模拟] red cards, and WS1/WS2 swap audit.

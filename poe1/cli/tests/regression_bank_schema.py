@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Cross-gen (PoE1 / PoE2 C2) shared agent regression bank manifest schema & deterministic validator."""
 
 from __future__ import annotations

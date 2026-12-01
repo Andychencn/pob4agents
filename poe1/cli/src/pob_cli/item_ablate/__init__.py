@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Single-mod Copy-on-Write ablation (`pob item inspect <slot> --ablate`).
 
 Measures each toggleable mod line's independent marginal impact on DPS, EHP,

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import type http from "node:http";
 import type { BridgeClientFactory, BridgePool } from "@pob4agents/lua-bridge";
 import type { DaemonStateFile } from "@pob4agents/schema";

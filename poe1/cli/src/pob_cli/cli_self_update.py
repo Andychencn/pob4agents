@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """`pob self-update`, the daily newer-release notice, and the hidden `_release-check` that feeds it."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Per-dimension PoB de-watering mutation builders (config, customMods, flasks, and skills)."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for strict `pob batch` schema validation, aliases, and `skillPart` preservation."""
 
 from __future__ import annotations

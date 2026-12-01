@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """PoB what-if verification (`verify_candidate`, `verify_candidates_batch`, `eval_trade_items`)."""
 
 from __future__ import annotations

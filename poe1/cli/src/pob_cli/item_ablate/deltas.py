@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """What one switched-off mod line did: categories, the delta row, and the lines a toggle cannot isolate."""
 
 from __future__ import annotations

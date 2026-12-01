@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Trigger-cliff selection by main group, the compare attribution budget, and the empty-weights
 guard of the surrogate pre-filter."""
 

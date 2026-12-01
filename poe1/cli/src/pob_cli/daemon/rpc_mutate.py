@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Mutation RPC handlers (items, skills, tree, config, batch, sweep) for `DaemonManager`."""
 
 from __future__ import annotations

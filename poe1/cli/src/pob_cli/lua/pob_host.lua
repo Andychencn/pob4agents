@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- Helpers the native Lua host and its extension modules share: require("pob_host") (the runner
 -- puts this directory on package.path), so every module gets the one copy.
 local ffi = require("ffi")

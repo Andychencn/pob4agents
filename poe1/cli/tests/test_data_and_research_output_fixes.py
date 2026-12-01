@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Regressions for `pob data`, `pob wiki` and `pob diagnose --compare --section` output found after v0.10.1."""
 
 from __future__ import annotations

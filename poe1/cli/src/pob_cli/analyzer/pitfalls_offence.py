@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offensive mechanic, support anti-synergy, socket/swap, and resistance-inversion pitfall detectors."""
 
 from __future__ import annotations

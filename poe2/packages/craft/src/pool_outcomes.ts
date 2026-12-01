@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /**
  * Next-step ModFamily outcome distribution (`craft odds --outcomes`) and matched tier details.
  * Pure isomorphic module (0 node:* imports).

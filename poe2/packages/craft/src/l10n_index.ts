@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /**
  * Pure isomorphic tri-realm base whitelist and CN/TW stat template translator.
  * Fixes:

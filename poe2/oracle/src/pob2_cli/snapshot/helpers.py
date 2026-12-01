@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """PoE2 stat catalog, numeric formatting, escape stripping, and batch RPC helpers for ``pob2_cli.snapshot``."""
 
 from __future__ import annotations

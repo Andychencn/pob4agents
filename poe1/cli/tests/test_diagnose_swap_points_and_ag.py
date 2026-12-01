@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit tests for Layer 2: level-aware passive caps, weapon-swap leveling gems, and AG ItemSet."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """End-to-end integration tests against real pob-zh.exe --engine-headless using isolated POB_RUNTIME_DIR."""
 
 from __future__ import annotations

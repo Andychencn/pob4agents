@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline mocked tests for Layer 1 web research upgrades (`pob wiki` ZH->EN & mechanics, `pob research`)."""
 
 from __future__ import annotations

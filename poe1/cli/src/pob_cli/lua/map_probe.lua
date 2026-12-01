@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- Read-only PoB map-modifier signal probe (`map_regex_probe`) for `pob map-regex`.
 local calcs = require("Modules.Calcs")
 local H = require("pob_host")

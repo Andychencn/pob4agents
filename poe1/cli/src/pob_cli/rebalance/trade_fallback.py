@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tier 5 single-slot trade fallback and PoB delta/ranking helpers for `pob rebalance` (L2)."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { type BridgeTransport, GAME_ID } from "@pob4agents/core";
 import {
   DERIVED_CACHE_STAT_KEYS,

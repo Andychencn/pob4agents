@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /**
  * Lever alias resolution (with PoE1 & 0.4/0.5 removed lever guards),
  * roll-bound extraction, and fuzzy crafting target query matching.

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """PoE2 build checkpoints: Lua CoW snapshot (``cow_snapshot``) or lossless ``export_code``."""
 
 from __future__ import annotations

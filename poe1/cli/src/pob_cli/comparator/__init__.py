@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """ROI rankings (rank-nodes, rank-gems), 3-baseline A/B build comparison, cross-build borrowing, and matrix."""
 
 from __future__ import annotations

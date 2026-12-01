@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { AppError, type AppErrorOptions, EXIT_CODES } from "@pob4agents/core";
 import { isRecord, resolveSchemaErrorCode } from "@pob4agents/lua-bridge";
 import type { ErrorCode } from "@pob4agents/schema";

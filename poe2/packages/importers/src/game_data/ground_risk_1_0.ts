@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 export type Ground10RiskLevel = "HIGH" | "MEDIUM" | "LOW";
 export type Ground10Surface = "S1" | "S2" | "S3";
 export type GroundVerificationStatus = "verified_0_5_5" | "needs_review_1_0" | "verified_1_0";

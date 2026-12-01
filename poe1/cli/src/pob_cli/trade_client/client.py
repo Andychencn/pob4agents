@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Official Path of Exile 1 Trade API HTTP client."""
 
 from __future__ import annotations

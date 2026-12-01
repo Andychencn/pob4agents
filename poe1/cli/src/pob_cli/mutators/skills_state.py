@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Per-gem state (skill part, stages, minion, global-effect flags) carried across a group edit."""
 
 from __future__ import annotations

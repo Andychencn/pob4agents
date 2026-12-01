@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """A build loaded from a URL or profile is fetched again once the read cache stops trusting its address."""
 
 from __future__ import annotations

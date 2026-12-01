@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Gem quality stat humanization, enrichment, and 20%->40%+ breakpoint analysis."""
 
 from __future__ import annotations

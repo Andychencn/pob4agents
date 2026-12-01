@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Signature-compatible call helper and UTF-8 stream setup (L0 pure module).
 
 Single canonical implementations shared by cli_common (L4), mutators.common (L2),

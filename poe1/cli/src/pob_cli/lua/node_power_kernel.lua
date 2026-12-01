@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- Node power ranking kernel + zero-cost jewel/cluster socket reachability probe.
 -- Loaded by upstream_kernels.lua via require("node_power_kernel").
 

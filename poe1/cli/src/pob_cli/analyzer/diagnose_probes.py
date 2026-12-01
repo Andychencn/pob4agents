@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Live PoB engine probes for trigger attack APS measurement and 0%-delta dead support detection."""
 
 from __future__ import annotations

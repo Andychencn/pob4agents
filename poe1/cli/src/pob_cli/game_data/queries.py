@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Public query entrypoints for local game data, gem bounds, and tick breakpoints."""
 
 from __future__ import annotations

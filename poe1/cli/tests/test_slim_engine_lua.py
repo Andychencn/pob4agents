@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Real-engine checks for the native LuaJIT host: eager legacy mod tables, Chinese item text,
 raw-deflate share codes, and builds on tree versions the slim engine leaves out."""
 

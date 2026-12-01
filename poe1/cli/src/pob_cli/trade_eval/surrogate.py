@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Linear `grad Build` surrogate pre-filter with local/global quality provenance."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline unit tests for Layer 3: rebalance deficits, Bench recraft, Harvest swap guards, Catalyst, and Tattoo candidates."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """`pob weights`: PoB-verified marginal value of generic stat probes (DPS/EHP per mod line) via one sweep RPC."""
 
 from __future__ import annotations

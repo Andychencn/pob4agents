@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Stale-daemon upgrade helpers: disk-first slot snapshot, recovery backup, and validated replay."""
 
 from __future__ import annotations

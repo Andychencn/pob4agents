@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The Convocation guard: a triggered Convocation does not feed `used a Minion Skill Recently`."""
 
 from __future__ import annotations

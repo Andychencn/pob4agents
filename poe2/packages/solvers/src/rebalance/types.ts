@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import type { SocketParityResult } from "../rune/socket_rules.js";
 
 export const RESISTANCE_POLICY = "cap_plus_overcap_buffer_no_equalization" as const;

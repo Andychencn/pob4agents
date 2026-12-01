@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """One-shot comprehensive build diagnosis (`diagnose_build`)."""
 
 from __future__ import annotations

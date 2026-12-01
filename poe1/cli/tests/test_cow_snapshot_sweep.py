@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit and live-engine tests for C1 direct_calc + C2c Lua CoW snapshots and fast sweeps."""
 
 from __future__ import annotations

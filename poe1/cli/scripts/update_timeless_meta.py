@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Generate compact gzipped Lua metadata (`timeless_meta_3_30.lua.gz`) for `lua/timeless_prng.lua`.
 
 Reads GGG datc64 JSON exports (`alternate_tree_versions`, `alternate_passive_skills`,

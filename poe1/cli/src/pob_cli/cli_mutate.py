@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """ConfigTab Click command group (and `grp_tree` re-export) for `pob` CLI."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for Layer 2: compatible `pob tree` subcommand group, `pob tree prune`,
 safety guardrails, and zero-RPC `<20ms` threshold gap probes."""
 

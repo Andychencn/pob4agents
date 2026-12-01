@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Filesystem, cache directory, PID liveness, and PoB version detection helpers."""
 
 from __future__ import annotations

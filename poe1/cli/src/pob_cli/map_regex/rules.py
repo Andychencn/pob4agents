@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Pure deterministic PoB build signal -> BRICK / DANGER / SAFE map-mod classifier."""
 
 from __future__ import annotations

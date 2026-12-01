@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """<=250-char PoE1 negation regex compiler with mathematical 0-false-positive verification."""
 
 from __future__ import annotations

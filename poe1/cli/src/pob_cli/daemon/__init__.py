@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Local HTTP daemon managing persistent named headless PoB workers with per-slot locking."""
 
 from __future__ import annotations

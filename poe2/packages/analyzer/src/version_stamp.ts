@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 export const TARGET_GAME_PATCH = "0.5.5" as const;
 export const TARGET_MAJOR_MINOR = "0.5" as const;
 

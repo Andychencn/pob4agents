@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """`rank-gems` judges a support against the main skill's stats only when it ranks the main group."""
 
 from __future__ import annotations

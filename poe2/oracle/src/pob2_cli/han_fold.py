@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Traditional -> Simplified Chinese character fold for PoE2 search matching (L0 pure module).
 
 Derived from Unicode Unihan_Variants.txt (kSimplifiedVariant), Unicode 18.0.0

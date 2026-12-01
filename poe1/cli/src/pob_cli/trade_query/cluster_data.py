@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Cluster Jewel Lua data loader (`ClusterJewels.lua` + `ModJewelCluster.lua`) and offline fallback."""
 
 from __future__ import annotations

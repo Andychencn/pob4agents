@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """`pob trade plan`: one listing per slot, max score within budget, offline from saved search JSON."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- Lua CoW snapshot/restore (C2c); direct_calc (C1/C3) lives in fast_calc_direct.lua.
 local H = require("pob_host")
 local M = {}

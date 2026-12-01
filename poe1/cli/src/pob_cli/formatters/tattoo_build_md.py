@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Markdown helpers for `--for-build` passive-tree tattoo slot annotations and multi-query data output."""
 
 from __future__ import annotations

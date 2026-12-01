@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Passive tree inspection, multi-query search, mastery lookup, and jewel socket radius queries."""
 
 from __future__ import annotations

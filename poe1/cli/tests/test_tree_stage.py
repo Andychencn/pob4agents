@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """On-demand `TreeData/<ver>/` staging: completeness, all-or-nothing downloads, budgets, errors."""
 
 from __future__ import annotations

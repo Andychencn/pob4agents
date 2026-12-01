@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """PoE2 build digests, checkpoints, slot history, and CoW transactions."""
 
 from __future__ import annotations

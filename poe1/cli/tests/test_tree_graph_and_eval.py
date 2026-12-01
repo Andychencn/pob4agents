@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for Layer 1: passive tree topology graph, wheel grouping, Tarjan branch pruning,
 mastery `nodeId:effectId` + ZH localization in `node_power`, and `eval_node_paths` CoW evaluator."""
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { builtinModules } from "node:module";
 import path from "node:path";
 import ts from "typescript";

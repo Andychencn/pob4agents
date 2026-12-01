@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """`pob calc --group/--skill`: point the Calcs tab at another skill for one read, and put it back."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Auto-keep must not credit charges a build is not guaranteed: real localized node names, minimum below maximum."""
 
 from __future__ import annotations

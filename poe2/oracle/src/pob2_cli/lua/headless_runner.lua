@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-only
 -- Cross-platform (Windows / macOS / Linux) native LuaJIT headless runner for PoB2 + PobTools bridge.lua.
 -- Usage:
 --   Windows: pob2 _lua-host headless_runner.lua <game_dir> <bridge_lua_path>  (zero pob-zh.exe)

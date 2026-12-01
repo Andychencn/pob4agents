@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Passive tree RPC dispatch handlers for `DaemonManager` (`tree`, `tree_prune`, `tree_diff`, `tree_rank_wheels`)."""
 
 from __future__ import annotations

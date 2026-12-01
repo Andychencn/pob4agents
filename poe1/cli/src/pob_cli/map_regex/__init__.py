@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """L2 PoB-aware T16/T17 map modifier classifier and 0-false-positive regex compiler."""
 
 from __future__ import annotations

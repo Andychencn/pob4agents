@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /**
  * Tier-bracket scoring and out-of-range detection for trilingual item mod matching (#34-B1).
  * Pure isomorphic module (0 node:* imports).

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import type { GuardrailScope } from "./matcher.js";
 
 export interface TrapRule {

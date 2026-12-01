@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { performance } from "node:perf_hooks";
 import { type FactCard, queryFactCards } from "@pob4agents/core";
 import type { HallucinationWarning } from "@pob4agents/schema";

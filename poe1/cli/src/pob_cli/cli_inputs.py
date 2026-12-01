@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """CLI file, JSON, and build-source input resolution with `NO_SECRET_ENV_DUMP` enforcement (L4)."""
 
 from __future__ import annotations

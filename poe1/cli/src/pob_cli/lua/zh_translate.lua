@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- Pure-Lua real-time display translator for Path of Building + PobTools bridge.lua.
 -- Supports zh-CN (Data/poe1/zh-rCN), zh-TW (Data/poe1/zh-rTW), and en (pass-through).
 local H = require("pob_host")

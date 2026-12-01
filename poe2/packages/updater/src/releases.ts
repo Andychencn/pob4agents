@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { compareSemver, parseSemverTuple } from "@pob4agents/core";
 import { isRecord, readString } from "@pob4agents/lua-bridge";
 import {

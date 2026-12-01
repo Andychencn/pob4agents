@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Candidate sorting, Markdown upgrade report rendering, and RFC-8259 JSON serialization."""
 
 from __future__ import annotations

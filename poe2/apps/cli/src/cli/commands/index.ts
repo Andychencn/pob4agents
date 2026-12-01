@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import type { CliCommandRegistry } from "../types.js";
 import { registerBuildIoCommands } from "./build_io.js";
 import { registerCompareDiffCommands } from "./compare_diff.js";

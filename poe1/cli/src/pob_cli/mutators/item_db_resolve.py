@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Dropdown/sort resolution, slot aliases, raw variant compaction, and baseline math for PoB `ItemDBControl`."""
 
 from __future__ import annotations

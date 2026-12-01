@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Per-item PoB water attribution with atomic coupled-ailment grouping (L2)."""
 
 from __future__ import annotations

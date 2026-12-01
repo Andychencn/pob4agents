@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { goldRespecCostForLevel } from "../rune/catalog.js";
 import { compareAscii, roundDecimals } from "../shared/guards.js";
 import type {

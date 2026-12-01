@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Item equipping, unequipping, flask toggles, and anoint operations."""
 
 from __future__ import annotations

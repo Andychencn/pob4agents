@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Class/ascendancy changes, fresh build creation, and spec/set/loadout switching."""
 
 from __future__ import annotations

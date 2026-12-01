@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline game data and poe.ninja economy/meta Click commands for `pob` CLI."""
 
 from __future__ import annotations

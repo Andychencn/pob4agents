@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for locale-aware `<Localized> (<English>)` formatting in main CLI/Markdown formatters."""
 
 from __future__ import annotations

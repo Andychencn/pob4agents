@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit & CLI tests for `pob timeless search --trade`, multi-conqueror PoB eval, and formatter (Layer 2)."""
 
 from __future__ import annotations

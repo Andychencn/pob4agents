@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 <#
 .SYNOPSIS
     One-click installer and updater for pob4agents (standalone Windows x64 `pob.exe`).

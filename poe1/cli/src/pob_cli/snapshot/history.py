@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """A slot's committed build, undo/redo stacks, revision and source label: the one owner of slot state."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { foldHan } from "@pob4agents/core";
 
 export interface ClassSpec {

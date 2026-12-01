@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-only
 -- PoE2 Lua CoW snapshot/restore kernel:
 --   * Node-level dual weapon-set allocMode (0 | 1 | 2) and spec.allocMode / spec.attributeIndex
 --   * Travel attribute node (+5 Str/Dex/Int) hashOverrides + spec.nodes[nid] restoration

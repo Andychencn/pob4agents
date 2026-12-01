@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 export type ParityTrackId = "oracle" | "candidate";
 
 export type ParitySuiteName = "fixtures" | "smoke" | "gates" | "oracle" | "gt" | "all";

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Allocated passive-tree base-slot inventory for PoE1 3.30 Tattoos & Runegrafts."""
 
 from __future__ import annotations

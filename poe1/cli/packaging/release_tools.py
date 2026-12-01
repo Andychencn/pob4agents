@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Release assets for pob4agents: names, packaging, checksums, verification, Scoop manifest, notes.
 
 Every asset name a release carries is defined here, so release.yml, the installers and the tests

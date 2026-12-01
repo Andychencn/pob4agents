@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { BuildTransaction, captureDigest, withCowSnapshot } from "@pob4agents/lua-bridge";
 import {
   type AnalyzerWorker,

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Outbound checks for the generic share-URL fallback: public https hosts only, on every redirect hop.
 
 The fallback GETs whatever URL a caller passes to `pob load`, so without these checks it could be

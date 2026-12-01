@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Markdown formatter for `pob tree rank-wheels` with strictly separated `[Proxy Benchmark]` socket section."""
 
 from __future__ import annotations

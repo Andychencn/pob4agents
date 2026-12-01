@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Static main-skill tag profiling, wheel pre-filtering, and mastery effect selection for `rank-wheels`."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Validation, API execution, candidate building, and PoB verification for `pob trade search`."""
 
 from __future__ import annotations

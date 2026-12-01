@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-only
 -- Shared helpers for the PoB2 native LuaJIT host and extension modules (require("pob_host")).
 local ffi = require("ffi")
 

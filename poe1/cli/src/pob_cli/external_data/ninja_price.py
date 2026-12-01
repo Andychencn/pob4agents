@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """poe.ninja economy price search, scoring, and multi-query orchestration."""
 
 from __future__ import annotations

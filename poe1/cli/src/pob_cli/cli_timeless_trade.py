@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """L4 `--trade` CLI orchestration for `pob timeless search --trade` (isolated from `cli_timeless`)."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Cycle / Burst duty-cycle envelope builder for stripped cooldown/guard skills and Tinctures (L2)."""
 
 from __future__ import annotations

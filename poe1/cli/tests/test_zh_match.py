@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Simplified queries against Traditional engine labels.
 
 Under `pob lang zh-TW` (or the legacy pob-zh.exe) the engine shows Traditional (zh-rTW) labels,

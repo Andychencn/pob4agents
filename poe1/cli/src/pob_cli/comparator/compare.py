@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """3-baseline dual-build comparison (`compare_builds`)."""
 
 from __future__ import annotations

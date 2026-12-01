@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Markdown renderer for PoB Author Notes (`pob load` and `pob diagnose`)."""
 
 from __future__ import annotations

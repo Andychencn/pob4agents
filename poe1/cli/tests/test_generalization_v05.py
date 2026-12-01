@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Regression tests for v0.5 universal CLI generalization, anti-hallucination & long-context guards."""
 
 from __future__ import annotations

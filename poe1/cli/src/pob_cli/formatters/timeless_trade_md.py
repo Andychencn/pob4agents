@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Markdown renderer for `pob timeless search --trade` in-stock buyout matches and batch URLs."""
 
 from __future__ import annotations

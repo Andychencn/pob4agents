@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Build mutation operations (items, flasks, anoints, skills, passive tree, config, batch, sweep)."""
 
 from __future__ import annotations

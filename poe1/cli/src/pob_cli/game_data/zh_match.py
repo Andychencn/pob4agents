@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Resolve a Chinese entity name to its English canonical name across both `zh-rCN` and `zh-rTW`.
 
 `zh-rCN` and `zh-rTW` often word the same entity differently (e.g. `Mageblood` is `法师之血` vs `魔血`,

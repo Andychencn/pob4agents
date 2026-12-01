@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Markdown rendering for dewater Auto-Kept / Auto-Clamped tags and 1-line Cycle / Burst reference (L2)."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { AppError, CrossGameError, EXIT_CODES } from "../errors.js";
 import { getValidPoe2ClassNames } from "../game_profile.js";
 

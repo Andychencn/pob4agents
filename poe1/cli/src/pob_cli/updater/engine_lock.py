@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """One writer at a time per engine folder, and recovery of an update that was cut short."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Windows native ctypes LuaJIT host embedding Path of Building's official lua51.dll.
 
 Invoked via `pob _lua-host <runner_lua> <game_dir> [bridge_lua ...]` (or `python -m pob_cli _lua-host ...`)

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Dual-build A/B diagnosis (`diagnose_compare_builds`) and diagnosis enrichment helpers."""
 
 from __future__ import annotations

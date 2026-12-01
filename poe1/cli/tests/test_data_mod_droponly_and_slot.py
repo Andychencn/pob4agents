@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for `pob data mod` ModDelve/ModVeiled indexing, drop-only slot tables,
 parent-tag slot inheritance, and `pob item inspect` drop-only fallback isolation."""
 

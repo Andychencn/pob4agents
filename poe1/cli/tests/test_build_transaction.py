@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """`BuildTransaction` / `SlotHistory`: rollback, commit, drift repair and slot persistence (offline fakes + live engine)."""
 
 from __future__ import annotations

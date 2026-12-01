@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """XML passive-tree spec and `Allocates <Notable>` extraction helpers for `pob_cli.timeless`."""
 
 from __future__ import annotations

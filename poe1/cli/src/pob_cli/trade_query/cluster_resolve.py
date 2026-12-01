@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Bilingual EN/ZH resolution and fuzzy suggestion helpers for PoE1 Large Cluster Jewels."""
 
 from __future__ import annotations

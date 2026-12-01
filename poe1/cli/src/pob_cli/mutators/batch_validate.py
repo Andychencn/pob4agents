@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Strict schema and semantic validation for `pob batch` step dicts (L2)."""
 
 from __future__ import annotations

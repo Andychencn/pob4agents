@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Locale regressions: zh-rTW id tables, Simplified-first matching, `pob lang` validation and sync."""
 
 from __future__ import annotations

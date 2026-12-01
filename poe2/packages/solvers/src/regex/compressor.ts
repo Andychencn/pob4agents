@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { MAX_REGEX_CHARS } from "./types.js";
 
 const LITERAL_SEG_RE = /[a-z\u4e00-\u9fff ]+/g;

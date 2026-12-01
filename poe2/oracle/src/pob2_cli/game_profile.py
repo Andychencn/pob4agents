@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """PoE2 game profile, environment isolation contract, and L0 path resolution.
 
 Strict isolation invariants:

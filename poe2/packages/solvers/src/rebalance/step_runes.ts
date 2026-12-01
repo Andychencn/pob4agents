@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import type { RuneEntry, RuneInstillCatalog } from "../rune/catalog.js";
 import { type PriceLookup, resolveRunePriceEx } from "../rune/pricing.js";
 import { eligibleRunesForItem, socketEffectMultiplier } from "../rune/socket_rules.js";

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """0ms daemon-free passive tree parser and versioned SQLite index (`TreeData/*/tree.lua`)."""
 
 from __future__ import annotations

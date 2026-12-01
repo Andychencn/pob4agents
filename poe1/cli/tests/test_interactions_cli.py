@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit and real-engine tests for Layer 2 (`pob interactions`, ModStore-faithful flag matching, and diagnose red-mod warnings)."""
 
 from __future__ import annotations

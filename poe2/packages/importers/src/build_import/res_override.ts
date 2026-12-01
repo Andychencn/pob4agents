@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { POB_COLOR_CODE_RE } from "@pob4agents/core";
 
 const LEADING_BRACE_TAGS_RE = /^(?:\{[^}]*\}\s*)+/;

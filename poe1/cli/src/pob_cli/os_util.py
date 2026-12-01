@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """OS process liveness, stale lockfile detection, stale-lock reclaim, and hidden subprocess launch (L0 pure module).
 
 Single canonical implementations shared by game_data (SQLite build locks),

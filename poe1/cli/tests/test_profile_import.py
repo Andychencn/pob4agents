@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline unit tests for international & CN official PoE1 profile import (L1/L4)."""
 
 from __future__ import annotations

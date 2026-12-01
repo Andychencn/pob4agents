@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Bilingual (EN/ZH) search across PoB CalcsTab (`get_calcs`) and pipelined `calcs_breakdown`."""
 
 from __future__ import annotations

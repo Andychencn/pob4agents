@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline unit tests and real-engine invariants for Layer 2 (`--normalize-quality` +20%Q normalization)."""
 
 from __future__ import annotations

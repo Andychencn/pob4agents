@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Bilingual EN/ZH & player-slang resolution helpers for `pob meta`."""
 
 from __future__ import annotations

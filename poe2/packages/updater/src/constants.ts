@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import os from "node:os";
 import path from "node:path";
 import { EXIT_CODES } from "@pob4agents/core";

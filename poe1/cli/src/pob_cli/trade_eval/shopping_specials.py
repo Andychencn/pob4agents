@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Special-item extractors for PoB shopping lists: anoints, jewels, timeless seeds, and key gems."""
 
 from __future__ import annotations

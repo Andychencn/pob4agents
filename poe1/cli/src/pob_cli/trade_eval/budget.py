@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """`pob trade plan`: pick at most one PoB-verified listing per slot to maximise score within a chaos budget.
 
 Inputs are saved `pob trade search --json` payloads, so no network call happens here. Each listing's

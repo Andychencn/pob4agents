@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """pob4agents releases on GitHub: the latest tag, signed checksums, platform names.
 
 The latest tag comes from the redirect of /releases/latest (no api.github.com call). Files are

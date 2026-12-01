@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """AST static guardrails ratchet for ``pob2_cli`` (Any/dict[str, Any], BLE001, silent-except)."""
 
 from __future__ import annotations

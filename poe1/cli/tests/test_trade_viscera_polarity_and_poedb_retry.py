@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for 3.30 Viscera/Graft trade slots, reduced<->increased polarity inversion, and PoEDB retry/fallback."""
 
 from __future__ import annotations

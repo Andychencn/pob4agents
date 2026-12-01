@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: GPL-3.0-only
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { AppError, createOutputValveTracker, EXIT_CODES, redactSecrets } from "@pob4agents/core";

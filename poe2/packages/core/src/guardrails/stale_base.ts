@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import type { StaleBasePrefix, StaleBaseWarning } from "@pob4agents/schema";
 import { CrossGameError } from "../errors.js";
 import { foldHan } from "../han_fold.js";

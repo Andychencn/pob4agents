@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Fresh-listing (`--max-age`), chaos-rate conversion, and bargain (`--bargain`) helpers for `pob trade search`."""
 
 from __future__ import annotations

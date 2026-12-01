@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { isRecord } from "./types.js";
 
 function asArray(val: unknown): readonly unknown[] {

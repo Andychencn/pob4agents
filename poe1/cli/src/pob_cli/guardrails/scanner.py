@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Input checking, free-text trap scanning, and PoE2 timeless/class guards."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Animate Guardian secondary ItemSet inspection: Exposure conflicts and team-buff dependencies (L2)."""
 
 from __future__ import annotations

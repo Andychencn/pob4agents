@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """SQLite unique-item queries with Chinese `仿品` / `赝品` (`Replica`) prefix-to-suffix matching."""
 
 from __future__ import annotations

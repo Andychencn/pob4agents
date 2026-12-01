@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 export const OUTPUT_HIGH_WATER_CHARS = 48_000 as const;
 export const OUTPUT_REPEAT_FOLD_CHARS = 8_000 as const;
 export const OUTPUT_REPEAT_FOLD_THRESHOLD = 3 as const;

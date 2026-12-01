@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { redactSecrets } from "@pob4agents/core";
 import type { Envelope } from "@pob4agents/schema";
 import { createDefaultCommandRegistry } from "../cli/commands/index.js";

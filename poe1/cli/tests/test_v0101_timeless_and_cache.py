@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline unit tests for v0.10.1 Layer 3:
 - `AGY05` multi-socket `pob timeless search`, allocated-vs-unallocated `radiusSummary`,
   `Engine` one recalculation per seed, calm `weightShortlist` note, and 0ms `Putrid Seed` check;

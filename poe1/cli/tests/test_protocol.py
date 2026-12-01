@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Protocol, red-line blocklist, color-strip, and codec unit tests."""
 
 from __future__ import annotations

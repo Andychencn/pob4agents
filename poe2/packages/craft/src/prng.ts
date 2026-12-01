@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /**
  * Deterministic xorshift64* PRNG matching WORKLOAD_SPEC.md#S1.7 normative vectors bit-for-bit.
  * Pure isomorphic module (0 node:* imports, pure 32-bit unsigned arithmetic for V8 speed).

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /**
  * Pure isomorphic CraftDataStore: lazy per-slug ModsView compilation, lever registry,
  * inspector slug index, and tri-realm base resolution (#34-B3, #34-B6).

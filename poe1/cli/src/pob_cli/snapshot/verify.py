@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """One rollback verifier: does the restored build recalculate the stats it had before the run?"""
 
 from __future__ import annotations

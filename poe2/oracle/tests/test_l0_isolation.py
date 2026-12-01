@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Unit tests for pob2_cli L0 isolation, os_util hidden spawns, errors, locale_cfg, and CLI skeleton."""
 
 from __future__ import annotations

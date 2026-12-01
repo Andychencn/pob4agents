@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Whole-build damage profile + PoB map-affix simulation rules for `pob map-regex`."""
 
 from __future__ import annotations

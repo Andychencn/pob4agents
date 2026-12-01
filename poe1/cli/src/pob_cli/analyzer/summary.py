@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Build summary extraction and shared build-state helper predicates."""
 
 from __future__ import annotations

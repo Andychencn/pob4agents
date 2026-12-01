@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Local offline PoE 1 game data parser and SQLite index (zero network, zero BridgeWorker lock).
 
 Reads PoB Lua data files (`PoE1/Data/`) and optional Simplified Chinese dictionaries

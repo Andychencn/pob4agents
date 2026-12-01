@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """L0 secret redaction and pure-boolean auth environment status helpers."""
 
 from __future__ import annotations

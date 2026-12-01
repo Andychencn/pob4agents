@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- Fast LuaJIT PRNG notable weighted scanner for slim installs (no .bin/.zip LUTs required).
 
 local M = {}

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Anti-bypass (`customMods`) and static XML `<Override>` legality audit for PoE1 Tattoos & Runegrafts."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-only
 -- Pure-Lua real-time display translator for PoB2 + PobTools bridge.lua.
 -- Reads <data_root>/poe2/zh-rCN and <data_root>/poe2/zh-rTW (plus en pass-through).
 local H = require("pob_host")

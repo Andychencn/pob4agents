@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for bundled bilingual CHANGELOG.md, `pob changelog`, and installer welcome tips."""
 
 from __future__ import annotations

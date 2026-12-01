@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Single-slot, dual-slot, and game_data RPC dispatch handlers for `DaemonManager`."""
 
 from __future__ import annotations

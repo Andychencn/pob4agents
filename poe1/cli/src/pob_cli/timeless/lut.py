@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Timeless jewel metadata, lookup tables, seed grouping, and additive estimation."""
 
 from __future__ import annotations

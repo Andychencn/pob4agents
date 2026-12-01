@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 <#
 .SYNOPSIS
     One-click installer and updater for pob24agents (standalone Windows x64 `pob2.exe` for Path of Exile 2).

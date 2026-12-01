@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Zero-empty-result suggestions, live 3.30 fact cards, and pre-turn entity grounding."""
 
 from __future__ import annotations

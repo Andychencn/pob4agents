@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /**
  * Traditional -> Simplified Chinese character folding pairs derived from
  * Unicode Unihan_Variants.txt (kSimplifiedVariant), Unicode 18.0.0 (Unicode License v3),

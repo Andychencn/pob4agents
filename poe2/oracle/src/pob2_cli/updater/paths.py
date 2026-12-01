@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """PoE2 runtime directory, slim engine root, data dir, and OS command resolution.
 
 Windows ALWAYS launches via native ctypes ``win_lua_host.py`` loading ``PoE2/lua51.dll``

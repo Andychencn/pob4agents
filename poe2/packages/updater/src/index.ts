@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { AppError, EXIT_CODES, err, ok, type Result } from "@pob4agents/core";
 import { locatePoe2Assets, type Poe2AssetLocations } from "@pob4agents/lua-bridge";
 import { checkAndApplyUpdates, type IncrementalUpdateOptions } from "./bootstrap.js";

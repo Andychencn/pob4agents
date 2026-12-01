@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { performance } from "node:perf_hooks";
 import { AppError, EXIT_CODES } from "@pob4agents/core";
 import { lockSecurableQuery, priceSingleItem } from "@pob4agents/importers";

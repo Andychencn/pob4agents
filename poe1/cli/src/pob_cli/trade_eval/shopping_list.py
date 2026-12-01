@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Zero-HTTP L0 full-build shopping-list query generator and local trade URL encoder."""
 
 from __future__ import annotations

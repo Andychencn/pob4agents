@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { AppError } from "@pob4agents/core";
 import type {
   Trade2AuthTier,

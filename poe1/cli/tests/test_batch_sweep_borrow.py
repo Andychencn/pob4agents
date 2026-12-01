@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for `pob borrow --tree/--scenario` and `op: "borrow"` in `pob batch` / `pob sweep`."""
 
 from __future__ import annotations

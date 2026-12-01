@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline regressions for analyzer/comparator review fixes (resist caps, sockets, keystones, ranking)."""
 
 from __future__ import annotations

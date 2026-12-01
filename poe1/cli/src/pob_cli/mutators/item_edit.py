@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """In-place raw item mod editing (`edit_item_mods`)."""
 
 from __future__ import annotations

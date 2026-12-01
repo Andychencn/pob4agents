@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Multi-scenario evaluation matrix (`run_matrix`)."""
 
 from __future__ import annotations

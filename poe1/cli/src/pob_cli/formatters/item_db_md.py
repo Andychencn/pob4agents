@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Markdown formatter for `pob item db` search, stat-sorted rankings, and `--list-sorts`."""
 
 from __future__ import annotations

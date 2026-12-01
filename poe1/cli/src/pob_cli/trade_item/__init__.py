@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Parse, rebuild, inspect, and Harvest-convert PoE1 3.30 trade/PoB item text.
 
 Two sources are normalised into the same :class:`Item` / :class:`Mod` model:

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Read-only build summary, grounding, diagnosis, and inflation audit Click commands for `pob` CLI."""
 
 from __future__ import annotations

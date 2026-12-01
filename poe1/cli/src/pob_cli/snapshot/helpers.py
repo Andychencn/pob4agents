@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Stat parsing, core stat catalog, and batch RPC helpers for `pob_cli.snapshot`."""
 
 from __future__ import annotations

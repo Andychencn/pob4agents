@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Daemon handlers call the domain functions directly: a renamed or removed parameter must fail loudly.
 
 The handlers used to go through `call_compat`, which dropped any keyword the callee did not accept,

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Composite `run_batch`, multi-variant `run_sweep`, and `trade_eval_items`."""
 
 from __future__ import annotations

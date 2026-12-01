@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit tests for de-watering keep-list, call_batch pipelining, and per-item PoB attribution.
 
 These use a scripted fake bridge worker so they run on every platform without the

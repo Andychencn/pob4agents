@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for PoE1 3.30 Wickerman/Runegraft customMods dewater classification, Convocation trigger guard, and skill docs."""
 
 from __future__ import annotations

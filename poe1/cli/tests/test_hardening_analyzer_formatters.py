@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Hardening tests for analyzer.py (8 build-architecture & mana/res rules) and formatters.py (3 rendering rules)."""
 
 from __future__ import annotations

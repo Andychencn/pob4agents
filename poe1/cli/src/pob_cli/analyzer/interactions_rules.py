@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """PoB ModStore-faithful flag tables, tag checks, conversions, and minion/wrapper unpacking rules."""
 
 from __future__ import annotations

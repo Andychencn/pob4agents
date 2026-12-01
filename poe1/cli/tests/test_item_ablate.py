@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit and real-engine tests for B1c single-mod CoW ablation (`pob item inspect <slot> --ablate`)."""
 
 from __future__ import annotations

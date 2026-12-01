@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-only
 -- PoE2 0.5.5+ Engine Crash & Silent-Drop Shields:
 --   1. #2529 `mainOutput is nil` shield: intercepts weapon-set edge-case calculation errors or
 --      nil mainOutput in CalcsTab:BuildOutput so headless PoB2 returns structured diagnostics

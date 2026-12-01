@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /**
  * Static PoE2 0.5.5+ base specs, tri-realm Tablet & Relic dictionaries (#34-B6),
  * stale 0.1 base prefix detection (#34-B3), and boundary disclosures (#34-B5).

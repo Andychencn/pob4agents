@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Map modifier corpus loader, runtime Tencent zh-CN overlay, and bilingual preset resolver."""
 
 from __future__ import annotations

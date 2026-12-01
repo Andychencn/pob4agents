@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { z } from "zod";
 import { GameIdSchema } from "./envelope.js";
 import { Trade2PriceResultSchema, Trade2QueryBodySchema, Trade2RealmSchema } from "./trade.js";

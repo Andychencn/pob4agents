@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Hot-reload, locale switching, and slot status snapshot helpers for ``DaemonManager``."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Build checkpoints: a Lua CoW snapshot (`cow_snapshot`) or a lossless `export_code` share code."""
 
 from __future__ import annotations

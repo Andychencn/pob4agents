@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Live official PoE1 Trade API batch executor with Early-Stop and post-ranking seller deduplication."""
 
 from __future__ import annotations

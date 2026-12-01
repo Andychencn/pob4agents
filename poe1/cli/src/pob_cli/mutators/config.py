@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """ConfigTab variable mutations and customMods editing (`modify_config`)."""
 
 from __future__ import annotations

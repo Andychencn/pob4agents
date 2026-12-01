@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Release asset names, packaging, checksums and verification (poe1/cli/packaging/release_tools.py)."""
 
 from __future__ import annotations

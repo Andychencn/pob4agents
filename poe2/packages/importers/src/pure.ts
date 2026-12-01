@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /**
  * Pure Isomorphic entrypoint (`@pob4agents/importers/pure`).
  * STRICT INVARIANT: ZERO `node:*` imports and ZERO Node globals across this file and its entire

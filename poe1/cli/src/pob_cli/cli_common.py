@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Shared Click infrastructure, output helpers, guardrail group, and daemon RPC bridge for `pob` CLI."""
 
 from __future__ import annotations

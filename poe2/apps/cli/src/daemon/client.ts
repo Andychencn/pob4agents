@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import http from "node:http";
 import { AppError, EXIT_CODES, GAME_ID, TOKEN_HEADER } from "@pob4agents/core";
 import { type DaemonStateFile, ErrorCategorySchema, ErrorCodeSchema } from "@pob4agents/schema";

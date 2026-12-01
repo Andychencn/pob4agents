@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Core formatting primitives, RFC-8259 JSON emission, and PoB color escape stripping."""
 
 from __future__ import annotations

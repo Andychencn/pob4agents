@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { SIMP_CHARS, TRAD_CHARS } from "./han_fold_table.js";
 
 const POE_HAN_OVERRIDES: Readonly<Record<string, string>> = {

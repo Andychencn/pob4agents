@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Helper routines for passive tree overrides, socket radius resolution, and search mismatch hints."""
 
 from __future__ import annotations

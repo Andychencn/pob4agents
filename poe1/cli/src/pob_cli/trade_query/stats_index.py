@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Trade stat catalog loader and zero-network local TradeSiteStats.lua cache."""
 
 from __future__ import annotations

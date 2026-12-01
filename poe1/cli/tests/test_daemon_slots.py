@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for case-insensitive daemon slot normalization and dispatch consistency."""
 
 from __future__ import annotations

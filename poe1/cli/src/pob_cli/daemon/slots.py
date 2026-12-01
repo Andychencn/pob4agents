@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """DaemonManager: named PoB worker lifecycle, RW barriers, hot-reload, and dispatch."""
 
 from __future__ import annotations

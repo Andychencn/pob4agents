@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Pure-LUT instant notable scanner (Stage 1) and headless PoB verification bridge (Stage 2)."""
 
 from __future__ import annotations

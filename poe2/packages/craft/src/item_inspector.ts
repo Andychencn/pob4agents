@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /**
  * Trilingual (EN / TW / CN) PoE2 item affix inspector, base pool inspector, and 0.5.5+ legality audit.
  * Integrates fixes #34-B1, #34-B2, #34-B3, #34-B5, #34-B6.

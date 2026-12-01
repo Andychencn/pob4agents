@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Query resolution, pre-flight legality validation, and `[REQ-DEFICIT]` guards for PoE1 Tattoos."""
 
 from __future__ import annotations

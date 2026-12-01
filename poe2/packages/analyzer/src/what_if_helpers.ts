@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { isRecord, type SnapshotWorker } from "@pob4agents/lua-bridge";
 import {
   readInteger,

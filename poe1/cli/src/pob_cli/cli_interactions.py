@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Click CLI subcommand `pob interactions` (ModParser flag compatibility & red uncomputed mod scanner)."""
 
 from __future__ import annotations

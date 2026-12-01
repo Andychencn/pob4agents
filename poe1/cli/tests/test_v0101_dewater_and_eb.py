@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline unit tests for v0.10.1 smart dewater parity, --no-auto-keep, flask ignite revocation, tattoo guard, and EB/ESCost."""
 
 from __future__ import annotations

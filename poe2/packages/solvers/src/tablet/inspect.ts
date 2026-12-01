@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { encodeTrade2SearchUrl, makeSecurableStatus, type Realm } from "../shared/guards.js";
 import { canonicalUniqueName } from "./plan.js";
 import {

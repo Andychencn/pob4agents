@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """CN PoE1 server (`poe.game.qq.com`) character-window client (L1, env-only `POE_CN_SESSID`)."""
 
 from __future__ import annotations

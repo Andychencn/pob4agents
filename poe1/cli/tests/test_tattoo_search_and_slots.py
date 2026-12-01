@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline unit tests for 3.30 Tattoo/Runegraft slang search, Did You Mean lock, slot aliases, and bilingual Replaces."""
 
 from __future__ import annotations

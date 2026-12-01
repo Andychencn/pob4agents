@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /**
  * PoE1-only base hallucination guard, removed 0.4/0.5 lever messages, and static 0.5.5 levers.
  * Pure isomorphic module (0 node:* imports).

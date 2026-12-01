@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """`pob item inspect` Click command (affix occupancy, bench suggestions, and `--ablate` CoW analysis)."""
 
 from __future__ import annotations

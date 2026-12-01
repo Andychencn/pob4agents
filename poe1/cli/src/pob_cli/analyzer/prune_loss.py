@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Loss guardrails, unmodelled-effect detection, ranking and variant collapsing for `pob tree prune`."""
 
 from __future__ import annotations

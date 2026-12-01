@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Shared constants, exceptions, redaction, atomic JSON I/O, and lockfile helpers for trade_client."""
 
 from __future__ import annotations

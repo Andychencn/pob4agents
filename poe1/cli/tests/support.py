@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Environment-independent helpers for timing and network-failure tests."""
 
 from __future__ import annotations

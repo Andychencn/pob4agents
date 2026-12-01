@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Sword of Ages, CoC/CwC/Spellslinger/CWDT, and unique item trigger cooldown detectors."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """pob's own updates (updater/self_update.py, cli_self_update.py): notice, signed download, swap."""
 
 from __future__ import annotations

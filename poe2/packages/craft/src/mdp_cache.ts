@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /**
  * Compressed MDP state/action representations and precomputed mod-pool probability cache.
  * Pure isomorphic module (0 node:* imports).

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Strictly isolated `[Proxy Benchmark]` socket & outer cluster ROI templates (`R5` Iron Law)."""
 
 from __future__ import annotations

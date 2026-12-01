@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Inspect a rare item's affix occupancy and compatible crafting-bench options.
 
 The matcher follows pob-mcp's strict-then-wording approach, using this CLI's

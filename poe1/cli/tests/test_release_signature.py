@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Ed25519 release-signature checks (updater/signature.py) and the keys the installers carry."""
 
 from __future__ import annotations

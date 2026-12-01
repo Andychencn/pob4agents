@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Generate/refresh `poe1/cli/src/pob_cli/data/bench_costs.json`.
 
 Authoritative mod text, Prefix/Suffix affix classification, mod group, level,

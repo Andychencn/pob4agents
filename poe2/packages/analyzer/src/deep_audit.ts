@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { type BridgeTransport, GAME_ID } from "@pob4agents/core";
 import type { QuestRewardKeys } from "@pob4agents/lua-bridge";
 import type { DiagnoseFinding, ResistanceAudit } from "@pob4agents/schema";

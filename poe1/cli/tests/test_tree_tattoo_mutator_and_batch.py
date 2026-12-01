@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline & real-engine tests for Layer 2: `pob tree tattoo`, pre-flight guards, `[REQ-DEFICIT]`, `batch`/`sweep` op `tattoo`."""
 
 from __future__ import annotations

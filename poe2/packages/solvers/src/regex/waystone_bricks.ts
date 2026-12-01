@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import type { Realm } from "../shared/guards.js";
 import { runeCount } from "./compressor.js";
 import type { WaystoneBricksDoc } from "./types.js";

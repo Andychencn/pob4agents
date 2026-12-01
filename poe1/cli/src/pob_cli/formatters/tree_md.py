@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Markdown formatters for passive tree inspection, search, masteries, and socket radii."""
 
 from __future__ import annotations

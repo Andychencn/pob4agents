@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 export {
   type FalseFriendRule,
   POE1_ZH_TO_POE2_ALIAS,

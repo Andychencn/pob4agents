@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Layer 3 tests: 5-cmd sync, audit --boss, matrix Uber clamp, sweep --no-auto-keep, Cycle/Burst ref & real PoB 2.69."""
 
 from __future__ import annotations

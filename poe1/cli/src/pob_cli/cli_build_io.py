@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Build I/O, slot switching, and undo/redo Click commands for `pob` CLI."""
 
 from __future__ import annotations

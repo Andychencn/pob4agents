@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Pass 0 dewater provenance: Lua probe gating, Mageblood/flask sustain, and Offering corpse checks (L2)."""
 
 from __future__ import annotations

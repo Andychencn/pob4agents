@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Layer 1 tests: Lua dewater_probes diet/CAPS, Pass 0 flask sustain, Mageblood/Toad's Price, Offering corpses."""
 
 from __future__ import annotations

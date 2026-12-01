@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Auto-query enrichment, current-item resolution, and result rendering for `pob trade search`."""
 
 from __future__ import annotations

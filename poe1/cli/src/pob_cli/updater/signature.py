@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Ed25519 signature check for release checksums (RFC 8032, section 5.1.7).
 
 Releases ship `SHA256SUMS.txt` and `SHA256SUMS.txt.sig`, the base64 Ed25519 signature of the sums

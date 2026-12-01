@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Build attribute, resistance, suppression, and reservation deficit extraction for `pob rebalance`."""
 
 from __future__ import annotations

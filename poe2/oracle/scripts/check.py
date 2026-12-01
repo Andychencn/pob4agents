@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
 """Deterministic lint, architecture-DAG, spec-sync, isolation, and test ratchet gate for ``pob2_cli``.
 
 Modes:

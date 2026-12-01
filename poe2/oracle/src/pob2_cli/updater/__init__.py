@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Managed headless PoB2 slim engine resolver, bootstrapper, and atomic incremental updater."""
 
 from __future__ import annotations

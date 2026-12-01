@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """PoEDB HTTP client, CN/US autocomplete index, page cache, and entity query entrypoints."""
 
 from __future__ import annotations

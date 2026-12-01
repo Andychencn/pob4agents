@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Headless PoB bridge subprocess wrapper (lossless transport, thread-safe, auto-healing)."""
 
 from __future__ import annotations

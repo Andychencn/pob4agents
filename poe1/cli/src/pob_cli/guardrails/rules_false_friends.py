@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """PoE1 vs PoE2 same-name false-friend rules (non-blocking warnings)."""
 
 from __future__ import annotations

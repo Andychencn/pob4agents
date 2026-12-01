@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """poe.ninja economy HTTP fetchers, disk caches, and trade league resolution."""
 
 from __future__ import annotations

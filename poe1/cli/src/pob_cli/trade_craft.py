@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Build conservative, independently verified bench variants of trade listings."""
 
 from dataclasses import replace

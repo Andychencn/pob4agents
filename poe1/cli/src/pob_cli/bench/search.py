@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Bilingual crafting bench recipe search, slot listing, and item craftability checks."""
 
 from __future__ import annotations

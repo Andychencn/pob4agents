@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline tests for POB_RUNTIME_DIR permission-error guidance and SKILL.md lightweight constraints."""
 
 from __future__ import annotations

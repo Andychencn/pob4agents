@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """PoB Lua parsers for Special/*.lua generated unique item blocks."""
 
 from __future__ import annotations

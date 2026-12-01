@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for Layer 3: multi-stage PoB XML (`Spec`/`ItemSet`/`SkillSet`) selection,
 `#stage=` fragments, `compare --ref-stage`, and structured 5-section `pob tree diff`."""
 

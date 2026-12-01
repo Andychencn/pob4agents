@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit tests for pob_cli.trade_client."""
 
 from __future__ import annotations

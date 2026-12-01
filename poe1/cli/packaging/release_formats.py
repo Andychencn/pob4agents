@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Version spelling and archive checks for release_tools.py, with no third-party imports.
 
 The release jobs run release_tools.py on a bare Python, so the PEP 440 normalisation that

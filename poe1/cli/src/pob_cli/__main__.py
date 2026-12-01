@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Module entry point (`python -m pob_cli`) with zero-Click `_lua-host` fast path."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit and real-engine tests for Layer 3: pairwise synergy ablation & shared PoE1/PoE2 C2 regression schema."""
 
 from __future__ import annotations

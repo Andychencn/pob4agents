@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import type { SecurableMarketPricer, SecurablePriceQuote } from "@pob4agents/analyzer";
 import { AppError, EXIT_CODES } from "@pob4agents/core";
 import {

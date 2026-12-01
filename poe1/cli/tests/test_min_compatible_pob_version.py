@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline tests for minimum compatible PoB engine version checks (`status` and `import_code`/`load`)."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Per-(slot, rev, lang) bounded LRU read cache, loop-guard, and idempotent sourceHash tracking."""
 
 from __future__ import annotations

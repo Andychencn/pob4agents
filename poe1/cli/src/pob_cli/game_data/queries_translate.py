@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Bidirectional EN/ZH translation search against the local SQLite index."""
 
 from __future__ import annotations

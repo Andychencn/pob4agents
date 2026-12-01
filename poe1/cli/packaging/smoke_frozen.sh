@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Smoke-test a standalone macOS/Linux build: bundled data, frozen daemon spawn, bundled runtime.
 #
 # Usage: smoke_frozen.sh <path/to/pob> <expected version>

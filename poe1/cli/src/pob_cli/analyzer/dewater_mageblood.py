@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Slot-exact Mageblood Magic Utility Flask exemption filter matching PoB CalcPerform.lua (L2)."""
 
 from __future__ import annotations

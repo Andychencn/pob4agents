@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Compatible `pob tree` Click command group (inspect, `change`, `set-class`, `prune`, and future `diff`)."""
 
 from __future__ import annotations

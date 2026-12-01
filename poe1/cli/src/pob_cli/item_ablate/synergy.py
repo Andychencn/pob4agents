@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Pairwise synergy ablation (`--ablate --synergy`): joint toggle-off interaction & requirement-collapse detector."""
 
 from __future__ import annotations

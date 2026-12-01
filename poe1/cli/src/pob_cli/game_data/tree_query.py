@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """0ms daemon-free passive tree search over the local treedata SQLite index."""
 
 from __future__ import annotations

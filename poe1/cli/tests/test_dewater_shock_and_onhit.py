@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit tests for Boss shock clamp, read-back verification, on-hit debuffs/charges, and proxy guard."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Rollback verifier: confirm the restored PoE2 build recalculates identical stats and passive points."""
 
 from __future__ import annotations

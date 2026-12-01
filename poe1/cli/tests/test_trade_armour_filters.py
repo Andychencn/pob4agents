@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline unit & CLI tests for PoE1 Trade API armour panel filters and semantic routing."""
 
 from __future__ import annotations

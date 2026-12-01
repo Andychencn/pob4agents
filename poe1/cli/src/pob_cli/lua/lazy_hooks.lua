@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- Zero-intrusion pre-launch lazy loading hooks for Path of Building.
 -- Wraps LoadModule / PLoadModule before Launch.lua without editing upstream PoB:
 --   1. Pearl of Tsoatha fast-path avoiding 258k-line stat_descriptions.lua at boot.

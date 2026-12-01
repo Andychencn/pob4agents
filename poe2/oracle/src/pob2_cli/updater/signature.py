@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Ed25519 signature verification for pob24agents release checksums (RFC 8032, section 5.1.7)."""
 
 from __future__ import annotations

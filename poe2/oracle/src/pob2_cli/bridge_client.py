@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Headless PoB2 Slim LuaJIT bridge subprocess wrapper (thread-safe, zero-write, auto-healing)."""
 
 from __future__ import annotations

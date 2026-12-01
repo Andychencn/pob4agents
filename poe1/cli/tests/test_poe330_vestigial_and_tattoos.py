@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for PoE1 3.30 Vestigial unique mods, Tattoo/Runegraft data queries, parser fixes, and numeric tree ID lookup."""
 
 from __future__ import annotations

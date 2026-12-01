@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Cross-build equipment, skill-group, and passive-tree transplant (`borrow_from_ref`, `capture_ref_bundle`)."""
 
 from __future__ import annotations

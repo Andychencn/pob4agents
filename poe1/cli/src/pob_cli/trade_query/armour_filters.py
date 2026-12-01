@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """PoE1 Trade API ``armour_filters`` normalization, semantic routing, and local-flat hints."""
 
 from __future__ import annotations

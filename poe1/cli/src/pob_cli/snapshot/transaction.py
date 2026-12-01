@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """`BuildTransaction`: every edit of a slot's build runs inside one, and is rolled back or committed."""
 
 from __future__ import annotations

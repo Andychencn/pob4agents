@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Guardrail scopes, TLS warning context, equipment slot aliases, and text matchers."""
 
 from __future__ import annotations

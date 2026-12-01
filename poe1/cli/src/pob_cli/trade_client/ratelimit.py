@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Dynamic GGG X-Rate-Limit-* rate limiter with cross-process atomic persistence."""
 
 from __future__ import annotations

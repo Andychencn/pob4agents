@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Markdown renderers for offline game data, PoEDB, poe.ninja prices, and PoE Wiki CLI outputs."""
 
 from __future__ import annotations

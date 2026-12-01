@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Shared constants, regex patterns, and module-level caches for PoE1 game_data."""
 
 from __future__ import annotations

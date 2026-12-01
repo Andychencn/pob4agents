@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit tests for `pob_cli.timeless` (no PoB engine needed) plus one check against real engine data when present."""
 
 from __future__ import annotations

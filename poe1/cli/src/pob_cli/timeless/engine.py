@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Parallel timeless jewel seed search orchestrator (`TimelessSearchEngine` + `search`)."""
 
 from __future__ import annotations

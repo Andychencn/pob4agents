@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """`pob trade cluster` — 8-passive 2-socket Front-2 Back-1 Large Cluster Jewel trade query & live solver."""
 
 from __future__ import annotations

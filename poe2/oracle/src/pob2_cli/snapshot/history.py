@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """A slot's committed PoE2 build, undo/redo stacks, revision, and source label."""
 
 from __future__ import annotations

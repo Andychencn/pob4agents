@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- import_character_json: an official character JSON bundle through PoB's own ImportTab,
 -- hardened against unknown tattoos, invalid classes, upstream Runegraft mastery drops, and Lv70+ res penalty drift.
 local H = require("pob_host")

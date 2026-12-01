@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline unit tests for the clean-room T16/T17 map modifier corpus and zh-CN overlay."""
 
 from __future__ import annotations

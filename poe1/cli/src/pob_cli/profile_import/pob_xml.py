@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Pure-Python PoB `<PathOfBuilding>` XML generator from English GGG character JSON (L1).
 
 Modeled on MIT `cn-poe-community/cn-poe-utils` (`src/building/`), enabling cross-platform

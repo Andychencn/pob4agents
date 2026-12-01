@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import type { Trade2Currency, Trade2QueryBody, Trade2Realm } from "@pob4agents/schema";
 import {
   type CxPriceBook,

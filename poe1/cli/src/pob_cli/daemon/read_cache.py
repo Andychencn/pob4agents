@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Per-(slot, rev) read-only RPC cache, soft 3rd-call loop-guard, and idempotent sourceHash tracking."""
 
 from __future__ import annotations

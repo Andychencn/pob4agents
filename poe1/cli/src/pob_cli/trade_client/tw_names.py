@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Traditional Chinese (`zh-rTW`) `name` & `type` mapping for `pathofexile.tw` trade queries."""
 
 from __future__ import annotations

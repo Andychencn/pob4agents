@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for standalone packaging, frozen daemon spawning, runtime dir resolution, and CLI version."""
 
 from __future__ import annotations

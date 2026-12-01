@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for PoE1 3.28/3.30 hardening in game_data.py and guardrails.py."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for item 73 Layer 3: `[EMPTY-ALLOCATED-SOCKET]` audit gap, `rank-nodes`/`diagnose`
 nearby jewel/cluster socket rendering, `pob meta` bilingual EN/ZH/slang resolution, and `SKILL.md`."""
 

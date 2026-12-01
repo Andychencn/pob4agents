@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for P0-1 (PoE1 false friends & 3.23-3.25 legacy patch traps), P0-2 (CLI self-healing,
 slot/flag aliases, player slang, zero-empty-result suggestions, `pob ground`), P1-1 (`pob diagnose`),
 and P1-2 (`poe1/skill/SKILL.md` slim router skill).

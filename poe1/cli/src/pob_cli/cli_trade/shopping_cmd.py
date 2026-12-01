@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """`pob trade shopping-list` (L0 zero-HTTP) and `pob trade appraise` (L1 3-tier valuation) CLI commands."""
 
 from __future__ import annotations

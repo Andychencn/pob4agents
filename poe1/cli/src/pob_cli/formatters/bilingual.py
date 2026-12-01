@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Locale-aware `<Localized> (<English>)` formatting backed by `Data/poe1/zh-rCN` & `zh-rTW`."""
 
 from __future__ import annotations

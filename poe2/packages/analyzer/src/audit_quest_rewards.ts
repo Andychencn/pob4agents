@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { loadQuestKeysFromLua, type QuestRewardKeys } from "@pob4agents/lua-bridge";
 import { readRecord, readStringOr } from "./worker_adapter.js";
 

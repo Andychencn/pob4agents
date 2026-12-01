@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Constants, text normalization, classification, and data models for PoE1 trade items."""
 
 from __future__ import annotations

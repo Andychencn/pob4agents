@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Dual-slot RPC dispatch handlers (`compare`, `tree_diff`, `borrow`, `diagnose`) for `DaemonManager`."""
 
 from __future__ import annotations

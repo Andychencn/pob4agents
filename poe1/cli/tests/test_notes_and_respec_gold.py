@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit and real-engine tests for B1a Author Notes passthrough and B1b Gold Respec Cost."""
 
 from __future__ import annotations

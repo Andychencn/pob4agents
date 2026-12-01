@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Compare PoE1 trade candidates against an equipped item, verify via PoB, rank, and report.
 
 No DPS or EHP is ever estimated in Python (R5). Template scoring only summarizes

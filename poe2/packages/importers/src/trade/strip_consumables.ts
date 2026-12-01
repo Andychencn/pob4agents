@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 export const SOCKET_BOUND_RUNE_NAMES: ReadonlySet<string> = new Set([
   "Soul Core of Atmohua",
   "Soul Core of Azcapa",

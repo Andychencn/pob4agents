@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- Zero-intrusion upstream PoB kernel RPCs:
 --   - M.rpc_handlers.node_power: fast PowerBuilder + BuildPowerReportList (includes Cluster notables),
 --     skipping the redundant FullDPS pass when stat ~= "FullDPS"

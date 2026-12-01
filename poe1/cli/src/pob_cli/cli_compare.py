@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """A/B build comparison (`compare`) and cross-build transplant (`borrow`) Click commands."""
 
 from __future__ import annotations

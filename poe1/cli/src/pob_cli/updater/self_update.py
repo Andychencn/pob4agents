@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Newer-release notice and `pob self-update` for pob itself (not the PoB engine).
 
 The notice reads a cache in the runtime dir that a detached `pob _release-check` refreshes at most

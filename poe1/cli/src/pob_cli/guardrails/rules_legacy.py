@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """PoE1 3.23-3.30 legacy patch traps, removals, and core mechanic advisories."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Trade query argument parsing, Harvest conversion planning, and JSON query builder."""
 
 from __future__ import annotations

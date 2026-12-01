@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """L0 locale configuration and runtime config.json persistence (`zh-CN`, `zh-TW`, `en`)."""
 
 from __future__ import annotations

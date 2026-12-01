@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Crafting bench data models, ModMaster/snapshot loader, and caches."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for fresh-listing (`--max-age`), bargain (`--bargain`), chaos rates, and per-seller links."""
 
 from __future__ import annotations

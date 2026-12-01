@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """POSIX (macOS/Linux) native LuaJIT + lua-utf8.so: bundled, verified prebuilt download, or source build.
 
 Order of preference:

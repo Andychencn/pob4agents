@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Core SQLite query implementations for gems, uniques, bases, and mods."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Markdown formatters for `pob timeless list` and `pob timeless search` (P0 budget + P1 LUT notables)."""
 
 from __future__ import annotations

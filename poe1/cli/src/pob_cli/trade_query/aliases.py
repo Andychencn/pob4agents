@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Slot mappings, weapon base category inference, and bilingual EN/ZH stat aliases."""
 
 from __future__ import annotations

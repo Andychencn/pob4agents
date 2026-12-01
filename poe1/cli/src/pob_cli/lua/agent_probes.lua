@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- Zero-intrusion agent-native PoB probes: agent_probe_build, eval_scenario_envelope, compute_grad_build.
 local calcs = require("Modules.Calcs")
 local H = require("pob_host")

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import { AppError, EXIT_CODES } from "@pob4agents/core";
 import {
   TRADE2_LOCKED_STATUS,

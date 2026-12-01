@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """`update_state.json` is per runtime dir: it must not describe another engine, and two writers must not collide."""
 
 from __future__ import annotations

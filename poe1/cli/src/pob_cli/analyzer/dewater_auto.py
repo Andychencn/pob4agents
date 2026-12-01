@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Build-mechanism-aware smart dewatering auto-keep and flask notes (Flagellant, Eldritch Battery flask)."""
 
 from __future__ import annotations

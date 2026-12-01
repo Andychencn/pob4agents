@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /**
  * Workload S1 (`WORKLOAD_SPEC.md#s1-craft-mdp`) exact deterministic action generator.
  * Pure isomorphic module (0 node:* imports).

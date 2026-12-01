@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Throwaway PoB engine wrapper, build tree inspection, and search pre-validation."""
 
 from __future__ import annotations

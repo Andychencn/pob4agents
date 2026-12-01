@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Precision dewatering mechanics: on-hit debuffs/charges, proxy-safe crit & Boss shock clamp (L2)."""
 
 from __future__ import annotations

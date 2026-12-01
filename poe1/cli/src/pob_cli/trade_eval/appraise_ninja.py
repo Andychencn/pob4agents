@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """poe.ninja table loading, variant-safe gem/unique/oil lookup, and anoint pricing for `pob trade appraise`."""
 
 from __future__ import annotations

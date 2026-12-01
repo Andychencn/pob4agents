@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit tests for v0.10.1 SlotReadCache stale-tx guard, worker-restart invalidation, and partial compare errors."""
 
 from __future__ import annotations

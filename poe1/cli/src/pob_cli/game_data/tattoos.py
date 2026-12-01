@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline PoE1 3.30 Tattoo and Runegraft parser, SQLite table writer, and bilingual query engine."""
 
 from __future__ import annotations

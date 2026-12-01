@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """HTML page parser and ModsView/card mod-pool extractors for PoEDB (poedb.tw)."""
 
 from __future__ import annotations

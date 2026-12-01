@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit and real-engine tests for Layer 1 Lua interactions probe (`scan_unsupported_mods`, `inspect_mod_interactions`)."""
 
 from __future__ import annotations

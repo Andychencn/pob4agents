@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """APT trade stat polarity (`better`) and Chinese stat template lookup supplements."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Exact single-item trade primitives, bilingual name/base resolution, and 3.30 Foulborn guard."""
 
 from __future__ import annotations

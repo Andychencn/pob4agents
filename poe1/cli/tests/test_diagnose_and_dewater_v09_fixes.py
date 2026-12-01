@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline unit tests for v0.9.x diagnose output fixes, smart dewatering auto-keep, and support filtering."""
 
 from __future__ import annotations

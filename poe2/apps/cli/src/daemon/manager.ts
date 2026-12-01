@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import path from "node:path";
 import { AppError, CrossGameError, EXIT_CODES, GAME_ID } from "@pob4agents/core";
 import { applyPostLoadFixups } from "@pob4agents/importers";

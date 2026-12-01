@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-only
 -- PoE2 Keyword-Free Full-Slot Unique Ranking Kernel (including Flask 1..2 and Charm 1..3)
 -- + Sanctified / Vaal 0.78x..1.22x roll-range upside evaluation (ItemsTab.lua:2836).
 local H = require("pob_host")

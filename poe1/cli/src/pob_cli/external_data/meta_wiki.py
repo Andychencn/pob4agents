@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """poe.ninja build-index-state meta snapshot and poewiki.net MediaWiki API queries."""
 
 from __future__ import annotations

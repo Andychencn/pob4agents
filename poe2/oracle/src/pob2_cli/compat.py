@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Signature-compatible call helper and UTF-8 stream setup (L0 pure module)."""
 
 from __future__ import annotations

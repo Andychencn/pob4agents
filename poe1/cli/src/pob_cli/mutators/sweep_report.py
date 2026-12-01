@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Compact sweep readouts: JSON-safe headline summaries and keyword-matched calcs rows."""
 
 from __future__ import annotations

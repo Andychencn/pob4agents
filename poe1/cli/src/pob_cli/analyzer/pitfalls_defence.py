@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Defensive brick detectors, tincture awareness, and core do-not-brick build synergy guards."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Markdown formatter for `pob compare` (3 baselines + tree/skill/equipment/jewel diffs)."""
 
 from __future__ import annotations

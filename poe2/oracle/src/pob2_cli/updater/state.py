@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """PoB2 local version detection, update_state persistence, alerts, and headless engine gate probe."""
 
 from __future__ import annotations

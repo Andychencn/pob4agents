@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Compact 1-screen CLI reference (`pob help --brief`) auto-generated from Click commands."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Reverse PoE2 -> PoE1 cross-game isolation and anti-hallucination guardrails (`pob_cli`)."""
 
 from __future__ import annotations

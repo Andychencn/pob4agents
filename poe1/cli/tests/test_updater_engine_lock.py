@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """One writer per engine folder, and an install or update that stops halfway leaves the old engine."""
 
 from __future__ import annotations

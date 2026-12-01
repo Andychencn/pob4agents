@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Headless PoB2 bridge protocol constants, PoE2 blocklist, transport helpers, and #2529/#2582 shield parsers."""
 
 from __future__ import annotations

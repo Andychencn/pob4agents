@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Unit tests for pob2_cli architecture, ghost-layer, intra-pkg cycle, spec-sync, and leak lint gates."""
 
 from __future__ import annotations

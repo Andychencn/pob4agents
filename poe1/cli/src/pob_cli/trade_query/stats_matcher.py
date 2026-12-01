@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Inverted stat index and slot-aware fuzzy resolver for PoE1 trade stats."""
 
 from __future__ import annotations

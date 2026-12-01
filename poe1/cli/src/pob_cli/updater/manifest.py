@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """PoB manifest XML parsing, SHA1 verification, stat caching, and diffing."""
 
 from __future__ import annotations

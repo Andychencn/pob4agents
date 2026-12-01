@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offline unit tests for PoB map-mod rule classifier and 0-FP regex compiler."""
 
 from __future__ import annotations

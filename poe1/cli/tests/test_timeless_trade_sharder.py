@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit tests for `pob_cli.timeless.trade_data` & `trade_sharder` (Layer 1 — offline, zero HTTP)."""
 
 from __future__ import annotations

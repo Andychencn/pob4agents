@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Pure unit tests for `mutators/item_db_resolve.py` (aliases, caching, baseline math, variant compaction)."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Daemon runtime paths, slot slug validation, OS PID liveness, and stderr update alerts."""
 
 from __future__ import annotations

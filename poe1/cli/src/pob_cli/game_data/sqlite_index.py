@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """SQLite writer and versioned game data index manager."""
 
 from __future__ import annotations

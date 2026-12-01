@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """CoW-verified zero-buy auto-rebalance solver (`solve_rebalance`) with Tier 5 trade fallback (L2)."""
 
 from __future__ import annotations

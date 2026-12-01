@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Reentrant reader/exclusive RW barrier mixin for ``DaemonManager`` (L3)."""
 
 from __future__ import annotations

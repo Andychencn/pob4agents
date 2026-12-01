@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """4-part PoB inflation de-watering orchestration, probe state helpers, and rollback verification."""
 
 from __future__ import annotations

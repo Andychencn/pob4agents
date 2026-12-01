@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """PoB share-code codec: URL-safe Base64 over zlib, with a cap on what a code may inflate to."""
 
 from __future__ import annotations

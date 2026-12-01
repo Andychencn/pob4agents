@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tier 3 (Jewelry +20% Catalyst) and Tier 4 (Free Small-Node Attribute/Resist Tattoos) enumerators (L2)."""
 
 from __future__ import annotations

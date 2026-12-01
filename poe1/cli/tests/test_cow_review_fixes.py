@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """CoW snapshot / direct_calc / affix-cap regressions found in PR #37 review (offline fakes + live engine)."""
 
 from __future__ import annotations

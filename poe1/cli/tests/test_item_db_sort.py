@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Unit tests for `mutators/item_db.py` (stateless reset, targetSlot, guards, compaction, pagination)."""
 
 from __future__ import annotations
