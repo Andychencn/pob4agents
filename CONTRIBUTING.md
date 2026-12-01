@@ -4,7 +4,7 @@ Thanks for helping with `pob4agents`. Rules live in track-specific guides so the
 
 - [AGENTS.md](AGENTS.md) — repo router: the two games, cross-game and license boundaries, repo-wide conventions and gates.
 - [poe1/docs/architecture.md](poe1/docs/architecture.md) & [poe1/AGENTS.md](poe1/AGENTS.md) — PoE1 Python CLI (`poe1/cli/`, command `pob`). Read before changing PoE1 code; follow "Adding a command" for new subcommands.
-- [poe2/AGENTS.md](poe2/AGENTS.md) — PoE2 (`poe2/`, command `pob2`): shared rules, the TypeScript workspace and its gates; [poe2/oracle/AGENTS.md](poe2/oracle/AGENTS.md) adds the Python oracle's.
+- [poe2/docs/architecture.md](poe2/docs/architecture.md) & [poe2/AGENTS.md](poe2/AGENTS.md) — PoE2 (`poe2/`, command `pob2`): the TypeScript CLI's architecture, shared rules, the workspace and its gates; [poe2/oracle/AGENTS.md](poe2/oracle/AGENTS.md) adds the Python oracle's. Read before changing PoE2 code; follow "Adding a command" for new subcommands.
 - [poe2/docs/ts-contributor-guide.md](poe2/docs/ts-contributor-guide.md) — PoE2 TypeScript monorepo (`poe2/packages/`, `poe2/apps/cli/`, `poe2/tools/` on `p4a2dev`): 8-package DAG, `pnpm` workflows, arch-lint gates, and Phase 1 Wave 1A–1E tasks.
 
 ## Quick Local Checks
@@ -28,6 +28,8 @@ pnpm lint
 pnpm arch-lint
 pnpm typecheck
 pnpm test
+pnpm data-pipeline
+pnpm golden-parity
 ```
 
 ## Pull Requests & Security

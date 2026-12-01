@@ -1,6 +1,6 @@
 # PoE2 (`pob2`)
 
-`pob2` is the Path of Exile 2 (`0.5.5+`) headless Path of Building CLI, daemon and crafting solver. It has two implementations while it migrates. `oracle/` (Python) is what ships today and is the frozen parity baseline for Phase 1. The TypeScript workspace rooted here (`packages/`, `apps/cli/`, `tools/`) replaces it at the Phase 2 cutover, as a single Node SEA binary. Repo-wide rules are in [../AGENTS.md](../AGENTS.md); [oracle/AGENTS.md](oracle/AGENTS.md) adds the oracle's. The full TS contributor guide (in Chinese) is [docs/ts-contributor-guide.md](docs/ts-contributor-guide.md).
+`pob2` is the Path of Exile 2 (`0.5.5+`) headless Path of Building CLI, daemon and crafting solver. It has two implementations while it migrates. `oracle/` (Python) is what ships today and is the frozen parity baseline for Phase 1. The TypeScript workspace rooted here (`packages/`, `apps/cli/`, `tools/`) replaces it at the Phase 2 cutover, as a single Node SEA binary. Repo-wide rules are in [../AGENTS.md](../AGENTS.md); [oracle/AGENTS.md](oracle/AGENTS.md) adds the oracle's. [docs/architecture.md](docs/architecture.md) describes the TypeScript CLI (read it before changing TS code), [docs/README.md](docs/README.md) indexes the PoE2 docs, and the full TS contributor guide (in Chinese) is [docs/ts-contributor-guide.md](docs/ts-contributor-guide.md).
 
 ## Layout
 
