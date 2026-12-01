@@ -121,7 +121,7 @@ def _detect_checkout_root_l0() -> Path | None:
         parents = Path(__file__).resolve().parents
         if len(parents) > 4:
             repo_root = parents[4]
-            if (repo_root / "python" / "pob_cli" / "pyproject.toml").is_file():
+            if (repo_root / "poe1" / "cli" / "pyproject.toml").is_file():
                 return repo_root
     except OSError:
         return None

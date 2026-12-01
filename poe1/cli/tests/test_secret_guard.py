@@ -65,9 +65,9 @@ def test_secret_file_guard_blocks_credential_paths_and_respects_escape_hatch(
     "path",
     [
         "build.xml", "builds/cookie_monster.xml", "D:/pob/builds/my_sessid_build.xml",
-        "python/pob_cli/tests/fixtures/cookie_cutter_build.xml", "cn/POESESSID_notes.md",
+        "poe1/cli/tests/fixtures/cookie_cutter_build.xml", "cn/POESESSID_notes.md",
         "Settings.xml", "cookie_cutter.txt", "data/bench_costs.json",
-        "python/pob_cli/src/pob_cli/profile_import/cn_zh2en.py",
+        "poe1/cli/src/pob_cli/profile_import/cn_zh2en.py",
     ],
 )
 def test_secret_file_guard_zero_false_positives_on_build_and_doc_paths(path: str) -> None:

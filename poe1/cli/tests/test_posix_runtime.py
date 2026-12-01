@@ -157,7 +157,7 @@ def test_source_tarball_must_match_its_pin(tmp_path: Path) -> None:
 
 
 def test_build_script_pins_match_the_updater() -> None:
-    script = (REPO / "python" / "pob_cli" / "packaging" / "build_posix_runtime.sh").read_text(encoding="utf-8")
+    script = (REPO / "poe1" / "cli" / "packaging" / "build_posix_runtime.sh").read_text(encoding="utf-8")
 
     def pin(name: str) -> str:
         m = re.search(rf'^{name}="([^"]+)"$', script, re.M)

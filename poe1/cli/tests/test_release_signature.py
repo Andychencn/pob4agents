@@ -102,7 +102,7 @@ def _openssl_signs_ed25519() -> bool:
 def test_openssl_signatures_verify(tmp_path: Path) -> None:
     import importlib.util
 
-    spec = importlib.util.spec_from_file_location("release_tools", REPO / "python" / "pob_cli" / "packaging" / "release_tools.py")
+    spec = importlib.util.spec_from_file_location("release_tools", REPO / "poe1" / "cli" / "packaging" / "release_tools.py")
     assert spec is not None and spec.loader is not None
     rt = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(rt)

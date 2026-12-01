@@ -519,8 +519,8 @@ def test_real_0ms_data_unique_mod_and_tree_queries() -> None:
 
 
 def test_universal_skill_and_triggers_reference_contracts() -> None:
-    skill_md = REPO_ROOT / "skills" / "pob" / "SKILL.md"
-    trig_ref = REPO_ROOT / "skills" / "pob" / "references" / "triggers-and-mechanics.md"
+    skill_md = REPO_ROOT / "poe1" / "skill" / "SKILL.md"
+    trig_ref = REPO_ROOT / "poe1" / "skill" / "references" / "triggers-and-mechanics.md"
     skill_text = skill_md.read_text(encoding="utf-8")
     skill_lines = skill_text.splitlines()
     assert len(skill_text.encode("utf-8")) <= 6500, f"SKILL.md is {len(skill_text.encode('utf-8'))} bytes (must be <= 6500)"

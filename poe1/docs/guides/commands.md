@@ -1,6 +1,6 @@
 # `pob` command reference
 
-Every subcommand with its flags, in one place. For when to use which, start with the recipes in [skills/pob/SKILL.md](../../skills/pob/SKILL.md); `pob <command> --help` is authoritative when this list and the CLI disagree.
+Every subcommand with its flags, in one place. For when to use which, start with the recipes in [poe1/skill/SKILL.md](../../skill/SKILL.md); `pob <command> --help` is authoritative when this list and the CLI disagree.
 
 ```powershell
 # Optimization flow: pob audit (dewater & gaps) -> weights / rank-nodes / rank-gems / anoint / bench -> pob trade search (verified via PoB)

@@ -3,6 +3,7 @@
   "vcs": {
     "enabled": true,
     "clientKind": "git",
+    "root": "..",
     "useIgnoreFile": true
   },
   "files": {
@@ -17,8 +18,7 @@
       "!**/dist",
       "!**/node_modules",
       "!**/fixtures",
-      "!**/*.md",
-      "!python"
+      "!**/*.md"
     ]
   },
   "formatter": {

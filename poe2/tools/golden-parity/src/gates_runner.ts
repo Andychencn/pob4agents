@@ -413,7 +413,7 @@ export async function runGatesVerification(
           name: "gates.candidate_ready",
           passed: true,
           skipped: true,
-          detail: "Skipped live Gates 1-3 & Workloads verification (apps/pob2-cli not built).",
+          detail: "Skipped live Gates 1-3 & Workloads verification (apps/cli not built).",
           diffs: [],
         },
       ],

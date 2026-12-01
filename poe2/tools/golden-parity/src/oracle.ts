@@ -41,8 +41,8 @@ export function discoverRepoRoot(startDir?: string): string {
 
 export function resolveParityPaths(repoRoot = discoverRepoRoot()): ParityPaths {
   const root = path.resolve(repoRoot);
-  const pythonOracleDir = path.join(root, "python", "pob2_cli");
-  const tsCandidateDir = path.join(root, "apps", "pob2-cli");
+  const pythonOracleDir = path.join(root, "oracle");
+  const tsCandidateDir = path.join(root, "apps", "cli");
   const poe2AssetsDir = path.join(pythonOracleDir, "src", "pob2_cli");
   const poe2LuaDir = path.join(poe2AssetsDir, "lua");
   const poe2DataDir = path.join(poe2AssetsDir, "data");
@@ -167,7 +167,7 @@ export function resolveOracleTarget(paths: ParityPaths = resolveParityPaths()): 
   if (fileExists(winVenvExe)) {
     return {
       id: "oracle",
-      label: "Python Oracle (python/pob2_cli .venv)",
+      label: "Python Oracle (oracle .venv)",
       ready: true,
       runtimeDir,
       env,
@@ -178,7 +178,7 @@ export function resolveOracleTarget(paths: ParityPaths = resolveParityPaths()): 
   if (fileExists(posixVenvExe)) {
     return {
       id: "oracle",
-      label: "Python Oracle (python/pob2_cli .venv)",
+      label: "Python Oracle (oracle .venv)",
       ready: true,
       runtimeDir,
       env,
@@ -189,7 +189,7 @@ export function resolveOracleTarget(paths: ParityPaths = resolveParityPaths()): 
   const uvAvailable = pyprojectExists && isCommandAvailable("uv", ["--version"]);
   return {
     id: "oracle",
-    label: "Python Oracle (python/pob2_cli via uv)",
+    label: "Python Oracle (oracle via uv)",
     ready: uvAvailable,
     runtimeDir,
     env,
@@ -212,7 +212,7 @@ export function resolveCandidateTarget(paths: ParityPaths = resolveParityPaths()
   if (fileExists(seaExe)) {
     return {
       id: "candidate",
-      label: "TypeScript CLI (apps/pob2-cli SEA)",
+      label: "TypeScript CLI (apps/cli SEA)",
       ready: true,
       runtimeDir,
       env,
@@ -223,7 +223,7 @@ export function resolveCandidateTarget(paths: ParityPaths = resolveParityPaths()
   if (fileExists(distSrcCliEntry)) {
     return {
       id: "candidate",
-      label: "TypeScript CLI (apps/pob2-cli dist/src/cli/index.js)",
+      label: "TypeScript CLI (apps/cli dist/src/cli/index.js)",
       ready: true,
       runtimeDir,
       env,
@@ -237,7 +237,7 @@ export function resolveCandidateTarget(paths: ParityPaths = resolveParityPaths()
   if (fileExists(distCliEntry)) {
     return {
       id: "candidate",
-      label: "TypeScript CLI (apps/pob2-cli dist/cli/index.js)",
+      label: "TypeScript CLI (apps/cli dist/cli/index.js)",
       ready: true,
       runtimeDir,
       env,
@@ -251,7 +251,7 @@ export function resolveCandidateTarget(paths: ParityPaths = resolveParityPaths()
   if (fileExists(distFlatEntry)) {
     return {
       id: "candidate",
-      label: "TypeScript CLI (apps/pob2-cli dist/index.js)",
+      label: "TypeScript CLI (apps/cli dist/index.js)",
       ready: true,
       runtimeDir,
       env,
@@ -264,7 +264,7 @@ export function resolveCandidateTarget(paths: ParityPaths = resolveParityPaths()
 
   return {
     id: "candidate",
-    label: "TypeScript CLI (apps/pob2-cli not built)",
+    label: "TypeScript CLI (apps/cli not built)",
     ready: false,
     runtimeDir,
     env,

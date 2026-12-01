@@ -1,11 +1,10 @@
 # Documentation
 
-Everything about pob4agents beyond the top-level README lives here. When a doc and the code disagree, the code wins.
+Everything about the PoE1 `pob` CLI beyond the top-level README lives here. When a doc and the code disagree, the code wins.
 
 ## Architecture & Contributor Guides
 
-- [architecture.md](architecture.md): PoE1 (`python/pob_cli`) architecture — how a command reaches the engine, module layers, engine paths, environment variables, Chinese locale matching, the `R1`..`R13` constraints, the checklist for adding a command, verification and CI. Read it before changing PoE1 code.
-- [poe2-ts-contributor-guide.md](poe2-ts-contributor-guide.md): PoE2 TypeScript Monorepo (`p4a2dev`) contributor guide — track boundaries, 8-package L0->L2 DAG, Asset SSOT rule, local `pnpm` / Python Oracle commands, hard quality gates, and the Phase 1 Wave 1A–1E roadmap.
+- [architecture.md](architecture.md): PoE1 (`poe1/cli`) architecture — how a command reaches the engine, module layers, engine paths, environment variables, Chinese locale matching, the `R1`..`R13` constraints, the checklist for adding a command, verification and CI. Read it before changing PoE1 code.
 
 ## Guides
 
@@ -29,17 +28,14 @@ Plans written before or during a piece of work, in Chinese. They record why thin
 
 ## Elsewhere in the repo
 
-These stay outside `docs/` because tools expect them at fixed paths.
-
 | File | Purpose |
 |---|---|
-| [../README.md](../README.md) / [../README_EN.md](../README_EN.md) | User docs: install, what an agent does with it, and the setup guide an agent follows |
-| [../CONTRIBUTING.md](../CONTRIBUTING.md) | Where a new contributor starts: points to AGENTS.md, the architecture guide, the PR template and SECURITY.md |
-| [../AGENTS.md](../AGENTS.md) | Polyglot monorepo router for agents and people; `CLAUDE.md` imports it. Track-specific guides live in [../python/pob_cli/AGENTS.md](../python/pob_cli/AGENTS.md) and [../python/pob2_cli/AGENTS.md](../python/pob2_cli/AGENTS.md) |
-| [../skills/pob/SKILL.md](../skills/pob/SKILL.md) | PoE1 cross-harness agent skill, with topic references in [../skills/pob/references/](../skills/pob/references/) |
-| [../skills/pob2/SKILL.md](../skills/pob2/SKILL.md) | PoE2 cross-harness agent skill (`pob2`) |
-| [../.github/pull_request_template.md](../.github/pull_request_template.md) | What every pull request states: summary, testing (platforms and engine), AI disclosure |
-| [../SECURITY.md](../SECURITY.md) | How to report a vulnerability |
+| [../../README.md](../../README.md) / [../../README_EN.md](../../README_EN.md) | User docs: install, what an agent does with it, and the setup guide an agent follows |
+| [../../CONTRIBUTING.md](../../CONTRIBUTING.md) | Where a new contributor starts: points to AGENTS.md, the architecture guide, the PR template and SECURITY.md |
+| [../../AGENTS.md](../../AGENTS.md) | Monorepo router for agents and people; `CLAUDE.md` imports it. The PoE1 guide is [../cli/AGENTS.md](../cli/AGENTS.md) |
+| [../skill/SKILL.md](../skill/SKILL.md) | PoE1 cross-harness agent skill, with topic references in [../skill/references/](../skill/references/) |
+| [../../.github/pull_request_template.md](../../.github/pull_request_template.md) | What every pull request states: summary, testing (platforms and engine), AI disclosure |
+| [../../SECURITY.md](../../SECURITY.md) | How to report a vulnerability |
 
 ## Adding a doc
 

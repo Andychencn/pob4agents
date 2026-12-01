@@ -1,7 +1,7 @@
 *.py text eol=lf
 *.sh text eol=lf
-python/pob_cli/src/pob_cli/lua/*.lua text eol=lf
-python/pob2_cli/src/pob2_cli/lua/*.lua text eol=lf
+poe1/cli/src/pob_cli/lua/*.lua text eol=lf
+poe2/oracle/src/pob2_cli/lua/*.lua text eol=lf
 *.ts text eol=lf
 *.mts text eol=lf
 *.mjs text eol=lf

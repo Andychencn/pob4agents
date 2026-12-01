@@ -442,7 +442,7 @@ export async function runGtFixturesVerification(
           name: "gt.trilingual_fixtures",
           passed: true,
           skipped: true,
-          detail: "Skipped external GT fixtures batch verification (apps/pob2-cli not built).",
+          detail: "Skipped external GT fixtures batch verification (apps/cli not built).",
           diffs: [],
         },
       ],

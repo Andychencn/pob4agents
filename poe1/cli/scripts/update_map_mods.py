@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline deterministic generator for `python/pob_cli/src/pob_cli/data/map_mods_3_30.json`.
+"""Offline deterministic generator for `poe1/cli/src/pob_cli/data/map_mods_3_30.json`.
 
 Builds a clean-room T16 + T17 (Nightmare / Uber) PoE1 map modifier and collision corpus from:
 - SnosMe/awakened-poe-trade (MIT): `renderer/public/data/{en,cmn-Hant}/{stats,items}.ndjson`, `client_strings.js`

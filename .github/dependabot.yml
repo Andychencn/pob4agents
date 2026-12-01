@@ -13,9 +13,9 @@ updates:
         patterns: ["*"]
         update-types: ["minor", "patch"]
 
-  # Bumps pyproject.toml ranges and the CI/release lockfile python/pob_cli/uv.lock together.
+  # Bumps pyproject.toml ranges and the CI/release lockfile poe1/cli/uv.lock together.
   - package-ecosystem: "uv"
-    directory: "/python/pob_cli"
+    directory: "/poe1/cli"
     schedule:
       interval: "weekly"
       day: "monday"
@@ -27,9 +27,9 @@ updates:
         patterns: ["*"]
         update-types: ["minor", "patch"]
 
-  # Bumps pyproject.toml ranges and the lockfile python/pob2_cli/uv.lock together.
+  # Bumps pyproject.toml ranges and the lockfile poe2/oracle/uv.lock together.
   - package-ecosystem: "uv"
-    directory: "/python/pob2_cli"
+    directory: "/poe2/oracle"
     schedule:
       interval: "weekly"
       day: "monday"
@@ -41,9 +41,9 @@ updates:
         patterns: ["*"]
         update-types: ["minor", "patch"]
 
-  # Bumps TypeScript pnpm workspace dependencies and pnpm-lock.yaml at the repository root.
+  # Bumps TypeScript pnpm workspace dependencies and poe2/pnpm-lock.yaml.
   - package-ecosystem: "npm"
-    directory: "/"
+    directory: "/poe2"
     schedule:
       interval: "weekly"
       day: "monday"

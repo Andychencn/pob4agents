@@ -197,7 +197,7 @@ importers:
         specifier: 'catalog:'
         version: 6.0.3
 
-  apps/pob2-cli:
+  apps/cli:
     dependencies:
       '@pob4agents/analyzer':
         specifier: workspace:*

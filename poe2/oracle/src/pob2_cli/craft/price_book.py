@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Adapted in part from lifan-builds/poe2brain (GPL-3.0-only; see python/pob2_cli/ATTRIBUTION.md).
+# Adapted in part from lifan-builds/poe2brain (GPL-3.0-only; see poe2/oracle/ATTRIBUTION.md).
 """Anti-poisoning crafting price book backed by GGG CX API, poe.ninja/poe2, and positive baselines."""
 
 from __future__ import annotations

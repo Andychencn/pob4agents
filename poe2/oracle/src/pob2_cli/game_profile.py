@@ -4,7 +4,7 @@ Strict isolation invariants:
   - Reads ONLY ``POB2_*`` environment variables (never ``POB_*``).
   - Uses dedicated app data dirs (``%LOCALAPPDATA%/pob24agents`` on Windows,
     ``$XDG_DATA_HOME/pob24agents`` or ``~/.local/share/pob24agents`` on POSIX,
-    and ``python/pob2_cli/.runtime`` in source checkouts) so ``pob`` and ``pob2`` never
+    and ``poe2/oracle/.runtime`` in source checkouts) so ``pob`` and ``pob2`` never
     share state, ports, locks, or caches.
   - Stamps every daemon/CLI JSON envelope with ``"game": "poe2"`` and uses
     ``X-PoB2-Token`` for daemon authentication.
@@ -167,7 +167,7 @@ def stamp_game(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def detect_checkout_pkg_root() -> Path | None:
-    """Return ``<repo>/python/pob2_cli`` when running from a source checkout, else None."""
+    """Return ``<repo>/poe2/oracle`` when running from a source checkout, else None."""
     if getattr(sys, "frozen", False):
         return None
     try:
@@ -201,7 +201,7 @@ def resolve_runtime_dir(runtime_dir: Path | None = None) -> Path:
       1. Explicit ``runtime_dir`` argument.
       2. ``POB2_RUNTIME_DIR`` environment variable.
       3. ``POB2_HOME`` environment variable (``<POB2_HOME>/.runtime``).
-      4. Source checkout ``<repo>/python/pob2_cli/.runtime`` (gitignored by ``.runtime/``;
+      4. Source checkout ``<repo>/poe2/oracle/.runtime`` (gitignored by ``.runtime/``;
          physically separate from PoE1 ``<repo>/.runtime``).
       5. OS user app data dir:
          - Windows: ``%LOCALAPPDATA%/pob24agents`` (fallback ``~/.pob24agents``)

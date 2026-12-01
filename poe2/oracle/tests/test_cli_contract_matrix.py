@@ -134,7 +134,7 @@ def test_every_leaf_command_help_and_json_error_contract(monkeypatch: pytest.Mon
 
 
 def test_agents_md_has_zero_ghost_modules() -> None:
-    """Verify every L0..L4 module listed in `python/pob2_cli/AGENTS.md` exists under `src/pob2_cli/`."""
+    """Verify every L0..L4 module listed in `poe2/oracle/AGENTS.md` exists under `src/pob2_cli/`."""
     agents_md = (_REPO_POB2_ROOT / "AGENTS.md").read_text(encoding="utf-8")
     pkg_root = _SRC_ROOT / "pob2_cli"
     real_units = {f.stem for f in pkg_root.glob("*.py")} | {
@@ -147,11 +147,11 @@ def test_agents_md_has_zero_ghost_modules() -> None:
             tokens = re.findall(r"`([A-Za-z0-9_*]+)`", line.split(":", 1)[1])
             declared.update(tokens)
 
-    assert declared, "Expected L0..L4 module declarations in python/pob2_cli/AGENTS.md"
+    assert declared, "Expected L0..L4 module declarations in poe2/oracle/AGENTS.md"
     ghosts = sorted(tok for tok in declared if "*" not in tok and tok not in real_units)
-    assert not ghosts, f"Ghost modules found in python/pob2_cli/AGENTS.md: {ghosts}"
+    assert not ghosts, f"Ghost modules found in poe2/oracle/AGENTS.md: {ghosts}"
     missing = sorted(u for u in real_units if u not in declared)
-    assert not missing, f"Real modules missing from python/pob2_cli/AGENTS.md: {missing}"
+    assert not missing, f"Real modules missing from poe2/oracle/AGENTS.md: {missing}"
 
 
 class _StubWorker:
@@ -256,7 +256,7 @@ def test_strip_pob_color_codes_from_points_display() -> None:
 
 
 def test_skill_md_budget() -> None:
-    skill_path = Path(__file__).resolve().parents[3] / "skills" / "pob2" / "SKILL.md"
+    skill_path = Path(__file__).resolve().parents[3] / "poe2" / "skill" / "SKILL.md"
     raw = skill_path.read_bytes()
     text = raw.decode("utf-8")
     lf_bytes = text.replace("\r\n", "\n").encode("utf-8")

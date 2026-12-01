@@ -401,7 +401,7 @@ def test_real_engine_100pct_crit_attack_uses_crit_average_not_zero(tmp_path: Pat
         mgr.shutdown_all()
 
 
-_CI_EXAMPLE_XML = Path(__file__).resolve().parents[3] / "examples" / "builds" / "dark_bargain_ci_skeleton_330_clean.xml"
+_CI_EXAMPLE_XML = Path(__file__).resolve().parents[2] / "examples" / "builds" / "dark_bargain_ci_skeleton_330_clean.xml"
 
 
 def test_real_engine_map_sims_change_sustain_and_flag_infinite_ehp(tmp_path: Path) -> None:

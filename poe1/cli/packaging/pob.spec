@@ -25,11 +25,11 @@ _DATA_FILES = sorted(
     name for name in os.listdir(_DATA_DIR) if name.endswith((".json", ".json.gz", ".lua.gz", ".md"))
 )
 
-_THIRD_PARTY_NOTICES = os.path.abspath(os.path.join(spec_dir, "..", "..", "..", "THIRD_PARTY_NOTICES.md"))
+_NOTICES = os.path.abspath(os.path.join(spec_dir, "..", "..", "NOTICES.md"))
 datas = collect_data_files("certifi") + [
     (os.path.join(_DATA_DIR, name), os.path.join("pob_cli", "data"))
     for name in _DATA_FILES
-] + ([(_THIRD_PARTY_NOTICES, ".")] if os.path.isfile(_THIRD_PARTY_NOTICES) else []) + [
+] + ([(_NOTICES, ".")] if os.path.isfile(_NOTICES) else []) + [
     (os.path.join(_LUA_DIR, name), os.path.join("pob_cli", "lua"))
     for name in _LUA_FILES
 ] + [

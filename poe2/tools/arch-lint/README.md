@@ -9,7 +9,7 @@ TypeScript Compiler API + workspace manifest architecture gate for the PoB4Agent
 3. **`koffi-owner`**: Only `packages/lua-bridge` may depend on or import `koffi`.
 4. **`type-safety`**: Zero explicit `any`, zero suppression directives, and zero `as <Type>` / `<Type>expr` assertions (only `as const` is allowed).
 5. **`code-budget`**: Source `.ts/.mts/.mjs` `<= 650` lines and `<= 24,000` bytes; tests `<= 1,000` lines and `<= 38,000` bytes; functions and methods `<= 200` lines.
-6. **`asset-ssot`**: Zero symlinks, zero `.lua` files, and zero duplicate PoE2 static data bundles inside `packages/`, `apps/`, or `tools/`. Runtime Lua/data assets stay in `python/pob2_cli/src/pob2_cli/{lua,data}/` (transition SSOT).
+6. **`asset-ssot`**: Zero symlinks, zero `.lua` files, and zero duplicate PoE2 static data bundles inside `packages/`, `apps/`, or `tools/`. Runtime Lua/data assets stay in `oracle/src/pob2_cli/{lua,data}/` (transition SSOT).
 7. **`no-local-paths`**: Zero hardcoded Windows drive paths or POSIX user home paths inside `packages/`, `apps/`, or `tools/`.
 
 ## Usage

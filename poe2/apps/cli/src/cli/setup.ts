@@ -9,7 +9,7 @@ import { emitCommandOutput } from "./output.js";
 import { assertPackagedAssetsHealth, type PackagedAssetsHealthReport } from "./ssot_assets.js";
 import type { CliCommandContext } from "./types.js";
 
-export const SKILL_ASSET_PREFIX = "skills/pob2/";
+export const SKILL_ASSET_PREFIX = "skill/";
 
 export interface SkillAssetEntry {
   readonly relPath: string;
@@ -110,7 +110,7 @@ export function loadBundledSkillAssets(options?: {
   }
 
   if (isRunningAsSea()) {
-    const stagedDir = path.join(path.dirname(process.execPath), "assets", "skills", "pob2");
+    const stagedDir = path.join(path.dirname(process.execPath), "assets", "skill");
     if (fs.existsSync(path.join(stagedDir, "SKILL.md"))) {
       return { source: "sea-staged", files: walkSkillDir(stagedDir) };
     }
@@ -120,19 +120,19 @@ export function loadBundledSkillAssets(options?: {
   if (options?.cwd !== undefined) {
     extraAnchors.push(path.resolve(options.cwd));
   }
-  const repoRoot = findUpDir(path.join("skills", "pob2", "SKILL.md"), extraAnchors);
+  const repoRoot = findUpDir(path.join("skill", "SKILL.md"), extraAnchors);
   if (repoRoot !== undefined) {
-    const ssotDir = path.join(repoRoot, "skills", "pob2");
+    const ssotDir = path.join(repoRoot, "skill");
     return { source: "repo-ssot", files: walkSkillDir(ssotDir) };
   }
 
   throw new AppError(
     "POE2-ASSET-NOT-FOUND",
     "AssetMissing",
-    "Could not locate bundled PoE2 skills/pob2/SKILL.md assets.",
+    "Could not locate bundled PoE2 skill/SKILL.md assets.",
     {
       exitCode: EXIT_CODES.ENGINE_UNAVAILABLE,
-      hint: "Ensure the packaged pob2 binary with bundled skills/pob2 assets is intact.",
+      hint: "Ensure the packaged pob2 binary with bundled skill assets is intact.",
     },
   );
 }

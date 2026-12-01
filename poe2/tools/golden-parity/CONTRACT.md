@@ -1,6 +1,6 @@
 # PoE2 Frozen CLI & JSON Schema Contract (Python Oracle vs TypeScript CLI)
 
-This document is the single source of truth shared between the **Python Oracle (`python/pob2_cli`)** and the **TypeScript CLI (`apps/pob2-cli`)**. Every command, flag, environment variable, error code, JSON envelope, and algorithm invariant below is normative.
+This document is the single source of truth shared between the **Python Oracle (`oracle`)** and the **TypeScript CLI (`apps/cli`)**. Every command, flag, environment variable, error code, JSON envelope, and algorithm invariant below is normative.
 
 ---
 
@@ -9,7 +9,7 @@ This document is the single source of truth shared between the **Python Oracle (
 | Variable | Purpose | Default / Security Rule |
 |---|---|---|
 | `POB2_ENGINE_DIR` | Engine root containing `PoE2/lua51.dll` and `Data/bridge/bridge.lua` | `%LOCALAPPDATA%/pob24agents/engine` |
-| `POB2_ASSETS_DIR` | Directory containing PoE2 SSOT `lua/` and `data/` assets | `<repo>/python/pob2_cli/src/pob2_cli` |
+| `POB2_ASSETS_DIR` | Directory containing PoE2 SSOT `lua/` and `data/` assets | `<repo>/oracle/src/pob2_cli` |
 | `POB2_LUA_DIR` | Directory containing Lua bridge scripts (`headless_runner.lua`, etc.) | `<POB2_ASSETS_DIR>/lua` |
 | `POB2_RUNTIME_DIR` | Daemon state/log directory | `<repo>/.runtime/<track>` or `%LOCALAPPDATA%/pob24agents` |
 | `POB2_META_FIXTURE_DIR` | Offline Trade2 meta directory (`{intl,tw,cn}_{leagues,items,stats}.json`) | `<repo>/tools/data-pipeline/fixtures/trade2_meta` |
@@ -188,7 +188,7 @@ Applies to all Trade2 surfaces (`pob2 trade link|recommend|shopping-list|apprais
    - Logs, exceptions, and JSON serializers MUST redact cookie patterns (`POESESSID=[A-Za-z0-9]+` -> `POESESSID=<REDACTED>`), with zero plaintext leaks.
 5. **Pluggable Single-File Exit Boundary (`auth_guard.ts`)**:
    - All cookie loading, per-realm host whitelist enforcement, env purging, and header injection MUST live exclusively in `@pob4agents/importers/src/trade/auth_guard.ts` behind a `Trade2AuthProvider` interface.
-   - Upper layers (`trade2_client`, `single_pricer`, `apps/pob2-cli`, etc.) MUST NOT read `POB2_POESESSID` directly and MUST only observe `authTier: "auth" | "guest" | "none"`, guaranteeing that future removal of temporary INTL `POB2_POESESSID` is a single-file edit with zero ripple into query building, rate limiting, or valuation.
+   - Upper layers (`trade2_client`, `single_pricer`, `apps/cli`, etc.) MUST NOT read `POB2_POESESSID` directly and MUST only observe `authTier: "auth" | "guest" | "none"`, guaranteeing that future removal of temporary INTL `POB2_POESESSID` is a single-file edit with zero ripple into query building, rate limiting, or valuation.
 
 ---
 
@@ -215,23 +215,23 @@ regex waystone (--avoid <b1,b2,...> | --list) [--min-quant N] [--min-pack N] [--
 
 ## 6. Parity Harness Targets (Python Oracle vs TypeScript CLI)
 
-- **Python Oracle**: `python/pob2_cli` (`uv run --project python/pob2_cli pob2` or `.venv/Scripts/pob2.exe`)
-- **TypeScript Candidate**: `apps/pob2-cli` (`node apps/pob2-cli/dist/src/cli/index.js` or packaged SEA binary)
+- **Python Oracle**: `oracle` (`uv run --project oracle pob2` or `.venv/Scripts/pob2.exe`)
+- **TypeScript Candidate**: `apps/cli` (`node apps/cli/dist/src/cli/index.js` or packaged SEA binary)
 - Both tracks are verified against `tools/golden-parity/fixtures/tablets/manifest.json`, `tools/data-pipeline/fixtures/trade2_meta/drifted_1_0/`, `tools/golden-parity/fixtures/builds/sample_summary_risky.json`, `tools/golden-parity/fixtures/builds/waystone_bricks.json`, and `tools/golden-parity/fixtures/workloads/chaos_payloads.json`.
 
 ---
 
 ## 7. Intentional Tightening vs Frozen Python Oracle (`#TG-TS1 ~ #TG-TS5`)
 
-The Python Oracle (`python/pob2_cli`) is frozen for stability during Phase 1. The TypeScript track intentionally tightens five Token-Guard behaviors (`#TG-TS1 ~ #TG-TS5`) to prevent agent context blowups, Windows argv overflow (`WinError 206`), silent no-op regressions, and malformed-URL redaction crashes. Parity checks against these cases MUST supply an `IntentionalTighteningRule` in `tools/golden-parity` (`CompareOptions.intentionalTightening`) so intentional TS `exit 1` rejections pass parity instead of triggering false `exit_code_mismatch` failures.
+The Python Oracle (`oracle`) is frozen for stability during Phase 1. The TypeScript track intentionally tightens five Token-Guard behaviors (`#TG-TS1 ~ #TG-TS5`) to prevent agent context blowups, Windows argv overflow (`WinError 206`), silent no-op regressions, and malformed-URL redaction crashes. Parity checks against these cases MUST supply an `IntentionalTighteningRule` in `tools/golden-parity` (`CompareOptions.intentionalTightening`) so intentional TS `exit 1` rejections pass parity instead of triggering false `exit_code_mismatch` failures.
 
 | ID | Scope | Intentional Tightening vs Frozen Python Oracle | Normative TS Contract |
 |---|---|---|---|
-| **`#TG-TS1`** | `packages/core`, `packages/schema`, `apps/pob2-cli` | Python accepts arbitrarily long bare inline CLI strings until OS argv limits fail. TS rejects bare inline inputs `> 4,096` Unicode codepoints with `exit 1`. | `checkInlineInputGuard(raw)` rejects `> 4,096`-char bare strings (excluding `@file`, `http(s)://`, `-`, or existing local file paths) with `POE2-INPUT-TOO-LARGE` (`exit 1`) and **ZERO echo** of input text. Cross-platform zero-`.node` `--clipboard` lives **exclusively in `apps/pob2-cli`** (Windows `CREATE_NO_WINDOW`, macOS/Linux distinguishes empty clipboard vs sandbox permission denial, validates PoB2 share code / XML / WeGame / official URL in memory, **zero echo** of clipboard contents on any error or log). |
+| **`#TG-TS1`** | `packages/core`, `packages/schema`, `apps/cli` | Python accepts arbitrarily long bare inline CLI strings until OS argv limits fail. TS rejects bare inline inputs `> 4,096` Unicode codepoints with `exit 1`. | `checkInlineInputGuard(raw)` rejects `> 4,096`-char bare strings (excluding `@file`, `http(s)://`, `-`, or existing local file paths) with `POE2-INPUT-TOO-LARGE` (`exit 1`) and **ZERO echo** of input text. Cross-platform zero-`.node` `--clipboard` lives **exclusively in `apps/cli`** (Windows `CREATE_NO_WINDOW`, macOS/Linux distinguishes empty clipboard vs sandbox permission denial, validates PoB2 share code / XML / WeGame / official URL in memory, **zero echo** of clipboard contents on any error or log). |
 | **`#TG-TS2`** | `packages/core`, `packages/updater`, `packages/schema` | Python may raise unhandled permission/URL parse errors or stall on dead mirrors. TS enforces structured fail-fast diagnostics and crash-proof redaction. | 1) Catch `EACCES`/`EPERM`/`WinError 5` on `%LOCALAPPDATA%` / POSIX data dir and emit `POE2-RUNTIME-DIR-PERMISSION` directing `POB2_RUNTIME_DIR=<workspace-writable-dir>`.<br>2) `pob2 bootstrap` runs a `<= 5s` connectivity precheck before manifest fetches; failures emit `POE2-BOOTSTRAP-PRECHECK-FAILED` directing `POB2_PROXY`, `POB2_SOURCE=gitcode`, `POB2_GITHUB_MIRROR`, or `--from-dir`, explicitly forbidding agent-written downloaders or forged SHA-1.<br>3) `redactSecrets(text)` / `redactUrlCredentials(text)` uses `try/catch` + regex (`://[^/@\s]+@` -> `://***@`, `POESESSID=[A-Za-z0-9]+` -> `POESESSID=<REDACTED>`) and **NEVER calls bare `new URL()`**, so malformed ports (`:notaport`, `:99999`) never throw `TypeError`. |
 | **`#TG-TS3`** | `packages/analyzer`, `packages/core`, `packages/schema` | Frozen Python still returns `rc=0` on some no-op `what-if` paths (e.g. `set_skill_weapon_set` with `noOp: true`). TS intentionally tightens ALL silent no-op mutations to `exit 1`. | `what-if` empty `ops`, empty `variants`, 0-match mod edits, duplicate `equip` of an already-equipped item (normalized text / canonical `BuildRaw()` equality), duplicate `tree` allocation of already-allocated nodes (never silently toggling into a deallocation cascade unless explicit remove was requested) or removal of unallocated nodes, same-state `skill` / `config` / `customMods` / `weaponSwap` / `allocMode` edits, and any `noOp: true` bridge result MUST fail-fast with `exit 1` and `code: "POE2-NO-OP"`. Valid read-only baseline queries (`inspectBaseline`) remain `exit 0`. |
-| **`#TG-TS4`** | `packages/core`, `apps/pob2-cli` | Frozen Python prints unbounded human-readable text. TS adds an in-memory text output safety valve. | Human-readable text `>= 48,000` Unicode codepoints emits bounded preview + guidance to narrow with `--fields`/`--section`/`--slot`; 3rd repeat `> 8,000` codepoints on the same `(rev, commandKey)` folds to summary. **Three absolute invariants**: (1) count Unicode codepoints strictly (never split UTF-8 bytes or UTF-16 surrogates); (2) **NEVER alter `--json` output**; (3) **NEVER write spill files to disk or `%LOCALAPPDATA%`**. |
-| **`#TG-TS5`** | `apps/pob2-cli`, `tools/arch-lint` | Phase 2 SEA bundling & `pob2 setup` (not in frozen Python). | `apps/pob2-cli/scripts/build-sea.mjs` bundles repo-root `skills/pob2/` (`SKILL.md` + `references/*.md`) plus all 4 SSOT asset groups under `assets/ssot/`, verified by `tools/arch-lint` `asset-ssot`. Default `pob2 setup --workspace <dir>` deploys workspace-only (`<workspace>/.dsh/skills/pob2`, `<workspace>/.agents/skills/pob2`), leaving `HOME`/`USERPROFILE` untouched; passing `--all` deploys all 4 workspace + global paths (backing up differing existing global files to `.bak`). |
+| **`#TG-TS4`** | `packages/core`, `apps/cli` | Frozen Python prints unbounded human-readable text. TS adds an in-memory text output safety valve. | Human-readable text `>= 48,000` Unicode codepoints emits bounded preview + guidance to narrow with `--fields`/`--section`/`--slot`; 3rd repeat `> 8,000` codepoints on the same `(rev, commandKey)` folds to summary. **Three absolute invariants**: (1) count Unicode codepoints strictly (never split UTF-8 bytes or UTF-16 surrogates); (2) **NEVER alter `--json` output**; (3) **NEVER write spill files to disk or `%LOCALAPPDATA%`**. |
+| **`#TG-TS5`** | `apps/cli`, `tools/arch-lint` | Phase 2 SEA bundling & `pob2 setup` (not in frozen Python). | `apps/cli/scripts/build-sea.mjs` bundles repo-root `skill/` (`SKILL.md` + `references/*.md`) plus all 4 SSOT asset groups under `assets/ssot/`, verified by `tools/arch-lint` `asset-ssot`. Default `pob2 setup --workspace <dir>` deploys workspace-only (`<workspace>/.dsh/skill`, `<workspace>/.agents/skill`), leaving `HOME`/`USERPROFILE` untouched; passing `--all` deploys all 4 workspace + global paths (backing up differing existing global files to `.bak`). |
 
 ---
 

@@ -179,7 +179,7 @@ export async function runStage3SetupCheck(
         failures.length === 0
           ? stage3CliDetected
             ? "verified pob2 setup --all (4 paths) AND default workspace-only (2 paths, HOME/USERPROFILE untouched)"
-            : "verified pob2 setup deployed skills/pob2/SKILL.md to all 4 paths (pre-Stage-3 CLI)"
+            : "verified pob2 setup deployed skill/SKILL.md to all 4 paths (pre-Stage-3 CLI)"
           : failures.join(" | "),
       diffs: [],
     },
@@ -282,7 +282,7 @@ export async function runStage3NoBuildSlotCheck(
       name: "stage3.summary_unloaded_slot_no_build",
       passed: true,
       skipped: true,
-      detail: "Skipped: pre-Stage-3 apps/pob2-cli does not yet enforce POE2-NO-BUILD",
+      detail: "Skipped: pre-Stage-3 apps/cli does not yet enforce POE2-NO-BUILD",
       diffs: [],
     };
   }

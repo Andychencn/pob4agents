@@ -559,7 +559,7 @@ def test_manual_convocation_records_load_bearing_mechanic_and_renders_in_diagnos
 
 
 def test_skill_and_reference_docs_330_wickerman_vestigial_and_cli_contracts() -> None:
-    skill_dir = REPO_ROOT / "skills" / "pob"
+    skill_dir = REPO_ROOT / "poe1" / "skill"
     skill_md = (skill_dir / "SKILL.md").read_text(encoding="utf-8")
     anti_md = (skill_dir / "references" / "poe1-330-anti-hallucination.md").read_text(encoding="utf-8")
     trig_md = (skill_dir / "references" / "triggers-and-mechanics.md").read_text(encoding="utf-8")

@@ -10,7 +10,7 @@ set -euo pipefail
 
 REPO="exilemoulei/pob4agents"
 # Release signing keys: base64 raw Ed25519 public keys, the same list as RELEASE_PUBLIC_KEYS in
-# python/pob_cli/src/pob_cli/updater/signature.py (test_release_signature.py keeps them equal).
+# poe1/cli/src/pob_cli/updater/signature.py (test_release_signature.py keeps them equal).
 RELEASE_PUBLIC_KEYS=(fvwea+k3NZ54EzRFCoMYgvZLy3XTkKGXxo2UPmsNZIM=)
 # Releases after v0.8.0 ship SHA256SUMS.txt.sig; for them a missing or bad signature stops the install.
 FIRST_SIGNED_VERSION="0.8.1"
@@ -71,7 +71,7 @@ signature_required() { # version: false only for a well-formed X.Y.Z[-pre] older
 
 # --- Ed25519 (RFC 8032) ------------------------------------------------------------------------
 
-# Same algorithm as python/pob_cli/src/pob_cli/updater/signature.py, for machines without OpenSSL 3.
+# Same algorithm as poe1/cli/src/pob_cli/updater/signature.py, for machines without OpenSSL 3.
 PY_ED25519='
 import base64, hashlib, sys
 P = 2**255 - 19
@@ -393,7 +393,7 @@ main() {
 
   if [ -n "${POB_BRANCH:-}" ]; then
     say "Installing $REPO@$POB_BRANCH from source."
-    install_python_package "git+https://github.com/$REPO.git@$POB_BRANCH#subdirectory=python/pob_cli"
+    install_python_package "git+https://github.com/$REPO.git@$POB_BRANCH#subdirectory=poe1/cli"
     return
   fi
 

@@ -291,7 +291,7 @@ def _check_spec_sync(pob_cli_root: Path, pkg_root: Path) -> list[str]:
                 "packaging/pob.spec",
                 1,
                 "PyInstaller spec file is missing",
-                "Restore python/pob_cli/packaging/pob.spec.",
+                "Restore poe1/cli/packaging/pob.spec.",
             )
         ]
 

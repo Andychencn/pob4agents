@@ -1,6 +1,6 @@
 /**
  * Shared SSOT fixture loader for `@pob4agents/craft` unit & parity tests.
- * Reads real `python/pob2_cli/src/pob2_cli/data/*.json[.gz]` and
+ * Reads real `oracle/src/pob2_cli/data/*.json[.gz]` and
  * `tools/golden-parity/fixtures/workloads/craft_cases.json` relative to repo root.
  */
 
@@ -52,7 +52,7 @@ export function loadRealCatalog(): CraftingDataCatalog {
   if (cachedCatalog !== null) {
     return cachedCatalog;
   }
-  const dataDir = path.join(findRepoRoot(), "python", "pob2_cli", "src", "pob2_cli", "data");
+  const dataDir = path.join(findRepoRoot(), "oracle", "src", "pob2_cli", "data");
   cachedCatalog = parseCraftingDataCatalog({
     modsView: readJsonOrGz(path.join(dataDir, "modsview_weights.json.gz")),
     overrides: readJsonOrGz(path.join(dataDir, "weights_overrides.json")),

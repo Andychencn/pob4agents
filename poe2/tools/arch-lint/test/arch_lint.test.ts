@@ -52,11 +52,11 @@ describe("arch-lint all 7 rules", () => {
         }),
         "packages/lua-bridge/src/index.ts":
           'import koffi from "koffi";\nexport const loaded = Boolean(koffi);\n',
-        "apps/pob2-cli/package.json": makeManifest("@pob4agents/pob2-cli", {
+        "apps/cli/package.json": makeManifest("@pob4agents/pob2-cli", {
           "@pob4agents/core": "workspace:*",
           "@pob4agents/lua-bridge": "workspace:*",
         }),
-        "apps/pob2-cli/src/index.ts":
+        "apps/cli/src/index.ts":
           'import { label } from "@pob4agents/core";\nexport const cliTitle = label;\n',
         "tools/data-pipeline/package.json": makeManifest("@pob4agents/data-pipeline"),
         "tools/data-pipeline/fixtures/trade2_meta/intl_leagues.json": '{"result":[]}\n',
@@ -83,10 +83,10 @@ describe("arch-lint all 7 rules", () => {
           'import { a } from "../../craft/src/index.js";\nexport const x = a;\n',
         "packages/craft/package.json": makeManifest("@pob4agents/craft"),
         "packages/craft/src/index.ts": "export const a = 1;\n",
-        "apps/pob2-cli/package.json": makeManifest("@pob4agents/pob2-cli", {
+        "apps/cli/package.json": makeManifest("@pob4agents/pob2-cli", {
           "@pob4agents/arch-lint": "workspace:*",
         }),
-        "apps/pob2-cli/src/index.ts": 'export { runArchLint } from "@pob4agents/arch-lint";\n',
+        "apps/cli/src/index.ts": 'export { runArchLint } from "@pob4agents/arch-lint";\n',
         "tools/arch-lint/package.json": makeManifest("@pob4agents/arch-lint"),
         "tools/arch-lint/src/index.ts": "export const runArchLint = () => true;\n",
       },
@@ -108,11 +108,11 @@ describe("arch-lint all 7 rules", () => {
           "expected relative escape DAG violation",
         );
         assert.ok(
-          dagViolations.some((v) => v.file === "apps/pob2-cli/package.json"),
+          dagViolations.some((v) => v.file === "apps/cli/package.json"),
           "expected app -> tools manifest violation",
         );
         assert.ok(
-          dagViolations.some((v) => v.file === "apps/pob2-cli/src/index.ts"),
+          dagViolations.some((v) => v.file === "apps/cli/src/index.ts"),
           "expected app -> tools re-export violation",
         );
         assert.equal(runCli(["--root", rootDir]), 1);
@@ -154,8 +154,8 @@ describe("arch-lint all 7 rules", () => {
           koffi: "2.15.0",
         }),
         "packages/analyzer/src/bad.ts": 'import koffi from "koffi";\nexport const k = koffi;\n',
-        "apps/pob2-cli/package.json": makeManifest("@pob4agents/pob2-cli"),
-        "apps/pob2-cli/src/bad.ts": 'export async function f() { return import("koffi"); }\n',
+        "apps/cli/package.json": makeManifest("@pob4agents/pob2-cli"),
+        "apps/cli/src/bad.ts": 'export async function f() { return import("koffi"); }\n',
       },
       (rootDir) => {
         const report = runArchLint(rootDir);
@@ -389,13 +389,13 @@ describe("arch-lint all 7 rules", () => {
     );
   });
 
-  it("Rule 6 (asset-ssot): supports Phase 2 skills/pob2 SEA bundling without Phase 1 false positives", () => {
+  it("Rule 6 (asset-ssot): supports Phase 2 skill SEA bundling without Phase 1 false positives", () => {
     // Phase 1: build-sea.mjs does not bundle skills yet -> 0 violations
     withTempWorkspace(
       {
-        "skills/pob2/SKILL.md": "# PoE2 Skill\n",
-        "apps/pob2-cli/package.json": makeManifest("@pob4agents/pob2-cli"),
-        "apps/pob2-cli/scripts/build-sea.mjs": 'export const cfg = { main: "cli.cjs" };\n',
+        "skill/SKILL.md": "# PoE2 Skill\n",
+        "apps/cli/package.json": makeManifest("@pob4agents/pob2-cli"),
+        "apps/cli/scripts/build-sea.mjs": 'export const cfg = { main: "cli.cjs" };\n',
       },
       (rootDir) => {
         const report = runArchLint(rootDir);
@@ -406,19 +406,19 @@ describe("arch-lint all 7 rules", () => {
     // Phase 2: sea-assets.json enabled with omitted reference + duplicate SKILL.md inside apps/
     withTempWorkspace(
       {
-        "skills/pob2/SKILL.md": "# PoE2 Skill\n",
-        "skills/pob2/references/trade.md": "# Trade\n",
-        "apps/pob2-cli/package.json": makeManifest("@pob4agents/pob2-cli"),
-        "apps/pob2-cli/sea-assets.json": JSON.stringify({
-          skills: ["skills/pob2/SKILL.md", "skills/pob2/references/missing.md"],
+        "skill/SKILL.md": "# PoE2 Skill\n",
+        "skill/references/trade.md": "# Trade\n",
+        "apps/cli/package.json": makeManifest("@pob4agents/pob2-cli"),
+        "apps/cli/sea-assets.json": JSON.stringify({
+          skills: ["skill/SKILL.md", "skill/references/missing.md"],
         }),
-        "apps/pob2-cli/skills/pob2/SKILL.md": "# Duplicate copy\n",
+        "apps/cli/skill/SKILL.md": "# Duplicate copy\n",
       },
       (rootDir) => {
         const report = runArchLint(rootDir);
         const assetViolations = report.violations.filter((v) => v.rule === "asset-ssot");
         assert.ok(
-          assetViolations.some((v) => v.file === "apps/pob2-cli/skills/pob2/SKILL.md"),
+          assetViolations.some((v) => v.file === "apps/cli/skill/SKILL.md"),
           "expected duplicate skill asset violation inside apps/",
         );
         assert.ok(

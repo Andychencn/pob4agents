@@ -166,7 +166,7 @@ def test_query_meta_bilingual_zh_tw_slang_and_en_substring(monkeypatch: Any) -> 
 
 
 def test_skill_md_includes_meta_and_new_within_line_budget() -> None:
-    skill_md = (Path(__file__).resolve().parents[3] / "skills" / "pob" / "SKILL.md").read_text(encoding="utf-8")
+    skill_md = (Path(__file__).resolve().parents[3] / "poe1" / "skill" / "SKILL.md").read_text(encoding="utf-8")
     lines = skill_md.splitlines()
     assert len(skill_md.encode("utf-8")) <= 6500
     assert len(lines) <= 160

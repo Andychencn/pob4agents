@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Adapted in part from lifan-builds/poe2brain (GPL-3.0-only; see python/pob2_cli/ATTRIBUTION.md).
+# Adapted in part from lifan-builds/poe2brain (GPL-3.0-only; see poe2/oracle/ATTRIBUTION.md).
 """Trilingual (zh-CN / zh-TW / EN) PoE2 item clipboard tokenizer, header guard, and CN stat bridge (L2)."""
 
 from __future__ import annotations

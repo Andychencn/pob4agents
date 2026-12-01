@@ -15,13 +15,13 @@ from pob_cli import trade_query as tq
 from pob_cli.cli import main
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-PKG_ROOT = REPO_ROOT / "python" / "pob_cli" / "src" / "pob_cli"
+PKG_ROOT = REPO_ROOT / "poe1" / "cli" / "src" / "pob_cli"
 DATA_DIR = PKG_ROOT / "data"
-SCRIPTS_DIR = REPO_ROOT / "python" / "pob_cli" / "scripts"
+SCRIPTS_DIR = REPO_ROOT / "poe1" / "cli" / "scripts"
 
 
 def test_apt_bundle_total_size_cap_and_notices() -> None:
-    notices = REPO_ROOT / "THIRD_PARTY_NOTICES.md"
+    notices = REPO_ROOT / "poe1" / "NOTICES.md"
     assert notices.is_file()
     assert "SnosMe/awakened-poe-trade" in notices.read_text(encoding="utf-8")
 

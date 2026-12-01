@@ -161,7 +161,7 @@ function buildSyntheticGtFixtureTree(rootDir: string): void {
 }
 
 describe("golden-parity live Gates 1-3, Workloads S1-S4, #34-B1~B6, and GT fixtures runner", () => {
-  it("runs --suite gates end-to-end against built apps/pob2-cli with zero failures", async () => {
+  it("runs --suite gates end-to-end against built apps/cli with zero failures", async () => {
     const repoRoot = discoverRepoRoot();
     const paths = resolveParityPaths(repoRoot);
     const candidate = resolveCandidateTarget(paths);

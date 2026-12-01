@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Adapted in part from lifan-builds/poe2brain (GPL-3.0-only; see python/pob2_cli/ATTRIBUTION.md).
+# Adapted in part from lifan-builds/poe2brain (GPL-3.0-only; see poe2/oracle/ATTRIBUTION.md).
 """Omen flag parsing, Abyssal bone 3-choice unveil math, and stochastic transitions for `ModPoolEngine`."""
 
 from __future__ import annotations

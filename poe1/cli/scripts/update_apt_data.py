@@ -2,7 +2,7 @@
 """Deterministic offline generator for trimmed awakened-poe-trade (MIT) data supplements.
 
 Reads `renderer/public/data/` from a local `SnosMe/awakened-poe-trade` checkout and emits
-deterministic `mtime=0`, `compresslevel=9` `.json.gz` artifacts under `python/pob_cli/src/pob_cli/data/`:
+deterministic `mtime=0`, `compresslevel=9` `.json.gz` artifacts under `poe1/cli/src/pob_cli/data/`:
 - `apt_item_drops.json.gz`: boss/invitation/fragment/map drop groups with bilingual EN/ZH names.
 - `apt_non_gear_items.json.gz`: non-gear bilingual dictionary (divination cards, currencies,
   fragments, scarabs, oils, catalysts, fossils, essences, maps) absent from PoB SQLite.

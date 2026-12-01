@@ -4,14 +4,16 @@ on:
   push:
     branches: ["main", "p4a2dev"]
     paths:
-      - "python/pob2_cli/**"
+      - "poe2/oracle/**"
+      - "poe2/skill/**"
       - "install-poe2.ps1"
       - "install-poe2.sh"
       - ".github/workflows/ci-poe2.yml"
   pull_request:
     branches: ["main", "p4a2dev"]
     paths:
-      - "python/pob2_cli/**"
+      - "poe2/oracle/**"
+      - "poe2/skill/**"
       - "install-poe2.ps1"
       - "install-poe2.sh"
       - ".github/workflows/ci-poe2.yml"
@@ -49,16 +51,16 @@ jobs:
         with:
           python-version: "3.14"
           activate-environment: true
-          cache-dependency-glob: "python/pob2_cli/uv.lock"
+          cache-dependency-glob: "poe2/oracle/uv.lock"
 
       - name: Install package and dev tools from the lockfile
         # Non-editable, so tests and smoke checks run against the installed package data.
-        run: uv sync --project python/pob2_cli --locked --extra dev --no-editable --active
+        run: uv sync --project poe2/oracle --locked --extra dev --no-editable --active
 
       - name: Run lint & architecture gate (fast + self-test)
         run: |
-          python3 python/pob2_cli/scripts/check.py --fast
-          python3 python/pob2_cli/scripts/check.py --self-test
+          python3 poe2/oracle/scripts/check.py --fast
+          python3 poe2/oracle/scripts/check.py --self-test
 
   test-and-package:
     name: Test & package Windows x64 (PoE2)
@@ -82,17 +84,17 @@ jobs:
         with:
           python-version: "3.14"
           activate-environment: true
-          cache-dependency-glob: "python/pob2_cli/uv.lock"
+          cache-dependency-glob: "poe2/oracle/uv.lock"
 
       - name: Install package and dev tools from the lockfile
         # Non-editable, so tests and smoke checks run against the installed package data.
-        run: uv sync --project python/pob2_cli --locked --extra dev --no-editable --active
+        run: uv sync --project poe2/oracle --locked --extra dev --no-editable --active
 
       - name: Run unit tests (offline mode)
         env:
           POB2_OFFLINE: "1"
         run: |
-          python -m pytest python/pob2_cli/tests -v
+          python -m pytest poe2/oracle/tests -v
 
       - name: Check install-poe2.ps1 Ed25519 verifier (PowerShell 7 and Windows PowerShell 5.1)
         run: |
@@ -108,12 +110,12 @@ jobs:
 
       - name: Build Python wheel and sdist
         run: |
-          python -m build python/pob2_cli --outdir dist-py
+          python -m build poe2/oracle --outdir dist-py
           Get-ChildItem dist-py
 
       - name: Build standalone Windows x64 binary (PyInstaller)
         run: |
-          pyinstaller --noconfirm --clean python/pob2_cli/packaging/pob2.spec
+          pyinstaller --noconfirm --clean poe2/oracle/packaging/pob2.spec
 
       - name: Smoke-test standalone pob2.exe (including frozen _daemon spawn)
         run: |
@@ -187,10 +189,10 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           activate-environment: true
-          cache-dependency-glob: "python/pob2_cli/uv.lock"
+          cache-dependency-glob: "poe2/oracle/uv.lock"
 
       - name: Install package and dev tools from the lockfile
-        run: uv sync --project python/pob2_cli --locked --extra dev --no-editable --active
+        run: uv sync --project poe2/oracle --locked --extra dev --no-editable --active
 
       - name: Check install-poe2.sh syntax and Ed25519 self-test
         run: |
@@ -201,14 +203,14 @@ jobs:
         env:
           POB2_OFFLINE: "1"
         run: |
-          python3 -m pytest python/pob2_cli/tests -q
+          python3 -m pytest poe2/oracle/tests -q
 
       # install-poe2.sh users compile or unpack this pinned 2460b3f LuaJIT runtime.
       - name: Build native POSIX LuaJIT 2460b3f + lua-utf8 runtime
         if: matrix.tag
         run: |
-          chmod +x python/pob2_cli/packaging/build_posix_runtime.sh
-          ./python/pob2_cli/packaging/build_posix_runtime.sh runtime-dist
+          chmod +x poe2/oracle/packaging/build_posix_runtime.sh
+          ./poe2/oracle/packaging/build_posix_runtime.sh runtime-dist
           tar -czf "pob2-runtime-${{ matrix.tag }}.tar.gz" -C runtime-dist bin
           ls -lh "pob2-runtime-${{ matrix.tag }}.tar.gz"
 

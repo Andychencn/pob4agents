@@ -320,7 +320,7 @@ function checkImportRules(
           file: relPosixPath,
           line: imp.line,
           message: `Isomorphic package '${ownerWs.name}' must not import clipboard module '${spec}'.`,
-          fix: "Keep OS clipboard access strictly inside apps/pob2-cli.",
+          fix: "Keep OS clipboard access strictly inside apps/cli.",
         });
       } else if (isNodeBuiltinSpecifier(spec)) {
         const allowedInTest = isTest && ALLOWED_TEST_HARNESS_IMPORTS.has(spec);
@@ -444,7 +444,7 @@ export function checkCodeFileAst(
             file: relPosixPath,
             line: getLineNumber(sf, node.getStart(sf)),
             message: `Isomorphic package '${ownerWs.name}' src/ must not access 'navigator.clipboard'.`,
-            fix: "Keep clipboard access strictly inside apps/pob2-cli.",
+            fix: "Keep clipboard access strictly inside apps/cli.",
           });
         } else if (objName === "globalThis" && FORBIDDEN_GLOBAL_THIS_PROPS.has(propName)) {
           violations.push({

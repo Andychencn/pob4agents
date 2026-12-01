@@ -293,4 +293,4 @@ def detect_source_checkout_root() -> Path | None:
     pkg = detect_checkout_pkg_root()
     if pkg is None:
         return None
-    return pkg.parent.parent if pkg.parent.name == "python" else pkg.parent
+    return pkg.parent.parent if pkg.parent.name == "poe2" else pkg.parent

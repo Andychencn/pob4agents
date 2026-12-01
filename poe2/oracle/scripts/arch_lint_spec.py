@@ -99,10 +99,10 @@ def check_spec_sync(
     spec_path = pob2_root / "packaging" / "pob2.spec"
     entry_path = pob2_root / "packaging" / "pyinstaller_entry.py"
     if not spec_path.is_file():
-        return [_fail("spec-sync", "packaging/pob2.spec", 1, "Missing PyInstaller spec file", "Restore python/pob2_cli/packaging/pob2.spec.")]
+        return [_fail("spec-sync", "packaging/pob2.spec", 1, "Missing PyInstaller spec file", "Restore poe2/oracle/packaging/pob2.spec.")]
     bad: list[str] = []
     if not entry_path.is_file():
-        bad.append(_fail("spec-sync", "packaging/pyinstaller_entry.py", 1, "Missing pyinstaller_entry.py", "Restore python/pob2_cli/packaging/pyinstaller_entry.py."))
+        bad.append(_fail("spec-sync", "packaging/pyinstaller_entry.py", 1, "Missing pyinstaller_entry.py", "Restore poe2/oracle/packaging/pyinstaller_entry.py."))
     spec_text = check_size_fn(spec_path, "packaging/pob2.spec", bad, extremes)
     spec_tree = ast.parse(spec_text, filename="packaging/pob2.spec")
     bad.extend(check_cross_pkg_fn(spec_tree, "packaging/pob2.spec"))
@@ -171,7 +171,7 @@ def check_policy_and_leaks(pob2_root: Path) -> list[str]:
     bad: list[str] = []
     pp = pob2_root / "pyproject.toml"
     if not pp.is_file():
-        bad.append(_fail("pkg-policy", "pyproject.toml", 1, "Missing pyproject.toml", "Restore python/pob2_cli/pyproject.toml."))
+        bad.append(_fail("pkg-policy", "pyproject.toml", 1, "Missing pyproject.toml", "Restore poe2/oracle/pyproject.toml."))
     else:
         proj = tomllib.loads(pp.read_text(encoding="utf-8")).get("project", {})
         lic = proj.get("license", {})

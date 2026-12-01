@@ -4,28 +4,14 @@ on:
   push:
     branches: ["main", "p4a2dev"]
     paths:
-      - "packages/**"
-      - "apps/**"
-      - "tools/**"
-      - "pnpm-workspace.yaml"
-      - "pnpm-lock.yaml"
-      - "package.json"
-      - "tsconfig*.json"
-      - "biome.json"
-      - ".npmrc"
+      # The TS workspace reads the oracle's Lua/data SSOT and the skill, so any PoE2 change runs it.
+      - "poe2/**"
       - ".github/workflows/ci-ts.yml"
   pull_request:
     branches: ["main", "p4a2dev"]
     paths:
-      - "packages/**"
-      - "apps/**"
-      - "tools/**"
-      - "pnpm-workspace.yaml"
-      - "pnpm-lock.yaml"
-      - "package.json"
-      - "tsconfig*.json"
-      - "biome.json"
-      - ".npmrc"
+      # The TS workspace reads the oracle's Lua/data SSOT and the skill, so any PoE2 change runs it.
+      - "poe2/**"
       - ".github/workflows/ci-ts.yml"
   workflow_dispatch:
 
@@ -40,6 +26,9 @@ jobs:
   check:
     name: TS Monorepo (${{ matrix.label }})
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: poe2
     strategy:
       fail-fast: false
       matrix:
@@ -61,12 +50,15 @@ jobs:
 
       - name: Set up pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: poe2/package.json
 
       - name: Set up Node.js ${{ matrix.node }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ matrix.node }}
           cache: "pnpm"
+          cache-dependency-path: poe2/pnpm-lock.yaml
 
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile

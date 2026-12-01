@@ -18,10 +18,10 @@
 | **命令名** | `pob` | `pob2` |
 | **一键安装脚本** | [`install.ps1`](install.ps1) / [`install.sh`](install.sh) | [`install-poe2.ps1`](install-poe2.ps1) / [`install-poe2.sh`](install-poe2.sh) |
 | **Windows Scoop** | `scoop install pob`（[`bucket/pob.json`](bucket/pob.json)） | `scoop install pob2`（[`bucket/pob2.json`](bucket/pob2.json)） |
-| **Agent Skill** | [`skills/pob/SKILL.md`](skills/pob/SKILL.md)（`pob-poe1`） | [`skills/pob2/SKILL.md`](skills/pob2/SKILL.md)（`pob-poe2`） |
+| **Agent Skill** | [`poe1/skill/SKILL.md`](poe1/skill/SKILL.md)（`pob-poe1`） | [`poe2/skill/SKILL.md`](poe2/skill/SKILL.md)（`pob-poe2`） |
 | **核心亮点** | 国际服/台服/国服市集与造价评估、永恒珠宝秒搜、T16/T17 刷图正则、词缀权重与多方案对比 | 国服 WeGame 免密分享链接导入、`pob2 craft` 做装概率与 MDP 路线、涂灌/符文灵魂核心帕累托榜、抗性补满留余量与精魂背包 |
 
-> **PoE2（`pob2`）快速上手**：Windows 运行 `irm https://raw.githubusercontent.com/exilemoulei/pob4agents/main/install-poe2.ps1 | iex`（macOS/Linux 运行 `curl -fsSL https://raw.githubusercontent.com/exilemoulei/pob4agents/main/install-poe2.sh | bash`），随后执行 `pob2 bootstrap` 初始化引擎，并将 [`skills/pob2`](skills/pob2) 挂载到你的 Agent 技能目录。
+> **PoE2（`pob2`）快速上手**：Windows 运行 `irm https://raw.githubusercontent.com/exilemoulei/pob4agents/main/install-poe2.ps1 | iex`（macOS/Linux 运行 `curl -fsSL https://raw.githubusercontent.com/exilemoulei/pob4agents/main/install-poe2.sh | bash`），随后执行 `pob2 bootstrap` 初始化引擎，并将 [`poe2/skill`](poe2/skill) 挂载到你的 Agent 技能目录。
 
 ---
 
@@ -102,13 +102,13 @@
 
 ## 致谢与开源协议
 
-- **上游与灵感**：[**ianderse/pob-mcp**](https://github.com/ianderse/pob-mcp)（GPL-3.0）、[**shalayiding/POEMCP**](https://github.com/shalayiding/POEMCP)、[**Hsiung-Shao/PobTools-zh**](https://github.com/Hsiung-Shao/PobTools-zh)（中文化词库与早期无头桥接）、[**PathOfBuildingCommunity/PathOfBuilding**](https://github.com/PathOfBuildingCommunity/PathOfBuilding)、[**SnosMe/awakened-poe-trade**](https://github.com/SnosMe/awakened-poe-trade)（MIT，精简离线地图词缀、Boss 掉落池、非装备通货/命运卡词典及市集词缀极性与中文模板补丁，详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)）。
+- **上游与灵感**：[**ianderse/pob-mcp**](https://github.com/ianderse/pob-mcp)（GPL-3.0）、[**shalayiding/POEMCP**](https://github.com/shalayiding/POEMCP)、[**Hsiung-Shao/PobTools-zh**](https://github.com/Hsiung-Shao/PobTools-zh)（中文化词库与早期无头桥接）、[**PathOfBuildingCommunity/PathOfBuilding**](https://github.com/PathOfBuildingCommunity/PathOfBuilding)、[**SnosMe/awakened-poe-trade**](https://github.com/SnosMe/awakened-poe-trade)（MIT，精简离线地图词缀、Boss 掉落池、非装备通货/命运卡词典及市集词缀极性与中文模板补丁，详见 [poe1/NOTICES.md](poe1/NOTICES.md)）。
 - **社区贡献**：
   - [**@ChangMenQAQ**](https://github.com/ChangMenQAQ)（[PR #1](https://github.com/exilemoulei/pob4agents/pull/1)）：官方交易搜索、丰收同阶转抗与工艺台词缀方案。
   - [**@restartgr**](https://github.com/restartgr)（[PR #2](https://github.com/exilemoulei/pob4agents/pull/2)、[PR #4](https://github.com/exilemoulei/pob4agents/pull/4)、[PR #6](https://github.com/exilemoulei/pob4agents/pull/6)）：面板“去水”分析、`--keep` 条件保留、构筑恢复校验、错误退出码与中英文文档润色。
   - [**@Capoouo**](https://github.com/Capoouo)（[PR #3](https://github.com/exilemoulei/pob4agents/pull/3)、[PR #30](https://github.com/exilemoulei/pob4agents/pull/30)）：永恒珠宝种子搜索、候选筛选及繁体中文输入等审计修复。
   - [**@luyahan**](https://github.com/luyahan)（[PR #31](https://github.com/exilemoulei/pob4agents/pull/31)）：公共基础模块重构与去重。
-- **参与贡献**：请先读 [CONTRIBUTING.md](CONTRIBUTING.md)；参与 PoE2 TypeScript Monorepo（`p4a2dev`）开发请直接看 [docs/poe2-ts-contributor-guide.md](docs/poe2-ts-contributor-guide.md)。
+- **参与贡献**：请先读 [CONTRIBUTING.md](CONTRIBUTING.md)；参与 PoE2 TypeScript Monorepo（`p4a2dev`）开发请直接看 [poe2/docs/ts-contributor-guide.md](poe2/docs/ts-contributor-guide.md)。
 - **开源协议**：**GNU General Public License v3.0（GPL-3.0）**，详见 [LICENSE](LICENSE)。
 
 ---
@@ -134,7 +134,7 @@
   curl -fsSL https://raw.githubusercontent.com/exilemoulei/pob4agents/main/install.sh | bash
   ```
 
-两个安装脚本都会自动校验发布的 Ed25519 签名与 SHA256。若直连 GitHub 失败，先询问用户本地代理地址并设置 `POB_PROXY`（如 `http://127.0.0.1:<端口>`）或 `POB_GITHUB_MIRROR` 后重试。后续升级直接运行 `pob self-update`（跨版本升级时请同步更新下方的 `skills/pob`）。
+两个安装脚本都会自动校验发布的 Ed25519 签名与 SHA256。若直连 GitHub 失败，先询问用户本地代理地址并设置 `POB_PROXY`（如 `http://127.0.0.1:<端口>`）或 `POB_GITHUB_MIRROR` 后重试。后续升级直接运行 `pob self-update`（跨版本升级时请同步更新下方的 `poe1/skill`）。
 
 ### 2. 初始化本地 PoB 引擎与语言
 
@@ -150,19 +150,19 @@ pob status
 
 ### 3. 挂载 Skill（必做，不可跳过）
 
-`install.ps1` / `install.sh` 只安装 `pob` 可执行文件，**不会**自动复制 Skill。请先拉取本仓库（例如 `git clone --depth 1 https://github.com/exilemoulei/pob4agents.git` 到临时目录），将整个 [`skills/pob`](skills/pob) 目录（含 `SKILL.md` 及 `references/`）完整复制到当前客户端的技能目录：
+`install.ps1` / `install.sh` 只安装 `pob` 可执行文件，**不会**自动复制 Skill。请先拉取本仓库（例如 `git clone --depth 1 https://github.com/exilemoulei/pob4agents.git` 到临时目录），将整个 [`poe1/skill`](poe1/skill) 目录（含 `SKILL.md` 及 `references/`）完整复制到当前客户端的技能目录：
 
 | 客户端 | 目标路径 |
 | :--- | :--- |
-| Claude Code | `~/.claude/skills/pob` |
-| Codex / Antigravity / OpenCode / 通用 | `~/.agents/skills/pob` |
-| DeepSeek Harness (DSH) | 对应客户端的 `skills/pob` 目录（不确定路径直接问用户） |
+| Claude Code | `~/.claude/poe1/skill` |
+| Codex / Antigravity / OpenCode / 通用 | `~/.agents/poe1/skill` |
+| DeepSeek Harness (DSH) | 对应客户端的 `poe1/skill` 目录（不确定路径直接问用户） |
 
-后续所有《流放之路》1 构筑对话，必须先读取并遵守 [`skills/pob/SKILL.md`](skills/pob/SKILL.md)。
+后续所有《流放之路》1 构筑对话，必须先读取并遵守 [`poe1/skill/SKILL.md`](poe1/skill/SKILL.md)。
 
 ### 4. 收尾验收与用户 Cookie 安全规则
 
-- **首次安装完成**：确认 `pob status` 正常、`skills/pob` 已落盘后，**提醒用户新开一个对话窗口**让新装的 Skill 生效，并将以下作者首次安装提示**直接以正文完整原样转达给用户**（保留全部提示、链接与末尾的新开对话提醒，不要套代码块、不要删减改写，也不要额外重复总结）：
+- **首次安装完成**：确认 `pob status` 正常、`poe1/skill` 已落盘后，**提醒用户新开一个对话窗口**让新装的 Skill 生效，并将以下作者首次安装提示**直接以正文完整原样转达给用户**（保留全部提示、链接与末尾的新开对话提醒，不要套代码块、不要删减改写，也不要额外重复总结）：
   > 本插件由b站@流放降临-某雷 维护，永久免费开源，喜欢的话来点个star或者关注吧！
   > 项目地址：https://github.com/exilemoulei/pob4agents
   > 这个插件能让你一句话：分析流放之路的角色链接/生成所有装备购买链接/估算角色造价，甚至还能帮你找永恒珠宝！
@@ -170,7 +170,7 @@ pob status
   > 插件目前还不太完善，记得两件事：聊多了就开个新窗口，最好不要超过6轮对话，以及多给它一些补充信息，比如你玩的是什么bd/抄的谁的作业/有什么特殊机制，会很有帮助！
   > 还有更多强大功能等待你解锁，可以多问问它！
   > **安装完别在当前窗口直接聊 BD（免得顶着安装日志白烧 Token），请开启新对话进行使用！**
-- **升级完成**：当用户要求更新 `pob4agents` 时，升级前先记录旧版本号（`pob --version`），再运行 `pob self-update`（或安装脚本）并同步更新本仓库的 `skills/pob`；随后将本次升级区间对应的更新说明（来自 `pob self-update` 输出、`pob changelog --since <旧版本号>`，或当旧版本早于 `pob changelog` 时直接读取 [`CHANGELOG.md`](CHANGELOG.md)）**直接以正文完整原样转达给用户**（保留全部条目、吐槽与末尾署名/star 提示，不要套代码块、不要删减改写，也不要额外重复总结）；若同步更新了 `skills/pob`，提醒用户新开一个对话窗口。
+- **升级完成**：当用户要求更新 `pob4agents` 时，升级前先记录旧版本号（`pob --version`），再运行 `pob self-update`（或安装脚本）并同步更新本仓库的 `poe1/skill`；随后将本次升级区间对应的更新说明（来自 `pob self-update` 输出、`pob changelog --since <旧版本号>`，或当旧版本早于 `pob changelog` 时直接读取 [`CHANGELOG.md`](CHANGELOG.md)）**直接以正文完整原样转达给用户**（保留全部条目、吐槽与末尾署名/star 提示，不要套代码块、不要删减改写，也不要额外重复总结）；若同步更新了 `poe1/skill`，提醒用户新开一个对话窗口。
 - **收到用户发来的 Cookie 时**：
   - 国际服交易 / 国际服私密角色 → 写入本机用户级环境变量 **`POESESSID`**（Windows PowerShell：`[Environment]::SetEnvironmentVariable("POESESSID", "<值>", "User")`；macOS/Linux 写入 shell 配置文件）。
   - 国服官网（`poe.game.qq.com`）角色导入 → 写入本机用户级环境变量 **`POE_CN_SESSID`**（或完整 `POE_CN_COOKIE`）。
@@ -192,14 +192,14 @@ pob status
   # 或 pip install pob4agents
   ```
 - **GitHub Releases 便携包**：前往 [Releases 最新正式版](https://github.com/exilemoulei/pob4agents/releases/latest) 下载对应平台压缩包（附 `SHA256SUMS.txt` 与 Ed25519 签名 `SHA256SUMS.txt.sig`），解压后将含 `pob` 的目录加入 `PATH`。
-- **macOS / Linux 源码编译兜底**：若预编译运行时不适配当前系统，可用 [`python/pob_cli/packaging/build_posix_runtime.sh`](python/pob_cli/packaging/build_posix_runtime.sh) 编译。
+- **macOS / Linux 源码编译兜底**：若预编译运行时不适配当前系统，可用 [`poe1/cli/packaging/build_posix_runtime.sh`](poe1/cli/packaging/build_posix_runtime.sh) 编译。
 
 ### 常用排障环境变量与仓库文档
 
 - 常用环境变量：`POB_LANG`（显示语言：`zh-CN` / `zh-TW` / `en`）、`POB_PROXY`（网络代理）、`POB_GITHUB_MIRROR`（GitHub 镜像前缀，替换文件时仍校验哈希/签名）、`POB_RUNTIME_DIR`（自定义引擎与运行数据目录；默认目录被杀软或沙箱拦截时改指工作区可写目录）、`POB_OFFLINE=1`（跳过更新检查）、`POESESSID`（国际服交易/私密资料）、`POE_CN_SESSID`（国服官网角色）。
-- 文档总目录：[`docs/README.md`](docs/README.md)
-- 全部子命令与参数：[`docs/guides/commands.md`](docs/guides/commands.md)
-- 交易搜索与工艺台细则：[`docs/guides/trade.md`](docs/guides/trade.md)
-- 架构与贡献指南：[`CONTRIBUTING.md`](CONTRIBUTING.md)、[`AGENTS.md`](AGENTS.md)、[`docs/poe2-ts-contributor-guide.md`](docs/poe2-ts-contributor-guide.md)
+- 文档总目录：[`poe1/docs/README.md`](poe1/docs/README.md)
+- 全部子命令与参数：[`poe1/docs/guides/commands.md`](poe1/docs/guides/commands.md)
+- 交易搜索与工艺台细则：[`poe1/docs/guides/trade.md`](poe1/docs/guides/trade.md)
+- 架构与贡献指南：[`CONTRIBUTING.md`](CONTRIBUTING.md)、[`AGENTS.md`](AGENTS.md)、[`poe2/docs/ts-contributor-guide.md`](poe2/docs/ts-contributor-guide.md)
 
 </details>

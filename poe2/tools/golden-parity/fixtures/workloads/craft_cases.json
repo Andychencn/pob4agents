@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "spec": "WORKLOAD_SPEC.md#s1-craft-mdp",
-  "weightsDataRelPath": "python/pob2_cli/src/pob2_cli/data/modsview_weights.json.gz",
+  "weightsDataRelPath": "oracle/src/pob2_cli/data/modsview_weights.json.gz",
   "solverConfig": {
     "bfsStateCap": 4000,
     "maxPolicyIters": 44,

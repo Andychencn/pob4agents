@@ -3,5 +3,5 @@ name: pob4agents CodeQL config
 # Tests are full of fake HTTP clients that route canned responses by URL substring,
 # which security queries report as unsafe sanitization.
 paths-ignore:
-  - python/pob_cli/tests
-  - python/pob2_cli/tests
+  - poe1/cli/tests
+  - poe2/oracle/tests

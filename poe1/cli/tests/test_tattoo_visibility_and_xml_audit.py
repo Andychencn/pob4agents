@@ -26,7 +26,7 @@ from pob_cli.formatters.tree_md import format_tree_markdown
 
 REAL_ENGINE = find_runnable_engine()
 HAS_REAL_POB = REAL_ENGINE is not None
-EXAMPLE_CODE_PATH = Path(__file__).resolve().parents[3] / "examples" / "builds" / "dark_bargain_ci_skeleton_330_clean.code.txt"
+EXAMPLE_CODE_PATH = Path(__file__).resolve().parents[2] / "examples" / "builds" / "dark_bargain_ci_skeleton_330_clean.code.txt"
 
 
 def _sample_catalog() -> dict[str, dict[str, Any]]:

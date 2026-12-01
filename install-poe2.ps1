@@ -123,7 +123,7 @@ function Resolve-LatestTag([string]$ProxyUrl, [int]$TimeoutSec = $MetadataTimeou
 }
 
 # Release signing keys: base64 raw Ed25519 public keys, strictly matching RELEASE_PUBLIC_KEYS in
-# python/pob2_cli/src/pob2_cli/updater/signature.py.
+# poe2/oracle/src/pob2_cli/updater/signature.py.
 $ReleasePublicKeys = @("fvwea+k3NZ54EzRFCoMYgvZLy3XTkKGXxo2UPmsNZIM=")
 $TagPattern = '^poe2-v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?\z'
 

@@ -309,7 +309,7 @@ export function checkWorkspaceManifests(workspaces: readonly WorkspacePackage[])
             file: ws.manifestRelPath,
             line: findLineForJsonKey(ws.manifestText, dep),
             message: `Isomorphic package '${ws.name}' must not depend on clipboard package '${dep}'.`,
-            fix: "Keep OS clipboard access strictly inside apps/pob2-cli with zero native .node deps.",
+            fix: "Keep OS clipboard access strictly inside apps/cli with zero native .node deps.",
           });
         }
 

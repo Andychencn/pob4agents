@@ -57,7 +57,7 @@ const CODE_SCAN_EXTENSIONS: ReadonlySet<string> = new Set([
 const LOCAL_PATH_RE =
   /(?<![A-Za-z0-9_\]])(?:[A-Za-z]:[/\\][A-Za-z0-9_.\u4e00-\u9fff]|(?<![A-Za-z0-9_.-])\/(?:Users|home)\/[A-Za-z0-9_.-]+\/)/;
 
-const PHASE2_SKILL_SEA_OPT_IN_RE = /skills\/pob2|["']assets["']\s*:|\bassets\s*:\s*\{/;
+const PHASE2_SKILL_SEA_OPT_IN_RE = /["'`]skill\/|["']assets["']\s*:|\bassets\s*:\s*\{/;
 
 export interface DiscoveredFile {
   readonly absPath: string;
@@ -88,8 +88,12 @@ function isDuplicateStaticDataBundle(relPosixPath: string): string | null {
   }
 
   if (!isAllowedToolFixture(relPosixPath)) {
-    if (baseName === "skill.md" || lower.includes("/skills/pob2/")) {
-      return `Duplicate skill asset '${relPosixPath}' is forbidden; repo-root 'skills/pob2/' is the sole SSOT.`;
+    if (
+      baseName === "skill.md" ||
+      lower.includes("/skill/references/") ||
+      lower.includes("/skills/pob2/")
+    ) {
+      return `Duplicate skill asset '${relPosixPath}' is forbidden; workspace-root 'skill/' is the sole SSOT.`;
     }
     const parts = lower.split("/");
     const rootGroup = parts[0];
@@ -127,8 +131,8 @@ function collectSkillFiles(
           rule: "asset-ssot",
           file: relPosix,
           line: 1,
-          message: "Symlinks are forbidden inside repo-root 'skills/pob2/**'.",
-          fix: "Replace the symlink with a real file in 'skills/pob2/'.",
+          message: "Symlinks are forbidden inside workspace-root 'skill/**'.",
+          fix: "Replace the symlink with a real file in 'skill/'.",
         });
         continue;
       }
@@ -145,13 +149,13 @@ function collectSkillFiles(
 }
 
 /**
- * Verify repo-root `skills/pob2/**` SSOT and Phase 2 SEA bundling (`#TG-TS5`).
+ * Verify workspace-root `skill/**` SSOT and Phase 2 SEA bundling (`#TG-TS5`).
  * Zero false positives during Phase 1 (before `build-sea.mjs` or `sea-assets.json` opts into
- * bundling `skills/pob2/**`).
+ * bundling `skill/**`).
  */
 export function verifySeaSkillBundling(repoRoot: string): ArchViolation[] {
   const violations: ArchViolation[] = [];
-  const skillsDir = path.join(repoRoot, "skills", "pob2");
+  const skillsDir = path.join(repoRoot, "skill");
   const skillsExist = fs.existsSync(skillsDir);
   let skillFiles: string[] = [];
 
@@ -160,18 +164,18 @@ export function verifySeaSkillBundling(repoRoot: string): ArchViolation[] {
     if (rootStat.isSymbolicLink()) {
       violations.push({
         rule: "asset-ssot",
-        file: "skills/pob2",
+        file: "skill",
         line: 1,
-        message: "Repo-root 'skills/pob2' must not be a symlink.",
-        fix: "Store 'skills/pob2' as a real directory at the repository root.",
+        message: "Workspace-root 'skill' must not be a symlink.",
+        fix: "Store 'skill' as a real directory at the workspace root.",
       });
     } else if (rootStat.isDirectory()) {
       skillFiles = collectSkillFiles(repoRoot, skillsDir, violations);
     }
   }
 
-  const buildSeaPath = path.join(repoRoot, "apps", "pob2-cli", "scripts", "build-sea.mjs");
-  const seaAssetsManifestPath = path.join(repoRoot, "apps", "pob2-cli", "sea-assets.json");
+  const buildSeaPath = path.join(repoRoot, "apps", "cli", "scripts", "build-sea.mjs");
+  const seaAssetsManifestPath = path.join(repoRoot, "apps", "cli", "sea-assets.json");
   const hasBuildSea = fs.existsSync(buildSeaPath);
   const hasManifest = fs.existsSync(seaAssetsManifestPath);
 
@@ -181,19 +185,19 @@ export function verifySeaSkillBundling(repoRoot: string): ArchViolation[] {
     return violations;
   }
 
-  if (!skillsExist || !skillFiles.includes("skills/pob2/SKILL.md")) {
+  if (!skillsExist || !skillFiles.includes("skill/SKILL.md")) {
     violations.push({
       rule: "asset-ssot",
-      file: hasBuildSea ? "apps/pob2-cli/scripts/build-sea.mjs" : "skills/pob2/SKILL.md",
+      file: hasBuildSea ? "apps/cli/scripts/build-sea.mjs" : "skill/SKILL.md",
       line: 1,
       message:
-        "Phase 2 SEA skill bundling is enabled, but repo-root 'skills/pob2/SKILL.md' is missing.",
-      fix: "Restore 'skills/pob2/SKILL.md' at the repo root before bundling SEA assets.",
+        "Phase 2 SEA skill bundling is enabled, but workspace-root 'skill/SKILL.md' is missing.",
+      fix: "Restore 'skill/SKILL.md' at the workspace root before bundling SEA assets.",
     });
   }
 
   if (hasManifest) {
-    const manifestRel = "apps/pob2-cli/sea-assets.json";
+    const manifestRel = "apps/cli/sea-assets.json";
     let parsed: unknown;
     try {
       parsed = JSON.parse(fs.readFileSync(seaAssetsManifestPath, "utf8"));
@@ -204,7 +208,7 @@ export function verifySeaSkillBundling(repoRoot: string): ArchViolation[] {
         file: manifestRel,
         line: 1,
         message: `Invalid JSON in '${manifestRel}': ${msg}`,
-        fix: "Fix JSON syntax in apps/pob2-cli/sea-assets.json.",
+        fix: "Fix JSON syntax in apps/cli/sea-assets.json.",
       });
       return violations;
     }
@@ -217,13 +221,13 @@ export function verifySeaSkillBundling(repoRoot: string): ArchViolation[] {
     const actualSet = new Set(skillFiles);
 
     for (const declared of declaredSet) {
-      if (!declared.startsWith("skills/pob2/")) {
+      if (!declared.startsWith("skill/")) {
         violations.push({
           rule: "asset-ssot",
           file: manifestRel,
           line: 1,
-          message: `SEA skill entry '${declared}' must reference repo-root 'skills/pob2/**' SSOT.`,
-          fix: "Point SEA skill assets strictly to repo-root 'skills/pob2/**'.",
+          message: `SEA skill entry '${declared}' must reference workspace-root 'skill/**' SSOT.`,
+          fix: "Point SEA skill assets strictly to workspace-root 'skill/**'.",
         });
       } else if (!actualSet.has(declared)) {
         violations.push({
@@ -231,7 +235,7 @@ export function verifySeaSkillBundling(repoRoot: string): ArchViolation[] {
           file: manifestRel,
           line: 1,
           message: `SEA skill manifest references missing SSOT file '${declared}'.`,
-          fix: "Remove the stale entry or restore the missing file under 'skills/pob2/'.",
+          fix: "Remove the stale entry or restore the missing file under 'skill/'.",
         });
       }
     }
@@ -243,7 +247,7 @@ export function verifySeaSkillBundling(repoRoot: string): ArchViolation[] {
           file: manifestRel,
           line: 1,
           message: `Repo-root SSOT skill file '${actual}' is omitted from '${manifestRel}'.`,
-          fix: "Include every file in 'skills/pob2/**' in the Phase 2 SEA asset manifest.",
+          fix: "Include every file in 'skill/**' in the Phase 2 SEA asset manifest.",
         });
       }
     }
@@ -298,7 +302,7 @@ export function scanWorkspaceTrees(repoRoot: string): {
           file: relPosixPath,
           line: 1,
           message: "Duplicate '.lua' files are forbidden inside packages/, apps/, and tools/.",
-          fix: "Keep Lua bridge scripts in python/pob2_cli/src/pob2_cli/lua/ (transition SSOT).",
+          fix: "Keep Lua bridge scripts in oracle/src/pob2_cli/lua/ (transition SSOT).",
         });
       }
 
@@ -309,7 +313,7 @@ export function scanWorkspaceTrees(repoRoot: string): {
           file: relPosixPath,
           line: 1,
           message: bundleReason,
-          fix: "Resolve PoE2 static data from python/pob2_cli/src/pob2_cli/data/ (or repo-root skills/pob2/ for skills).",
+          fix: "Resolve PoE2 static data from oracle/src/pob2_cli/data/ (or workspace-root skill/ for skills).",
         });
       }
 

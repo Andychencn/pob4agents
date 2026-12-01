@@ -11,7 +11,7 @@ set -euo pipefail
 
 REPO="exilemoulei/pob4agents"
 # Release signing keys: base64 raw Ed25519 public keys, strictly matching RELEASE_PUBLIC_KEYS in
-# python/pob2_cli/src/pob2_cli/updater/signature.py.
+# poe2/oracle/src/pob2_cli/updater/signature.py.
 RELEASE_PUBLIC_KEYS=(fvwea+k3NZ54EzRFCoMYgvZLy3XTkKGXxo2UPmsNZIM=)
 TAG_PATTERN='^poe2-v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
 
@@ -441,8 +441,8 @@ main() {
   prev_version="$(detect_existing_pob2_version)"
 
   if [ -n "${POB2_BRANCH:-}" ]; then
-    say "Installing $REPO@$POB2_BRANCH (python/pob2_cli) from source."
-    install_python_package "git+https://github.com/$REPO.git@$POB2_BRANCH#subdirectory=python/pob2_cli"
+    say "Installing $REPO@$POB2_BRANCH (poe2/oracle) from source."
+    install_python_package "git+https://github.com/$REPO.git@$POB2_BRANCH#subdirectory=poe2/oracle"
     installed_bin="$(command -v pob2 2>/dev/null || printf '%s' "${POB2_BIN_DIR:-$HOME/.local/bin}/pob2")"
     handle_post_install_changelog "$installed_bin" "$prev_version"
     return

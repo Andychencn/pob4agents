@@ -1,6 +1,6 @@
 # PoE2 Deep-Workload Parity Specification (S1, S2, S3B, S4)
 
-This document is the normative, bit-for-bit deterministic specification shared between the **Python Oracle (`python/pob2_cli`)** and the **TypeScript CLI (`apps/pob2-cli` / `packages/{craft,solvers,schema}`)**. Both runtimes MUST implement the exact algorithms, tie-breaks, PRNG, and error paths below to produce identical golden outputs.
+This document is the normative, bit-for-bit deterministic specification shared between the **Python Oracle (`oracle`)** and the **TypeScript CLI (`apps/cli` / `packages/{craft,solvers,schema}`)**. Both runtimes MUST implement the exact algorithms, tie-breaks, PRNG, and error paths below to produce identical golden outputs.
 
 All paths below are relative to the repository root (`<repo>`).
 
@@ -9,7 +9,7 @@ All paths below are relative to the repository root (`<repo>`).
 ## S1 · Real Production Craft MDP Solver (`CraftMdpBench`) {#s1-craft-mdp}
 
 ### S1.1 Inputs
-- Weights bundle (SSOT): `<repo>/python/pob2_cli/src/pob2_cli/data/modsview_weights.json.gz` (5.71 MiB uncompressed, 81 item classes, 23,641 mods, patch `0.5.5`).
+- Weights bundle (SSOT): `<repo>/oracle/src/pob2_cli/data/modsview_weights.json.gz` (5.71 MiB uncompressed, 81 item classes, 23,641 mods, patch `0.5.5`).
 - Benchmark cases & price table: `<repo>/tools/golden-parity/fixtures/workloads/craft_cases.json` (`wand_3t`, `wand_4t`, `ring_5t`).
 
 ### S1.2 Compact 8-Field `MdpState` Bit-Packing (`uint32`)
@@ -94,8 +94,8 @@ Schema: `{caseId, slug, ilvl, targetsCount, stateCount, policyIters, expectedEx,
 | `ring_5t` | `Rings` | 5 | 1940 | 10 | `1074.6077` | `857.55` | `1629.82` | `2622.51` | `0.9814` |
 
 ### S1.9 Warm & Parallel Execution Modes
-- **Python Oracle (`python/pob2_cli`)**: serial warm steady-state and pre-warmed `ProcessPoolExecutor` batch execution.
-- **TypeScript Candidate (`apps/pob2-cli`)**: serial warm steady-state and `worker_threads` CPU worker pool execution (`apps/pob2-cli/src/workers/cpu_pool.ts`).
+- **Python Oracle (`oracle`)**: serial warm steady-state and pre-warmed `ProcessPoolExecutor` batch execution.
+- **TypeScript Candidate (`apps/cli`)**: serial warm steady-state and `worker_threads` CPU worker pool execution (`apps/cli/src/workers/cpu_pool.ts`).
 
 ---
 

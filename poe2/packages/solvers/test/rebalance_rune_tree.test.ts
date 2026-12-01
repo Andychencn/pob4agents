@@ -42,7 +42,7 @@ import {
 function findRepoRoot(): string {
   let dir = path.dirname(fileURLToPath(import.meta.url));
   for (let i = 0; i < 8; i += 1) {
-    if (fs.existsSync(path.join(dir, "python", "pob2_cli", "src", "pob2_cli", "data"))) {
+    if (fs.existsSync(path.join(dir, "oracle", "src", "pob2_cli", "data"))) {
       return dir;
     }
     dir = path.dirname(dir);
@@ -53,8 +53,7 @@ function findRepoRoot(): string {
 function loadRealCatalog(): RuneInstillCatalog {
   const gzPath = path.join(
     findRepoRoot(),
-    "python",
-    "pob2_cli",
+    "oracle",
     "src",
     "pob2_cli",
     "data",

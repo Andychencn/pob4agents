@@ -49,7 +49,7 @@ VERSION_DRIFT_BLOCKS_POE2: tuple[VersionDriftBlockRule, ...] = (
         rule_id="POE2_REMOVED_HOMOGENISING_OMENS",
         patch_version="0.4.0",
         scopes=frozenset({S.DATA_QUERY, S.STAT_QUERY, S.ITEM_RAW, S.COMMAND}),
-        source_ref="PoE2 Patch 0.4.0 Notes; python/pob2_cli/src/pob2_cli/data/weights_overrides.json",
+        source_ref="PoE2 Patch 0.4.0 Notes; poe2/oracle/src/pob2_cli/data/weights_overrides.json",
         en_words=(
             "omen of homogenising exaltation",
             "omen of homogenizing exaltation",
@@ -65,7 +65,7 @@ VERSION_DRIFT_BLOCKS_POE2: tuple[VersionDriftBlockRule, ...] = (
         rule_id="POE2_REMOVED_RECOMBINATOR",
         patch_version="0.5.0",
         scopes=frozenset({S.DATA_QUERY, S.STAT_QUERY, S.ITEM_RAW, S.COMMAND}),
-        source_ref="PoE2 Patch 0.5.0 Notes; python/pob2_cli/src/pob2_cli/data/weights_overrides.json",
+        source_ref="PoE2 Patch 0.5.0 Notes; poe2/oracle/src/pob2_cli/data/weights_overrides.json",
         en_words=("recombinator", "omen of recombination"),
         zh_phrases=("重组器", "重组预兆", "重組器"),
         error="Recombinators and Omen of Recombination were phased out in PoE2 Patch 0.5.0.",

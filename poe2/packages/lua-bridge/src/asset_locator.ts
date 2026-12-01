@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { AppError, EXIT_CODES } from "@pob4agents/core";
 import { findUpDir, isRunningAsSea } from "./paths.js";
 
-export const SSOT_RELATIVE_ASSET_ROOT = path.join("python", "pob2_cli", "src", "pob2_cli");
+export const SSOT_RELATIVE_ASSET_ROOT = path.join("oracle", "src", "pob2_cli");
 export const REQUIRED_LUA_ENTRY = "headless_runner.lua";
 export const REQUIRED_DATA_FILES = ["mechanics_facts.json", "modsview_weights.json.gz"] as const;
 

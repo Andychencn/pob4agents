@@ -33,7 +33,7 @@ There are plenty more powerful features waiting for you — just ask your agent!
 
 
 def test_repo_and_bundled_changelog_are_byte_identical() -> None:
-    root_md = REPO / "CHANGELOG.md"
+    root_md = REPO / "poe1" / "CHANGELOG.md"
     bundled_md = changelog.bundled_changelog_path()
     assert root_md.is_file()
     assert bundled_md.is_file()

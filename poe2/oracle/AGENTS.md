@@ -1,15 +1,15 @@
 # pob24agents (`pob2_cli`)
 
 `pob24agents` (`pob2`) is the Path of Exile 2 (`0.5.5+`) headless Path of Building CLI, daemon, and crafting solver.
-It is physically isolated from `python/pob_cli/` (`pob`, PoE1) and licensed under **`GPL-3.0-only`** (see `ATTRIBUTION.md`).
+It is physically isolated from `poe1/cli/` (`pob`, PoE1) and licensed under **`GPL-3.0-only`** (see `ATTRIBUTION.md`).
 
 ## Commands
 
 ```bash
-python python/pob2_cli/scripts/check.py --fast          # ruff + AST arch/isolation/leak lint (<3s)
-python python/pob2_cli/scripts/check.py --self-test     # mutation proof that every gate rule fires
-python python/pob2_cli/scripts/check.py                 # fast gate + isolated offline pytest
-POB2_OFFLINE=1 python -m pytest python/pob2_cli/tests -q
+python poe2/oracle/scripts/check.py --fast          # ruff + AST arch/isolation/leak lint (<3s)
+python poe2/oracle/scripts/check.py --self-test     # mutation proof that every gate rule fires
+python poe2/oracle/scripts/check.py                 # fast gate + isolated offline pytest
+POB2_OFFLINE=1 python -m pytest poe2/oracle/tests -q
 ```
 
 ## CLI Contract (`D1=A`)

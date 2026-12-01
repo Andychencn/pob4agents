@@ -1,5 +1,5 @@
 name: "Bug report (PoE2 / pob2)"
-description: Report a bug in pob24agents (Path of Exile 2 CLI, python/pob2_cli)
+description: Report a bug in pob24agents (Path of Exile 2 CLI, poe2/oracle)
 title: "[PoE2] "
 labels: ["bug", "game:poe2"]
 body:

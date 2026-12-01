@@ -13,7 +13,7 @@
     { "path": "./packages/updater" },
     { "path": "./packages/importers" },
     { "path": "./packages/analyzer" },
-    { "path": "./apps/pob2-cli" },
+    { "path": "./apps/cli" },
     { "path": "./tools/arch-lint" },
     { "path": "./tools/data-pipeline" },
     { "path": "./tools/golden-parity" }

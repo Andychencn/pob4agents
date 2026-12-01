@@ -237,7 +237,7 @@ def main(argv: list[str] | None = None) -> int:
         "--output",
         type=Path,
         default=None,
-        help="Output .lua.gz path (default: python/pob_cli/src/pob_cli/data/timeless_meta_<tree-version>.lua.gz).",
+        help="Output .lua.gz path (default: poe1/cli/src/pob_cli/data/timeless_meta_<tree-version>.lua.gz).",
     )
     parser.add_argument(
         "--out-lua",

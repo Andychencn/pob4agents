@@ -58,7 +58,7 @@ export function parseTrade2CurrencyFlag(raw: string | undefined): Trade2Currency
 
 /**
  * Single CLI gateway into `@pob4agents/importers` `auth_guard.ts`.
- * `apps/pob2-cli` NEVER reads `POB2_POESESSID` / `POB2_POE_COOKIE` / `POB2_CN_POESESSID` directly
+ * `apps/cli` NEVER reads `POB2_POESESSID` / `POB2_POE_COOKIE` / `POB2_CN_POESESSID` directly
  * and only observes `authTier` through `Trade2AuthProvider`.
  */
 export function createCliTrade2Session(ctx: CliCommandContext): CliTrade2Session {

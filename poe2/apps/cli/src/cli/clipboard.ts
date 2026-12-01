@@ -108,7 +108,7 @@ function assertNotPoe1Xml(raw: string, sourceTag: string): void {
 }
 
 /**
- * `#TG-TS1` cross-platform zero-`.node` clipboard reader (strictly inside `apps/pob2-cli`).
+ * `#TG-TS1` cross-platform zero-`.node` clipboard reader (strictly inside `apps/cli`).
  * Distinguishes empty clipboard vs headless/sandbox missing clipboard utility/permission,
  * and NEVER echoes clipboard plaintext in errors or logs.
  */

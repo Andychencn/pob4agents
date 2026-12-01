@@ -94,9 +94,9 @@ pob bench list --slot gloves [--search "冰霜抗性"] [--affix suffix] [--limit
 pob bench suggest --slot gloves --stat "to Cold Resistance" [--affix suffix] [--json]
 ```
 
-- **Dual-source design**: uses PoB's auto-updated `ModMaster.lua` (via the local `game_data/` SQLite index — 100% authoritative `prefix`/`suffix`, `group`, `level`, multi-line stats, and `zh-rCN` translations) overlaid with `python/pob_cli/src/pob_cli/data/bench_costs.json` for currency `cost` and `unlock` location. When no local engine is installed, transparently falls back to the clean embedded `ModMaster.lua` snapshot inside `bench_costs.json`.
+- **Dual-source design**: uses PoB's auto-updated `ModMaster.lua` (via the local `game_data/` SQLite index — 100% authoritative `prefix`/`suffix`, `group`, `level`, multi-line stats, and `zh-rCN` translations) overlaid with `poe1/cli/src/pob_cli/data/bench_costs.json` for currency `cost` and `unlock` location. When no local engine is installed, transparently falls back to the clean embedded `ModMaster.lua` snapshot inside `bench_costs.json`.
 - Always quotes the **minimum** roll as the safe floor and provides ready-to-paste `craftedLinesMin` (`{crafted}+16% to Cold Resistance`) for verification with `pob item try`.
-- Refresh costs/unlocks after a patch with `python python/pob_cli/scripts/update_bench_costs.py [--proxy <url>]`.
+- Refresh costs/unlocks after a patch with `python poe1/cli/scripts/update_bench_costs.py [--proxy <url>]`.
 
 ---
 

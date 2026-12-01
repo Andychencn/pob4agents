@@ -5,8 +5,8 @@
 > [!IMPORTANT]
 > **先看三条不可跨越的边界**：
 > 1. `p4a2dev` 是 PoE2 TypeScript Monorepo 集成分支，Phase 2 正式切换前不动 `main`。
-> 2. PoE2 运行时 Lua 与静态数据只有一份物理真源：`python/pob2_cli/src/pob2_cli/{lua,data}/`（禁止复制、禁止建 symlink）。
-> 3. 任何 `GPL-3.0-only` 代码（PoE2 Python 与 TS）**严禁**回拷到 `python/pob_cli/`（PoE1，`GPL-3.0-or-later`）。
+> 2. PoE2 运行时 Lua 与静态数据只有一份物理真源：`poe2/oracle/src/pob2_cli/{lua,data}/`（禁止复制、禁止建 symlink）。
+> 3. 任何 `GPL-3.0-only` 代码（PoE2 Python 与 TS）**严禁**回拷到 `poe1/cli/`（PoE1，`GPL-3.0-or-later`）。
 
 ---
 
@@ -36,9 +36,9 @@ pnpm lint && pnpm arch-lint && pnpm typecheck && pnpm test
 
 | 轨道 | 路径 | 开源协议 | 当前角色 |
 | :--- | :--- | :--- | :--- |
-| **PoE1 CLI (`pob`)** | `python/pob_cli/` | `GPL-3.0-or-later` | 线上正式版，仅支持 PoE1；严禁削弱 PoE2 护栏 |
-| **PoE2 Python Oracle (`pob2`)** | `python/pob2_cli/` | `GPL-3.0-only` | PoE2 `0.5.5+` 现行实现；Phase 1 期间作为行为真值基准与 Asset SSOT |
-| **PoE2 TS Monorepo (`@pob4agents/*`)** | `packages/`、`apps/pob2-cli/`、`tools/` | `GPL-3.0-only` | 新一代 TypeScript 核心库、Daemon 与 CLI，在 `p4a2dev` 上分波演进 |
+| **PoE1 CLI (`pob`)** | `poe1/cli/` | `GPL-3.0-or-later` | 线上正式版，仅支持 PoE1；严禁削弱 PoE2 护栏 |
+| **PoE2 Python Oracle (`pob2`)** | `poe2/oracle/` | `GPL-3.0-only` | PoE2 `0.5.5+` 现行实现；Phase 1 期间作为行为真值基准与 Asset SSOT |
+| **PoE2 TS Monorepo (`@pob4agents/*`)** | `packages/`、`poe2/apps/cli/`、`tools/` | `GPL-3.0-only` | 新一代 TypeScript 核心库、Daemon 与 CLI，在 `p4a2dev` 上分波演进 |
 
 **单运行时分发原则**：终端用户安装包绝不混装 Python 与 Node.js 两套运行时。Python Oracle 仅在开发、CI 与黑盒对拍阶段并行存在；Phase 2 切换完成后，用户侧只分发单一运行时产物（Node SEA / 独立便携包）。
 
@@ -83,7 +83,7 @@ flowchart TD
   updater["L1: updater (Node)"]
   importers["L2: importers (Node + /pure)"]
   analyzer["L2: analyzer (Engine-backed)"]
-  cli["L3+L4: apps/pob2-cli"]
+  cli["L3+L4: poe2/apps/cli"]
 
   core --> schema
   craft --> schema
@@ -145,15 +145,15 @@ flowchart TD
 Phase 0 与 Phase 1 期间，PoE2 的运行时 Lua 脚本与静态数据统一存放在：
 
 ```text
-python/pob2_cli/src/pob2_cli/lua/    # headless_runner.lua 等桥接脚本
-python/pob2_cli/src/pob2_cli/data/   # mechanics_facts.json, modsview_weights.json.gz 等
+poe2/oracle/src/pob2_cli/lua/    # headless_runner.lua 等桥接脚本
+poe2/oracle/src/pob2_cli/data/   # mechanics_facts.json, modsview_weights.json.gz 等
 ```
 
 TS 侧严禁手写相对路径硬拼，统一调用 `@pob4agents/lua-bridge` 导出的 `locatePoe2Assets()`，解析优先级如下：
 
 1. **显式调用参数**：`options.assetsDir` 或成对传入 `options.luaDir` + `options.dataDir`。
 2. **环境变量**：`POB2_ASSETS_DIR`（包含 `lua/` 与 `data/` 子目录）或成对设置 `POB2_LUA_DIR` + `POB2_DATA_DIR`。
-3. **仓库自动发现**：从 `startDir` / 模块所在目录向上查找 `python/pob2_cli/src/pob2_cli/lua/headless_runner.lua`。
+3. **仓库自动发现**：从 `startDir` / 模块所在目录向上查找 `poe2/oracle/src/pob2_cli/lua/headless_runner.lua`。
 
 > [!WARNING]
 > - **禁止 symlink**：Windows 非管理员环境与打包链路对符号链接脆弱，`tools/arch-lint` 直接拒绝任何 symlink。
@@ -185,15 +185,15 @@ TS 侧严禁手写相对路径硬拼，统一调用 `@pob4agents/lua-bridge` 导
    - 日志、异常与 JSON 序列化器必须正则脱敏（`POESESSID=[A-Za-z0-9]+` -> `POESESSID=<REDACTED>`），零明文泄露。
 5. **可插拔单文件退场边界（`auth_guard.ts`）**：
    - 全部 Cookie 读取、按服宿主白名单校验、环境变量清理与 Header 注入**必须唯一收口**在 `@pob4agents/importers/src/trade/auth_guard.ts`（`Trade2AuthProvider` 抽象接口）内。
-   - 上层（`trade2_client`、`single_pricer`、`apps/pob2-cli` 等）严禁直接读取 `POB2_POESESSID`，仅感知 `authTier: "auth" | "guest" | "none"`，确保未来撤除国际服临时 `POB2_POESESSID` 仅改单文件、零波及查询构造/限流/估值。
+   - 上层（`trade2_client`、`single_pricer`、`poe2/apps/cli` 等）严禁直接读取 `POB2_POESESSID`，仅感知 `authTier: "auth" | "guest" | "none"`，确保未来撤除国际服临时 `POB2_POESESSID` 仅改单文件、零波及查询构造/限流/估值。
 
 ### 防 Agent 烧爆 Token 契约（`#TG-TS1 ~ #TG-TS5` · 相对冻结 Python Oracle 的主动收紧）
 
-> 详细规范与对拍豁免规则见 [`tools/golden-parity/CONTRACT.md`](../tools/golden-parity/CONTRACT.md) 第 7 节。`python/pob2_cli` 在 Phase 1 维持冻结基线，以下 5 项属于 TS 轨道**主动收紧升级（Intentional Tightening vs Frozen Python Oracle）**，对拍时通过 `CompareOptions.intentionalTightening` 显式校验，避免触发伪回归。
+> 详细规范与对拍豁免规则见 [`tools/golden-parity/CONTRACT.md`](../tools/golden-parity/CONTRACT.md) 第 7 节。`poe2/oracle` 在 Phase 1 维持冻结基线，以下 5 项属于 TS 轨道**主动收紧升级（Intentional Tightening vs Frozen Python Oracle）**，对拍时通过 `CompareOptions.intentionalTightening` 显式校验，避免触发伪回归。
 
 1. **`#TG-TS1` 输入防爆闸与独占 `--clipboard`**：
    - `@pob4agents/core` 导出 `checkInlineInputGuard(raw)`：对非 `@file`、非 `http(s)://`、非 `-`、非已存在本地路径且长度 `> 4,096` 字符的裸内联参数立刻 `exit 1`（`POE2-INPUT-TOO-LARGE`），**零原文回显**。
-   - 跨平台 `--clipboard` **必须严格锁在 `apps/pob2-cli`**（零 `.node` 原生依赖、Windows 复用 `CREATE_NO_WINDOW`、macOS/Linux 区分空剪贴板与沙箱无权限、内存预检合法输入、报错与日志**零剪贴板原文回显**），严禁放入前 4 个 Pure Isomorphic 包。
+   - 跨平台 `--clipboard` **必须严格锁在 `poe2/apps/cli`**（零 `.node` 原生依赖、Windows 复用 `CREATE_NO_WINDOW`、macOS/Linux 区分空剪贴板与沙箱无权限、内存预检合法输入、报错与日志**零剪贴板原文回显**），严禁放入前 4 个 Pure Isomorphic 包。
 2. **`#TG-TS2` 沙箱权限逃生 + `bootstrap` 5s 预检 + 防畸形端口脱敏**：
    - 捕获默认用户数据目录写入 `EACCES`/`EPERM`/`WinError 5`，返回 `POE2-RUNTIME-DIR-PERMISSION` 并引导 `POB2_RUNTIME_DIR=<workspace-writable-dir>`。
    - `pob2 bootstrap` 在拉取 manifest 前执行 `<= 5s` 连通性预检，失败返回 `POE2-BOOTSTRAP-PRECHECK-FAILED`，引导 `POB2_PROXY` / `POB2_SOURCE=gitcode` / `POB2_GITHUB_MIRROR` / `--from-dir`，并明文禁止 Agent 自写下载器或伪造 SHA-1。
@@ -204,7 +204,7 @@ TS 侧严禁手写相对路径硬拼，统一调用 `@pob4agents/lua-bridge` 导
    - `@pob4agents/core` 导出 `applyTextOutputValve` / `createOutputValveTracker`：文本模式单次 `>= 48,000` Unicode 码点引导 `--fields`/`--section`/`--slot`；同一 `(rev, commandKey)` 第 3 次产出 `> 8,000` 码点自动折叠。
    - **三条红线**：严格按 Unicode 码点计数（不截断 UTF-8 字节或代理对）；**绝不改坏 `--json`**；**绝不向磁盘或 `%LOCALAPPDATA%` 写溢出文件**。
 5. **`#TG-TS5` Phase 2 内置 Skill 打包与 `pob2 setup`**：
-   - Phase 2 由 `apps/pob2-cli/scripts/build-sea.mjs` 打包仓根 `skills/pob2/`（`SKILL.md` + `references/*.md`），受 `tools/arch-lint` `asset-ssot` 校验（Phase 1 零误报），并由 `pob2 setup` 一键离线部署至 4 个标准 Agent Skill 目录。
+   - Phase 2 由 `poe2/apps/cli/scripts/build-sea.mjs` 打包仓根 `poe2/skill/`（`SKILL.md` + `references/*.md`），受 `tools/arch-lint` `asset-ssot` 校验（Phase 1 零误报），并由 `pob2 setup` 一键离线部署至 4 个标准 Agent Skill 目录。
 
 ### 三语夹具实测 6 项避坑契约（`#34-B1 ~ #34-B6`）
 
@@ -249,7 +249,7 @@ node tools/data-pipeline/dist/src/check_drift.js \
   --candidate tools/data-pipeline/fixtures/trade2_meta/drifted_1_0 \
   --expect-drift
 
-# 本地运行 apps/pob2-cli 冒烟
+# 本地运行 poe2/apps/cli 冒烟
 pnpm --filter @pob4agents/pob2-cli run start -- --version --json
 
 # 构建单文件可执行包（Node SEA）
@@ -258,13 +258,13 @@ pnpm --filter @pob4agents/pob2-cli run build:sea
 
 ### Python Oracle 对照与校验命令
 
-修改涉及跨轨边界或需要跑 Golden Parity 时，用以下离线门禁验证 `python/pob2_cli`：
+修改涉及跨轨边界或需要跑 Golden Parity 时，用以下离线门禁验证 `poe2/oracle`：
 
 ```bash
-uv sync --project python/pob2_cli --extra dev
-python python/pob2_cli/scripts/check.py --fast
-python python/pob2_cli/scripts/check.py --typecheck
-POB2_OFFLINE=1 uv run --project python/pob2_cli pytest -q
+uv sync --project poe2/oracle --extra dev
+python poe2/oracle/scripts/check.py --fast
+python poe2/oracle/scripts/check.py --typecheck
+POB2_OFFLINE=1 uv run --project poe2/oracle pytest -q
 ```
 
 ---
@@ -286,18 +286,18 @@ POB2_OFFLINE=1 uv run --project python/pob2_cli pytest -q
 | 规则 ID | 强制约束 | 常见违规与正确写法 |
 | :--- | :--- | :--- |
 | `dag` | 严格遵守第 3 节包依赖白名单，禁止循环依赖与越界相对路径导入 | 跨包一律走 `@pob4agents/*` workspace 依赖，不写 `../../other-pkg/` |
-| `isomorphic` | `packages/{schema,core,craft,solvers}` 的 `src/` 禁用一切 `node:*`、裸 Node 内置模块、`koffi`、剪贴板包及 `process`/`Buffer`/`__dirname`/`__filename`/`navigator.clipboard` 全局对象（仅 `test/` 允许测试与夹具读取内置模块） | I/O 与剪贴板逻辑放到 `apps/pob2-cli` / Node-only 包或通过接口注入 |
+| `isomorphic` | `packages/{schema,core,craft,solvers}` 的 `src/` 禁用一切 `node:*`、裸 Node 内置模块、`koffi`、剪贴板包及 `process`/`Buffer`/`__dirname`/`__filename`/`navigator.clipboard` 全局对象（仅 `test/` 允许测试与夹具读取内置模块） | I/O 与剪贴板逻辑放到 `poe2/apps/cli` / Node-only 包或通过接口注入 |
 | `koffi-owner` | 全仓仅 `packages/lua-bridge` 可声明或导入 `koffi` | 其他包一律通过 `@pob4agents/lua-bridge` 的抽象接口调用 |
 | `type-safety` | `0` 显式 `any`、`0` `@ts-ignore`/`@ts-expect-error`、`0` `as <Type>` / `<Type>expr` 类型断言 | 只允许 `as const`；外部数据一律用 Zod 校验或手写类型守卫收窄 |
 | `code-budget` | 源码 `.ts/.mts/.mjs` `<= 650L` 且 `<= 24,000B`；测试 `<= 1,000L` 且 `<= 38,000B`；单函数 `<= 200L` | 临近上限前按职责拆模块；禁止添加绕过检查的忽略注释 |
-| `asset-ssot` | `packages/`、`apps/`、`tools/` 内禁止 symlink、`.lua` 文件、重复 PoE2 静态数据包及重复 `SKILL.md`；Phase 2 启用 SEA 资产清单时同步核验仓根 `skills/pob2/**` | 运行时资产一律调用 `locatePoe2Assets()` 读取 SSOT，Skill 真源仅留仓根 `skills/pob2/` |
+| `asset-ssot` | `packages/`、`apps/`、`tools/` 内禁止 symlink、`.lua` 文件、重复 PoE2 静态数据包及重复 `SKILL.md`；Phase 2 启用 SEA 资产清单时同步核验仓根 `poe2/skill/**` | 运行时资产一律调用 `locatePoe2Assets()` 读取 SSOT，Skill 真源仅留仓根 `poe2/skill/` |
 | `no-local-paths` | 禁止出现本机绝对路径（Windows 盘符路径或 POSIX 用户主目录路径） | 一律用环境变量、`path.resolve` 或 `os.tmpdir()` |
 
 ---
 
 ## 7. Phase 1 五波推进路线（W1A -> W1E）与认领方式
 
-Phase 0 已经把 8 个包骨架、`apps/pob2-cli` 基础入口、Class-A 核心原语（`koffi_loader`、`win_lua_host`、`win_spawn`、`asset_locator`、`cpu_pool`、`build-sea.mjs`）和三大工程工具全部落地并跑绿。
+Phase 0 已经把 8 个包骨架、`poe2/apps/cli` 基础入口、Class-A 核心原语（`koffi_loader`、`win_lua_host`、`win_spawn`、`asset_locator`、`cpu_pool`、`build-sea.mjs`）和三大工程工具全部落地并跑绿。
 
 Phase 1 按 **5 个清晰波次**把业务逻辑逐包填实。认领原则：**按包独占文件所有权**，W1B 与 W1C 可完全并行，避免多人改同一文件：
 
@@ -307,13 +307,13 @@ Phase 1 按 **5 个清晰波次**把业务逻辑逐包填实。认领原则：**
 | **W1B** | `@pob4agents/lua-bridge`<br>`@pob4agents/updater` | 补齐 NDJSON 桥接客户端、槽位互斥锁、超时/崩溃自愈、CoW 快照 RPC、POSIX 定制 LuaJIT 启动；实现 `bootstrap`、SHA-1 增量更新、Ed25519 签名验证与热重载锁 | W1A |
 | **W1C** | `@pob4agents/craft`<br>`@pob4agents/solvers` | 补齐 PoE2 `0.5.5+` 做装词缀解析、`Crafted`/`Desecrated` 合法性、单步概率与 MDP 路线求解；实现 5 阶段 `fix-gaps`（抗性补满留余量，绝不三抗配平）、精魂背包、碑牌 `plan`/`inspect`（三层防 `1.0` 漂移）、涂灌/符文与 `<=50` 字符三服正则压缩 | W1A（可与 W1B 完全并行） |
 | **W1D** | `@pob4agents/importers`<br>`@pob4agents/analyzer` | 补齐分享码/XML/pobb.in/poe2db/poe.ninja/WeGame 免密分享链接导入（`#32` 国际服 OAuth 角色导入因 GGG 暂停审批已暂缓）、Trade2 三服 `POB2_*` 鉴权收口（`src/trade/auth_guard.ts` 单文件退场边界 + `securable` 硬锁 + 三层降级）、`<15ms` 离线 `ground` 索引与 `/pure` 纯解析子路径；实现 `summary`、`diagnose`、4 维脱水 `audit`、5 维 `compare`、结构 `diff` 与 CoW `what-if` 事务编排 | W1B + W1C |
-| **W1E** | `apps/pob2-cli` | 接入全部 CLI 子命令（对齐 CLI 契约，含统一 JSON 错误信封与 `--fields` 投影）、常驻 `127.0.0.1` HTTP/JSON Daemon（`X-PoB2-Token`）、`cpu_pool` 重算调度、中英文 Markdown/JSON 双模渲染与跨平台 SEA 打包冒烟 | W1D |
+| **W1E** | `poe2/apps/cli` | 接入全部 CLI 子命令（对齐 CLI 契约，含统一 JSON 错误信封与 `--fields` 投影）、常驻 `127.0.0.1` HTTP/JSON Daemon（`X-PoB2-Token`）、`cpu_pool` 重算调度、中英文 Markdown/JSON 双模渲染与跨平台 SEA 打包冒烟 | W1D |
 
 ---
 
 ## 8. Golden Parity 黑盒对拍与 Phase 2 切换门槛
 
-Phase 1 的验收不靠主观自评，而靠 `tools/golden-parity` 以 `python/pob2_cli` 作为黑盒真值 Oracle，对 `apps/pob2-cli` 逐项对拍。完整字段、错误码与算法不变量定义在 [`tools/golden-parity/CONTRACT.md`](../tools/golden-parity/CONTRACT.md) 与 [`tools/golden-parity/WORKLOAD_SPEC.md`](../tools/golden-parity/WORKLOAD_SPEC.md)。
+Phase 1 的验收不靠主观自评，而靠 `tools/golden-parity` 以 `poe2/oracle` 作为黑盒真值 Oracle，对 `poe2/apps/cli` 逐项对拍。完整字段、错误码与算法不变量定义在 [`tools/golden-parity/CONTRACT.md`](../tools/golden-parity/CONTRACT.md) 与 [`tools/golden-parity/WORKLOAD_SPEC.md`](../tools/golden-parity/WORKLOAD_SPEC.md)。
 
 <details>
 <summary>展开查看 4 组必过对拍门禁（Gate 1–3 + Workloads S1–S4）</summary>
@@ -333,6 +333,6 @@ Phase 1 的验收不靠主观自评，而靠 `tools/golden-parity` 以 `python/p
 
 </details>
 
-**进入 Phase 2 正式切换的硬条件**：W1A–W1E 全部合入 `p4a2dev`，且 `pnpm lint`、`pnpm arch-lint`、`pnpm typecheck`、`pnpm test`、`pnpm data-pipeline`、`pnpm golden-parity` 以及 `python/pob2_cli` 离线门禁全部 100% 通过后，才会执行资产 `git mv` 至 `shared/poe2/` 并向 `main` 切换。
+**进入 Phase 2 正式切换的硬条件**：W1A–W1E 全部合入 `p4a2dev`，且 `pnpm lint`、`pnpm arch-lint`、`pnpm typecheck`、`pnpm test`、`pnpm data-pipeline`、`pnpm golden-parity` 以及 `poe2/oracle` 离线门禁全部 100% 通过后，才会执行资产 `git mv` 至 `shared/poe2/` 并向 `main` 切换。
 
-[^1]: `apps/pob2-cli/scripts/build-sea.mjs` 仅在 esbuild 打包配置中声明 `external: ["koffi"]`，CLI 源码本身不直接依赖或导入 `koffi`。
+[^1]: `poe2/apps/cli/scripts/build-sea.mjs` 仅在 esbuild 打包配置中声明 `external: ["koffi"]`，CLI 源码本身不直接依赖或导入 `koffi`。
