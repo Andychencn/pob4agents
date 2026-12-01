@@ -54,7 +54,8 @@ The oracle's gate is in [oracle/AGENTS.md](oracle/AGENTS.md). A change to `oracl
   - L0 `schema` (external: `zod` only), `core`; L1 `craft`, `solvers`, `lua-bridge`, `updater`; L2 `importers`, `analyzer`; L3+L4 `apps/cli`. `tools/*` depend on no workspace package, and nothing depends on them.
   - `schema`, `core`, `craft`, `solvers` are pure isomorphic: their `src/` uses no `node:*`, Node built-ins, `koffi`, clipboard packages, `process`, `Buffer`, `__dirname` or `__filename`.
   - Only `lua-bridge` may depend on or import `koffi`.
-- **Type safety**: `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`; no explicit `any`, no `@ts-ignore` / `@ts-expect-error`, no `as Type` or `<Type>expr` assertions (`as const` only). Narrow external data with Zod or type guards.
+- **No `any`, in any form, anywhere** (`src/`, tests, tools). Not written (`any`, `any[]`, `Record<string, any>`, `Promise<any>`), not implicit, and not inherited from APIs that return it (`JSON.parse`, `Response.json()`, untyped packages): put those results straight into `unknown` and narrow them. Biome `noExplicitAny` and the arch-lint `type-safety` rule fail the written forms; the rest is on the author.
+- **Type safety**: `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`; no `@ts-ignore` / `@ts-expect-error`, no `as Type` or `<Type>expr` assertions (`as const` only). Narrow external data with Zod or type guards.
 - **Modules**: ESM with `NodeNext` resolution; relative imports end in `.js`; Node built-ins use the `node:` prefix.
 - **Dependencies**: versions come from the `catalog:` in `pnpm-workspace.yaml`; change them only through pnpm.
 
