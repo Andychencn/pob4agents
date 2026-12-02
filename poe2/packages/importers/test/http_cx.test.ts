@@ -67,13 +67,18 @@ describe("@pob4agents/importers HTTP client, GGGRateLimiter, and Official CDN CX
         cacheDir: tmp,
         nowMs: () => 1_700_000_000_000,
       });
+      // Records any wait instead of taking it: process B must fail at once, never sleep.
+      const slept: number[] = [];
       const limB = new GGGRateLimiter("intl", {
         cacheDir: tmp,
         nowMs: () => 1_700_000_000_000,
+        sleepMs: async (ms) => {
+          slept.push(ms);
+        },
       });
 
       const slotId = await limA.beforeRequest("search");
-      // Record an active penalty of 300s from process A -> process B must immediately fail in <50ms!
+      // An active 300 s penalty recorded by process A makes process B fail at once.
       await limA.afterResponse("search", slotId, {
         "x-rate-limit-policy": "search",
         "x-rate-limit-rules": "Ip",
@@ -82,13 +87,12 @@ describe("@pob4agents/importers HTTP client, GGGRateLimiter, and Official CDN CX
         "retry-after": "300",
       });
 
-      const t0 = performance.now();
       await assert.rejects(
         () => limB.beforeRequest("search"),
         (err: unknown) => err instanceof AppError && err.code === "POE2-RATE-LIMITED",
       );
-      const elapsed = performance.now() - t0;
-      assert.ok(elapsed < 100, `Expected immediate circuit break (<100ms), took ${elapsed}ms`);
+      // A wall-clock bound flaked on loaded CI runners; the promise is that it never waits.
+      assert.deepEqual(slept, []);
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
