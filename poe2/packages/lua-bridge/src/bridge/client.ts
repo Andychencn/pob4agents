@@ -12,11 +12,10 @@ import {
   ok,
   type Result,
   readOptionalBoolean,
-  readOptionalNumber,
   readOptionalString,
 } from "@pob4agents/core";
 import { buildEngineLaunchSpec, type EngineLaunchSpec } from "../engine_command.js";
-import { sanitizeBridgeError } from "../guards.js";
+import { BuildStateTracker } from "./build_state.js";
 import {
   type BatchCallItem,
   type BridgeChildProcess,
@@ -25,15 +24,14 @@ import {
   DEFAULT_REQUEST_TIMEOUT_MS,
   DEFAULT_STARTUP_TIMEOUT_MS,
   defaultSpawnChild,
-  formatRpcErrorMessage,
   LONG_RPC_METHODS,
   LONG_RPC_TIMEOUT_MS,
   makePipeBridgeError,
-  type PendingRpc,
   toBridgeAppError,
   validateBatchCalls,
   wireChildStreamDecoders,
 } from "./protocol.js";
+import { RpcChannel } from "./rpc_channel.js";
 
 export type {
   BatchCallItem,
@@ -54,10 +52,9 @@ export class BridgeClient implements BridgeTransport {
   private closing = false;
   private stdoutBuf = "";
   private stderrTail: string[] = [];
-  private nextId = 1;
-  private reqCount = 0;
   private generation = 0;
-  private pending = new Map<number, PendingRpc>();
+  private readonly channel: RpcChannel;
+  private readonly build = new BuildStateTracker();
 
   private gateSeen = false;
   private helloSeen = false;
@@ -72,11 +69,6 @@ export class BridgeClient implements BridgeTransport {
   private locale: string | undefined;
   private translateEnabled: boolean | undefined;
 
-  lastGoodCode: string | null = null;
-  hasLoadedBuild = false;
-  buildInfo: Record<string, unknown> | null = null;
-  private dirtyBuildState = false;
-
   constructor(options: BridgeClientOptions) {
     this.slotName = (options.slotName ?? "main").trim() || "main";
     this.options = options;
@@ -85,6 +77,36 @@ export class BridgeClient implements BridgeTransport {
     this.maxRecoveryTries = options.maxRecoveryTries ?? 2;
     this.spawner = options.spawnChild ?? defaultSpawnChild;
     this.locale = options.lang;
+    this.channel = new RpcChannel({
+      onEvent: (name, data) => this.handleEvent(name, data),
+      onResult: (method, result) => this.syncStateAfterResult(method, result),
+      onTimeout: (error) => this.terminateChild(error),
+      env: options.env,
+    });
+  }
+
+  get lastGoodCode(): string | null {
+    return this.build.lastGoodCode;
+  }
+
+  set lastGoodCode(code: string | null) {
+    this.build.lastGoodCode = code;
+  }
+
+  get hasLoadedBuild(): boolean {
+    return this.build.hasLoadedBuild;
+  }
+
+  set hasLoadedBuild(loaded: boolean) {
+    this.build.hasLoadedBuild = loaded;
+  }
+
+  get buildInfo(): Record<string, unknown> | null {
+    return this.build.buildInfo;
+  }
+
+  set buildInfo(info: Record<string, unknown> | null) {
+    this.build.buildInfo = info;
   }
 
   isAlive(): boolean {
@@ -96,7 +118,7 @@ export class BridgeClient implements BridgeTransport {
   }
 
   getRequestCount(): number {
-    return this.reqCount;
+    return this.channel.getRequestCount();
   }
 
   getCaps(): Readonly<Record<string, unknown>> {
@@ -124,10 +146,7 @@ export class BridgeClient implements BridgeTransport {
   }
 
   recordLoadedBuild(shareCode: string, buildInfo?: Readonly<Record<string, unknown>>): void {
-    this.lastGoodCode = shareCode;
-    this.hasLoadedBuild = true;
-    this.dirtyBuildState = true;
-    this.buildInfo = buildInfo ? { ...buildInfo } : this.buildInfo;
+    this.build.recordLoaded(shareCode, buildInfo);
   }
 
   async start(): Promise<Result<void>> {
@@ -212,8 +231,7 @@ export class BridgeClient implements BridgeTransport {
     this.helloSeen = false;
     this.caps = {};
     this.helloInfo = {};
-    this.hasLoadedBuild = false;
-    this.dirtyBuildState = false;
+    this.build.noteProcessGone();
 
     const child = this.spawner(spec);
     this.proc = child;
@@ -306,7 +324,7 @@ export class BridgeClient implements BridgeTransport {
       setStdoutBuf: (next) => {
         this.stdoutBuf = next;
       },
-      onStdoutLine: (line) => this.handleStdoutLine(line),
+      onStdoutLine: (line) => this.channel.handleLine(line),
       stderrTail: this.stderrTail,
     });
     child.on("error", (errObj: Error) => {
@@ -325,56 +343,6 @@ export class BridgeClient implements BridgeTransport {
         ),
       );
     });
-  }
-
-  private handleStdoutLine(line: string): void {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(line);
-    } catch {
-      return;
-    }
-    if (!isRecord(parsed)) {
-      return;
-    }
-    const eventName = readOptionalString(parsed, "event");
-    if (eventName !== undefined) {
-      this.handleEvent(eventName, isRecord(parsed.data) ? parsed.data : {});
-      return;
-    }
-    const msgId = readOptionalNumber(parsed, "id");
-    if (msgId === undefined) {
-      return;
-    }
-    const pending = this.pending.get(msgId);
-    if (pending === undefined) {
-      return;
-    }
-    this.pending.delete(msgId);
-    clearTimeout(pending.timer);
-
-    if (parsed.ok === false || (parsed.error !== undefined && parsed.error !== null)) {
-      const cleanMsg = sanitizeBridgeError(formatRpcErrorMessage(parsed.error), {
-        env: this.options.env,
-      });
-      pending.reject(
-        new AppError(
-          "POE2-LUA-RUNTIME-ERROR",
-          "LuaError",
-          `RPC '${pending.method}' failed: ${cleanMsg}`,
-          {
-            exitCode: EXIT_CODES.INVALID_ARGS,
-            details: { method: pending.method, rawError: parsed.error },
-          },
-        ),
-      );
-      return;
-    }
-    const resObj: Record<string, unknown> = isRecord(parsed.result)
-      ? parsed.result
-      : { value: parsed.result };
-    this.syncStateAfterResult(pending.method, resObj);
-    pending.resolve(resObj);
   }
 
   private handleEvent(eventName: string, data: Record<string, unknown>): void {
@@ -423,10 +391,8 @@ export class BridgeClient implements BridgeTransport {
       if (en !== undefined) {
         this.translateEnabled = en;
       }
-    } else if (method === "import_code" || method === "load_xml" || method === "new_build") {
-      this.hasLoadedBuild = true;
-      this.dirtyBuildState = true;
     }
+    this.build.noteResult(method);
   }
 
   private handleTransportCrash(child: BridgeChildProcess, error: AppError): void {
@@ -434,16 +400,14 @@ export class BridgeClient implements BridgeTransport {
       return;
     }
     this.proc = null;
-    this.hasLoadedBuild = false;
-    this.dirtyBuildState = false;
+    this.build.noteProcessGone();
     this.failAllPending(error);
   }
 
   private terminateChild(error: AppError): void {
     const child = this.proc;
     this.proc = null;
-    this.hasLoadedBuild = false;
-    this.dirtyBuildState = false;
+    this.build.noteProcessGone();
     this.failAllPending(error);
     if (!child) {
       return;
@@ -464,11 +428,7 @@ export class BridgeClient implements BridgeTransport {
     if (this.startupReject !== null) {
       this.startupReject(error);
     }
-    for (const entry of this.pending.values()) {
-      clearTimeout(entry.timer);
-      entry.reject(error);
-    }
-    this.pending.clear();
+    this.channel.failAll(error);
   }
 
   private async ensureReadyWithAutoRespawn(isReplacingBuild: boolean): Promise<void> {
@@ -544,14 +504,14 @@ export class BridgeClient implements BridgeTransport {
       return [];
     }
     const isReplacing = validateBatchCalls(calls);
-    if (isReplacing && this.isAlive() && (this.hasLoadedBuild || this.dirtyBuildState)) {
+    if (isReplacing && this.isAlive() && this.build.needsRecycle()) {
       // #34-B7: Recycle the Lua worker before overwriting an already-loaded slot so zero
       // residual Build/config/calcs/passive/item state leaks across builds.
       this.resetWorkerForCleanReload();
     }
     await this.ensureReadyWithAutoRespawn(isReplacing);
     if (isReplacing) {
-      this.dirtyBuildState = true;
+      this.build.noteReplacing();
     }
     return this.sendBatchDirect(calls, timeoutMs ?? this.defaultTimeoutMs);
   }
@@ -571,35 +531,7 @@ export class BridgeClient implements BridgeTransport {
       return Promise.reject(deadErr);
     }
 
-    const lines: string[] = [];
-    const promises: Array<Promise<Record<string, unknown>>> = [];
-    for (const item of calls) {
-      const id = this.nextId;
-      this.nextId += 1;
-      this.reqCount += 1;
-      lines.push(JSON.stringify({ id, method: item.method, params: item.params ?? {} }));
-      promises.push(
-        new Promise<Record<string, unknown>>((resolve, reject) => {
-          const timer = setTimeout(() => {
-            this.pending.delete(id);
-            const timeoutErr = new AppError(
-              "POE2-BRIDGE-ERROR",
-              "BridgeError",
-              `PoB2 Lua RPC '${item.method}' timed out after ${timeoutMs}ms`,
-              {
-                exitCode: EXIT_CODES.ENGINE_UNAVAILABLE,
-                details: { method: item.method, timeoutMs, timedOut: true },
-              },
-            );
-            this.terminateChild(timeoutErr);
-            reject(timeoutErr);
-          }, timeoutMs);
-          this.pending.set(id, { method: item.method, resolve, reject, timer });
-        }),
-      );
-    }
-
-    const payload = `${lines.join("\n")}\n`;
+    const { payload, results } = this.channel.enqueue(calls, timeoutMs);
     try {
       child.stdin.write(payload, (writeErr?: Error | null) => {
         if (writeErr) {
@@ -616,7 +548,7 @@ export class BridgeClient implements BridgeTransport {
         makePipeBridgeError(`PoB2 Lua stdin write threw: ${msg}`, writeThrown),
       );
     }
-    return Promise.all(promises);
+    return results;
   }
 
   async setLocale(lang: string): Promise<Record<string, unknown>> {
