@@ -16,7 +16,6 @@ import {
 import { redactProxyUrl, UpdateAppError } from "./errors.js";
 import { verifyPobToolsManifest } from "./pobtools_trust.js";
 import { decodeResponseText, type HttpFetcher } from "./releases.js";
-import { isSignatureVerificationError } from "./signature.js";
 
 const EOCD_SIG = 0x06054b50;
 const CD_SIG = 0x02014b50;
@@ -384,6 +383,25 @@ function pickPobToolsDataAsset(
   return dataV2 ?? zips[0] ?? null;
 }
 
+/**
+ * A signed manifest stays valid forever, so check that it is the one that was
+ * asked for: a mirror must not replay an older release or swap app for data.
+ */
+function requireManifestIdentity(
+  manifest: Readonly<Record<string, unknown>>,
+  expectedTag: string,
+  expectedLine: "app" | "data",
+): void {
+  const tag = readString(manifest, "tag");
+  const line = readString(manifest, "line");
+  if (tag !== expectedTag || line !== expectedLine) {
+    throw new UpdateAppError(
+      "POE2-UPDATE-ERROR",
+      `PobTools-zh manifest for '${expectedTag}' names tag '${tag ?? ""}' and line '${line ?? ""}' (expected '${expectedTag}' / '${expectedLine}').`,
+    );
+  }
+}
+
 export async function fetchPobToolsLatestInfo(options: {
   readonly fetcher: HttpFetcher;
   readonly mirror?: string | null | undefined;
@@ -430,13 +448,13 @@ export async function fetchPobToolsLatestInfo(options: {
   const sigOutcome = await verifyPobToolsManifest(manifestUrl, mResp, options.fetcher, {
     label: `PobTools-manifest-${tag}.json`,
     publicKeys: options.pobToolsPublicKeys,
-    requireSignature: true,
     timeoutMs,
   });
   const parsedManifest: unknown = JSON.parse(decodeResponseText(mResp));
   if (!isRecord(parsedManifest)) {
     throw new UpdateAppError("POE2-UPDATE-ERROR", "PobTools-zh manifest JSON is not an object.");
   }
+  requireManifestIdentity(parsedManifest, tag, "app");
 
   const version = (readString(parsedManifest, "version") ?? tag.replace(/^v/i, "")).trim();
   let dataManifest: Record<string, unknown> | null = null;
@@ -451,11 +469,11 @@ export async function fetchPobToolsLatestInfo(options: {
       await verifyPobToolsManifest(dUrl, dResp, options.fetcher, {
         label: `PobTools-manifest-${safeDataTag}.json`,
         publicKeys: options.pobToolsPublicKeys,
-        requireSignature: true,
         timeoutMs,
       });
       const parsedData: unknown = JSON.parse(decodeResponseText(dResp));
       if (isRecord(parsedData)) {
+        requireManifestIdentity(parsedData, safeDataTag, "data");
         dataManifest = parsedData;
       }
     }
@@ -497,10 +515,7 @@ async function downloadAndVerifyZip(
       return resp.body;
     } catch (err) {
       lastErr = err;
-      if (
-        isSignatureVerificationError(err) ||
-        (err instanceof UpdateAppError && err.message.startsWith("SHA256 mismatch"))
-      ) {
+      if (err instanceof UpdateAppError && err.message.startsWith("SHA256 mismatch")) {
         throw err;
       }
     }

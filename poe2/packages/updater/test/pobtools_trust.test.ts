@@ -2,8 +2,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  fetchPobToolsLatestInfo,
   type HttpFetcher,
   isSignatureVerificationError,
+  POBTOOLS_DOWNLOAD_BASE,
+  POBTOOLS_LATEST_URL,
   verifyPobToolsManifest,
   verifyPobToolsSignature,
 } from "@pob4agents/updater";
@@ -73,7 +76,7 @@ describe("@pob4agents/updater PobTools-zh manifest trust", () => {
     const kp = makePobToolsTestKeypair();
     const other = makePobToolsTestKeypair();
     const body = '{"version":"1.9.0"}';
-    const opts = { label: "m.json", publicKeys: [kp.publicKeyHex], requireSignature: true };
+    const opts = { label: "m.json", publicKeys: [kp.publicKeyHex] };
 
     const ok = await verifyPobToolsManifest(
       MANIFEST_URL,
@@ -99,5 +102,63 @@ describe("@pob4agents/updater PobTools-zh manifest trust", () => {
       (err: unknown) =>
         isSignatureVerificationError(err) && err.reason === "missing_pobtools_signature",
     );
+  });
+
+  it("reports an unreachable signature as a network failure, not a missing one", async () => {
+    const offline: HttpFetcher = async () => {
+      throw new Error("ECONNRESET");
+    };
+    await assert.rejects(
+      () =>
+        verifyPobToolsManifest(MANIFEST_URL, manifestResponse("{}"), offline, { label: "m.json" }),
+      (err: unknown) =>
+        err instanceof Error &&
+        !isSignatureVerificationError(err) &&
+        err.message.includes("Failed to fetch the PobTools-zh signature"),
+    );
+  });
+
+  it("rejects a validly signed manifest for a different release or line", async () => {
+    const kp = makePobToolsTestKeypair();
+    const latestFetcher =
+      (manifest: string): HttpFetcher =>
+      async (url) => {
+        if (url === POBTOOLS_LATEST_URL) {
+          return {
+            status: 302,
+            url,
+            headers: { location: "https://github.com/Hsiung-Shao/PobTools-zh/releases/tag/v1.9.0" },
+            body: new Uint8Array(),
+          };
+        }
+        const base = `${POBTOOLS_DOWNLOAD_BASE}/v1.9.0/PobTools-manifest-v1.9.0.json`;
+        if (url === base)
+          return { status: 200, url, headers: {}, body: Buffer.from(manifest, "utf8") };
+        if (url === `${base}.sig`) {
+          return { status: 200, url, headers: {}, body: Buffer.from(kp.sign(manifest), "utf8") };
+        }
+        return { status: 404, url, headers: {}, body: new Uint8Array() };
+      };
+    const fetchWith = (manifest: string) =>
+      fetchPobToolsLatestInfo({
+        fetcher: latestFetcher(manifest),
+        env: {},
+        pobToolsPublicKeys: [kp.publicKeyHex],
+      });
+
+    const ok = await fetchWith(
+      JSON.stringify({ tag: "v1.9.0", line: "app", version: "1.9.0", assets: [] }),
+    );
+    assert.equal(ok.signatureVerified, true);
+    for (const replay of [
+      { tag: "v1.8.0", line: "app", version: "1.8.0", assets: [] },
+      { tag: "v1.9.0", line: "data", version: "1.9.0", assets: [] },
+      { version: "1.9.0", assets: [] },
+    ]) {
+      await assert.rejects(
+        () => fetchWith(JSON.stringify(replay)),
+        (err: unknown) => err instanceof Error && err.message.includes("expected 'v1.9.0'"),
+      );
+    }
   });
 });

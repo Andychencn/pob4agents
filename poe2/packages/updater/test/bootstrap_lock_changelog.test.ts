@@ -418,6 +418,8 @@ describe("@pob4agents/updater Releases, Mirrors, Bootstrap, Incremental SHA-1 & 
 </PoBVersion>`;
 
       const toolsJson = JSON.stringify({
+        tag: "v1.8.15",
+        line: "app",
         version: "1.8.15",
         assets: [{ name: "PobTools-update-v1.8.15.zip", sha256: appSha }],
       });

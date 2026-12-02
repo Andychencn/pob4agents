@@ -111,6 +111,8 @@ describe("@pob4agents/updater Ed25519 verification wired into bootstrap & update
       const v1Xml = makeManifest("0.24.0", v1Launch);
       const v1Sig = kp.sign(v1Xml);
       const toolsJson = JSON.stringify({
+        tag: "v1.9.0",
+        line: "app",
         version: "1.9.0",
         assets: [{ name: "PobTools-update-v1.9.0.zip", sha256: appSha }],
       });
@@ -256,6 +258,8 @@ describe("@pob4agents/updater Ed25519 verification wired into bootstrap & update
       const v1Launch = "-- v1\n";
       const v1Xml = makeManifest("0.24.0", v1Launch);
       const toolsJson = JSON.stringify({
+        tag: "v1.9.0",
+        line: "app",
         version: "1.9.0",
         assets: [{ name: "PobTools-update-v1.9.0.zip", sha256: sha256Hex(appZip) }],
       });
@@ -413,6 +417,8 @@ describe("@pob4agents/updater Ed25519 verification wired into bootstrap & update
       const v1Launch = "-- v1 launch\n";
       const v1Xml = makeManifest("0.24.0", v1Launch);
       const toolsJson = JSON.stringify({
+        tag: "v1.9.0",
+        line: "app",
         version: "1.9.0",
         assets: [{ name: "PobTools-update-v1.9.0.zip", sha256: appSha }],
       });

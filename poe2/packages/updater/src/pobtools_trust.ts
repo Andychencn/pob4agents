@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import crypto from "node:crypto";
+import { UpdateAppError } from "./errors.js";
 import { decodeResponseText, type HttpFetcher, type HttpFetchResponse } from "./releases.js";
 import { SignatureVerificationError, type SignatureVerificationResult } from "./signature.js";
 
@@ -62,8 +63,8 @@ export function verifyPobToolsSignature(
 }
 
 /**
- * Verify a fetched PobTools-zh manifest against its `.sig` sidecar. A present
- * but invalid signature always fails; a missing one fails only when required.
+ * Verify a fetched PobTools-zh manifest against its `.sig` sidecar. A missing
+ * or invalid signature always fails, as it does in the PobTools-zh client.
  */
 export async function verifyPobToolsManifest(
   url: string,
@@ -72,28 +73,31 @@ export async function verifyPobToolsManifest(
   options: {
     readonly label: string;
     readonly publicKeys?: readonly string[] | undefined;
-    readonly requireSignature?: boolean | undefined;
     readonly timeoutMs?: number | undefined;
   },
 ): Promise<SignatureVerificationResult> {
-  let sigText = "";
+  let sigResp: HttpFetchResponse;
   try {
-    const sigResp = await fetcher(`${url}.sig`, { timeoutMs: options.timeoutMs ?? 5_000 });
-    if (sigResp.status === 200) {
-      sigText = decodeResponseText(sigResp).trim();
-    }
-  } catch {
-    // An unreachable sidecar counts as missing; requireSignature decides below.
+    sigResp = await fetcher(`${url}.sig`, { timeoutMs: options.timeoutMs ?? 5_000 });
+  } catch (err) {
+    throw new UpdateAppError(
+      "POE2-UPDATE-ERROR",
+      `Failed to fetch the PobTools-zh signature for '${options.label}': ${err instanceof Error ? err.message : String(err)}`,
+    );
   }
+  if (sigResp.status !== 200 && sigResp.status !== 404) {
+    throw new UpdateAppError(
+      "POE2-UPDATE-ERROR",
+      `Failed to fetch the PobTools-zh signature for '${options.label}' (HTTP ${sigResp.status}).`,
+    );
+  }
+  const sigText = sigResp.status === 200 ? decodeResponseText(sigResp).trim() : "";
   if (sigText.length === 0) {
-    if (options.requireSignature === true) {
-      throw new SignatureVerificationError(
-        `PobTools-zh signature required for '${options.label}', but none was provided.`,
-        options.label,
-        "missing_pobtools_signature",
-      );
-    }
-    return { verified: false, mode: "not_present" };
+    throw new SignatureVerificationError(
+      `PobTools-zh signature required for '${options.label}', but none was provided.`,
+      options.label,
+      "missing_pobtools_signature",
+    );
   }
   if (!verifyPobToolsSignature(resp.body, sigText, options.publicKeys)) {
     throw new SignatureVerificationError(
