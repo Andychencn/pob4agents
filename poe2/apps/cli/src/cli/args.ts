@@ -23,7 +23,7 @@ const MAX_ECHOED_ARG_CHARS = 40;
  * `token` as an error message may show it. A long one may be a pasted build or item, which
  * the inline-input guard promises never to echo, so only its length is shown.
  */
-function echoArg(token: string): string {
+export function echoArg(token: string): string {
   return token.length <= MAX_ECHOED_ARG_CHARS ? token : `<${token.length}-char argument>`;
 }
 
@@ -306,7 +306,7 @@ export function parseIntFlag(
     throw new AppError(
       "POE2-INVALID-ARGS",
       "InvalidArgs",
-      `Option '${flagName}' requires an integer value (got '${raw}').`,
+      `Option '${flagName}' requires an integer value (got '${echoArg(raw)}').`,
       { exitCode: EXIT_CODES.INVALID_ARGS },
     );
   }
@@ -343,7 +343,7 @@ export function parseFloatFlag(
     throw new AppError(
       "POE2-INVALID-ARGS",
       "InvalidArgs",
-      `Option '${flagName}' requires a finite numeric value (got '${raw}').`,
+      `Option '${flagName}' requires a finite numeric value (got '${echoArg(raw)}').`,
       { exitCode: EXIT_CODES.INVALID_ARGS },
     );
   }

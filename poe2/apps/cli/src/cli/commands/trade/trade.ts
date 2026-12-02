@@ -18,7 +18,13 @@ import { TRADE2_LOCKED_STATUS, type Trade2QueryBody } from "@pob4agents/schema";
 import { inspectTablet, parseRealm } from "@pob4agents/solvers";
 import { loadTrade2MetaBundle, parseJsonOrFile } from "../../../assets/data_loader.js";
 import { callDaemon, readDaemonState } from "../../../daemon/index.js";
-import { parseFloatFlag, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
+import {
+  echoArg,
+  parseFloatFlag,
+  parseIntFlag,
+  parseSubFlags,
+  resolveTargetSlot,
+} from "../../args.js";
 import { resolveCliInput } from "../../clipboard.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../../types.js";
@@ -426,7 +432,7 @@ async function handleTradeGroup(ctx: CliCommandContext): Promise<number> {
         "InvalidArgs",
         sub === undefined
           ? "Missing trade subcommand. Expected one of: link, shopping-list, appraise, search, price, recommend."
-          : `Unknown trade subcommand '${sub}'. Expected one of: link, shopping-list, appraise, search, price, recommend.`,
+          : `Unknown trade subcommand '${echoArg(sub)}'. Expected one of: link, shopping-list, appraise, search, price, recommend.`,
         { exitCode: EXIT_CODES.INVALID_ARGS },
       );
   }

@@ -13,7 +13,7 @@ import { isRunningAsSea, runLuaHostCli } from "@pob4agents/lua-bridge";
 import { resolveRuntimeDir } from "@pob4agents/updater";
 import { resolveSchemaErrorCode } from "../assets/ssot_assets.js";
 import { CLI_VERSION } from "../version.js";
-import { parseGlobalArgs } from "./args.js";
+import { echoArg, parseGlobalArgs } from "./args.js";
 import { consumeStartupChangelogNotice, shouldRunStartupChangelogNotice } from "./changelog.js";
 import { createDefaultCommandRegistry } from "./commands/index.js";
 import { emitCliError } from "./output.js";
@@ -148,7 +148,7 @@ export async function runCli(
       throw new AppError(
         "POE2-INVALID-ARGS",
         "InvalidArgs",
-        `Unknown command or option: ${effectiveCommand}`,
+        `Unknown command or option: ${echoArg(effectiveCommand)}`,
         {
           exitCode: EXIT_CODES.INVALID_ARGS,
           hint: "Run 'pob2 --help' to inspect available commands.",

@@ -81,10 +81,16 @@ describe("@pob4agents/pob2-cli unified CLI kernel", () => {
         ["load", pasted, "extra", "--json"],
         ["summary", pasted, "--json"],
         ["craft", "inspect", "--json", `--${pasted}`],
+        [pasted, "--json"],
+        ["craft", pasted, "--json"],
+        ["data", pasted, "--json"],
+        ["help", pasted, "--json"],
+        ["item", "inspect", "--ilvl", pasted, "--json"],
+        ["what-if", "skill", "--gem-group", "1", `--gem-enabled=${pasted}`, "--json"],
       ]) {
         const res = await captureCli(argv, { env });
         assert.equal(res.code, 1, argv[0]);
-        assert.doesNotMatch(res.stdout + res.stderr, /CANARY/, argv[0]);
+        assert.doesNotMatch(res.stdout + res.stderr, /canary/i, argv[0]);
       }
 
       const query = await captureCli(["rune", "inspect", "Iron", "Rune", "--json"], { env });
@@ -205,14 +211,12 @@ describe("@pob4agents/pob2-cli unified CLI kernel", () => {
     const statusErr = CliErrorEnvelopeSchema.parse(JSON.parse(statusFlagRes.stdout));
     assert.equal(statusErr.code, "POE2-INVALID-ARGS");
 
-    // Malformed proxy port + cookie secret passed in unknown command must be redacted without throwing TypeError
-    const leakProbe = await captureCli([
-      "http://alice:TopSecretPass@proxy.example:notaport/POESESSID=deadbeef9999",
-      "--json",
-    ]);
+    // Malformed proxy port + cookie secret passed in unknown command must be redacted without
+    // throwing TypeError; kept under the echo limit so the error still repeats it.
+    const leakProbe = await captureCli(["http://a:TopSecret@p:x/POESESSID=dead9", "--json"]);
     assert.equal(leakProbe.code, 1);
-    assert.equal(leakProbe.stdout.includes("TopSecretPass"), false);
-    assert.equal(leakProbe.stdout.includes("deadbeef9999"), false);
+    assert.equal(leakProbe.stdout.includes("TopSecret"), false);
+    assert.equal(leakProbe.stdout.includes("dead9"), false);
     assert.match(leakProbe.stdout, /\*\*\*@/);
     assert.match(leakProbe.stdout, /POESESSID=<REDACTED>/);
   });

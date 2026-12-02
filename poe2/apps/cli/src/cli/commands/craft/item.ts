@@ -15,7 +15,7 @@ import { inspectTablet, parseRealm } from "@pob4agents/solvers";
 import { loadCraftEngine, loadTrade2MetaBundle } from "../../../assets/data_loader.js";
 import { resolveEffectiveAssetsDir } from "../../../assets/ssot_assets.js";
 import { callDaemon, readDaemonState } from "../../../daemon/index.js";
-import { parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
+import { echoArg, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
 import { resolveCliInput } from "../../clipboard.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../../types.js";
@@ -440,7 +440,7 @@ async function handleItemGroup(ctx: CliCommandContext): Promise<number> {
         "InvalidArgs",
         sub === undefined
           ? "Missing item subcommand. Expected one of: inspect, db."
-          : `Unknown item subcommand '${sub}'. Expected one of: inspect, db.`,
+          : `Unknown item subcommand '${echoArg(sub)}'. Expected one of: inspect, db.`,
         { exitCode: EXIT_CODES.INVALID_ARGS },
       );
   }

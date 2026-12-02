@@ -22,7 +22,13 @@ import {
 } from "@pob4agents/solvers";
 import { parseJsonOrFile } from "../../../assets/data_loader.js";
 import { callDaemon } from "../../../daemon/index.js";
-import { parseFloatFlag, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
+import {
+  echoArg,
+  parseFloatFlag,
+  parseIntFlag,
+  parseSubFlags,
+  resolveTargetSlot,
+} from "../../args.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../../types.js";
 import {
@@ -572,7 +578,7 @@ async function handleTreeGroup(ctx: CliCommandContext): Promise<number> {
       throw new AppError(
         "POE2-INVALID-ARGS",
         "InvalidArgs",
-        `Unknown tree subcommand '${first}'. Expected one of: inspect, rank-wheels, prune, steiner, weapon-set, jewel-radar.`,
+        `Unknown tree subcommand '${echoArg(first)}'. Expected one of: inspect, rank-wheels, prune, steiner, weapon-set, jewel-radar.`,
         { exitCode: EXIT_CODES.INVALID_ARGS },
       );
   }

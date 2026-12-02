@@ -24,7 +24,7 @@ import {
 import { detectLocalVersions, resolveEngineRoot } from "@pob4agents/updater";
 import { resolveEffectiveAssetsDir } from "../../assets/ssot_assets.js";
 import { callDaemon, isPidAlive, readDaemonState } from "../../daemon/index.js";
-import { parseIntFlag, parseSubFlags, resolveTargetSlot } from "../args.js";
+import { echoArg, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../args.js";
 import { emitCommandOutput } from "../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
 import { parseTrade2RealmFlag } from "./trade/helpers.js";
@@ -443,7 +443,7 @@ function handleDataGroup(ctx: CliCommandContext): number {
       "InvalidArgs",
       rawKind === undefined
         ? "Missing data subcommand. Expected one of: gem, unique, mod, base, rune, companion, translate, tree."
-        : `Unknown data subcommand '${rawKind}'. Expected one of: gem, unique, mod, base, rune, companion, translate, tree.`,
+        : `Unknown data subcommand '${echoArg(rawKind)}'. Expected one of: gem, unique, mod, base, rune, companion, translate, tree.`,
       { exitCode: EXIT_CODES.INVALID_ARGS },
     );
   }

@@ -23,7 +23,13 @@ import {
 } from "@pob4agents/solvers";
 import { loadRuneInstillCatalog } from "../../../assets/data_loader.js";
 import { callDaemon, readDaemonState } from "../../../daemon/index.js";
-import { parseFloatFlag, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
+import {
+  echoArg,
+  parseFloatFlag,
+  parseIntFlag,
+  parseSubFlags,
+  resolveTargetSlot,
+} from "../../args.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../../types.js";
 import { isNoBuildError } from "../live_build.js";
@@ -536,7 +542,7 @@ async function handleRuneGroup(ctx: CliCommandContext): Promise<number> {
         "InvalidArgs",
         sub === undefined
           ? "Missing rune subcommand. Expected one of: rank, list, inspect."
-          : `Unknown rune subcommand '${sub}'. Expected one of: rank, list, inspect.`,
+          : `Unknown rune subcommand '${echoArg(sub)}'. Expected one of: rank, list, inspect.`,
         { exitCode: EXIT_CODES.INVALID_ARGS },
       );
   }
@@ -558,7 +564,7 @@ async function handleInstillGroup(ctx: CliCommandContext): Promise<number> {
         "InvalidArgs",
         sub === undefined
           ? "Missing instill subcommand. Expected one of: rank, lookup, bridge."
-          : `Unknown instill subcommand '${sub}'. Expected one of: rank, lookup, bridge.`,
+          : `Unknown instill subcommand '${echoArg(sub)}'. Expected one of: rank, lookup, bridge.`,
         { exitCode: EXIT_CODES.INVALID_ARGS },
       );
   }

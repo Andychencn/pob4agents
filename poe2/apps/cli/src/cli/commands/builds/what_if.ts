@@ -10,7 +10,7 @@ import {
 import { parseJsonOrFile } from "../../../assets/data_loader.js";
 import { resolveSchemaErrorCode } from "../../../assets/ssot_assets.js";
 import { callDaemon } from "../../../daemon/index.js";
-import { parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
+import { echoArg, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
 import { resolveCliInput } from "../../clipboard.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../../types.js";
@@ -60,7 +60,7 @@ function parseBoolOption(raw: string | undefined, flagName: string): boolean | u
   throw new AppError(
     "POE2-INVALID-ARGS",
     "InvalidArgs",
-    `Option '${flagName}' expects true|false (got '${raw}').`,
+    `Option '${flagName}' expects true|false (got '${echoArg(raw)}').`,
     { exitCode: EXIT_CODES.INVALID_ARGS },
   );
 }

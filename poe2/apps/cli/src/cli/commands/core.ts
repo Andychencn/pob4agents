@@ -16,7 +16,7 @@ import { locatePoe2Assets } from "@pob4agents/lua-bridge";
 import { getActiveLang, SUPPORTED_LANGS, setActiveLang } from "@pob4agents/updater";
 import { assertPackagedAssetsHealth, resolveEffectiveAssetsDir } from "../../assets/ssot_assets.js";
 import { callDaemon, isPidAlive, readDaemonState } from "../../daemon/index.js";
-import { parseSubFlags } from "../args.js";
+import { echoArg, parseSubFlags } from "../args.js";
 import { executeChangelogCommand } from "../changelog.js";
 import { emitCommandOutput, emitPlainText } from "../output.js";
 import { handleSetupCommand } from "../setup.js";
@@ -47,7 +47,7 @@ function handleHelpCommand(ctx: CliCommandContext): number {
       throw new AppError(
         "POE2-INVALID-ARGS",
         "InvalidArgs",
-        `Unknown help topic '${topic.join(" ")}'.`,
+        `Unknown help topic '${echoArg(topic.join(" "))}'.`,
         {
           exitCode: EXIT_CODES.INVALID_ARGS,
           hint: "Run 'pob2 --help' to list available commands.",

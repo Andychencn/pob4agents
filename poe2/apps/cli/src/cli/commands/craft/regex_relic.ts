@@ -18,7 +18,7 @@ import {
   type WaystoneBricksDoc,
 } from "@pob4agents/solvers";
 import { loadRelicPoolDoc, loadWaystoneBricks } from "../../../assets/data_loader.js";
-import { parseFloatFlag, parseIntFlag, parseSubFlags } from "../../args.js";
+import { echoArg, parseFloatFlag, parseIntFlag, parseSubFlags } from "../../args.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../../types.js";
 import { parseTrade2CurrencyFlag, resolveDefaultLeagueForRealm } from "../trade/helpers.js";
@@ -345,7 +345,7 @@ function handleRegexGroup(ctx: CliCommandContext): number {
         "InvalidArgs",
         sub === undefined
           ? "Missing regex subcommand. Expected one of: waystone, starter."
-          : `Unknown regex subcommand '${sub}'. Expected one of: waystone, starter.`,
+          : `Unknown regex subcommand '${echoArg(sub)}'. Expected one of: waystone, starter.`,
         { exitCode: EXIT_CODES.INVALID_ARGS },
       );
   }
@@ -482,7 +482,7 @@ function handleRelicGroup(ctx: CliCommandContext): number {
     "InvalidArgs",
     sub === undefined
       ? "Missing relic subcommand. Expected: plan."
-      : `Unknown relic subcommand '${sub}'. Expected: plan.`,
+      : `Unknown relic subcommand '${echoArg(sub)}'. Expected: plan.`,
     { exitCode: EXIT_CODES.INVALID_ARGS },
   );
 }

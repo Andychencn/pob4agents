@@ -18,7 +18,7 @@ import {
 } from "@pob4agents/solvers";
 import { loadTrade2MetaBundle, parseJsonOrFile } from "../../../assets/data_loader.js";
 import { callDaemon, isPidAlive, readDaemonState } from "../../../daemon/index.js";
-import { parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
+import { echoArg, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
 import { resolveCliInput } from "../../clipboard.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../../types.js";
@@ -441,7 +441,7 @@ async function handleTabletGroup(ctx: CliCommandContext): Promise<number> {
         "InvalidArgs",
         sub === undefined
           ? "Missing tablet subcommand. Expected one of: plan, inspect, regex."
-          : `Unknown tablet subcommand '${sub}'. Expected one of: plan, inspect, regex.`,
+          : `Unknown tablet subcommand '${echoArg(sub)}'. Expected one of: plan, inspect, regex.`,
         { exitCode: EXIT_CODES.INVALID_ARGS },
       );
   }

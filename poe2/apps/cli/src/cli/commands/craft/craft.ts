@@ -12,7 +12,7 @@ import {
 } from "@pob4agents/craft";
 import { TRADE2_LOCKED_STATUS } from "@pob4agents/schema";
 import { loadCraftEngine } from "../../../assets/data_loader.js";
-import { parseFloatFlag, parseIntFlag, parseSubFlags } from "../../args.js";
+import { echoArg, parseFloatFlag, parseIntFlag, parseSubFlags } from "../../args.js";
 import { resolveCliInput } from "../../clipboard.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../../types.js";
@@ -526,7 +526,7 @@ async function handleCraftGroup(ctx: CliCommandContext): Promise<number> {
         "InvalidArgs",
         sub === undefined
           ? "Missing craft subcommand. Expected one of: inspect, odds, plan, next, sweetspot, buy-vs-craft, for-slot."
-          : `Unknown craft subcommand '${sub}'. Expected one of: inspect, odds, plan, next, sweetspot, buy-vs-craft, for-slot.`,
+          : `Unknown craft subcommand '${echoArg(sub)}'. Expected one of: inspect, odds, plan, next, sweetspot, buy-vs-craft, for-slot.`,
         { exitCode: EXIT_CODES.INVALID_ARGS },
       );
   }
