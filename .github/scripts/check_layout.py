@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Repo layout gate: keeps PoE1 (poe1/) and PoE2 (poe2/) separate products.
 
 Stdlib only, never shipped. Run from anywhere inside the checkout:
@@ -9,16 +10,18 @@ Rules (each failure line names its rule):
   root-entries     the root holds only ROOT_ENTRIES
   product-files    each product keeps its required files
   symlink          no tracked symlinks (Windows checkouts and packaging break on them)
+  retired-oracle   retired poe2/oracle directory and references never come back
   cross-product    code and config of one product never name the other's paths or package
   installer        each installer only knows its own product
   workflow-owner   every workflow belongs to one product (or is shared) and names only its paths
   license-copy     every LICENSE copy is byte-identical to the root LICENSE
-  spdx             every product code file opens with its product's SPDX-License-Identifier
+  spdx             every product code file opens on line 1 (or line 2 after #!) with its SPDX header
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -66,13 +69,18 @@ PRODUCT_FILES = {
         "README_EN.md",
         "AGENTS.md",
         "CLAUDE.md",
+        "LICENSE",
+        "ATTRIBUTION.md",
+        "CHANGELOG.md",
         "skill/SKILL.md",
         "package.json",
         "pnpm-lock.yaml",
-        "LICENSE",
-        "oracle/pyproject.toml",
-        "oracle/LICENSE",
-        "oracle/ATTRIBUTION.md",
+        "assets/manifest.json",
+        "assets/lua/headless_runner.lua",
+        "assets/data/mechanics_facts.json",
+        "assets/data/modsview_weights.json.gz",
+        "assets/data/CHANGELOG.md",
+        "docs/unverified-mechanics.md",
     ),
 }
 OTHER = {"poe1": "poe2", "poe2": "poe1"}
@@ -80,11 +88,17 @@ OTHER = {"poe1": "poe2", "poe2": "poe1"}
 LICENSE_ID = {"poe1": "GPL-3.0-or-later", "poe2": "GPL-3.0-only"}
 SPDX_SUFFIXES = frozenset({".py", ".pyi", ".spec", ".sh", ".ps1", ".lua", ".ts", ".mts", ".cts", ".js", ".mjs", ".cjs"})
 SPDX_RE = re.compile(r"SPDX-License-Identifier:\s*(\S+)")
-# Python package names, split so this file never trips its own scan.
+# Python package names & retired oracle path, split so this file never trips its own scan.
 PACKAGE = {"poe1": "pob" + "_cli", "poe2": "pob2" + "_cli"}
 NPM_SCOPE = {"poe2": "@pob4agents/"}
 # Release identity that only PoE2 uses; PoE1 installers and workflows never name it.
 RELEASE_IDENTITY = {"poe2": (r"pob4agents2\b", r"poe2-v(?:\d|\*)")}
+RETIRED_ORACLE_DIR = "poe2/" + "oracle"
+RETIRED_ORACLE_RE = re.compile(
+    r"#subdirectory=" + "poe2" + r"/oracle\b|(?<![\w-])" + "poe2" + r"[/\\]oracle(?![\w-])"
+)
+RETIRED_WORKFLOWS = frozenset({"ci-poe2.yml", "engine-poe2-pr.yml", "engine-poe2-release.yml"})
+SELF_PATH = ".github/scripts/check_layout.py"
 
 # What may live under .github/; anything else needs a decision about which product owns it.
 GITHUB_ENTRIES = frozenset(
@@ -114,10 +128,7 @@ WORKFLOW_OWNER = {
     "engine-nightly.yml": "poe1",
     "engine-pr.yml": "poe1",
     "release.yml": "poe1",
-    "ci-poe2.yml": "poe2",
     "ci-ts.yml": "poe2",
-    "engine-poe2-pr.yml": "poe2",
-    "engine-poe2-release.yml": "poe2",
     "release-poe2.yml": "poe2",
     "codeql.yml": "shared",
     "mirror-gitcode.yml": "shared",
@@ -174,7 +185,7 @@ def is_text(path: str) -> bool:
 def reference_pattern(target: str, top_entries: Iterable[str], identity: bool = False) -> re.Pattern[str]:
     """Matches references into `target`: repo paths, its package names, and optionally its release identity.
 
-    Paths: `poe2/oracle`, `./poe2/skill`, `../poe2`, `poe2\\oracle`, `$ROOT/poe2/x`, `${{ github.workspace }}/poe2`,
+    Paths: `poe2/assets`, `./poe2/skill`, `../poe2`, `poe2\\assets`, `$ROOT/poe2/x`, `${{ github.workspace }}/poe2`,
     `poe2/**`, and a bare directory after `working-directory:`, `cd`, `-C`, `--dir` or `--cwd`. A path counts
     only at a path start and only when a real top-level entry or a non-name character follows, so URLs
     (`poe.ninja/poe2/...`), engine data (`Data/poe2/...`) and data-file labels (`poe1/gems.json`) do not match.
@@ -252,21 +263,26 @@ def check(files: list[Tracked], read: Callable[[str], str]) -> list[str]:
         )
 
     root_license = read("LICENSE") if "LICENSE" in paths else None
+    if root_license is None:
+        errors.append(fail("license-copy", "LICENSE", 1, "root LICENSE is missing", "Restore the root LICENSE file."))
     for f in sorted(files, key=lambda t: t.path):
         head = f.path.split("/", 1)[0]
-        if f.path.rsplit("/", 1)[-1] == "LICENSE" and f.path != "LICENSE" and read(f.path) != root_license:
+        if f.path == RETIRED_ORACLE_DIR or f.path.startswith(f"{RETIRED_ORACLE_DIR}/"):
             errors.append(
-                fail("license-copy", f.path, 1, "differs from the root LICENSE", "Copy the root LICENSE over it.")
+                fail("retired-oracle", f.path, 1, f"{RETIRED_ORACLE_DIR}/ is retired", "Use poe2/assets/{lua,data}.")
             )
+        if f.path.rsplit("/", 1)[-1] == "LICENSE" and f.path != "LICENSE" and read(f.path) != root_license:
+            errors.append(fail("license-copy", f.path, 1, "differs from root LICENSE", "Copy root LICENSE over it."))
         owner = INSTALLERS.get(f.path) or (head if head in LICENSE_ID else None)
         if owner and f.mode != "120000" and Path(f.path).suffix in SPDX_SUFFIXES:
             want = LICENSE_ID[owner]
-            found = next((m.group(1) for m in map(SPDX_RE.search, read(f.path).splitlines()[:3]) if m), None)
+            lines = read(f.path).splitlines()
+            idx = 1 if (lines and lines[0].lstrip("\ufeff").startswith("#!")) else 0
+            match = SPDX_RE.search(lines[idx]) if idx < len(lines) else None
+            found = match.group(1) if match else None
             if found != want:
-                problem = "no SPDX-License-Identifier in the first lines" if found is None else f"declares {found}"
-                errors.append(
-                    fail("spdx", f.path, 1, problem, f"Start the file (after any shebang) with the {want} SPDX line.")
-                )
+                prob = "missing SPDX on line 1 (or 2 after #!)" if found is None else f"declares {found}"
+                errors.append(fail("spdx", f.path, idx + 1, prob, f"Put {want} SPDX on line 1 (or 2 after #!)."))
 
     for f in files:
         if f.mode == "120000":
@@ -281,6 +297,18 @@ def check(files: list[Tracked], read: Callable[[str], str]) -> list[str]:
         if f.mode == "120000" or not is_text(f.path):
             continue
         head = f.path.split("/", 1)[0]
+        if (
+            f.path != SELF_PATH
+            and not f.path.endswith("pnpm-lock.yaml")
+            and (head in OTHER or f.path in INSTALLERS or f.path.startswith(".github/"))
+        ):
+            errors += scan(
+                f.path,
+                read(f.path),
+                RETIRED_ORACLE_RE,
+                "retired-oracle",
+                f"Remove retired {RETIRED_ORACLE_DIR} reference; use poe2/assets/{{lua,data}} or pure SEA archives.",
+            )
         if head in OTHER:
             if f.path.endswith("pnpm-lock.yaml"):
                 continue
@@ -305,13 +333,16 @@ def check(files: list[Tracked], read: Callable[[str], str]) -> list[str]:
             name = f.path.rsplit("/", 1)[-1]
             owner = WORKFLOW_OWNER.get(name)
             if owner is None:
+                is_retired = name in RETIRED_WORKFLOWS
                 errors.append(
                     fail(
                         "workflow-owner",
                         f.path,
                         1,
-                        "workflow has no owner",
-                        "Add it to WORKFLOW_OWNER in .github/scripts/check_layout.py.",
+                        "retired PoE2 Python workflow must not be resurrected" if is_retired else "workflow has no owner",
+                        "Delete it; PoE2 uses ci-ts.yml and release-poe2.yml."
+                        if is_retired
+                        else "Add it to WORKFLOW_OWNER in .github/scripts/check_layout.py.",
                     )
                 )
             elif owner in OTHER:
@@ -328,16 +359,35 @@ def check(files: list[Tracked], read: Callable[[str], str]) -> list[str]:
 
 def git_files(root: Path) -> list[Tracked]:
     out = subprocess.run(["git", "ls-files", "-s", "-z"], cwd=root, check=True, capture_output=True).stdout
-    files = []
+    files: list[Tracked] = []
+    seen: set[str] = set()
     for record in out.decode("utf-8").split("\0"):
-        if record:
-            meta, path = record.split("\t", 1)
-            files.append(Tracked(path=path, mode=meta.split(" ", 1)[0]))
+        if not record:
+            continue
+        meta, path = record.split("\t", 1)
+        if not os.path.lexists(root / path):
+            continue
+        files.append(Tracked(path=path, mode=meta.split(" ", 1)[0]))
+        seen.add(path)
+    extra = subprocess.run(
+        ["git", "ls-files", "--others", "--exclude-standard", "-z", "--", "poe1", "poe2", ".github"],
+        cwd=root,
+        check=True,
+        capture_output=True,
+    ).stdout
+    for path in extra.decode("utf-8").split("\0"):
+        if not path or path in seen or not os.path.lexists(root / path):
+            continue
+        mode = "120000" if os.path.islink(root / path) else "100644"
+        files.append(Tracked(path=path, mode=mode))
+        seen.add(path)
     return files
 
 
 def self_test() -> int:
     poe1_pkg, poe2_pkg = PACKAGE["poe1"], PACKAGE["poe2"]
+    retired = RETIRED_ORACLE_DIR
+    retired_win = retired.replace("/", "\\")
     base = {f"{product}/{rel}": "" for product, required in PRODUCT_FILES.items() for rel in required}
     or_later, only = "# SPDX-License-Identifier: GPL-3.0-or-later\n", "# SPDX-License-Identifier: GPL-3.0-only\n"
     gpl = "GNU GENERAL PUBLIC LICENSE\n"
@@ -351,10 +401,10 @@ def self_test() -> int:
         "LICENSE": gpl,
         "README.md": "",
         "install.sh": "#!/bin/sh\n" + or_later + 'echo "https://poe.ninja/poe2/builds"  # poe2-version\n',
-        "install-poe2.sh": only + "pip install 'git+https://x#subdirectory=poe2/oracle'\n",
+        "install-poe2.sh": "#!/bin/sh\n" + only + 'URL="https://github.com/exilemoulei/pob4agents/releases/download/poe2-v0.1.0/pob4agents2-0.1.0-linux-x64.tar.gz"\n',
         "poe1/cli/src/x.py": or_later
         + 'URL = "https://poe.ninja/poe2/x"  # Data/poe2/gems.json\nRE = r"poe2\\.ninja"\n',
-        "poe2/oracle/src/y.py": only + 'SRC = "poe1/gems.json"\n',
+        "poe2/assets/lua/headless_runner.lua": "-- SPDX-License-Identifier: GPL-3.0-only\nlocal src = 'poe1/gems.json'\n",
         "poe2/apps/cli/x.ts": "// SPDX-License-Identifier: GPL-3.0-only\n" + 'import { z } from "@pob4agents/core";\n',
         ".github/workflows/ci.yml": "paths: ['poe1/**']\nworking-directory: poe1/cli\n",
         ".github/workflows/ci-ts.yml": "working-directory: poe2\nrun: pnpm -C poe2 test\n",
@@ -371,40 +421,58 @@ def self_test() -> int:
     if baseline:
         print("SELF-TEST FAILED: clean baseline has errors:\n" + "\n".join(baseline))
         return 1
-    removed = dict(base)
-    del removed["poe1/cli/NOTICES.md"]
+    removed_poe1 = dict(base)
+    del removed_poe1["poe1/cli/NOTICES.md"]
+    removed_lua = dict(base)
+    del removed_lua["poe2/assets/lua/headless_runner.lua"]
+    removed_data = dict(base)
+    del removed_data["poe2/assets/data/mechanics_facts.json"]
     cases: list[tuple[str, dict[str, str], tuple[str, ...]]] = [
         ("root-entries", base | {"package.json": "{}"}, ()),
-        ("license-copy", base | {"poe2/oracle/LICENSE": "MIT License\n"}, ()),
+        ("license-copy", base | {"poe2/LICENSE": "MIT License\n"}, ()),
+        ("license-copy", base | {"poe1/cli/LICENSE": gpl + "\r\n"}, ()),
         ("spdx", base | {"poe1/cli/src/new.py": "x = 1\n"}, ()),
+        ("spdx", base | {"poe1/cli/src/late.py": "# comment\n" + or_later + "x = 1\n"}, ()),
         ("spdx", base | {"poe1/cli/src/copied.py": only + "x = 1\n"}, ()),
         ("spdx", base | {"poe2/packages/core/a.ts": "// SPDX-License-Identifier: GPL-3.0-or-later\n"}, ()),
         ("spdx", base | {"install-poe2.ps1": "# SPDX-License-Identifier: GPL-3.0-or-later\n"}, ()),
-        ("product-files", removed, ()),
+        ("product-files", removed_poe1, ()),
+        ("product-files", removed_lua, ()),
+        ("product-files", removed_data, ()),
         ("symlink", base | {"poe2/skill/link.md": ""}, ("poe2/skill/link.md",)),
-        ("cross-product", base | {"poe1/cli/src/z.py": f"import {poe2_pkg}\n"}, ()),
-        ("cross-product", base | {"poe1/cli/pob.spec": "datas = ['../../poe2/skill/SKILL.md']\n"}, ()),
-        ("cross-product", base | {"poe2/apps/cli/s.mjs": 'const p = "../poe1/cli/src";\n'}, ()),
-        ("cross-product", base | {"poe2/oracle/src/w.py": f"from {poe1_pkg} import x\n"}, ()),
+        ("retired-oracle", base | {f"{retired}/pyproject.toml": ""}, ()),
+        ("retired-oracle", base | {"install-poe2.sh": only + f"pip install 'git+https://x#subdirectory={retired}'\n"}, ()),
+        ("retired-oracle", base | {"install-poe2.ps1": only + f'$u = "#subdirectory={retired}"\n'}, ()),
+        ("retired-oracle", base | {".github/workflows/ci-ts.yml": f"run: python {retired}/x.py\n"}, ()),
+        ("retired-oracle", base | {".github/dependabot.yml": f"directory: /{retired}\n"}, ()),
+        ("retired-oracle", base | {"poe2/apps/cli/x.mjs": "// SPDX-License-Identifier: GPL-3.0-only\n" + f'const d = "{retired}";\n'}, ()),
+        ("cross-product", base | {"poe1/cli/src/z.py": or_later + f"import {poe2_pkg}\n"}, ()),
+        ("cross-product", base | {"poe1/cli/pob.spec": or_later + "datas = ['../../poe2/skill/SKILL.md']\n"}, ()),
+        ("cross-product", base | {"poe2/apps/cli/s.mjs": "// SPDX-License-Identifier: GPL-3.0-only\n" + 'const p = "../poe1/cli/src";\n'}, ()),
+        ("cross-product", base | {"poe2/apps/cli/w.ts": "// SPDX-License-Identifier: GPL-3.0-only\n" + f'const p = "{poe1_pkg}";\n'}, ()),
         ("cross-product", base | {"poe1/cli/p.json": '{"dep": "@pob4agents/core"}\n'}, ()),
-        ("installer", base | {"install.sh": "cp poe2/skill/SKILL.md .\n"}, ()),
-        ("installer", base | {"install-poe2.sh": "#subdirectory=poe1/cli\n"}, ()),
+        ("installer", base | {"install.sh": or_later + "cp poe2/skill/SKILL.md .\n"}, ()),
+        ("installer", base | {"install-poe2.sh": only + "#subdirectory=poe1/cli\n"}, ()),
         ("workflow-owner", base | {".github/workflows/new.yml": ""}, ()),
-        ("workflow-owner", base | {".github/workflows/ci.yml": "run: python poe2/oracle/x.py\n"}, ()),
+        ("workflow-owner", base | {".github/workflows/ci-poe2.yml": ""}, ()),
+        ("workflow-owner", base | {".github/workflows/engine-poe2-pr.yml": ""}, ()),
+        ("workflow-owner", base | {".github/workflows/engine-poe2-release.yml": ""}, ()),
+        ("workflow-owner", base | {".github/workflows/ci.yml": "run: node poe2/apps/cli/x.js\n"}, ()),
         ("workflow-owner", base | {".github/workflows/ci-ts.yml": "paths: ['poe1/cli/**']\n"}, ()),
         ("workflow-owner", base | {".github/workflows/engine.yml": "paths: ['poe2/**']\n"}, ()),
         ("workflow-owner", base | {".github/workflows/ci.yml": "    working-directory: poe2\n"}, ()),
         ("workflow-owner", base | {".github/workflows/engine.yml": "run: pnpm -C poe2 test\n"}, ()),
         ("workflow-owner", base | {".github/workflows/engine.yml": "x: ${{ github.workspace }}/poe2/skill\n"}, ()),
         ("workflow-owner", base | {".github/workflows/release.yml": "tag: poe2-v1.0.0\n"}, ()),
-        ("cross-product", base | {"poe1/cli/packaging/b.sh": "cp ./poe2/skill/SKILL.md out/\n"}, ()),
-        ("cross-product", base | {"poe1/cli/packaging/c.sh": 'cd "$ROOT/poe2/oracle"\n'}, ()),
-        ("installer", base | {"install.ps1": "Copy-Item poe2\\skill\\SKILL.md .\n"}, ()),
-        ("installer", base | {"install.sh": "APP=pob4agents2\n"}, ()),
-        ("installer", base | {"install.ps1": '$src = "$env:ROOT\\poe2\\oracle"\n'}, ()),
+        ("cross-product", base | {"poe1/cli/packaging/b.sh": or_later + "cp ./poe2/skill/SKILL.md out/\n"}, ()),
+        ("cross-product", base | {"poe1/cli/packaging/c.sh": or_later + 'cd "$ROOT/poe2/assets"\n'}, ()),
+        ("installer", base | {"install.ps1": or_later + "Copy-Item poe2\\skill\\SKILL.md .\n"}, ()),
+        ("installer", base | {"install.sh": or_later + "APP=pob4agents2\n"}, ()),
+        ("installer", base | {"install.ps1": or_later + '$src = "$env:ROOT\\poe2\\assets"\n'}, ()),
         ("workflow-owner", base | {".github/workflows/engine.yml": "run: cd ../poe2\n"}, ()),
         ("workflow-owner", base | {".github/workflows/engine.yml": "run: node x.js --cwd=poe2\n"}, ()),
-        ("cross-product", base | {"poe1/cli/x.ps1": "Get-Item ..\\poe2\\oracle\n"}, ()),
+        ("cross-product", base | {"poe1/cli/x.ps1": or_later + "Get-Item ..\\poe2\\assets\n"}, ()),
+        ("retired-oracle", base | {"poe1/cli/x.ps1": or_later + f"Get-Item ..\\{retired_win}\n"}, ()),
         ("root-entries", base | {".github/actions/x/action.yml": ""}, ()),
     ]
     failed = 0
@@ -433,9 +501,8 @@ def main() -> int:
     files = git_files(root)
 
     def read(rel: str) -> str:
-        # A tracked file deleted in the working tree has nothing left to scan.
         path = root / rel
-        return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+        return path.read_bytes().decode("utf-8", errors="replace") if path.is_file() else ""
 
     errors = check(files, read)
     for line in errors:

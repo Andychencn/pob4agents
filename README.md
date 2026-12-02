@@ -16,12 +16,13 @@
 | 维度 | PoE1（`pob`） | PoE2（`pob2`，`0.5.5+`） |
 | :--- | :--- | :--- |
 | **命令名** | `pob` | `pob2` |
+| **实现与分发** | `poe1/cli/`（Python：独立便携包 + PyPI `pob4agents` + Scoop） | `poe2/`（纯 TypeScript 5 平台独立单文件 SEA + Scoop + [GitCode 镜像](https://gitcode.com/exilemoulei/pob4agents)，无需 Python/Node；PyPI `pob4agents2` 已停更） |
 | **一键安装脚本** | [`install.ps1`](install.ps1) / [`install.sh`](install.sh) | [`install-poe2.ps1`](install-poe2.ps1) / [`install-poe2.sh`](install-poe2.sh) |
 | **Windows Scoop** | `scoop install pob`（[`bucket/pob.json`](bucket/pob.json)） | `scoop install pob2`（[`bucket/pob2.json`](bucket/pob2.json)） |
-| **Agent Skill** | [`poe1/cli/src/pob_cli/skill/SKILL.md`](poe1/cli/src/pob_cli/skill/SKILL.md)（`pob-poe1`） | [`poe2/skill/SKILL.md`](poe2/skill/SKILL.md)（`pob-poe2`） |
+| **Agent Skill** | [`poe1/cli/src/pob_cli/skill/SKILL.md`](poe1/cli/src/pob_cli/skill/SKILL.md)（`pob-poe1`） | [`poe2/skill/SKILL.md`](poe2/skill/SKILL.md)（`pob-poe2`，内置于 `pob2` 并由 `pob2 setup --global` 部署） |
 | **核心亮点** | 国际服/台服/国服市集与造价评估、永恒珠宝秒搜、T16/T17 刷图正则、词缀权重与多方案对比 | 国服 WeGame 免密分享链接导入、`pob2 craft` 做装概率与 MDP 路线、涂灌/符文灵魂核心帕累托榜、抗性补满留余量与精魂背包 |
 
-> **PoE2（`pob2`）快速上手**：Windows 运行 `irm https://raw.githubusercontent.com/exilemoulei/pob4agents/main/install-poe2.ps1 | iex`（macOS/Linux 运行 `curl -fsSL https://raw.githubusercontent.com/exilemoulei/pob4agents/main/install-poe2.sh | bash`），随后执行 `pob2 bootstrap` 初始化引擎，并将 [`poe2/skill`](poe2/skill) 挂载到你的 Agent 技能目录。
+> **PoE2（`pob2`）快速上手**：Windows 运行 `irm https://raw.githubusercontent.com/exilemoulei/pob4agents/main/install-poe2.ps1 | iex`（macOS/Linux 运行 `curl -fsSL https://raw.githubusercontent.com/exilemoulei/pob4agents/main/install-poe2.sh | bash`；国内直连可先设 `POB2_SOURCE=gitcode` 走官方 [GitCode 镜像](https://gitcode.com/exilemoulei/pob4agents)），再执行 `pob2 bootstrap` 初始化引擎和 `pob2 setup --global` 自动挂载 Skill。完整说明见 [`poe2/README.md`](poe2/README.md)。
 
 ---
 
@@ -108,7 +109,7 @@
   - [**@restartgr**](https://github.com/restartgr)（[PR #2](https://github.com/exilemoulei/pob4agents/pull/2)、[PR #4](https://github.com/exilemoulei/pob4agents/pull/4)、[PR #6](https://github.com/exilemoulei/pob4agents/pull/6)）：面板“去水”分析、`--keep` 条件保留、构筑恢复校验、错误退出码与中英文文档润色。
   - [**@Capoouo**](https://github.com/Capoouo)（[PR #3](https://github.com/exilemoulei/pob4agents/pull/3)、[PR #30](https://github.com/exilemoulei/pob4agents/pull/30)）：永恒珠宝种子搜索、候选筛选及繁体中文输入等审计修复。
   - [**@luyahan**](https://github.com/luyahan)（[PR #31](https://github.com/exilemoulei/pob4agents/pull/31)）：公共基础模块重构与去重。
-- **参与贡献**：请先读 [CONTRIBUTING.md](CONTRIBUTING.md)；参与 PoE2 TypeScript Monorepo（`p4a2dev`）开发请直接看 [poe2/docs/ts-contributor-guide.md](poe2/docs/ts-contributor-guide.md)。
+- **参与贡献**：请先读 [CONTRIBUTING.md](CONTRIBUTING.md)；参与 PoE2 纯 TypeScript Monorepo（`poe2/`）开发请直接看 [poe2/docs/ts-contributor-guide.md](poe2/docs/ts-contributor-guide.md)。
 - **开源协议**：**GNU General Public License v3.0（GPL-3.0）**，详见 [LICENSE](LICENSE)。
 
 ---

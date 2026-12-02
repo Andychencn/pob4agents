@@ -1,7 +1,7 @@
 # PoE2 0.5.5 Unverified / Unmeasured Mechanics Quarantine
 
 本文件严格隔离**尚未取得 PoB2 `.lua` 源码、官方补丁说明或 `poe2db.tw` 确定性出处**的社区假设、未实装表项与估算值。
-**铁律**：本文件所列条目**严禁**写入 `poe2/oracle/src/pob2_cli/guardrails/` 或 `poe2/oracle/src/pob2_cli/data/mechanics_facts.json` 知识卡。
+**铁律**：本文件所列条目**严禁**写入 `poe2/packages/core/src/guardrails/` 或 `poe2/assets/data/mechanics_facts.json` 知识卡。
 
 | 条目 | 当前状态 | 隔离原因与缺失证据 | 工程处置 |
 |---|---|---|---|

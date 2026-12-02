@@ -24,8 +24,8 @@ We aim to acknowledge reports within 7 days and to ship a fix or mitigation in t
 
 ## Scope
 
-In scope: the `pob` CLI and daemon in `poe1/cli/`, the `pob2` CLI and daemon in
-`poe2/oracle/` and `poe2/apps/cli/` (plus `poe2/packages/`), the install scripts
+In scope: the `pob` CLI and daemon in `poe1/cli/`, the `pob2` CLI, daemon, and packages in
+`poe2/` (`poe2/apps/cli/`, `poe2/packages/`, `poe2/assets/`), the install scripts
 (`install.ps1`, `install.sh`, `install-poe2.ps1`, `install-poe2.sh`), the Scoop manifests
 in `bucket/`, the bundled skills, and the release workflows.
 

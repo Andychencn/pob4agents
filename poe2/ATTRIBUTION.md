@@ -1,6 +1,6 @@
-# Attribution & Third-Party Notices (`pob4agents2` / `pob2_cli`)
+# Attribution & Third-Party Notices (`pob4agents2` / `pob2`)
 
-`pob4agents2` (`poe2/oracle/`) is licensed under **GNU General Public License v3.0 only (`GPL-3.0-only`)**.
+`pob4agents2` (`poe2/`, pure TypeScript `@pob4agents/*` monorepo, `poe2/assets/`, and standalone `pob2` Node SEA) is licensed under **GNU General Public License v3.0 only (`GPL-3.0-only`)**.
 See `LICENSE` for the full text of the GNU General Public License version 3.
 
 ---
@@ -12,19 +12,19 @@ See `LICENSE` for the full text of the GNU General Public License version 3.
 - **Copyright**: Copyright (c) 2026 lifan-builds
 - **License**: GNU General Public License v3.0 only (`GPL-3.0-only`)
 - **Derived & Modified Assets (2026-11-26)**:
-  - Crafting modifier weight tables (`modsview_weights.json.gz`, `weights_overrides.json`) and crafting
-    domain pool/rules ported to stdlib `dataclass` modules with Path of Exile 2 `0.5.0+` single-Crafted-mod
+  - Crafting modifier weight tables (`poe2/assets/data/modsview_weights.json.gz`, `weights_overrides.json`) and crafting
+    domain pool/rules ported to pure TypeScript modules (`@pob4agents/craft`) with Path of Exile 2 `0.5.0+` single-Crafted-mod
     enforcement and clean-room Bellman policy iteration.
-  - Path of Exile 2 `0.5.5` verified mechanics fact cards (`mechanics_facts.json`) and version-drift guardrails.
-  - Pure-stdlib `poe.ninja` Protobuf / `NDIC\x02` decoding and waystone regex reference designs.
-- **Compliance Note**: `poe2/oracle/` carries no code from AGPL-3.0 or unlicensed third-party repositories, and
+  - Path of Exile 2 `0.5.5` verified mechanics fact cards (`poe2/assets/data/mechanics_facts.json`) and version-drift guardrails.
+  - Pure TypeScript `poe.ninja` Protobuf / `NDIC\x02` decoding (`@pob4agents/importers`) and waystone regex reference designs (`@pob4agents/solvers`).
+- **Compliance Note**: `poe2/` carries no code from AGPL-3.0 or unlicensed third-party repositories, and
   no `poe2brain`-derived code is copied back into `poe1/cli/` (`GPL-3.0-or-later`).
 
 ---
 
 ## 2. `PathOfBuildingCommunity/PathOfBuilding-PoE2` (`MIT`)
 
-`pob2_cli` drives the upstream Path of Building Community Fork (PoE2) calculation engine headless at runtime
+`pob2` (`@pob4agents/lua-bridge` and `poe2/assets/lua/`) drives the upstream Path of Building Community Fork (PoE2) calculation engine headless at runtime
 (fetched on demand by `pob2 bootstrap` / `pob2 update`, not redistributed inside this git repository) and
 interoperates with its Lua data structures, `manifest.xml`, and `0.5.5+` calculation modules.
 
@@ -55,10 +55,12 @@ never committed into this repository.
 
 ## 5. Additional Upstream Open-Source Data & Runtime Components
 
+- **Node.js** (MIT License) & **koffi** (MIT License):
+  Single Executable Application (SEA) runtime and native C FFI bindings to `PoE2/lua51.dll` on Windows.
 - **LuaJIT** (`2460b3ff93a1c955de3d62cfc825de7d68dc272e`, MIT License) & **starwing/luautf8** (`0.1.6`, MIT License):
   Pinned POSIX runtime matching PoB2 `+=` / `..=` LuaJIT syntax.
 - **Unicode Unihan Database** (`Unihan_Variants.txt`, Unicode License v3):
-  Source for Traditional-to-Simplified `HAN_FOLD` character folding in `han_fold.py`.
+  Source for Traditional-to-Simplified character folding (`foldHan` in `@pob4agents/core`).
 - **Upstream Community Data References**: `Kvan7/Exiled-Exchange-2` (MIT) and `repoe-fork/poe2` (MIT) as
   referenced by `poe2brain` data pipelines.
 
@@ -66,7 +68,7 @@ never committed into this repository.
 
 ## 6. `pob4agents` Contributors
 
-`pob2_cli` shares the five-layer architecture, slim LuaJIT host pattern, CoW transaction design, and CI
+`pob2` shares the layered architecture, slim LuaJIT host pattern, CoW transaction design, and CI
 supply-chain standards pioneered by `exilemoulei/pob4agents` and its contributors, including:
 
 - `@exilemoulei`
