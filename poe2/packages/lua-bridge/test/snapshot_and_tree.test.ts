@@ -61,6 +61,8 @@ class MockCowLevelWorker implements SnapshotWorker {
    */
   driftMode: "clean" | "tribute_cleared_on_flush" | "tribute_persistent_drift" = "clean";
   readonly calls: string[] = [];
+  /** Makes export_code fail, as the engine does for a build it cannot serialise. */
+  failExport = false;
 
   constructor(caps: EngineCaps = { cowSnapshot: true, clearDerivedCache: true }) {
     this.caps = caps;
@@ -144,6 +146,9 @@ class MockCowLevelWorker implements SnapshotWorker {
       return { ok: true, level: this.state.level };
     }
     if (method === "export_code") {
+      if (this.failExport) {
+        throw new Error("RPC 'export_code' failed");
+      }
       const code = `CODE_LV${this.state.level}_T${this.state.tribute}`;
       this.codes.set(code, { ...this.state });
       return { code };
@@ -260,6 +265,25 @@ describe("@pob4agents/lua-bridge CoW Snapshot Transactions (#34-B4)", () => {
       /boom during mutation/,
     );
     assert.equal(worker.state.level, 95);
+
+    // A commit whose export fails undoes the edit, so the engine keeps the recorded build.
+    const recorded = worker.lastGoodCode;
+    worker.failExport = true;
+    await assert.rejects(
+      () =>
+        withCowSnapshot(
+          worker,
+          async (w) => {
+            await w.call("set_build_field", { field: "level", value: 99 });
+            return { op: "level", value: 99 };
+          },
+          { apply: true },
+        ),
+      /export_code' failed/,
+    );
+    assert.equal(worker.state.level, 95);
+    assert.equal(worker.lastGoodCode, recorded);
+    worker.failExport = false;
     assert.deepEqual(statDrift({ Life: 1000, Tribute: 18 }, { Life: 1000, Tribute: 21 }), [
       "Tribute",
     ]);
