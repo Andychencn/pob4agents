@@ -176,22 +176,6 @@ export function verifyManifestSignature(
 }
 
 /**
- * Fail-closed Ed25519 verification for downloaded archive bytes.
- */
-export function verifyArchiveSignature(
-  archiveBytes: Uint8Array,
-  sigText: string | null | undefined,
-  options: SignatureVerificationOptions & {
-    readonly source?: "header" | "sidecar_sig" | undefined;
-  } = {},
-): SignatureVerificationResult {
-  return verifyManifestSignature(archiveBytes, sigText, {
-    ...options,
-    label: options.label ?? "archive",
-  });
-}
-
-/**
  * Verify Ed25519-signed `SHA256SUMS.txt` and return parsed `{ filename: sha256 }` map.
  * Throws `SignatureVerificationError` (fail-closed) on invalid/tampered signature.
  */

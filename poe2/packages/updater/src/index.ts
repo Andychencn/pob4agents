@@ -295,7 +295,6 @@ export {
   type SignatureVerificationOptions,
   type SignatureVerificationResult,
   SUMS_NAME,
-  verifyArchiveSignature,
   verifyLocalDirSignature,
   verifyManifestSignature,
   verifySignedSha256Sums,

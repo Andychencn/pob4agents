@@ -4,7 +4,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { createSkeletonImporter } from "@pob4agents/importers";
 import { classifyImportInput } from "@pob4agents/importers/pure";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -38,21 +37,6 @@ describe("@pob4agents/importers", () => {
 
     const code = classifyImportInput("eNqVVktv2zAM_isC_extra_base64_payload_123456");
     assert.equal(code.kind, "pob_code");
-  });
-
-  it("returns structured errors from skeleton importer", async () => {
-    const importer = createSkeletonImporter();
-    const unknown = await importer.importBuild("not-a-build");
-    assert.equal(unknown.ok, false);
-    if (!unknown.ok) {
-      assert.equal(unknown.error.code, "POE2-IMPORT-ERROR");
-    }
-
-    const validUrl = await importer.importBuild("https://pobb.in/TestId123");
-    assert.equal(validUrl.ok, false);
-    if (!validUrl.ok) {
-      assert.equal(validUrl.error.code, "POE2-NOT-IMPLEMENTED");
-    }
   });
 
   it("enforces zero node:* imports and zero Node globals across ./pure transitive graph", () => {
