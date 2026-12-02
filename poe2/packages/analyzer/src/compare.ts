@@ -4,6 +4,7 @@ import {
   type BridgeTransport,
   EXIT_CODES,
   GAME_ID,
+  readStringOr,
   shareCodeToXml,
   validateBuildXml,
   xmlToShareCode,
@@ -22,7 +23,6 @@ import {
   ensureAnalyzerWorker,
   pctDelta,
   readInteger,
-  readStringOr,
   resolveWorkerPobVersion,
   roundTo,
 } from "./worker_adapter.js";

@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { stripPobColorCodes } from "@pob4agents/core";
-import {
-  readBoolOr,
-  readInteger,
-  readRecord,
-  readRecordArray,
-  readStringArray,
-  readStringOr,
-} from "./worker_adapter.js";
+import { readBooleanOr, readStringOr, stripPobColorCodes } from "@pob4agents/core";
+import { readInteger, readRecord, readRecordArray, readStringArray } from "./worker_adapter.js";
 
 export {
   type AuditQuestRewardsOptions,
@@ -220,7 +213,7 @@ function isLineageGemRecord(
   gem: Readonly<Record<string, unknown>>,
   extraLineageNames?: ReadonlySet<string>,
 ): boolean {
-  if (readBoolOr(gem, "isLineage", false)) {
+  if (readBooleanOr(gem, "isLineage", false)) {
     return true;
   }
   const tags = readRecord(gem, "tags");

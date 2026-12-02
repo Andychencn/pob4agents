@@ -4,6 +4,7 @@ import {
   GAME_ID,
   isRecord,
   normalizePoe2EquipmentSlot,
+  readStringOr,
   stripPobColorCodes,
 } from "@pob4agents/core";
 import { decodeXmlEntities } from "@pob4agents/importers";
@@ -25,7 +26,6 @@ import {
   readRecord,
   readRecordArray,
   readStringArray,
-  readStringOr,
   resolveWorkerPobVersion,
 } from "./worker_adapter.js";
 

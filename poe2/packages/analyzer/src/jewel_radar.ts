@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { type BridgeTransport, GAME_ID } from "@pob4agents/core";
+import { type BridgeTransport, GAME_ID, readStringOr } from "@pob4agents/core";
 import {
   computeShortestPathHops,
   discoverRuntimeTreeTopology,
@@ -22,7 +22,6 @@ import {
   readFiniteNumber,
   readNumberArray,
   readRecord,
-  readStringOr,
   resolveWorkerPobVersion,
   roundTo,
 } from "./worker_adapter.js";

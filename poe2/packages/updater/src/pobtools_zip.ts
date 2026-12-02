@@ -3,8 +3,8 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
-import { compareSemver, isRecord, parseSemverTuple } from "@pob4agents/core";
-import { readString } from "@pob4agents/lua-bridge";
+import { compareSemver, isRecord, parseSemverTuple, readOptionalString } from "@pob4agents/core";
+
 import {
   POBTOOLS_APP_ONLY_PREFIXES,
   POBTOOLS_DATA_ONLY_PREFIXES,
@@ -348,8 +348,8 @@ function readZipAssets(manifest: Readonly<Record<string, unknown>>): PobToolsAss
     if (!isRecord(item)) {
       continue;
     }
-    const name = readString(item, "name")?.trim() ?? "";
-    const sha256 = (readString(item, "sha256") ?? "").trim().toLowerCase();
+    const name = readOptionalString(item, "name")?.trim() ?? "";
+    const sha256 = (readOptionalString(item, "sha256") ?? "").trim().toLowerCase();
     if (name.toLowerCase().endsWith(".zip")) {
       out.push({ name, sha256 });
     }
@@ -392,8 +392,8 @@ function requireManifestIdentity(
   expectedTag: string,
   expectedLine: "app" | "data",
 ): void {
-  const tag = readString(manifest, "tag");
-  const line = readString(manifest, "line");
+  const tag = readOptionalString(manifest, "tag");
+  const line = readOptionalString(manifest, "line");
   if (tag !== expectedTag || line !== expectedLine) {
     throw new UpdateAppError(
       "POE2-UPDATE-ERROR",
@@ -456,9 +456,9 @@ export async function fetchPobToolsLatestInfo(options: {
   }
   requireManifestIdentity(parsedManifest, tag, "app");
 
-  const version = (readString(parsedManifest, "version") ?? tag.replace(/^v/i, "")).trim();
+  const version = (readOptionalString(parsedManifest, "version") ?? tag.replace(/^v/i, "")).trim();
   let dataManifest: Record<string, unknown> | null = null;
-  const rawDataTag = readString(parsedManifest, "dataTag")?.trim();
+  const rawDataTag = readOptionalString(parsedManifest, "dataTag")?.trim();
   if (rawDataTag && rawDataTag.length > 0) {
     const safeDataTag = validateSafeTag(rawDataTag);
     const dUrl = via(
@@ -579,13 +579,13 @@ export async function stagePobToolsAssets(
   let installedDataVer: string | null = null;
   const includeZh = options.includeZh !== false;
   if (includeZh && toolsInfo.dataManifest !== null) {
-    const minApp = readString(toolsInfo.dataManifest, "minApp");
+    const minApp = readOptionalString(toolsInfo.dataManifest, "minApp");
     if (isVersionGte(toolsInfo.version, minApp)) {
       const dataAsset = pickPobToolsDataAsset(toolsInfo.dataManifest);
       if (dataAsset !== null) {
         const rawTag =
-          readString(toolsInfo.dataManifest, "tag") ??
-          readString(toolsInfo.manifest, "dataTag") ??
+          readOptionalString(toolsInfo.dataManifest, "tag") ??
+          readOptionalString(toolsInfo.manifest, "dataTag") ??
           "";
         const safeDataTag = validateSafeTag(rawTag);
         const safeDataName = validateSafeZipAssetName(dataAsset.name);

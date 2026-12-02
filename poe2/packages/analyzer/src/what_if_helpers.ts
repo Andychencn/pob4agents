@@ -1,13 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { isRecord } from "@pob4agents/core";
+import { isRecord, readStringOr } from "@pob4agents/core";
 import type { SnapshotWorker } from "@pob4agents/lua-bridge";
-import {
-  readInteger,
-  readNumberArray,
-  readRecord,
-  readRecordArray,
-  readStringOr,
-} from "./worker_adapter.js";
+import { readInteger, readNumberArray, readRecord, readRecordArray } from "./worker_adapter.js";
 
 const ATTR_NAMES: Readonly<Record<1 | 2 | 3, string>> = {
   1: "strength",

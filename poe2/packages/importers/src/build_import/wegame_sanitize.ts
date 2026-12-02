@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES } from "@pob4agents/core";
-import { isRecord, readOptionalNumber, readOptionalString } from "../shared/guards.js";
+import { AppError, EXIT_CODES, readOptionalNumber, readOptionalString } from "@pob4agents/core";
+import { isRecord } from "../shared/guards.js";
 
 export const WEGAME_METHODS = [
   "GetRoleInfo",

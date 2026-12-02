@@ -1,12 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {
-  isRecord,
-  isUnknownArray,
-  readOptionalBoolean,
-  readOptionalNumber,
-  readOptionalString,
-  roundTo,
-} from "../shared/guards.js";
+import { readOptionalBoolean, readOptionalNumber, readOptionalString } from "@pob4agents/core";
+import { isRecord, isUnknownArray, roundTo } from "../shared/guards.js";
 import { DEFAULT_CHAOS_RATE_EX, DEFAULT_DIVINE_RATE_EX } from "./cx_tables.js";
 import { createNetHttpClient, isOfflineEnv, type NetHttpClient } from "./net_http.js";
 

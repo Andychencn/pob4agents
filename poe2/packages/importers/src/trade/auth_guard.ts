@@ -2,14 +2,14 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { AppError, EXIT_CODES, redactSecrets } from "@pob4agents/core";
+import { AppError, EXIT_CODES, readOptionalString, redactSecrets } from "@pob4agents/core";
 import type {
   Trade2AuthContext,
   Trade2AuthTier,
   Trade2DegradedReason,
   Trade2Realm,
 } from "@pob4agents/schema";
-import { isRecord, readOptionalString } from "../shared/guards.js";
+import { isRecord } from "../shared/guards.js";
 import { COMPLEXITY_BUDGET_AUTH, COMPLEXITY_BUDGET_GUEST } from "./complexity.js";
 import { TRADE2_REALM_HOSTS } from "./securable.js";
 

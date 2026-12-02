@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { readStringOr } from "@pob4agents/core";
 import {
   type EquippedItemRawTuple,
   type ResOverrideScanResult,
   scanResOverrideLinesInItems,
 } from "@pob4agents/importers/pure";
-import {
-  type AnalyzerWorker,
-  readInteger,
-  readRecordArray,
-  readStringOr,
-} from "./worker_adapter.js";
+import { type AnalyzerWorker, readInteger, readRecordArray } from "./worker_adapter.js";
 
 /** Scan the slot's equipped items (from `list_items`) for `X Resistance is N%` lines. */
 export async function detectWorkerResOverrideLines(

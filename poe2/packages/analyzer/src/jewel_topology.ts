@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
+
 import fs from "node:fs";
+import { readBooleanOr, readStringOr } from "@pob4agents/core";
 import {
   extractLuaTableBody,
   findTreeLua,
@@ -8,12 +10,10 @@ import {
 } from "@pob4agents/lua-bridge";
 import {
   type AnalyzerWorker,
-  readBoolOr,
   readFiniteNumber,
   readInteger,
   readNumberArray,
   readRecordArray,
-  readStringOr,
 } from "./worker_adapter.js";
 
 export interface TopologyNode {
@@ -352,19 +352,19 @@ export async function discoverRuntimeTreeTopology(
         const nodeId = readInteger(rn, "id", readInteger(rn, "nodeId", 0));
         if (nodeId <= 0) continue;
         const name = readStringOr(rn, "name") || readStringOr(rn, "dn");
-        const isAsc = readBoolOr(rn, "isAscendancy", false);
+        const isAsc = readBooleanOr(rn, "isAscendancy", false);
         const isJewelSocket =
           !isAsc &&
           name.toLowerCase() !== "charm socket" &&
-          (readBoolOr(rn, "isJewelSocket", false) ||
+          (readBooleanOr(rn, "isJewelSocket", false) ||
             readStringOr(rn, "type").toLowerCase() === "socket");
         const isKeystone =
-          readBoolOr(rn, "isKeystone", false) ||
+          readBooleanOr(rn, "isKeystone", false) ||
           readStringOr(rn, "type").toLowerCase() === "keystone";
         const isNotable =
-          readBoolOr(rn, "isNotable", false) ||
+          readBooleanOr(rn, "isNotable", false) ||
           readStringOr(rn, "type").toLowerCase() === "notable";
-        const isClassStart = readBoolOr(rn, "isClassStart", false);
+        const isClassStart = readBooleanOr(rn, "isClassStart", false);
         const rawStats = Array.isArray(rn.stats)
           ? rn.stats.filter((s): s is string => typeof s === "string")
           : Array.isArray(rn.sd)

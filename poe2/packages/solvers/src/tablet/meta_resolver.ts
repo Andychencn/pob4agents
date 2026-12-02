@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES, err, ok, type Result } from "@pob4agents/core";
 import {
-  isRecord,
-  isUnknownArray,
-  type Realm,
+  AppError,
+  EXIT_CODES,
+  err,
+  ok,
+  type Result,
   readOptionalBoolean,
   readOptionalString,
-} from "../shared/guards.js";
+} from "@pob4agents/core";
+import { isRecord, isUnknownArray, type Realm } from "../shared/guards.js";
 import {
   type CandidateStat,
   PSEUDO_USES_REMAINING_ID,

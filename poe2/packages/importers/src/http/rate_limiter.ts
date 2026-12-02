@@ -2,10 +2,10 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { AppError, EXIT_CODES } from "@pob4agents/core";
+import { AppError, EXIT_CODES, readOptionalNumber, readOptionalString } from "@pob4agents/core";
 import type { Trade2Realm } from "@pob4agents/schema";
 import { releaseFileLock, resolveCacheDir, tryAcquireFileLock } from "@pob4agents/updater";
-import { isRecord, readOptionalNumber, readOptionalString } from "../shared/guards.js";
+import { isRecord } from "../shared/guards.js";
 
 export interface RateLimitWindow {
   readonly maxHits: number;

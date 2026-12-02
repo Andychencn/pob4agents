@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { isRecord } from "@pob4agents/core";
-import { readString } from "../guards.js";
+import { isRecord, readOptionalString } from "@pob4agents/core";
+
 import { extractPointsUsed, parseNumericOrNull } from "./helpers.js";
 import type { BuildDigest, SnapshotWorker, VerifyBuildResult } from "./types.js";
 
@@ -93,7 +93,7 @@ export async function verifyBuildRestored(
 ): Promise<VerifyBuildResult> {
   if (options.code) {
     const exp = await worker.call("export_code", {});
-    if (readString(exp, "code") === options.code) {
+    if (readOptionalString(exp, "code") === options.code) {
       return { verified: true, detail: "restored build exports identical code" };
     }
   }

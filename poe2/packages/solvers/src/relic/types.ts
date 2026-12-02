@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES, err, ok, type Result } from "@pob4agents/core";
+import {
+  AppError,
+  EXIT_CODES,
+  err,
+  ok,
+  type Result,
+  readNumberOr,
+  readOptionalString,
+  readStringOr,
+} from "@pob4agents/core";
 import {
   isRecord,
   isUnknownArray,
   type Realm,
-  readNumber,
   readNumberArray,
-  readOptionalString,
-  readString,
   readStringArray,
   type SecurableTrade2Status,
 } from "../shared/guards.js";
@@ -265,9 +271,9 @@ export function parseRelicPoolDoc(raw: unknown): Result<RelicPoolDoc> {
     );
   }
   const b = raw.board;
-  const rows = readNumber(b, "rows", 0);
-  const cols = readNumber(b, "cols", 0);
-  const legalCells = readNumber(b, "legalCells", 0);
+  const rows = readNumberOr(b, "rows", 0);
+  const cols = readNumberOr(b, "cols", 0);
+  const legalCells = readNumberOr(b, "legalCells", 0);
   const blockedCells = readNumberArray(b, "blockedCells");
   if (
     !Number.isInteger(rows) ||
@@ -300,10 +306,10 @@ export function parseRelicPoolDoc(raw: unknown): Result<RelicPoolDoc> {
     if (!isRecord(item)) {
       continue;
     }
-    const id = readString(item, "id").trim();
-    const width = readNumber(item, "width", 0);
-    const height = readNumber(item, "height", 0);
-    const score = readNumber(item, "score", -1);
+    const id = readStringOr(item, "id").trim();
+    const width = readNumberOr(item, "width", 0);
+    const height = readNumberOr(item, "height", 0);
+    const score = readNumberOr(item, "score", -1);
     if (
       id.length === 0 ||
       !Number.isInteger(width) ||

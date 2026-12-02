@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, checkInputItemRaw, EXIT_CODES } from "@pob4agents/core";
+import { AppError, checkInputItemRaw, EXIT_CODES, readStringOr } from "@pob4agents/core";
 import type { SnapshotWorker } from "@pob4agents/lua-bridge";
 import type { WhatIfOpResult } from "@pob4agents/schema";
 import {
@@ -11,13 +11,7 @@ import {
   slotEquippedId,
 } from "./what_if_helpers.js";
 import type { WhatIfMutationSpec } from "./what_if_spec.js";
-import {
-  readInteger,
-  readNumberArray,
-  readRecord,
-  readRecordArray,
-  readStringOr,
-} from "./worker_adapter.js";
+import { readInteger, readNumberArray, readRecord, readRecordArray } from "./worker_adapter.js";
 
 export interface InternalOpOutcome {
   readonly op: WhatIfOpResult;

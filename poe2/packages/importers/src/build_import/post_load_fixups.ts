@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { stripPobColorCodes } from "@pob4agents/core";
+import {
+  readOptionalBoolean,
+  readOptionalNumber,
+  readOptionalString,
+  stripPobColorCodes,
+} from "@pob4agents/core";
 import {
   findDisconnectedPassiveNodes,
   loadTreeGraphFromTree,
   type TreeGraphData,
 } from "@pob4agents/lua-bridge";
-import {
-  isRecord,
-  readOptionalBoolean,
-  readOptionalNumber,
-  readOptionalString,
-} from "../shared/guards.js";
+import { isRecord } from "../shared/guards.js";
 import { extractActiveSpecNodeIds } from "./classify.js";
 import {
   formatFoxIdolUnsimulatedWarning,

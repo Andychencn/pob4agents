@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { readOptionalBoolean, readOptionalNumber, readOptionalString } from "@pob4agents/core";
 import {
   DEFAULT_CHAOS_RATE_EX,
   DEFAULT_DIVINE_RATE_EX,
   resolveCxCanonicalKey,
 } from "../http/cx_valuation.js";
-import {
-  isRecord,
-  readOptionalBoolean,
-  readOptionalNumber,
-  readOptionalString,
-  roundTo,
-} from "../shared/guards.js";
+import { isRecord, roundTo } from "../shared/guards.js";
 
 const MARKUP_RE = /\[([^\]|]+)\|([^\]]+)\]|\[([^\]|]+)\]/g;
 const MOD_KINDS = [

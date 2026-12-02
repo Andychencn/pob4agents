@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES, err, ok, type Result } from "@pob4agents/core";
-import { isRecord, type Realm, readOptionalString, readString } from "../shared/guards.js";
+import {
+  AppError,
+  EXIT_CODES,
+  err,
+  ok,
+  type Result,
+  readOptionalString,
+  readStringOr,
+} from "@pob4agents/core";
+import { isRecord, type Realm } from "../shared/guards.js";
 import type { TabletStrategy } from "../tablet/types.js";
 
 export const MAX_REGEX_CHARS = 50;
@@ -95,10 +103,10 @@ export function parseWaystoneBricksDoc(raw: unknown): Result<WaystoneBricksDoc> 
     if (!isRecord(item)) {
       continue;
     }
-    const key = readString(item, "key").trim();
-    const intl = readString(item, "intl");
-    const tw = readString(item, "tw");
-    const cn = readString(item, "cn");
+    const key = readStringOr(item, "key").trim();
+    const intl = readStringOr(item, "intl");
+    const tw = readStringOr(item, "tw");
+    const cn = readStringOr(item, "cn");
     if (key.length === 0 || intl.length === 0 || tw.length === 0 || cn.length === 0) {
       return err(
         new AppError(
@@ -124,9 +132,9 @@ export function parseWaystoneBricksDoc(raw: unknown): Result<WaystoneBricksDoc> 
     if (!isRecord(item)) {
       continue;
     }
-    const intl = readString(item, "intl");
-    const tw = readString(item, "tw");
-    const cn = readString(item, "cn");
+    const intl = readStringOr(item, "intl");
+    const tw = readStringOr(item, "tw");
+    const cn = readStringOr(item, "cn");
     if (intl.length === 0 || tw.length === 0 || cn.length === 0) {
       return err(
         new AppError(

@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {
-  isRecord,
-  readOptionalBoolean,
-  readOptionalNumber,
-  readOptionalString,
-  readStringArray,
-} from "../shared/guards.js";
+import { readOptionalBoolean, readOptionalNumber, readOptionalString } from "@pob4agents/core";
+import { isRecord, readStringArray } from "../shared/guards.js";
 import type {
   CatalogEmotionEntry,
   CatalogGemEntry,

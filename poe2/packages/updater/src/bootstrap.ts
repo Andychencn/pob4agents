@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
+
 import fs from "node:fs";
 import path from "node:path";
-import { isValidEngineDir, readString, resolveGameDir } from "@pob4agents/lua-bridge";
+import { readOptionalString } from "@pob4agents/core";
+import { isValidEngineDir, resolveGameDir } from "@pob4agents/lua-bridge";
 import {
   BOOTSTRAP_PRECHECK_TIMEOUT_MS,
   POB2_MANIFEST_URL,
@@ -292,7 +294,7 @@ export async function checkAndApplyUpdates(
   if (options.offline) {
     return makeSnapshotRecord(STATE_UP_TO_DATE, activeDir, rtDir, env, {
       localPobVersion: localVers.localPobVersion,
-      remotePobVersion: readString(prev, "remotePobVersion") ?? localVers.localPobVersion,
+      remotePobVersion: readOptionalString(prev, "remotePobVersion") ?? localVers.localPobVersion,
       offline: true,
     });
   }
@@ -300,7 +302,7 @@ export async function checkAndApplyUpdates(
   const effMirror = resolveMirror(options.mirror, env);
   resolveReleaseSource(options.source, env);
   const fetcher = resolveHttpFetcher({ fetcher: options.fetcher, proxy: options.proxy, env });
-  const prevEtag = options.force ? null : (readString(prev, "pobManifestEtag") ?? null);
+  const prevEtag = options.force ? null : (readOptionalString(prev, "pobManifestEtag") ?? null);
   const headers: Record<string, string> = prevEtag ? { "If-None-Match": prevEtag } : {};
   const manifestUrl = rewriteGithubUrl(POB2_MANIFEST_URL, effMirror, env);
 

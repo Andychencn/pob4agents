@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { type BridgeTransport, GAME_ID } from "@pob4agents/core";
+import { type BridgeTransport, GAME_ID, readBooleanOr, readStringOr } from "@pob4agents/core";
 import type { ResOverrideScanResult } from "@pob4agents/importers/pure";
 import type { QuestRewardKeys } from "@pob4agents/lua-bridge";
 import type { DiagnoseFinding, ResistanceAudit } from "@pob4agents/schema";
@@ -36,13 +36,11 @@ import { attachVersionStamp, type VersionStampMeta } from "./version_stamp.js";
 import {
   type AnalyzerWorker,
   ensureAnalyzerWorker,
-  readBoolOr,
   readFiniteNumber,
   readInteger,
   readOptionalRecord,
   readRecord,
   readRecordArray,
-  readStringOr,
   resolveWorkerPobVersion,
 } from "./worker_adapter.js";
 
@@ -147,14 +145,14 @@ function appendCoreProbeFindings(
           armour: armourVal,
           mitigation1kPct: m1k,
           mitigation20kPct: m20k,
-          hasElementalArmour: readBoolOr(arm, "hasElementalArmour", false),
+          hasElementalArmour: readBooleanOr(arm, "hasElementalArmour", false),
         },
       });
     }
   }
 
   const defl = readRecord(probe, "deflection");
-  if (readBoolOr(defl, "isIllusionRisk", false)) {
+  if (readBooleanOr(defl, "isIllusionRisk", false)) {
     const ch = readFiniteNumber(defl, "chance", 0);
     const cap = readFiniteNumber(defl, "chanceCap", 95);
     const tehp = readFiniteNumber(defl, "totalEhp", 0);
@@ -193,7 +191,7 @@ function appendCoreProbeFindings(
   }
 
   const esCi = readRecord(probe, "esChaosCi");
-  if (readBoolOr(esCi, "ciStunFreezeLockRisk", false)) {
+  if (readBooleanOr(esCi, "ciStunFreezeLockRisk", false)) {
     findings.push({
       category: "ci_1life_stun_freeze_lock",
       severity: "critical",
@@ -201,7 +199,7 @@ function appendCoreProbeFindings(
         "Chaos Inoculation (1 Life) without ES-based Stun/Freeze threshold or immunity exposes the character to permanent stun/freeze locks.",
       details: esCi,
     });
-  } else if (readBoolOr(esCi, "chaosDoubleEsDamage", false)) {
+  } else if (readBooleanOr(esCi, "chaosDoubleEsDamage", false)) {
     findings.push({
       category: "chaos_2x_es_and_poison_bypass",
       severity: "warning",
@@ -211,7 +209,7 @@ function appendCoreProbeFindings(
   }
 
   const sp = readRecord(probe, "spirit");
-  if (readBoolOr(sp, "overloaded", false)) {
+  if (readBooleanOr(sp, "overloaded", false)) {
     findings.push({
       category: "spirit_overloaded",
       severity: "critical",
@@ -232,7 +230,7 @@ function appendCoreProbeFindings(
 
   const bonded = readRecord(probe, "bondedRunes");
   const affCnt = readInteger(bonded, "affectedItemCount", 0);
-  const canUseBonded = readBoolOr(bonded, "canUseBonded", false);
+  const canUseBonded = readBooleanOr(bonded, "canUseBonded", false);
   const bondedAsc = readStringOr(bonded, "ascendClassName") || "None";
   if (affCnt > 0 && !canUseBonded) {
     const slots = readRecordArray(bonded, "affectedItems")
@@ -269,7 +267,7 @@ function appendCoreProbeFindings(
   }
 
   const cb = readRecord(probe, "charmBloat");
-  if (readBoolOr(cb, "hasForUtopia", false) || readBoolOr(cb, "conditionUsingCharm", false)) {
+  if (readBooleanOr(cb, "hasForUtopia", false) || readBooleanOr(cb, "conditionUsingCharm", false)) {
     findings.push({
       category: "charm_for_utopia_bloat",
       severity: "warning",
@@ -562,7 +560,7 @@ export async function diagnoseBuild(
     try {
       const npRaw = await worker.call("node_power", { maxDepth: options.maxDepth ?? 4 }, 45_000);
       const topNodes = readRecordArray(npRaw, "report")
-        .filter((r) => !readBoolOr(r, "allocated", false))
+        .filter((r) => !readBooleanOr(r, "allocated", false))
         .slice(0, 10);
       nodePower = {
         stat: npRaw.stat,

@@ -79,30 +79,6 @@ export interface DroppedItemAlert {
   readonly message: string;
 }
 
-export function readString(
-  rec: Readonly<Record<string, unknown>>,
-  key: string,
-): string | undefined {
-  const val = rec[key];
-  return typeof val === "string" ? val : undefined;
-}
-
-export function readNumber(
-  rec: Readonly<Record<string, unknown>>,
-  key: string,
-): number | undefined {
-  const val = rec[key];
-  return typeof val === "number" && Number.isFinite(val) ? val : undefined;
-}
-
-export function readBoolean(
-  rec: Readonly<Record<string, unknown>>,
-  key: string,
-): boolean | undefined {
-  const val = rec[key];
-  return typeof val === "boolean" ? val : undefined;
-}
-
 export function resolveSchemaErrorCode(preferred: string, fallback: ErrorCode): ErrorCode {
   for (const code of ERROR_CODES) {
     const text: string = code;

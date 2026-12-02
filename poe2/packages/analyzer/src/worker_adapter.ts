@@ -278,24 +278,6 @@ export function readInteger(
   return parsed !== null && Number.isFinite(parsed) ? Math.trunc(parsed) : fallback;
 }
 
-export function readStringOr(
-  obj: Readonly<Record<string, unknown>>,
-  key: string,
-  fallback = "",
-): string {
-  const val = obj[key];
-  return typeof val === "string" ? val : fallback;
-}
-
-export function readBoolOr(
-  obj: Readonly<Record<string, unknown>>,
-  key: string,
-  fallback = false,
-): boolean {
-  const val = obj[key];
-  return typeof val === "boolean" ? val : fallback;
-}
-
 export function roundTo(value: number, decimals = 2): number {
   if (!Number.isFinite(value)) {
     return 0;

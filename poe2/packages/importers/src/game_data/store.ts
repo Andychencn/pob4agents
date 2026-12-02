@@ -2,10 +2,16 @@
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
-import { buildFactCardIndex, type FactCardIndex, foldHan, parseFactCards } from "@pob4agents/core";
+import {
+  buildFactCardIndex,
+  type FactCardIndex,
+  foldHan,
+  parseFactCards,
+  readOptionalString,
+} from "@pob4agents/core";
 import { locatePoe2Assets, type Poe2AssetLocations, resolveGameDir } from "@pob4agents/lua-bridge";
 import type { Trade2Realm } from "@pob4agents/schema";
-import { isRecord, normalizeLookupKey, readOptionalString } from "../shared/guards.js";
+import { isRecord, normalizeLookupKey } from "../shared/guards.js";
 import {
   parseGemsFromWegamePayload,
   parseModsViewSummary,

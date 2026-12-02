@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES, validateBuildXml } from "@pob4agents/core";
 import {
-  isRecord,
+  AppError,
+  EXIT_CODES,
   readOptionalBoolean,
   readOptionalNumber,
   readOptionalString,
-} from "../shared/guards.js";
+  validateBuildXml,
+} from "@pob4agents/core";
+import { isRecord } from "../shared/guards.js";
 import { renderWeGameItemText } from "./wegame_item_render.js";
 import {
   type ClassSpec,

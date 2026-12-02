@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES } from "@pob4agents/core";
-import { readNumber, readString } from "../guards.js";
+import { AppError, EXIT_CODES, readOptionalNumber, readOptionalString } from "@pob4agents/core";
+
 import { captureDigest, diffDigest, headlineFromDigest } from "./digest.js";
 import { DERIVED_CACHE_STAT_KEYS, stripPobEscapes } from "./helpers.js";
 import type {
@@ -52,7 +52,7 @@ export async function takeSnapshot(
   const derivedKeys = options.derivedStatKeys ?? DERIVED_CACHE_STAT_KEYS;
   const capturedLevel =
     options.baselineDigest !== undefined
-      ? (readNumber(options.baselineDigest.buildInfo, "level") ?? null)
+      ? (readOptionalNumber(options.baselineDigest.buildInfo, "level") ?? null)
       : null;
   const capturedDerivedStats = captureDerivedStats(options.baselineDigest?.stats, derivedKeys);
 
@@ -61,13 +61,13 @@ export async function takeSnapshot(
     const res = await worker.call("cow_snapshot", {
       isolateDerivedStats: [...derivedKeys],
     });
-    const snapId = readString(res, "snapId");
+    const snapId = readOptionalString(res, "snapId");
     if (snapId && snapId.length > 0) {
       let fallbackCode = options.code ?? (options.freshFallback ? null : worker.lastGoodCode);
       if (!fallbackCode) {
         try {
           const exported = await worker.call("export_code", {});
-          const codeStr = readString(exported, "code");
+          const codeStr = readOptionalString(exported, "code");
           fallbackCode = codeStr && codeStr.length > 0 ? codeStr : null;
         } catch {
           fallbackCode = null;
@@ -87,7 +87,7 @@ export async function takeSnapshot(
   let code = options.code ?? null;
   if (!code) {
     const exported = await worker.call("export_code", {});
-    const codeStr = readString(exported, "code");
+    const codeStr = readOptionalString(exported, "code");
     if (!codeStr) {
       throw new AppError(
         "POE2-BRIDGE-ERROR",
@@ -377,7 +377,7 @@ export class BuildTransaction {
     await this.release();
     this.committed = true;
     const exported = await this.worker.call("export_code", {});
-    const afterCode = readString(exported, "code") ?? "";
+    const afterCode = readOptionalString(exported, "code") ?? "";
     if (afterCode.length > 0) {
       this.worker.lastGoodCode = afterCode;
       this.worker.hasLoadedBuild = true;

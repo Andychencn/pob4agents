@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES } from "@pob4agents/core";
 import {
-  isRecord,
-  isUnknownArray,
+  AppError,
+  EXIT_CODES,
   readOptionalBoolean,
   readOptionalNumber,
   readOptionalString,
-} from "../shared/guards.js";
+} from "@pob4agents/core";
+import { isRecord, isUnknownArray } from "../shared/guards.js";
 import {
   cleanWeGameText,
   hasShamanBondedMarker,

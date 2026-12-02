@@ -6,7 +6,13 @@ import https from "node:https";
 import path from "node:path";
 import tls from "node:tls";
 import zlib from "node:zlib";
-import { AppError, EXIT_CODES, isTruthyEnv, redactSecrets } from "@pob4agents/core";
+import {
+  AppError,
+  EXIT_CODES,
+  isTruthyEnv,
+  readOptionalNumber,
+  redactSecrets,
+} from "@pob4agents/core";
 import {
   isLoopbackUrl,
   redactProxyUrl,
@@ -16,7 +22,7 @@ import {
   USER_AGENT,
   validateProxyUrl,
 } from "@pob4agents/updater";
-import { isRecord, readOptionalNumber } from "../shared/guards.js";
+import { isRecord } from "../shared/guards.js";
 
 export interface HttpRequestSpec {
   readonly method: "GET" | "POST";

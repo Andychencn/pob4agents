@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import fs from "node:fs";
 import path from "node:path";
-import { EXIT_CODES } from "@pob4agents/core";
+import { EXIT_CODES, readOptionalString } from "@pob4agents/core";
 import {
   ENGINE_SUBDIR,
   isValidEngineDir,
-  readString,
   resolveDataRoot,
   resolveGameDir,
 } from "@pob4agents/lua-bridge";
@@ -127,7 +126,7 @@ export function detectLocalVersions(
     );
     const tdata = readJsonRecord(transPath);
     if (tdata !== null) {
-      const dv = readString(tdata, "dataVersion");
+      const dv = readOptionalString(tdata, "dataVersion");
       if (dv && dv.trim().length > 0) {
         dataVer = dv.trim();
       }
@@ -135,21 +134,21 @@ export function detectLocalVersions(
 
     const mdata = readJsonRecord(path.join(eng, POBTOOLS_META_FILENAME));
     if (mdata !== null) {
-      pobtoolsVer = readString(mdata, "pobToolsVersion") ?? pobtoolsVer;
-      pobtoolsTag = readString(mdata, "pobToolsTag") ?? pobtoolsTag;
-      dataVer = dataVer ?? readString(mdata, "dataVersion") ?? null;
+      pobtoolsVer = readOptionalString(mdata, "pobToolsVersion") ?? pobtoolsVer;
+      pobtoolsTag = readOptionalString(mdata, "pobToolsTag") ?? pobtoolsTag;
+      dataVer = dataVer ?? readOptionalString(mdata, "dataVersion") ?? null;
     }
   }
 
   const prev = loadUpdateState(runtimeDir, options.env);
   if (
     Object.keys(prev).length > 0 &&
-    (!engineDir || readString(prev, "engineDir") === path.resolve(engineDir))
+    (!engineDir || readOptionalString(prev, "engineDir") === path.resolve(engineDir))
   ) {
-    pobVer = pobVer ?? readString(prev, "localPobVersion") ?? null;
-    pobtoolsVer = pobtoolsVer ?? readString(prev, "pobToolsVersion") ?? null;
-    pobtoolsTag = pobtoolsTag ?? readString(prev, "pobToolsTag") ?? null;
-    dataVer = dataVer ?? readString(prev, "dataVersion") ?? null;
+    pobVer = pobVer ?? readOptionalString(prev, "localPobVersion") ?? null;
+    pobtoolsVer = pobtoolsVer ?? readOptionalString(prev, "pobToolsVersion") ?? null;
+    pobtoolsTag = pobtoolsTag ?? readOptionalString(prev, "pobToolsTag") ?? null;
+    dataVer = dataVer ?? readOptionalString(prev, "dataVersion") ?? null;
   }
 
   return {
@@ -199,17 +198,17 @@ export function getUpdateWarning(state: Readonly<Record<string, unknown>> | null
   if (state === null) {
     return null;
   }
-  const st = (readString(state, "state") ?? "").trim();
+  const st = (readOptionalString(state, "state") ?? "").trim();
   if (st.length === 0 || OK_STATES.has(st)) {
     return null;
   }
-  const hint = readString(state, "userHint");
+  const hint = readOptionalString(state, "userHint");
   if (hint && hint.trim().length > 0) {
     return hint.trim();
   }
   return buildUserHint(st, {
-    localPobVersion: readString(state, "localPobVersion") ?? null,
-    networkError: readString(state, "networkError") ?? null,
+    localPobVersion: readOptionalString(state, "localPobVersion") ?? null,
+    networkError: readOptionalString(state, "networkError") ?? null,
     rolledBack: state.rolledBack === true,
   });
 }
@@ -221,8 +220,8 @@ export function formatStderrUpdateAlert(
   if (warning === null || state === null) {
     return null;
   }
-  const st = readString(state, "state") || "unknown";
-  const ver = readString(state, "localPobVersion") || "unknown";
+  const st = readOptionalString(state, "state") || "unknown";
+  const ver = readOptionalString(state, "localPobVersion") || "unknown";
   return `[pob2 | ${st} | PoB2 ${ver}] ${warning}`;
 }
 

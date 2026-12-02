@@ -36,39 +36,6 @@ export function parseRealm(raw: string): Result<Realm> {
   );
 }
 
-export function readOptionalString(obj: Record<string, unknown>, key: string): string | undefined {
-  const val = obj[key];
-  return typeof val === "string" ? val : undefined;
-}
-
-export function readString(obj: Record<string, unknown>, key: string, fallback = ""): string {
-  const val = obj[key];
-  return typeof val === "string" ? val : fallback;
-}
-
-export function readOptionalNumber(obj: Record<string, unknown>, key: string): number | undefined {
-  const val = obj[key];
-  return typeof val === "number" && Number.isFinite(val) ? val : undefined;
-}
-
-export function readNumber(obj: Record<string, unknown>, key: string, fallback = 0): number {
-  const val = obj[key];
-  return typeof val === "number" && Number.isFinite(val) ? val : fallback;
-}
-
-export function readOptionalBoolean(
-  obj: Record<string, unknown>,
-  key: string,
-): boolean | undefined {
-  const val = obj[key];
-  return typeof val === "boolean" ? val : undefined;
-}
-
-export function readBoolean(obj: Record<string, unknown>, key: string, fallback = false): boolean {
-  const val = obj[key];
-  return typeof val === "boolean" ? val : fallback;
-}
-
 export function readStringArray(obj: Record<string, unknown>, key: string): readonly string[] {
   const val = obj[key];
   if (!isUnknownArray(val)) {

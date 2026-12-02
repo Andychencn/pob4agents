@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { compareSemver, isRecord, parseSemverTuple } from "@pob4agents/core";
-import { readString } from "@pob4agents/lua-bridge";
+import { compareSemver, isRecord, parseSemverTuple, readOptionalString } from "@pob4agents/core";
+
 import {
   POB2_CHANNEL_JSON_URL,
   POB2_DOWNLOAD_BASE,
@@ -116,7 +116,7 @@ export async function latestReleaseTag(options: ReleaseFetchOptions = {}): Promi
     if (!isRecord(parsed)) {
       return null;
     }
-    const ver = (readString(parsed, "version") ?? "").trim();
+    const ver = (readOptionalString(parsed, "version") ?? "").trim();
     if (ver.length === 0 || parseSemverTuple(ver) === null) {
       return null;
     }

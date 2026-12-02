@@ -5,6 +5,7 @@ import {
   EXIT_CODES,
   GAME_ID,
   normalizePoe2EquipmentSlot,
+  readStringOr,
 } from "@pob4agents/core";
 import {
   BuildTransaction,
@@ -21,7 +22,6 @@ import {
   readInteger,
   readRecord,
   readRecordArray,
-  readStringOr,
   resolveWorkerPobVersion,
   roundTo,
 } from "./worker_adapter.js";

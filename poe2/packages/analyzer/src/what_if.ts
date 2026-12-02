@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { type BridgeTransport, GAME_ID, isRecord } from "@pob4agents/core";
+import { type BridgeTransport, GAME_ID, isRecord, readStringOr } from "@pob4agents/core";
 import {
   DERIVED_CACHE_STAT_KEYS,
   type DigestDiff,
@@ -14,7 +14,6 @@ import {
   type AnalyzerWorker,
   ensureAnalyzerWorker,
   makeNoOpError,
-  readStringOr,
   resolveWorkerPobVersion,
   roundTo,
 } from "./worker_adapter.js";

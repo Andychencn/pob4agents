@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import fs from "node:fs";
 import path from "node:path";
-import { AppError, EXIT_CODES } from "@pob4agents/core";
+import { AppError, EXIT_CODES, readOptionalBoolean, readOptionalString } from "@pob4agents/core";
 import { findUpDir } from "@pob4agents/lua-bridge";
 import type { Trade2Realm } from "@pob4agents/schema";
 import { resolveCacheDir } from "@pob4agents/updater";
 import { createNetHttpClient, isOfflineEnv, type NetHttpClient } from "../http/net_http.js";
-import { isRecord, readOptionalBoolean, readOptionalString } from "../shared/guards.js";
+import { isRecord } from "../shared/guards.js";
 import { TRADE2_REALM_HOSTS } from "../trade/securable.js";
 
 export const TRADE2_META_TTL_MS = 24 * 60 * 60 * 1000;

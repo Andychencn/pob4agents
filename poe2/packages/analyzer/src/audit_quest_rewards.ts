@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { readStringOr } from "@pob4agents/core";
 import { getGameDataStore } from "@pob4agents/importers";
 import { loadQuestKeysFromLua, type QuestRewardKeys } from "@pob4agents/lua-bridge";
-import { readRecord, readStringOr } from "./worker_adapter.js";
+import { readRecord } from "./worker_adapter.js";
 
 export type PermanentQuestCategory = "spirit" | "resistance" | "skill_points" | "life" | "choice";
 

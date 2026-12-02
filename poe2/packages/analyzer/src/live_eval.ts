@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { type BridgeTransport, GAME_ID, normalizePoe2EquipmentSlot } from "@pob4agents/core";
+import {
+  type BridgeTransport,
+  GAME_ID,
+  normalizePoe2EquipmentSlot,
+  readStringOr,
+} from "@pob4agents/core";
 import {
   applyAnointToAmuletRaw,
   applyRunesToItemRaw,
@@ -24,7 +29,6 @@ import {
   type AnalyzerWorker,
   ensureAnalyzerWorker,
   readNumberArray,
-  readStringOr,
   roundTo,
 } from "./worker_adapter.js";
 

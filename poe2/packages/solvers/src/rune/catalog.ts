@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES, err, ok, type Result } from "@pob4agents/core";
 import {
-  isRecord,
-  normLookupKey,
-  readBoolean,
-  readNumber,
+  AppError,
+  EXIT_CODES,
+  err,
+  ok,
+  type Result,
+  readBooleanOr,
+  readNumberOr,
   readOptionalString,
-  readString,
-  readStringArray,
-} from "../shared/guards.js";
+  readStringOr,
+} from "@pob4agents/core";
+import { isRecord, normLookupKey, readStringArray } from "../shared/guards.js";
 
 export interface RuneSlotEffect {
   readonly slotKey: string;
@@ -167,7 +169,7 @@ export function parseRuneInstillCatalog(raw: unknown): Result<RuneInstillCatalog
       if (!isRecord(r)) {
         continue;
       }
-      const name = readString(r, "name").trim();
+      const name = readStringOr(r, "name").trim();
       if (name.length === 0) {
         continue;
       }
@@ -179,9 +181,9 @@ export function parseRuneInstillCatalog(raw: unknown): Result<RuneInstillCatalog
           }
           slotsObj[skey] = {
             slotKey: skey,
-            kind: readString(sval, "kind", "Rune"),
-            reqLevel: Math.floor(readNumber(sval, "req_level", 0)),
-            isSocketBound: readBoolean(sval, "is_socket_bound", false),
+            kind: readStringOr(sval, "kind", "Rune"),
+            reqLevel: Math.floor(readNumberOr(sval, "req_level", 0)),
+            isSocketBound: readBooleanOr(sval, "is_socket_bound", false),
             stats: readStringArray(sval, "stats"),
             bonded: readStringArray(sval, "bonded"),
           };
@@ -189,11 +191,11 @@ export function parseRuneInstillCatalog(raw: unknown): Result<RuneInstillCatalog
       }
       const entry: RuneEntry = {
         name,
-        zhCn: readString(r, "zh_cn"),
-        zhTw: readString(r, "zh_tw"),
-        kind: readString(r, "kind", "Rune"),
-        isSocketBound: readBoolean(r, "is_socket_bound", false),
-        reqLevel: Math.floor(readNumber(r, "req_level", 0)),
+        zhCn: readStringOr(r, "zh_cn"),
+        zhTw: readStringOr(r, "zh_tw"),
+        kind: readStringOr(r, "kind", "Rune"),
+        isSocketBound: readBooleanOr(r, "is_socket_bound", false),
+        reqLevel: Math.floor(readNumberOr(r, "req_level", 0)),
         slots: slotsObj,
       };
       runes.push(entry);
@@ -215,18 +217,18 @@ export function parseRuneInstillCatalog(raw: unknown): Result<RuneInstillCatalog
       if (!isRecord(e)) {
         continue;
       }
-      const shortName = readString(e, "short").trim();
+      const shortName = readStringOr(e, "short").trim();
       if (shortName.length === 0) {
         continue;
       }
       const em: EmotionEntry = {
         short: shortName,
-        legacyName: readString(e, "legacy_name"),
-        liveName: readString(e, "live_name"),
-        metadataId: readString(e, "metadata_id"),
-        tierLevel: Math.floor(readNumber(e, "tier_level", 1)),
-        zhCn: readString(e, "zh_cn"),
-        zhTw: readString(e, "zh_tw"),
+        legacyName: readStringOr(e, "legacy_name"),
+        liveName: readStringOr(e, "live_name"),
+        metadataId: readStringOr(e, "metadata_id"),
+        tierLevel: Math.floor(readNumberOr(e, "tier_level", 1)),
+        zhCn: readStringOr(e, "zh_cn"),
+        zhTw: readStringOr(e, "zh_tw"),
       };
       emotions.push(em);
       for (const alias of [em.short, em.legacyName, em.liveName, em.zhCn, em.zhTw]) {
@@ -257,9 +259,9 @@ export function parseRuneInstillCatalog(raw: unknown): Result<RuneInstillCatalog
         continue;
       }
       const item: InstillRecipe = {
-        nodeId: Math.floor(readNumber(ins, "node_id", 0)),
-        name: readString(ins, "name"),
-        zhCn: readString(ins, "zh_cn"),
+        nodeId: Math.floor(readNumberOr(ins, "node_id", 0)),
+        name: readStringOr(ins, "name"),
+        zhCn: readStringOr(ins, "zh_cn"),
         recipe: [r0, r1, r2],
         stats: readStringArray(ins, "stats"),
       };
@@ -290,16 +292,16 @@ export function parseRuneInstillCatalog(raw: unknown): Result<RuneInstillCatalog
       if (!isRecord(sp)) {
         continue;
       }
-      const name = readString(sp, "name").trim();
+      const name = readStringOr(sp, "name").trim();
       if (name.length === 0) {
         continue;
       }
       const downgradeRaw = readOptionalString(sp, "downgrade_to");
       const sEnt: SpiritSupportEntry = {
         name,
-        skillId: readString(sp, "skill_id"),
-        spiritCost: Math.floor(readNumber(sp, "spirit_cost", 0)),
-        zhCn: readString(sp, "zh_cn"),
+        skillId: readStringOr(sp, "skill_id"),
+        spiritCost: Math.floor(readNumberOr(sp, "spirit_cost", 0)),
+        zhCn: readStringOr(sp, "zh_cn"),
         downgradeTo: downgradeRaw !== undefined && downgradeRaw.length > 0 ? downgradeRaw : null,
       };
       spiritSupports.push(sEnt);
@@ -312,7 +314,7 @@ export function parseRuneInstillCatalog(raw: unknown): Result<RuneInstillCatalog
   }
 
   return ok({
-    version: readString(raw, "version", "0.5.5"),
+    version: readStringOr(raw, "version", "0.5.5"),
     runes,
     runesByKey,
     socketBoundNames: boundNames,

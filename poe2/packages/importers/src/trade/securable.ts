@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES } from "@pob4agents/core";
+import { AppError, EXIT_CODES, readOptionalNumber } from "@pob4agents/core";
 import {
   TRADE2_LOCKED_STATUS,
   type Trade2Currency,
@@ -9,7 +9,7 @@ import {
   type Trade2StatFilter,
   type Trade2StatGroup,
 } from "@pob4agents/schema";
-import { deepCloneJson, isRecord, readOptionalNumber } from "../shared/guards.js";
+import { deepCloneJson, isRecord } from "../shared/guards.js";
 import { gzipDecodeBase64Url, gzipEncodeBase64UrlNoPad } from "../shared/gzip_pure.js";
 
 export const TRADE2_GAME_REALM = "poe2" as const;

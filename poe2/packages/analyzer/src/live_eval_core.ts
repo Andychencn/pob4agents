@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { isRecord, stripPobColorCodes } from "@pob4agents/core";
+import { isRecord, readStringOr, stripPobColorCodes } from "@pob4agents/core";
 import {
   BuildTransaction,
   captureDigest,
@@ -12,7 +12,6 @@ import {
   readInteger,
   readRecord,
   readRecordArray,
-  readStringOr,
   roundTo,
 } from "./worker_adapter.js";
 

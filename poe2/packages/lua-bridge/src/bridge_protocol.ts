@@ -3,9 +3,9 @@ import { spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import type { Readable, Writable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
-import { AppError, EXIT_CODES, isRecord } from "@pob4agents/core";
+import { AppError, EXIT_CODES, isRecord, readOptionalString } from "@pob4agents/core";
 import type { EngineLaunchSpec } from "./engine_command.js";
-import { readString, validatePoe2XmlRoot, validateRpcMethod } from "./guards.js";
+import { validatePoe2XmlRoot, validateRpcMethod } from "./guards.js";
 
 export const DEFAULT_STARTUP_TIMEOUT_MS = 30_000;
 export const DEFAULT_REQUEST_TIMEOUT_MS = 20_000;
@@ -75,7 +75,7 @@ export function defaultSpawnChild(spec: EngineLaunchSpec): BridgeChildProcess {
 
 export function formatRpcErrorMessage(errorField: unknown): string {
   if (isRecord(errorField)) {
-    const msg = readString(errorField, "message");
+    const msg = readOptionalString(errorField, "message");
     if (msg) {
       return msg;
     }
@@ -205,13 +205,13 @@ export function validateBatchCalls(calls: readonly BatchCallItem[]): boolean {
     validateRpcMethod(item.method);
     const params = item.params ?? {};
     if (item.method === "import_code") {
-      const code = readString(params, "code");
+      const code = readOptionalString(params, "code");
       if (code) {
         validatePoe2XmlRoot(code);
       }
       isReplacing = true;
     } else if (item.method === "load_xml") {
-      const xml = readString(params, "xml");
+      const xml = readOptionalString(params, "xml");
       if (xml) {
         validatePoe2XmlRoot(xml);
       }

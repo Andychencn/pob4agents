@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { readStringOr } from "@pob4agents/core";
 import { BuildTransaction, captureDigest, withCowSnapshot } from "@pob4agents/lua-bridge";
 import {
   type AnalyzerWorker,
@@ -7,7 +8,6 @@ import {
   readInteger,
   readRecord,
   readRecordArray,
-  readStringOr,
   roundTo,
 } from "./worker_adapter.js";
 

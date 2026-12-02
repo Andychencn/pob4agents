@@ -2,39 +2,6 @@
 import { isUnknownArray } from "@pob4agents/core";
 
 export { isRecord, isUnknownArray } from "@pob4agents/core";
-export function readOptionalString(
-  obj: Readonly<Record<string, unknown>>,
-  key: string,
-): string | undefined {
-  const value = obj[key];
-  return typeof value === "string" ? value : undefined;
-}
-
-export function readString(
-  obj: Readonly<Record<string, unknown>>,
-  key: string,
-  fallback = "",
-): string {
-  const value = obj[key];
-  return typeof value === "string" ? value : fallback;
-}
-
-export function readOptionalNumber(
-  obj: Readonly<Record<string, unknown>>,
-  key: string,
-): number | undefined {
-  const value = obj[key];
-  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
-}
-
-export function readOptionalBoolean(
-  obj: Readonly<Record<string, unknown>>,
-  key: string,
-): boolean | undefined {
-  const value = obj[key];
-  return typeof value === "boolean" ? value : undefined;
-}
-
 export function readStringArray(
   obj: Readonly<Record<string, unknown>>,
   key: string,

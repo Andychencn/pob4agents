@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { readOptionalString } from "@pob4agents/core";
 import type {
   Trade2AuthTier,
   Trade2Currency,
@@ -8,7 +9,7 @@ import type {
   Trade2Realm,
 } from "@pob4agents/schema";
 import type { CxPriceBook } from "../http/cx_valuation.js";
-import { readOptionalString } from "../shared/guards.js";
+
 import {
   type CompactListingRow,
   computeRobustPriceBand,

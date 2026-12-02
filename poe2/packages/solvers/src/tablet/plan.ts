@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES, err, ok, type Result } from "@pob4agents/core";
+import {
+  AppError,
+  EXIT_CODES,
+  err,
+  ok,
+  type Result,
+  readOptionalBoolean,
+  readOptionalNumber,
+  readOptionalString,
+} from "@pob4agents/core";
 import {
   encodeTrade2SearchUrl,
   isRecord,
   makeSecurableStatus,
   type Realm,
-  readOptionalBoolean,
-  readOptionalNumber,
-  readOptionalString,
 } from "../shared/guards.js";
 import { candidateMapStats, resolveSemanticIntent } from "./meta_resolver.js";
 import {

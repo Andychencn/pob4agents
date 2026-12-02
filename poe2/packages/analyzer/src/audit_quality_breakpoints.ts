@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { readStringOr } from "@pob4agents/core";
 import { type GemQualityRuleRecord, getGameDataStore } from "@pob4agents/importers";
-import { readFiniteNumber, readInteger, readRecordArray, readStringOr } from "./worker_adapter.js";
+import { readFiniteNumber, readInteger, readRecordArray } from "./worker_adapter.js";
 
 // ============================================================================
 // #19 Dynamic ~159 Integer Quality (20% / 23% / 30% Q) Breakpoint Jump Detector

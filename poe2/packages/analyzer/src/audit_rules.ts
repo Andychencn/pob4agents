@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { isRecord } from "@pob4agents/core";
+import { isRecord, readBooleanOr, readStringOr } from "@pob4agents/core";
 
 import {
   RESISTANCE_POLICY,
@@ -8,14 +8,7 @@ import {
   type ResistanceElementName,
   type ResistanceIssue,
 } from "@pob4agents/schema";
-import {
-  readBoolOr,
-  readFiniteNumber,
-  readInteger,
-  readRecord,
-  readRecordArray,
-  readStringOr,
-} from "./worker_adapter.js";
+import { readFiniteNumber, readInteger, readRecord, readRecordArray } from "./worker_adapter.js";
 
 export const DEFAULT_OVERCAP_TARGET = 15;
 export const IDEAL_OVERCAP_UPPER = 30;
@@ -201,7 +194,7 @@ function recordsEqualShallow(
 export function classifyWeaponSetSwapFinding(
   wsSwap: Readonly<Record<string, unknown>>,
 ): WeaponSetSwapFinding | null {
-  if (!readBoolOr(wsSwap, "checked", false)) {
+  if (!readBooleanOr(wsSwap, "checked", false)) {
     return null;
   }
   const ws1 = readRecord(wsSwap, "ws1");
@@ -219,12 +212,12 @@ export function classifyWeaponSetSwapFinding(
     ws2Populated = readFiniteNumber(ws2, "dps", 0) > 0;
   }
 
-  const othPopulated = activeWs === 2 ? readBoolOr(wsSwap, "ws1Populated", true) : ws2Populated;
+  const othPopulated = activeWs === 2 ? readBooleanOr(wsSwap, "ws1Populated", true) : ws2Populated;
   const curDef = readRecord(cur, "attrDeficits");
   const othDef = readRecord(oth, "attrDeficits");
   const identicalDeficits = recordsEqualShallow(curDef, othDef);
 
-  let introducesAttr = readBoolOr(wsSwap, "introducesNewAttrDeficit", false);
+  let introducesAttr = readBooleanOr(wsSwap, "introducesNewAttrDeficit", false);
   if (wsSwap.introducesNewAttrDeficit === undefined && othPopulated) {
     for (const [attr, oVal] of Object.entries(othDef)) {
       const oRec = isRecord(oVal) ? oVal : {};
@@ -243,13 +236,13 @@ export function classifyWeaponSetSwapFinding(
 
   const curSp = readFiniteNumber(cur, "spiritUnreserved", 0);
   const othSp = readFiniteNumber(oth, "spiritUnreserved", 0);
-  let introducesSpirit = readBoolOr(wsSwap, "introducesSpiritDeficit", false);
+  let introducesSpirit = readBooleanOr(wsSwap, "introducesSpiritDeficit", false);
   if (wsSwap.introducesSpiritDeficit === undefined && othPopulated) {
     introducesSpirit = (curSp >= 0 && othSp < 0) || (curSp < 0 && othSp < curSp);
   }
-  const disablesAura = readBoolOr(wsSwap, "disablesAuraOnSwap", false) && othPopulated;
-  const hasSwapAttr = readBoolOr(wsSwap, "hasSwapAttrRedText", false);
-  const hasSwapSpirit = readBoolOr(wsSwap, "hasSwapSpiritDrop", false);
+  const disablesAura = readBooleanOr(wsSwap, "disablesAuraOnSwap", false) && othPopulated;
+  const hasSwapAttr = readBooleanOr(wsSwap, "hasSwapAttrRedText", false);
+  const hasSwapSpirit = readBooleanOr(wsSwap, "hasSwapSpiritDrop", false);
 
   if (!ws2Populated) {
     if (hasSwapAttr || hasSwapSpirit) {

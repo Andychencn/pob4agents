@@ -11,6 +11,9 @@ import {
   isRecord,
   ok,
   type Result,
+  readOptionalBoolean,
+  readOptionalNumber,
+  readOptionalString,
 } from "@pob4agents/core";
 import {
   type BatchCallItem,
@@ -30,7 +33,7 @@ import {
   wireChildStreamDecoders,
 } from "./bridge_protocol.js";
 import { buildEngineLaunchSpec, type EngineLaunchSpec } from "./engine_command.js";
-import { readBoolean, readNumber, readString, sanitizeBridgeError } from "./guards.js";
+import { sanitizeBridgeError } from "./guards.js";
 
 export type {
   BatchCallItem,
@@ -265,11 +268,11 @@ export class BridgeClient implements BridgeTransport {
           if (isRecord(ver.caps)) {
             this.caps = { ...ver.caps };
           }
-          const pobVer = readString(ver, "pobVersion");
+          const pobVer = readOptionalString(ver, "pobVersion");
           if (pobVer) {
             this.pobVersion = pobVer;
           }
-          const trans = readBoolean(ver, "translate");
+          const trans = readOptionalBoolean(ver, "translate");
           if (trans !== undefined) {
             this.translateEnabled = trans;
           }
@@ -334,12 +337,12 @@ export class BridgeClient implements BridgeTransport {
     if (!isRecord(parsed)) {
       return;
     }
-    const eventName = readString(parsed, "event");
+    const eventName = readOptionalString(parsed, "event");
     if (eventName !== undefined) {
       this.handleEvent(eventName, isRecord(parsed.data) ? parsed.data : {});
       return;
     }
-    const msgId = readNumber(parsed, "id");
+    const msgId = readOptionalNumber(parsed, "id");
     if (msgId === undefined) {
       return;
     }
@@ -390,11 +393,11 @@ export class BridgeClient implements BridgeTransport {
       this.gateSeen = true;
     } else if (eventName === "hello") {
       this.helloInfo = { ...data };
-      const pobVer = readString(data, "pobVersion");
+      const pobVer = readOptionalString(data, "pobVersion");
       if (pobVer) {
         this.pobVersion = pobVer;
       }
-      const bridgeVer = readString(data, "bridge");
+      const bridgeVer = readOptionalString(data, "bridge");
       if (bridgeVer) {
         this.bridgeVersion = bridgeVer;
       }
@@ -407,16 +410,16 @@ export class BridgeClient implements BridgeTransport {
 
   private syncStateAfterResult(method: string, result: Record<string, unknown>): void {
     if (method === "set_locale") {
-      const lang = readString(result, "lang");
+      const lang = readOptionalString(result, "lang");
       if (lang) {
         this.locale = lang;
       }
-      const tr = readBoolean(result, "translate");
+      const tr = readOptionalBoolean(result, "translate");
       if (tr !== undefined) {
         this.translateEnabled = tr;
       }
     } else if (method === "set_translate") {
-      const en = readBoolean(result, "enabled") ?? readBoolean(result, "translate");
+      const en = readOptionalBoolean(result, "enabled") ?? readOptionalBoolean(result, "translate");
       if (en !== undefined) {
         this.translateEnabled = en;
       }
