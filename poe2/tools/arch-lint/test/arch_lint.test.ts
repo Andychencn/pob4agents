@@ -205,6 +205,97 @@ describe("arch-lint all 8 rules", () => {
     );
   });
 
+  it("Rule 4 (type-safety): finds suppression comments after regex and template literals", () => {
+    const directive = ["//", " @", "ts-ignore"].join("");
+    const source = [
+      "export const re = /a\\/b{2}/g;",
+      ["export const t = `x$", "{re.source}y`;"].join(""),
+      "export const d = 4 / 2 / 1;",
+      directive,
+      "export const z: number = 1;",
+      "",
+    ].join("\n");
+
+    withTempWorkspace(
+      {
+        "packages/core/package.json": makeManifest("@pob4agents/core"),
+        "packages/core/src/late.ts": source,
+      },
+      (rootDir) => {
+        const report = runArchLint(rootDir);
+        const hits = report.violations.filter((v) => v.rule === "type-safety");
+        assert.deepEqual(
+          hits.map((v) => v.line),
+          [4],
+          JSON.stringify(hits, null, 2),
+        );
+      },
+    );
+  });
+
+  it("Rule 2 (isomorphic): reads only references, not names a declaration binds", () => {
+    withTempWorkspace(
+      {
+        "packages/core/package.json": makeManifest("@pob4agents/core"),
+        "packages/core/src/names.ts": [
+          "export const f = function process(): number { return 1; };",
+          "export const g = ({ a = process }: { a?: unknown }) => a;",
+          "",
+        ].join("\n"),
+      },
+      (rootDir) => {
+        const report = runArchLint(rootDir);
+        const hits = report.violations.filter((v) => v.rule === "isomorphic");
+        assert.deepEqual(
+          hits.map((v) => v.line),
+          [2],
+          JSON.stringify(hits, null, 2),
+        );
+      },
+    );
+  });
+
+  it("Rule 2 (isomorphic): flags assignment targets but not declarations, private names or decorators", () => {
+    withTempWorkspace(
+      {
+        "packages/core/package.json": makeManifest("@pob4agents/core"),
+        "packages/core/src/targets.ts": [
+          "declare const o: { process: number };",
+          "({ process } = o);",
+          "[process] = [1];",
+          "export const { process: p } = o;",
+          "export class C { #process = 1; get b(): number { return this.#process; } }",
+          "export const d = (target: unknown) => target;",
+          "@d export class E { accessor x = 1; }",
+          "export const { a = process } = o;",
+          "[...process] = [];",
+          "for (process of [1]) {}",
+          "export type M = { [process in 'a']: 1 };",
+          "export type T = [process: number];",
+          "namespace A.B { export const c = 1; }",
+          "export { A };",
+          "",
+        ].join("\n"),
+        "packages/core/src/nocheck.ts": `// @ts-${"nocheck"}\nexport const n = 1;\n`,
+      },
+      (rootDir) => {
+        const report = runArchLint(rootDir);
+        const iso = report.violations.filter((v) => v.rule === "isomorphic");
+        assert.deepEqual(
+          iso.map((v) => v.line),
+          [2, 3, 8, 9, 10],
+          JSON.stringify(iso, null, 2),
+        );
+        const typeSafety = report.violations.filter((v) => v.rule === "type-safety");
+        assert.deepEqual(
+          typeSafety.map((v) => `${v.file}:${v.line}`),
+          ["packages/core/src/nocheck.ts:1"],
+          JSON.stringify(typeSafety, null, 2),
+        );
+      },
+    );
+  });
+
   it("Rule 5 (code-budget): rejects oversized source files and functions >200 lines", () => {
     const longFnBody = Array.from({ length: 205 }, (_, i) => `  const v${i} = ${i};`).join("\n");
     const longFnFile = `export function hugeFn(): number {\n${longFnBody}\n  return 0;\n}\n`;

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { builtinModules } from "node:module";
 import path from "node:path";
-import ts from "typescript";
+import { type ParserPlugin, parse } from "@babel/parser";
+import type { Comment, Node } from "@babel/types";
+import { isNonReferenceIdentifier, type Visit, walk } from "./ast_walk.js";
 import {
   extractInternalPackageName,
   isClipboardPackageSpecifier,
@@ -68,15 +70,40 @@ const FORBIDDEN_GLOBAL_THIS_PROPS: ReadonlySet<string> = new Set([
   "navigator",
 ]);
 
-const FORBIDDEN_TS_DIRECTIVE_RE = /@ts-(?:ignore|expect-error)\b/;
+const FORBIDDEN_TS_DIRECTIVE_RE = /@ts-(?:ignore|expect-error|nocheck)\b/;
 
 interface ExtractedImport {
   readonly specifier: string;
   readonly line: number;
 }
 
-function getLineNumber(sf: ts.SourceFile, pos: number): number {
-  return sf.getLineAndCharacterOfPosition(pos).line + 1;
+function startLine(node: Node | Comment): number {
+  return node.loc?.start.line ?? 1;
+}
+
+function sourceText(text: string, node: Node): string {
+  return text.slice(node.start ?? 0, node.end ?? 0);
+}
+
+// `namespace A.B {}` then `export { A }`: Babel does not register `A`.
+const SCOPE_ONLY_ERROR_CODES: ReadonlySet<string> = new Set(["ModuleExportUndefined"]);
+
+// Syntax TypeScript accepts beyond the `typescript` plugin itself.
+const SHARED_PARSER_PLUGINS: readonly ParserPlugin[] = [
+  "decorators",
+  "decoratorAutoAccessors",
+  "deferredImportEvaluation",
+  "sourcePhaseImports",
+];
+
+function parserPlugins(relPosixPath: string): ParserPlugin[] {
+  if (/\.tsx$/i.test(relPosixPath)) {
+    return ["typescript", "jsx", ...SHARED_PARSER_PLUGINS];
+  }
+  if (isTypeScriptFile(relPosixPath)) {
+    return ["typescript", ...SHARED_PARSER_PLUGINS];
+  }
+  return ["jsx", ...SHARED_PARSER_PLUGINS];
 }
 
 function isTypeScriptFile(relPosixPath: string): boolean {
@@ -95,164 +122,110 @@ function countLines(content: string): number {
   return normalized.length === 0 ? 1 : normalized.split(/\r?\n/).length;
 }
 
-function isConstAssertion(node: ts.AsExpression): boolean {
+function isConstAssertion(typeAnnotation: Node): boolean {
   return (
-    ts.isTypeReferenceNode(node.type) &&
-    ts.isIdentifier(node.type.typeName) &&
-    node.type.typeName.text === "const"
+    typeAnnotation.type === "TSTypeReference" &&
+    typeAnnotation.typeName.type === "Identifier" &&
+    typeAnnotation.typeName.name === "const"
   );
 }
 
-function isSuiteWrapperCallback(node: ts.Node): boolean {
-  const parent = node.parent;
-  if (!ts.isCallExpression(parent)) {
+function isSuiteWrapperCallback({ parent, key }: Visit): boolean {
+  if (parent?.type !== "CallExpression" || key !== "arguments") {
     return false;
   }
-  const expr = parent.expression;
-  if (ts.isIdentifier(expr)) {
-    return expr.text === "describe" || expr.text === "suite";
+  const callee = parent.callee;
+  if (callee.type === "Identifier") {
+    return callee.name === "describe" || callee.name === "suite";
   }
-  if (ts.isPropertyAccessExpression(expr) && ts.isIdentifier(expr.expression)) {
-    return expr.expression.text === "describe" || expr.expression.text === "suite";
+  if (callee.type === "MemberExpression" && callee.object.type === "Identifier") {
+    return callee.object.name === "describe" || callee.object.name === "suite";
   }
   return false;
 }
 
-function describeFunctionNode(node: ts.FunctionLikeDeclaration): string {
+function describeFunctionNode({ node, parent }: Visit, text: string): string {
+  if (node.type === "FunctionDeclaration" && node.id) {
+    return node.id.name;
+  }
   if (
-    (ts.isFunctionDeclaration(node) ||
-      ts.isMethodDeclaration(node) ||
-      ts.isGetAccessorDeclaration(node) ||
-      ts.isSetAccessorDeclaration(node)) &&
-    node.name !== undefined
+    node.type === "ObjectMethod" ||
+    node.type === "ClassMethod" ||
+    node.type === "ClassPrivateMethod"
   ) {
-    return node.name.getText();
+    if (node.kind === "constructor") {
+      return "constructor";
+    }
+    return node.key.type === "Identifier" ? node.key.name : sourceText(text, node.key);
   }
-  if (ts.isConstructorDeclaration(node)) {
-    return "constructor";
+  if (parent?.type === "VariableDeclarator" && parent.id.type === "Identifier") {
+    return parent.id.name;
   }
-  const parent = node.parent;
-  if (ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name)) {
-    return parent.name.text;
-  }
-  if (ts.isPropertyAssignment(parent) && ts.isIdentifier(parent.name)) {
-    return parent.name.text;
+  if (parent?.type === "ObjectProperty" && parent.key.type === "Identifier") {
+    return parent.key.name;
   }
   return "<anonymous>";
 }
 
-function isNonReferenceIdentifier(node: ts.Identifier): boolean {
-  const parent = node.parent;
-  if (ts.isPropertyAccessExpression(parent) && parent.name === node) {
-    return true;
-  }
-  if (ts.isPropertyAssignment(parent) && parent.name === node) {
-    return true;
-  }
-  if (
-    (ts.isPropertySignature(parent) ||
-      ts.isMethodSignature(parent) ||
-      ts.isMethodDeclaration(parent) ||
-      ts.isGetAccessorDeclaration(parent) ||
-      ts.isSetAccessorDeclaration(parent) ||
-      ts.isPropertyDeclaration(parent) ||
-      ts.isEnumMember(parent) ||
-      ts.isParameter(parent) ||
-      ts.isVariableDeclaration(parent) ||
-      ts.isFunctionDeclaration(parent) ||
-      ts.isClassDeclaration(parent) ||
-      ts.isInterfaceDeclaration(parent) ||
-      ts.isTypeAliasDeclaration(parent) ||
-      ts.isTypeParameterDeclaration(parent) ||
-      ts.isBindingElement(parent)) &&
-    parent.name === node
-  ) {
-    return true;
-  }
-  if (ts.isLabeledStatement(parent) && parent.label === node) {
-    return true;
-  }
-  if (
-    ts.isImportSpecifier(parent) ||
-    ts.isImportClause(parent) ||
-    ts.isNamespaceImport(parent) ||
-    ts.isExportSpecifier(parent)
-  ) {
-    return true;
-  }
-  return false;
+function stringArgument(node: Node | undefined): Node | null {
+  return node !== undefined && node.type === "StringLiteral" ? node : null;
 }
 
-function collectImports(sf: ts.SourceFile): ExtractedImport[] {
+function collectImports(program: Node): ExtractedImport[] {
   const imports: ExtractedImport[] = [];
-
-  function visit(node: ts.Node): void {
+  const add = (literal: Node | null | undefined): void => {
+    if (literal?.type === "StringLiteral") {
+      imports.push({ specifier: literal.value, line: startLine(literal) });
+    }
+  };
+  walk(program, ({ node }) => {
     if (
-      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
-      node.moduleSpecifier !== undefined &&
-      ts.isStringLiteral(node.moduleSpecifier)
+      node.type === "ImportDeclaration" ||
+      node.type === "ExportNamedDeclaration" ||
+      node.type === "ExportAllDeclaration" ||
+      node.type === "ImportExpression"
     ) {
-      imports.push({
-        specifier: node.moduleSpecifier.text,
-        line: getLineNumber(sf, node.moduleSpecifier.getStart(sf)),
-      });
-    } else if (ts.isCallExpression(node)) {
-      const firstArg = node.arguments[0];
-      if (firstArg !== undefined && ts.isStringLiteral(firstArg)) {
-        const isDynamicImport = node.expression.kind === ts.SyntaxKind.ImportKeyword;
-        const isRequireCall =
-          ts.isIdentifier(node.expression) && node.expression.text === "require";
-        if (isDynamicImport || isRequireCall) {
-          imports.push({
-            specifier: firstArg.text,
-            line: getLineNumber(sf, firstArg.getStart(sf)),
-          });
-        }
+      add(node.source);
+    } else if (node.type === "CallExpression") {
+      const first = stringArgument(node.arguments[0]);
+      const isRequire = node.callee.type === "Identifier" && node.callee.name === "require";
+      if (first !== null && (isRequire || node.callee.type === "Import")) {
+        add(first);
       }
     }
-    ts.forEachChild(node, visit);
-  }
-
-  visit(sf);
+  });
   return imports;
 }
 
 function checkForbiddenComments(
-  sf: ts.SourceFile,
-  text: string,
+  comments: readonly Comment[],
   relPosixPath: string,
 ): ArchViolation[] {
   const violations: ArchViolation[] = [];
-  const scanner = ts.createScanner(
-    ts.ScriptTarget.Latest,
-    false,
-    ts.LanguageVariant.Standard,
-    text,
-  );
-
-  let token = scanner.scan();
-  while (token !== ts.SyntaxKind.EndOfFileToken) {
-    if (
-      token === ts.SyntaxKind.SingleLineCommentTrivia ||
-      token === ts.SyntaxKind.MultiLineCommentTrivia
-    ) {
-      const comment = scanner.getTokenText();
-      const match = FORBIDDEN_TS_DIRECTIVE_RE.exec(comment);
-      if (match !== null) {
-        const pos = scanner.getTokenPos() + match.index;
-        violations.push({
-          rule: "type-safety",
-          file: relPosixPath,
-          line: getLineNumber(sf, pos),
-          message: `Forbidden TypeScript suppression comment '${match[0]}'.`,
-          fix: "Fix the underlying type error instead of suppressing the compiler.",
-        });
-      }
+  for (const comment of comments) {
+    const match = FORBIDDEN_TS_DIRECTIVE_RE.exec(comment.value);
+    if (match !== null) {
+      const linesBefore = comment.value.slice(0, match.index).split("\n").length - 1;
+      violations.push({
+        rule: "type-safety",
+        file: relPosixPath,
+        line: startLine(comment) + linesBefore,
+        message: `Forbidden TypeScript suppression comment '${match[0]}'.`,
+        fix: "Fix the underlying type error instead of suppressing the compiler.",
+      });
     }
-    token = scanner.scan();
   }
   return violations;
 }
+
+const FUNCTION_NODE_TYPES: ReadonlySet<string> = new Set([
+  "FunctionDeclaration",
+  "FunctionExpression",
+  "ArrowFunctionExpression",
+  "ObjectMethod",
+  "ClassMethod",
+  "ClassPrivateMethod",
+]);
 
 function isKoffiSpecifier(specifier: string): boolean {
   return specifier === "koffi" || specifier.startsWith("koffi/");
@@ -383,8 +356,6 @@ export function checkCodeFileAst(
   const isTs = isTypeScriptFile(relPosixPath);
   const isTest = isTestFilePath(relPosixPath);
   const enforceIsomorphicGlobals = ownerWs !== null && isIsomorphicWorkspace(ownerWs) && !isTest;
-  const scriptKind = isTs ? ts.ScriptKind.TS : ts.ScriptKind.JS;
-  const sf = ts.createSourceFile(absPath, text, ts.ScriptTarget.Latest, true, scriptKind);
 
   // Rule 5: file-level code budget
   if (isBudgetCheckedFile(relPosixPath)) {
@@ -412,38 +383,73 @@ export function checkCodeFileAst(
     }
   }
 
+  let program: Node;
+  let comments: readonly Comment[];
+  try {
+    const file = parse(text, {
+      sourceType: /\.c[jt]s$/i.test(relPosixPath) ? "unambiguous" : "module",
+      plugins: parserPlugins(relPosixPath),
+      errorRecovery: true,
+    });
+    // Recovered errors still mean a partial AST that could hide violations;
+    // scope-only checks Babel gets wrong for merged namespaces are left to tsc.
+    const firstError = file.errors?.find(
+      (e) => !SCOPE_ONLY_ERROR_CODES.has(String(Reflect.get(e, "reasonCode"))),
+    );
+    if (firstError !== undefined) {
+      throw firstError;
+    }
+    program = file.program;
+    comments = file.comments ?? [];
+  } catch (err) {
+    violations.push({
+      rule: "type-safety",
+      file: relPosixPath,
+      line: 1,
+      message: `Cannot parse file: ${err instanceof Error ? err.message : String(err)}`,
+      fix: "Fix the syntax error so the architecture gate can check this file.",
+    });
+    return violations;
+  }
+
   // Rule 1, 2, 3: imports
-  const imports = collectImports(sf);
+  const imports = collectImports(program);
   violations.push(...checkImportRules(absPath, relPosixPath, imports, ownerWs, workspaces, byName));
 
   // Rule 4: comment suppressions
   if (isTs) {
-    violations.push(...checkForbiddenComments(sf, text, relPosixPath));
+    violations.push(...checkForbiddenComments(comments, relPosixPath));
   }
 
   // Rule 2 (isomorphic globals in src/), Rule 4 (type-safety AST) & Rule 5 (function length budget)
-  function visit(node: ts.Node): void {
+  walk(program, (visit) => {
+    const { node } = visit;
     if (enforceIsomorphicGlobals && ownerWs !== null) {
       if (
-        ts.isIdentifier(node) &&
-        FORBIDDEN_ISOMORPHIC_GLOBALS.has(node.text) &&
-        !isNonReferenceIdentifier(node)
+        node.type === "Identifier" &&
+        FORBIDDEN_ISOMORPHIC_GLOBALS.has(node.name) &&
+        !isNonReferenceIdentifier(visit)
       ) {
         violations.push({
           rule: "isomorphic",
           file: relPosixPath,
-          line: getLineNumber(sf, node.getStart(sf)),
-          message: `Isomorphic package '${ownerWs.name}' src/ must not reference Node/OS global '${node.text}'.`,
+          line: startLine(node),
+          message: `Isomorphic package '${ownerWs.name}' src/ must not reference Node/OS global '${node.name}'.`,
           fix: "Keep packages/{schema,core,craft,solvers}/src free of process/Buffer/__dirname/__filename globals.",
         });
-      } else if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression)) {
-        const objName = node.expression.text;
-        const propName = node.name.text;
+      } else if (
+        (node.type === "MemberExpression" || node.type === "OptionalMemberExpression") &&
+        !node.computed &&
+        node.object.type === "Identifier" &&
+        node.property.type === "Identifier"
+      ) {
+        const objName = node.object.name;
+        const propName = node.property.name;
         if (objName === "navigator" && propName === "clipboard") {
           violations.push({
             rule: "isomorphic",
             file: relPosixPath,
-            line: getLineNumber(sf, node.getStart(sf)),
+            line: startLine(node),
             message: `Isomorphic package '${ownerWs.name}' src/ must not access 'navigator.clipboard'.`,
             fix: "Keep clipboard access strictly inside apps/cli.",
           });
@@ -451,7 +457,7 @@ export function checkCodeFileAst(
           violations.push({
             rule: "isomorphic",
             file: relPosixPath,
-            line: getLineNumber(sf, node.getStart(sf)),
+            line: startLine(node),
             message: `Isomorphic package '${ownerWs.name}' src/ must not access 'globalThis.${propName}'.`,
             fix: "Inject platform capabilities via @pob4agents/core interfaces instead of reading host globals.",
           });
@@ -460,63 +466,49 @@ export function checkCodeFileAst(
     }
 
     if (isTs) {
-      if (node.kind === ts.SyntaxKind.AnyKeyword) {
+      if (node.type === "TSAnyKeyword") {
         violations.push({
           rule: "type-safety",
           file: relPosixPath,
-          line: getLineNumber(sf, node.getStart(sf)),
+          line: startLine(node),
           message: "Explicit 'any' type is forbidden.",
           fix: "Use 'unknown' with type guards or explicit domain interfaces.",
         });
-      } else if (ts.isAsExpression(node) && !isConstAssertion(node)) {
+      } else if (node.type === "TSAsExpression" && !isConstAssertion(node.typeAnnotation)) {
         violations.push({
           rule: "type-safety",
           file: relPosixPath,
-          line: getLineNumber(sf, node.getStart(sf)),
-          message: `Unsafe type assertion 'as ${node.type.getText(sf)}' is forbidden (only 'as const' is allowed).`,
+          line: startLine(node),
+          message: `Unsafe type assertion 'as ${sourceText(text, node.typeAnnotation)}' is forbidden (only 'as const' is allowed).`,
           fix: "Narrow values with type guards, Zod schemas, or 'satisfies'.",
         });
-      } else if (ts.isTypeAssertionExpression(node)) {
+      } else if (node.type === "TSTypeAssertion") {
         violations.push({
           rule: "type-safety",
           file: relPosixPath,
-          line: getLineNumber(sf, node.getStart(sf)),
-          message: `Angle-bracket type assertion '<${node.type.getText(sf)}>' is forbidden.`,
+          line: startLine(node),
+          message: `Angle-bracket type assertion '<${sourceText(text, node.typeAnnotation)}>' is forbidden.`,
           fix: "Narrow values with type guards or Zod schemas.",
         });
       }
     }
 
-    if (
-      isBudgetCheckedFile(relPosixPath) &&
-      (ts.isFunctionDeclaration(node) ||
-        ts.isFunctionExpression(node) ||
-        ts.isArrowFunction(node) ||
-        ts.isMethodDeclaration(node) ||
-        ts.isGetAccessorDeclaration(node) ||
-        ts.isSetAccessorDeclaration(node) ||
-        ts.isConstructorDeclaration(node))
-    ) {
-      const skipSuite = isTest && isSuiteWrapperCallback(node);
-      if (!skipSuite) {
-        const startLine = getLineNumber(sf, node.getStart(sf));
-        const endLine = getLineNumber(sf, node.getEnd());
-        const fnLines = endLine - startLine + 1;
+    if (isBudgetCheckedFile(relPosixPath) && FUNCTION_NODE_TYPES.has(node.type)) {
+      if (!(isTest && isSuiteWrapperCallback(visit))) {
+        const fnStart = startLine(node);
+        const fnLines = (node.loc?.end.line ?? fnStart) - fnStart + 1;
         if (fnLines > CODE_BUDGET_LIMITS.functionMaxLines) {
           violations.push({
             rule: "code-budget",
             file: relPosixPath,
-            line: startLine,
-            message: `Function '${describeFunctionNode(node)}' spans ${fnLines} lines (max ${CODE_BUDGET_LIMITS.functionMaxLines}).`,
+            line: fnStart,
+            message: `Function '${describeFunctionNode(visit, text)}' spans ${fnLines} lines (max ${CODE_BUDGET_LIMITS.functionMaxLines}).`,
             fix: "Extract helper functions so each function stays <= 200 lines.",
           });
         }
       }
     }
+  });
 
-    ts.forEachChild(node, visit);
-  }
-
-  visit(sf);
   return violations;
 }

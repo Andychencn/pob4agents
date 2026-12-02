@@ -1,6 +1,6 @@
 # `@pob4agents/arch-lint`
 
-TypeScript Compiler API + workspace manifest architecture gate for the PoB4Agents monorepo.
+Architecture gate for the PoB4Agents monorepo: workspace manifests plus a TypeScript AST from `@babel/parser`.
 
 ## Enforced Rules
 

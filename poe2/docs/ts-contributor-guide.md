@@ -66,7 +66,7 @@ pnpm lint && pnpm arch-lint && pnpm typecheck && pnpm test
     ├── apps/
     │   └── cli/                    # L3+L4 · CLI、常驻 Daemon、Worker 池、SEA 打包
     └── tools/
-        ├── arch-lint/              # TS Compiler API + manifest 7 项架构门禁
+        ├── arch-lint/              # Babel TS AST + manifest 架构门禁
         ├── data-pipeline/          # Trade2 三服元数据快照与 1.0 漂移检测
         └── golden-parity/          # CONTRACT.md 与 Python Oracle vs TS CLI 对拍
 ```
@@ -133,7 +133,7 @@ flowchart TD
 | `@pob4agents/importers` | L2 | `schema`, `core`, `lua-bridge`, `updater` | Node-only（提供 `./pure` 纯解析子路径） | 分享码/XML/pobb.in/poe2db/poe.ninja/WeGame 免密分享链接导入与本地知识库 |
 | `@pob4agents/analyzer` | L2 | `schema`, `core`, `craft`, `solvers`, `lua-bridge`, `importers` | Engine-backed（0 `koffi`） | 构筑摘要、脱水审计、双构筑对比与 CoW 事务试改编排 |
 | `@pob4agents/pob2-cli` | L3+L4 | 任意 `@pob4agents/*`（禁止 `tools/*`） | Node-only（0 `koffi` 直引[^1]） | CLI 入口、常驻 Daemon、`cpu_pool` 工作线程池、Markdown/JSON 格式化与 SEA 打包 |
-| `@pob4agents/arch-lint` | Tool | 无 | Node-only | TypeScript Compiler API + manifest 7 项架构门禁 |
+| `@pob4agents/arch-lint` | Tool | 无 | Node-only | Babel TS AST（`@babel/parser`）+ manifest 架构门禁 |
 | `@pob4agents/data-pipeline` | Tool | 无 | Node-only | Trade2 三服公开元数据快照抓取、SHA-256 结构指纹与 `1.0` 漂移检测 |
 | `@pob4agents/golden-parity` | Tool | 无 | Node-only | 冻结契约 `CONTRACT.md`、工作负载规格与 Python Oracle vs TS CLI 黑盒对拍 |
 
@@ -290,7 +290,7 @@ POB2_OFFLINE=1 uv run --project poe2/oracle pytest -q
 | `dag` | 严格遵守第 3 节包依赖白名单，禁止循环依赖与越界相对路径导入 | 跨包一律走 `@pob4agents/*` workspace 依赖，不写 `../../other-pkg/` |
 | `isomorphic` | `packages/{schema,core,craft,solvers}` 的 `src/` 禁用一切 `node:*`、裸 Node 内置模块、`koffi`、剪贴板包及 `process`/`Buffer`/`__dirname`/`__filename`/`navigator.clipboard` 全局对象（仅 `test/` 允许测试与夹具读取内置模块） | I/O 与剪贴板逻辑放到 `poe2/apps/cli` / Node-only 包或通过接口注入 |
 | `koffi-owner` | 全仓仅 `packages/lua-bridge` 可声明或导入 `koffi` | 其他包一律通过 `@pob4agents/lua-bridge` 的抽象接口调用 |
-| `type-safety` | `0` 显式 `any`、`0` `@ts-ignore`/`@ts-expect-error`、`0` `as <Type>` / `<Type>expr` 类型断言 | 只允许 `as const`；外部数据一律用 Zod 校验或手写类型守卫收窄 |
+| `type-safety` | `0` 显式 `any`、`0` `@ts-ignore`/`@ts-expect-error`/`@ts-nocheck`、`0` `as <Type>` / `<Type>expr` 类型断言 | 只允许 `as const`；外部数据一律用 Zod 校验或手写类型守卫收窄 |
 | `code-budget` | 源码 `.ts/.mts/.mjs` `<= 650L` 且 `<= 24,000B`；测试 `<= 1,000L` 且 `<= 38,000B`；单函数 `<= 200L` | 临近上限前按职责拆模块；禁止添加绕过检查的忽略注释 |
 | `asset-ssot` | `packages/`、`apps/`、`tools/` 内禁止 symlink、`.lua` 文件、重复 PoE2 静态数据包及重复 `SKILL.md`；Phase 2 启用 SEA 资产清单时同步核验仓根 `poe2/skill/**` | 运行时资产一律调用 `locatePoe2Assets()` 读取 SSOT，Skill 真源仅留仓根 `poe2/skill/` |
 | `no-local-paths` | 禁止出现本机绝对路径（Windows 盘符路径或 POSIX 用户主目录路径） | 一律用环境变量、`path.resolve` 或 `os.tmpdir()` |
