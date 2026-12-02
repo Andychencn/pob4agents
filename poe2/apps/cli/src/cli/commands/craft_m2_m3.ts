@@ -6,7 +6,7 @@ import {
   optimizeCraftForSlot,
   orchestrateBuyVsCraft,
 } from "@pob4agents/analyzer";
-import { AppError, EXIT_CODES, normalizePoe2EquipmentSlot } from "@pob4agents/core";
+import { AppError, EXIT_CODES, isRecord, normalizePoe2EquipmentSlot } from "@pob4agents/core";
 import { computeIlvlSweetspot } from "@pob4agents/craft";
 import { callDaemon, readDaemonState } from "../../daemon/index.js";
 import { parseFloatFlag, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../args.js";
@@ -101,10 +101,6 @@ export function runCraftSweetspotCommand(ctx: CliCommandContext, args: readonly 
   });
 
   return emitCommandOutput(ctx, { ...report }, formatSweetspotMarkdown(report));
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function formatBuyVsCraftMarkdown(

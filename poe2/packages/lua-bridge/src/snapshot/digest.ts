@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { isRecord } from "../guards.js";
+import { isRecord } from "@pob4agents/core";
+
 import {
   CORE_STAT_KEYS,
   callBatchOrSequential,

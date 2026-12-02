@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { isRecord } from "@pob4agents/core";
 import type { BatchCallItem } from "../bridge_protocol.js";
-import { isRecord } from "../guards.js";
+
 import type { SnapshotWorker } from "./types.js";
 
 const POB_COLOR_CODE_RE = /\^(?:\d|x[0-9a-fA-F]{6})/g;

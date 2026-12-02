@@ -9,7 +9,7 @@ import { PassThrough } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import { describe, it } from "node:test";
 import zlib from "node:zlib";
-import { xmlToShareCode } from "@pob4agents/core";
+import { isRecord, xmlToShareCode } from "@pob4agents/core";
 import { computeClosedHourTs } from "@pob4agents/importers";
 import {
   type BridgeChildProcess,
@@ -60,10 +60,6 @@ interface Wave4MockState {
   xml: string;
   lang: string;
   setLocaleCalls: string[];
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function parseJsonUnknown(raw: string): unknown {

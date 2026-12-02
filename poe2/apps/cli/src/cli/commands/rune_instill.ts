@@ -4,6 +4,8 @@ import {
   EXIT_CODES,
   foldHan,
   GAME_ID,
+  isRecord,
+  isUnknownArray,
   normalizePoe2EquipmentSlot,
 } from "@pob4agents/core";
 import {
@@ -37,14 +39,6 @@ const UNIQUE_TYPE_TO_SLOT: Readonly<Record<string, string>> = {
   buckler: "Weapon 2",
   quiver: "Weapon 2",
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isUnknownArray(value: unknown): value is readonly unknown[] {
-  return Array.isArray(value);
-}
 
 function readStr(obj: Readonly<Record<string, unknown>>, key: string, fallback = ""): string {
   const val = obj[key];

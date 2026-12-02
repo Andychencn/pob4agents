@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES, GAME_ID, normalizePoe2EquipmentSlot } from "@pob4agents/core";
+import {
+  AppError,
+  EXIT_CODES,
+  GAME_ID,
+  isRecord,
+  isUnknownArray,
+  normalizePoe2EquipmentSlot,
+} from "@pob4agents/core";
 import { inspectBasePool, inspectItemText } from "@pob4agents/craft";
 import { lockSecurableQuery, priceSingleItem, queryGameData } from "@pob4agents/importers";
 import { inspectTablet, parseRealm } from "@pob4agents/solvers";
@@ -20,14 +27,6 @@ import {
 
 const TABLET_CLASS_OR_BASE_RE =
   /^(?:Item Class\s*:\s*.*Tablet|物品类别\s*[:：]\s*.*石板|物品種類\s*[:：]\s*.*碑牌|.*\b(?:Precursor\s+)?Tablet\s*$|.*(?:裂隙|驱灵仪式|惊悸迷雾|先祖秘藏|深渊|首领|神庙|辐照|照耀|祭祀|譫妄|探險|裂痕|頭目|神殿)(?:先驱)?(?:石板|碑牌)\s*$)/im;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isUnknownArray(value: unknown): value is readonly unknown[] {
-  return Array.isArray(value);
-}
 
 function readStr(obj: Readonly<Record<string, unknown>>, key: string, fallback = ""): string {
   const val = obj[key];

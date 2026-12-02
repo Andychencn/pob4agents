@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
+
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { isPidAlive, isRecord } from "@pob4agents/lua-bridge";
+import { isRecord } from "@pob4agents/core";
+import { isPidAlive } from "@pob4agents/lua-bridge";
 
 /**
  * Cross-process lock files (`{pid, ts, token}`, `ts` in seconds), created with

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { stripPobColorCodes } from "@pob4agents/core";
+import { isRecord, stripPobColorCodes } from "@pob4agents/core";
 import {
   BuildTransaction,
   captureDigest,
-  isRecord,
   restoreSnapshot,
   takeSnapshot,
 } from "@pob4agents/lua-bridge";

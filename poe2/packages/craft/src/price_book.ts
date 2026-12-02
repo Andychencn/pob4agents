@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { isRecord } from "@pob4agents/core";
 /**
  * Pure isomorphic anti-poisoning crafting price book, GGG CX / poe.ninja JSON parsers,
  * and #23 deterministic Buy-vs-Craft comparison helper (ZERO market arbitrage per B-01~B-05).
@@ -278,10 +279,6 @@ export class PriceBook {
     }
     return total;
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** Parse official unauthenticated GGG Currency Exchange hourly snapshot into `(pricesEx, volumesDiv)`. */

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { describe, it } from "node:test";
-import { xmlToShareCode } from "@pob4agents/core";
+import { isRecord, xmlToShareCode } from "@pob4agents/core";
 import { type CliRunOptions, createDefaultCommandRegistry, runCli } from "@pob4agents/pob2-cli";
 import { CliErrorEnvelopeSchema, TabletInspectOutputSchema } from "@pob4agents/schema";
 
@@ -47,10 +47,6 @@ Item Level: 82
 +38% to Fire Resistance
 +34% to Cold Resistance
 `;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function parseJsonUnknown(raw: string): unknown {
   const parsed: unknown = JSON.parse(raw);

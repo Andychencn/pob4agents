@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import path from "node:path";
-import { AppError, EXIT_CODES } from "@pob4agents/core";
+import { AppError, EXIT_CODES, isRecord } from "@pob4agents/core";
 import {
   type AppraiseReportResult,
   buildAppraiseReport,
@@ -35,10 +35,6 @@ import {
   parseLoadBearingEntry,
   parseOfflineBuildContextDoc,
 } from "./trade_shopping_context.js";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function readStr(obj: Readonly<Record<string, unknown>>, key: string, fallback = ""): string {
   const val = obj[key];

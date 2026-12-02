@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES } from "@pob4agents/core";
+import { AppError, EXIT_CODES, isRecord } from "@pob4agents/core";
 import {
   buildOfflineSpiritPackOptions,
   type FixGapsReport,
@@ -16,10 +16,6 @@ import { loadRuneInstillCatalog, parseJsonOrFile } from "../data_loader.js";
 import { emitCommandOutput } from "../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
 import { extractOfflineFixGapsFromXml, loadOfflineBuildInput } from "./rebalance_xml.js";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !isUnknownArray(value);
-}
 
 function pickNum(
   root: Readonly<Record<string, unknown>>,

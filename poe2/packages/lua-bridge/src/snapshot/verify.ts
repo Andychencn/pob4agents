@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { isRecord, readString } from "../guards.js";
+import { isRecord } from "@pob4agents/core";
+import { readString } from "../guards.js";
 import { extractPointsUsed, parseNumericOrNull } from "./helpers.js";
 import type { BuildDigest, SnapshotWorker, VerifyBuildResult } from "./types.js";
 

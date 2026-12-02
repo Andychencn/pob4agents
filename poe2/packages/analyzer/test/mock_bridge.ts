@@ -4,12 +4,12 @@ import {
   type BridgeRequest,
   type BridgeResponse,
   type BridgeTransport,
+  isRecord,
   ok,
   type Result,
   shareCodeToXml,
   xmlToShareCode,
 } from "@pob4agents/core";
-import { isRecord } from "@pob4agents/lua-bridge";
 
 export interface MockBuildState {
   level: number;

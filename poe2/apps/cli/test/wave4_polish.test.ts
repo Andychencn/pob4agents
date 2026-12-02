@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import zlib from "node:zlib";
-import { createOutputValveTracker } from "@pob4agents/core";
+import { createOutputValveTracker, isRecord, isUnknownArray } from "@pob4agents/core";
 import {
   buildQueryFromSpecialJewelDescriptor,
   computeClosedHourTs,
@@ -22,14 +22,6 @@ import {
   collectKnownTrade2StatIds,
   runJewelRadarTradeSearch,
 } from "../src/cli/commands/tree_jewel_trade.js";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isUnknownArray(value: unknown): value is readonly unknown[] {
-  return Array.isArray(value);
-}
 
 function parseJsonUnknown(raw: string): unknown {
   const parsed: unknown = JSON.parse(raw);

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES, GAME_ID, parseCsvTokens } from "@pob4agents/core";
+import { AppError, EXIT_CODES, GAME_ID, isRecord, parseCsvTokens } from "@pob4agents/core";
 import {
   buildTreeGraph,
   type PassiveNodeKind,
@@ -23,10 +23,6 @@ import {
   resolveDefaultLeagueForRealm,
 } from "./trade_helpers.js";
 import { formatJewelRadarTradeMarkdown, runJewelRadarTradeSearch } from "./tree_jewel_trade.js";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function readNum(obj: Readonly<Record<string, unknown>>, key: string, fallback = 0): number {
   const val = obj[key];

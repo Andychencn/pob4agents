@@ -3,8 +3,8 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
-import { compareSemver, parseSemverTuple } from "@pob4agents/core";
-import { isRecord, readString } from "@pob4agents/lua-bridge";
+import { compareSemver, isRecord, parseSemverTuple } from "@pob4agents/core";
+import { readString } from "@pob4agents/lua-bridge";
 import {
   POBTOOLS_APP_ONLY_PREFIXES,
   POBTOOLS_DATA_ONLY_PREFIXES,

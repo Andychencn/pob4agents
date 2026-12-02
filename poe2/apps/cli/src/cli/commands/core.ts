@@ -6,6 +6,7 @@ import {
   formatChangelogText,
   GAME_ID,
   GAME_NAME,
+  isRecord,
   LICENSE_SPDX,
   PACKAGE_NAME,
   POE2BRAIN_ATTRIBUTION,
@@ -115,10 +116,6 @@ function handleAboutCommand(ctx: CliCommandContext): number {
   ].join("\n");
 
   return emitCommandOutput(ctx, payload, md);
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 async function handleLangCommand(ctx: CliCommandContext): Promise<number> {

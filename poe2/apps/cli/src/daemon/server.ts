@@ -5,6 +5,7 @@ import {
   AppError,
   EXIT_CODES,
   GAME_ID,
+  isRecord,
   redactSecrets,
   TOKEN_HEADER,
   toAppError,
@@ -32,10 +33,6 @@ import type { DaemonServerOptions, RunningDaemonServer } from "./types.js";
 const FOREIGN_TOKEN_HEADER = "x-pob-token";
 const TOKEN_HEADER_LOWER = TOKEN_HEADER.toLowerCase();
 const MAX_JSON_DEPTH = 32;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function timingSafeEquals(actual: string, expected: string): boolean {
   const aBuf = Buffer.from(actual, "utf8");

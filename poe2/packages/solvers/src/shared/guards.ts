@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES, err, ok, type Result } from "@pob4agents/core";
+export { isRecord, isUnknownArray } from "@pob4agents/core";
+
+import { AppError, EXIT_CODES, err, isUnknownArray, ok, type Result } from "@pob4agents/core";
 
 export type Realm = "intl" | "tw" | "cn";
 
@@ -32,14 +34,6 @@ export function parseRealm(raw: string): Result<Realm> {
       { exitCode: EXIT_CODES.INVALID_ARGS },
     ),
   );
-}
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-export function isUnknownArray(value: unknown): value is readonly unknown[] {
-  return Array.isArray(value);
 }
 
 export function readOptionalString(obj: Record<string, unknown>, key: string): string | undefined {

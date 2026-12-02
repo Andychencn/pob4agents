@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { isUnknownArray } from "@pob4agents/core";
 import {
   applyPostLoadFixups,
   type CleanBuildNotes,
@@ -261,10 +262,6 @@ export function mergeUniqueWarnings(...lists: ReadonlyArray<readonly string[]>):
     }
   }
   return out;
-}
-
-function isUnknownArray(value: unknown): value is readonly unknown[] {
-  return Array.isArray(value);
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {

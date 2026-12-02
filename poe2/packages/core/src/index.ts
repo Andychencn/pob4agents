@@ -130,6 +130,7 @@ export {
   ZH_COLLISION_ADVISORIES,
   type ZhCollisionAdvisory,
 } from "./guardrails/index.js";
+export { isRecord, isUnknownArray } from "./guards.js";
 export {
   foldHan,
   foldSearchText,

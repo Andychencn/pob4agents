@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES } from "@pob4agents/core";
+import { AppError, EXIT_CODES, isRecord } from "@pob4agents/core";
 import { type KoffiApi, type KoffiNativeFn, loadKoffi } from "./koffi_loader.js";
 
 export const STARTF_USESHOWWINDOW = 0x00000001;
@@ -21,10 +21,6 @@ interface Kernel32SpawnBindings {
 }
 
 let cachedBindings: Kernel32SpawnBindings | null = null;
-
-function isRecord(val: unknown): val is Record<string, unknown> {
-  return typeof val === "object" && val !== null;
-}
 
 function toNum(val: unknown): number {
   if (typeof val === "number") {

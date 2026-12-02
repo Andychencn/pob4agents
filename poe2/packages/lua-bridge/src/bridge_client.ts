@@ -8,6 +8,7 @@ import {
   type BridgeTransport,
   EXIT_CODES,
   err,
+  isRecord,
   ok,
   type Result,
 } from "@pob4agents/core";
@@ -29,7 +30,7 @@ import {
   wireChildStreamDecoders,
 } from "./bridge_protocol.js";
 import { buildEngineLaunchSpec, type EngineLaunchSpec } from "./engine_command.js";
-import { isRecord, readBoolean, readNumber, readString, sanitizeBridgeError } from "./guards.js";
+import { readBoolean, readNumber, readString, sanitizeBridgeError } from "./guards.js";
 
 export type {
   BatchCallItem,

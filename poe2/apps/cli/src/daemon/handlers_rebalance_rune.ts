@@ -7,7 +7,7 @@ import {
   inspectSkillGroups,
   optimizeCraftForSlot,
 } from "@pob4agents/analyzer";
-import { AppError, EXIT_CODES, GAME_ID } from "@pob4agents/core";
+import { AppError, EXIT_CODES, GAME_ID, isRecord } from "@pob4agents/core";
 import { normalizeSlotName } from "@pob4agents/lua-bridge";
 import {
   buildDeficitOptionsFromReservations,
@@ -25,10 +25,6 @@ import { loadCraftEngine, loadRuneInstillCatalog } from "../cli/data_loader.js";
 import { runLiveFixGaps } from "./live_rebalance.js";
 import type { DaemonRpcHost } from "./types.js";
 import { runKeepingRev, wrapBridgeClientAsAnalyzerWorker } from "./worker_bridge.js";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !isUnknownArray(value);
-}
 
 function readStr(obj: Readonly<Record<string, unknown>>, key: string): string | undefined {
   const val = obj[key];

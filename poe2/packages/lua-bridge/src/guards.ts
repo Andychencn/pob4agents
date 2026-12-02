@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
+
 import zlib from "node:zlib";
 import {
   AppError,
   type AppErrorOptions,
   EXIT_CODES,
+  isRecord,
   isTruthyEnv,
   POB2_ENV_KEYS,
 } from "@pob4agents/core";
@@ -75,10 +77,6 @@ export interface DroppedItemAlert {
   readonly affectedSlots: readonly string[];
   readonly isWeaponSlot: boolean;
   readonly message: string;
-}
-
-export function isRecord(val: unknown): val is Record<string, unknown> {
-  return typeof val === "object" && val !== null && !Array.isArray(val);
 }
 
 export function readString(

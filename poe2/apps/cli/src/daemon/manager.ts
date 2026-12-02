@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import path from "node:path";
-import { AppError, CrossGameError, EXIT_CODES, GAME_ID, POB2_ENV_KEYS } from "@pob4agents/core";
+import {
+  AppError,
+  CrossGameError,
+  EXIT_CODES,
+  GAME_ID,
+  isRecord,
+  POB2_ENV_KEYS,
+} from "@pob4agents/core";
 import {
   type BridgeClient,
   BridgePool,
@@ -44,10 +51,6 @@ import {
   parseBuildInfoFromXml,
   resolveFullPoe2BuildSource,
 } from "./worker_bridge.js";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function readOptionalString(
   obj: Readonly<Record<string, unknown>>,

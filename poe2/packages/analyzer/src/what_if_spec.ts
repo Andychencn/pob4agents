@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES, normalizePoe2EquipmentSlot } from "@pob4agents/core";
-import { isRecord } from "@pob4agents/lua-bridge";
+import { AppError, EXIT_CODES, isRecord, normalizePoe2EquipmentSlot } from "@pob4agents/core";
+
 import { makeNoOpError } from "./worker_adapter.js";
 
 export interface WhatIfModEdit {

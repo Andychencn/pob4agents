@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, type BridgeTransport, EXIT_CODES } from "@pob4agents/core";
+import { AppError, type BridgeTransport, EXIT_CODES, isRecord } from "@pob4agents/core";
 import {
   type BatchCallItem,
-  isRecord,
   MAX_UNDO_STEPS,
   parseNumericOrNull,
   type SnapshotWorker,

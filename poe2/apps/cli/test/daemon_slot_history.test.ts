@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
@@ -7,13 +8,13 @@ import path from "node:path";
 import { PassThrough } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import { describe, it } from "node:test";
+import { isRecord } from "@pob4agents/core";
 import { getGameDataStore } from "@pob4agents/importers";
 import {
   type BridgeChildProcess,
   type BridgeChildSpawner,
   BridgeClient,
   type BridgeClientFactory,
-  isRecord,
 } from "@pob4agents/lua-bridge";
 import { DaemonManager } from "@pob4agents/pob2-cli";
 

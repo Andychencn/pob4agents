@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import fs from "node:fs";
 import path from "node:path";
-import { AppError, EXIT_CODES, normalizePoe2EquipmentSlot } from "@pob4agents/core";
+import {
+  AppError,
+  EXIT_CODES,
+  isRecord,
+  isUnknownArray,
+  normalizePoe2EquipmentSlot,
+} from "@pob4agents/core";
 import { callDaemon } from "../../daemon/index.js";
 import { parseIntFlag, parseSubFlags, resolveTargetSlot } from "../args.js";
 import { resolveCliInput } from "../clipboard.js";
 import { emitCommandOutput } from "../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isUnknownArray(value: unknown): value is readonly unknown[] {
-  return Array.isArray(value);
-}
 
 function readStr(obj: Readonly<Record<string, unknown>>, key: string, fallback = ""): string {
   const val = obj[key];

@@ -2,6 +2,7 @@
 import {
   type BridgeTransport,
   GAME_ID,
+  isRecord,
   normalizePoe2EquipmentSlot,
   stripPobColorCodes,
 } from "@pob4agents/core";
@@ -10,7 +11,6 @@ import {
   captureDigest,
   cleanPointsRecord,
   compactDigestSummary,
-  isRecord,
   parseNumericOrNull,
 } from "@pob4agents/lua-bridge";
 import type { BuildInfo, BuildPoints } from "@pob4agents/schema";

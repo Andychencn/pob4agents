@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { isRecord } from "@pob4agents/core";
 import {
   type SearchSpecialJewelsResult,
   type SpecialJewelTradeDescriptor,
@@ -13,10 +14,6 @@ import {
   createCliTrade2Session,
   resolveCliCxPriceBook,
 } from "./trade_helpers.js";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function readOptionalStr(obj: Readonly<Record<string, unknown>>, key: string): string | undefined {
   const v = obj[key];

@@ -8,7 +8,7 @@ import path from "node:path";
 import { PassThrough } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import { describe, it } from "node:test";
-import { shareCodeToXml, xmlToShareCode } from "@pob4agents/core";
+import { isRecord, shareCodeToXml, xmlToShareCode } from "@pob4agents/core";
 import {
   type BridgeChildProcess,
   type BridgeChildSpawner,
@@ -82,10 +82,6 @@ interface MockEngineState {
   nodes: number[];
   snaps: Map<string, { level: number; tribute: number; helmetRaw: string; xml: string }>;
   snapSeq: number;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function parseJsonUnknown(raw: string): unknown {

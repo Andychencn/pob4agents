@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { isRecord } from "@pob4agents/core";
 /**
  * Pure structural parsers for CraftingDataCatalog JSON payloads.
  * Zero `any`, zero `as <Type>`, zero `node:*` imports.
@@ -106,10 +107,6 @@ export interface WorkloadCraftCasesDoc {
   readonly pricesEx: Readonly<Record<string, number>>;
   readonly categoryFallbackPricesEx: Readonly<Record<string, number>>;
   readonly cases: readonly WorkloadCraftCase[];
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function asStringOrNull(value: unknown): string | null {

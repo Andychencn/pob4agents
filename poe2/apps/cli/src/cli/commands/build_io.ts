@@ -4,6 +4,7 @@ import path from "node:path";
 import {
   AppError,
   EXIT_CODES,
+  isRecord,
   shareCodeToXml,
   validateBuildXml,
   validateUrl,
@@ -14,10 +15,6 @@ import { parseSubFlags, resolveTargetSlot } from "../args.js";
 import { resolveCliInput } from "../clipboard.js";
 import { emitCommandOutput } from "../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function readStr(obj: Readonly<Record<string, unknown>>, key: string, fallback = ""): string {
   const val = obj[key];

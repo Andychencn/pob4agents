@@ -9,6 +9,7 @@ import {
   type FactCardProbeOutcome,
   type FactCardProbeRunner,
   type GroundVerificationReport,
+  isRecord,
 } from "@pob4agents/core";
 import {
   createEngineDirFactProbeRunner,
@@ -44,10 +45,6 @@ function isDataQueryKind(value: string): value is DataQueryKind {
 function readStr(obj: Readonly<Record<string, unknown>>, key: string, fallback = ""): string {
   const val = obj[key];
   return typeof val === "string" ? val : fallback;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 interface DaemonGroundProbeInfo {

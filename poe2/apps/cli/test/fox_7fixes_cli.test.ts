@@ -8,22 +8,17 @@ import { PassThrough } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import { describe, it } from "node:test";
 import { runDeepAudit } from "@pob4agents/analyzer";
-import { AppError, xmlToShareCode } from "@pob4agents/core";
+import { AppError, isRecord, isUnknownArray, xmlToShareCode } from "@pob4agents/core";
 import {
   type BridgeChildProcess,
   type BridgeChildSpawner,
   BridgeClient,
   type BridgeClientFactory,
-  isRecord,
 } from "@pob4agents/lua-bridge";
 import { DaemonManager, resolveSlotRecoveryPath, runCli } from "@pob4agents/pob2-cli";
 
 function makeTempDir(prefix: string): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-}
-
-function isUnknownArray(value: unknown): value is readonly unknown[] {
-  return Array.isArray(value);
 }
 
 function parseJsonRecord(text: string): Record<string, unknown> {

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
+
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { isRecord } from "@pob4agents/lua-bridge";
+import { isRecord } from "@pob4agents/core";
+
 import { createRuntimeDirPermissionError, isPermissionError } from "./errors.js";
 
 export interface AtomicWriteOptions {

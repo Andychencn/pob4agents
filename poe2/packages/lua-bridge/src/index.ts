@@ -48,7 +48,6 @@ export {
   FORBIDDEN_RPC_METHODS,
   isBridgeDebugEnabled,
   isPidAlive,
-  isRecord,
   MAX_SHARE_XML_BYTES,
   MAX_UNDO_STEPS,
   readBoolean,

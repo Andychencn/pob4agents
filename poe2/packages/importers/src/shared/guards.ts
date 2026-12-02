@@ -1,12 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+import { isUnknownArray } from "@pob4agents/core";
 
-export function isUnknownArray(value: unknown): value is readonly unknown[] {
-  return Array.isArray(value);
-}
-
+export { isRecord, isUnknownArray } from "@pob4agents/core";
 export function readOptionalString(
   obj: Readonly<Record<string, unknown>>,
   key: string,

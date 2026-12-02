@@ -1,13 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES, GAME_ID, POB2_ENV_KEYS } from "@pob4agents/core";
+import { AppError, EXIT_CODES, GAME_ID, isRecord, POB2_ENV_KEYS } from "@pob4agents/core";
 import { clearGameDataStoreCache } from "@pob4agents/importers";
 import { type BridgePool, normalizeSlotName, validateRpcMethod } from "@pob4agents/lua-bridge";
 import { checkAndApplyUpdates, getActiveLang, setActiveLang } from "@pob4agents/updater";
 import type { DaemonRpcHost } from "./types.js";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function readOptionalString(
   obj: Readonly<Record<string, unknown>>,

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { isRecord, isUnknownArray } from "@pob4agents/core";
 import type {
   GradDimEntry,
   LoadBearingResistDeficit,
@@ -7,14 +8,6 @@ import type {
   ShoppingListInput,
   SlotBuildContext,
 } from "@pob4agents/importers";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isUnknownArray(value: unknown): value is readonly unknown[] {
-  return Array.isArray(value);
-}
 
 function readStr(obj: Readonly<Record<string, unknown>>, key: string, fallback = ""): string {
   const val = obj[key];

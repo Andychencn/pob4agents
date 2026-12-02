@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
+
 import type { AnalyzerWorker } from "@pob4agents/analyzer";
+import { isRecord } from "@pob4agents/core";
 import { BuildTransaction, captureDigest } from "@pob4agents/lua-bridge";
 import {
   type AttributeKey,
@@ -46,10 +48,6 @@ const ATTR_NAME_TO_IDX: Readonly<Record<AttributeKey, number>> = {
 const GIANTS_BLOOD_RE = /giant'?s\s+blood/i;
 const RADIUS_JEWEL_RE =
   /(?:from nothing|controlled metamorphosis|against the darkness|time-lost|undying hate|heroic tragedy|radius:)/i;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !isUnknownArray(value);
-}
 
 function readStr(obj: Readonly<Record<string, unknown>>, key: string): string | undefined {
   const val = obj[key];

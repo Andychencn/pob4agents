@@ -7,13 +7,12 @@ import path from "node:path";
 import { PassThrough } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import { describe, it } from "node:test";
-import { shareCodeToXml, xmlToShareCode } from "@pob4agents/core";
+import { isRecord, shareCodeToXml, xmlToShareCode } from "@pob4agents/core";
 import {
   type BridgeChildProcess,
   type BridgeChildSpawner,
   BridgeClient,
   type BridgeClientFactory,
-  isRecord,
 } from "@pob4agents/lua-bridge";
 import { httpPostRpc, startDaemonServer } from "@pob4agents/pob2-cli";
 import { SummaryOutputSchema } from "@pob4agents/schema";

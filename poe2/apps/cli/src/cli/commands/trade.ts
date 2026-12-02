@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES, GAME_ID, normalizePoe2EquipmentSlot } from "@pob4agents/core";
+import {
+  AppError,
+  EXIT_CODES,
+  GAME_ID,
+  isUnknownArray,
+  normalizePoe2EquipmentSlot,
+} from "@pob4agents/core";
 import {
   applyTradeFilters,
   buildTrade2Shortlink,
@@ -32,10 +38,6 @@ import { handleTradeAppraise, handleTradeShoppingList } from "./trade_shopping.j
 function readStr(obj: Readonly<Record<string, unknown>>, key: string, fallback = ""): string {
   const val = obj[key];
   return typeof val === "string" ? val : fallback;
-}
-
-function isUnknownArray(value: unknown): value is readonly unknown[] {
-  return Array.isArray(value);
 }
 
 async function handleTradeLink(ctx: CliCommandContext, args: readonly string[]): Promise<number> {

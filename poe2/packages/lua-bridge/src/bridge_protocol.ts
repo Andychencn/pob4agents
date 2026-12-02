@@ -3,9 +3,9 @@ import { spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import type { Readable, Writable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
-import { AppError, EXIT_CODES } from "@pob4agents/core";
+import { AppError, EXIT_CODES, isRecord } from "@pob4agents/core";
 import type { EngineLaunchSpec } from "./engine_command.js";
-import { isRecord, readString, validatePoe2XmlRoot, validateRpcMethod } from "./guards.js";
+import { readString, validatePoe2XmlRoot, validateRpcMethod } from "./guards.js";
 
 export const DEFAULT_STARTUP_TIMEOUT_MS = 30_000;
 export const DEFAULT_REQUEST_TIMEOUT_MS = 20_000;

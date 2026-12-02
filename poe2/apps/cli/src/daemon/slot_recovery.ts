@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
+
 import fs from "node:fs";
 import path from "node:path";
+import { isRecord } from "@pob4agents/core";
 import type { BridgeClient } from "@pob4agents/lua-bridge";
 import { atomicWriteJson, ensureWritableDir, readJsonRecord } from "@pob4agents/updater";
 import type { DaemonSlotRecord } from "./types.js";
@@ -13,10 +15,6 @@ export interface SlotRecoveryEntry {
   readonly rev: number;
   readonly updatedAt: string;
   readonly buildInfo?: Record<string, unknown> | null | undefined;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function resolveSlotRecoveryPath(runtimeDir: string): string {

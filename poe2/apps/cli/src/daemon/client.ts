@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import http from "node:http";
-import { AppError, EXIT_CODES, GAME_ID, TOKEN_HEADER } from "@pob4agents/core";
+import { AppError, EXIT_CODES, GAME_ID, isRecord, TOKEN_HEADER } from "@pob4agents/core";
 import {
   DAEMON_MAX_RPC_BODY_BYTES,
   DAEMON_PROTOCOL_VERSION,
@@ -23,10 +23,6 @@ import {
 } from "./runtime.js";
 import { removeSlotRecoveryFile } from "./slot_recovery.js";
 import type { DaemonClientOptions } from "./types.js";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 export interface HttpRpcReply {
   readonly statusCode: number;

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { makeNoOpError, parseConfigValue } from "@pob4agents/analyzer";
-import { AppError, EXIT_CODES, normalizePoe2EquipmentSlot } from "@pob4agents/core";
+import { AppError, EXIT_CODES, isRecord, normalizePoe2EquipmentSlot } from "@pob4agents/core";
 import { callDaemon } from "../../daemon/index.js";
 import { parseIntFlag, parseSubFlags, resolveTargetSlot } from "../args.js";
 import { resolveCliInput } from "../clipboard.js";
@@ -39,10 +39,6 @@ const LEGACY_WHATIF_FLAG_DOMAIN: Readonly<Record<string, string>> = {
 };
 
 const UNEQUIP_USE_SLOT_SENTINEL = "__USE_SLOT__";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function parseBoolOption(raw: string | undefined, flagName: string): boolean | undefined {
   if (raw === undefined) {
