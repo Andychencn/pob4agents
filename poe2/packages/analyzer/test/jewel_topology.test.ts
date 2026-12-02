@@ -18,7 +18,10 @@ const TREE_LUA = `return {
     [10]={ connections={ [1]={ id=11, orbit=0 } }, group=1, name="Start", orbit=2, orbitIndex=3, stats={} },
     [11]={ connections={ [1]={ id=12, orbit=-4 } }, group=1, name="Middle", orbit=0, orbitIndex=0,
       options={ ["Other"]={ ascendancyName="Other", isNotable=true } }, stats={} },
-    [12]={ connections={}, group=1, isJewelSocket=true, name="Jewel Socket", orbit=1, orbitIndex=6, stats={} }
+    [12]={ connections={}, group=1, isJewelSocket=true, name="Jewel Socket", orbit=1, orbitIndex=6, stats={} },
+    [20]={ connections={ [1]={ id=21, orbit=0 }, [2]={ id=99, orbit=0 }, [3]={ id=20, orbit=0 } }, group=1, name="Left", orbit=0, orbitIndex=0, stats={} },
+    [21]={ connections={}, group=1, isOnlyImage=true, name="Mastery", orbit=0, orbitIndex=0 },
+    [22]={ connections={ [1]={ id=21, orbit=0 } }, group=1, name="Right", orbit=0, orbitIndex=0, stats={} }
   }
 }`;
 
@@ -40,8 +43,16 @@ describe("@pob4agents/analyzer tree.lua topology", () => {
   it("links every edge in both directions", () => {
     const topo = parseTreeTopologyFromLua(TREE_LUA, "0_5");
     assert.deepEqual(topo.nodes.get(10)?.neighbors, [11]);
-    assert.deepEqual(topo.nodes.get(11)?.neighbors, [12, 10]);
+    assert.deepEqual(topo.nodes.get(11)?.neighbors, [10, 12]);
     assert.deepEqual(topo.nodes.get(12)?.neighbors, [11]);
     assert.equal(computeShortestPathHops(topo, [12], 10), 2);
+  });
+
+  it("never links through mastery art, missing nodes or a node itself", () => {
+    const topo = parseTreeTopologyFromLua(TREE_LUA, "0_5");
+    assert.equal(topo.nodes.has(21), false);
+    assert.deepEqual(topo.nodes.get(20)?.neighbors, []);
+    assert.deepEqual(topo.nodes.get(22)?.neighbors, []);
+    assert.equal(computeShortestPathHops(topo, [20], 22), null);
   });
 });

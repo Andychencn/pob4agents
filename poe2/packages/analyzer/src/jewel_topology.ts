@@ -73,6 +73,7 @@ const RE_IS_SOCKET = BOOL_TRUE("isJewelSocket");
 const RE_IS_KEYSTONE = BOOL_TRUE("isKeystone");
 const RE_IS_NOTABLE = BOOL_TRUE("isNotable");
 const RE_IS_ASC_START = BOOL_TRUE("isAscendancyStart");
+const RE_IS_ONLY_IMAGE = BOOL_TRUE("isOnlyImage");
 const RE_CLASS_START = NUM_FIELD("classStartIndex");
 
 function scanIndexedLuaBlocks(
@@ -221,6 +222,7 @@ export function parseTreeTopologyFromLua(
   const { radii, skillsPerOrbit } = extractOrbitConstants(treeLuaText);
 
   const nodes = new Map<number, TopologyNode>();
+  const rawConnections = new Map<number, readonly number[]>();
   const neighborLists = new Map<number, number[]>();
   const jewelSockets: TopologyNode[] = [];
   const keystones: TopologyNode[] = [];
@@ -229,6 +231,8 @@ export function parseTreeTopologyFromLua(
   if (nodesBody !== null) {
     for (const { id: nodeId, block: fullBlock } of scanIndexedLuaBlocks(nodesBody)) {
       const block = topLevelFields(fullBlock);
+      // Mastery art: PoB never links or allocates these.
+      if (RE_IS_ONLY_IMAGE.test(block)) continue;
       const name = RE_NAME.exec(block)?.[1]?.trim() ?? "";
       const ascName = RE_ASC_NAME.exec(block)?.[1]?.trim() ?? "";
       const isAscendancy = ascName.length > 0;
@@ -264,8 +268,9 @@ export function parseTreeTopologyFromLua(
         }
       }
 
-      const neighbors = parseConnectionIds(fullBlock);
+      const neighbors: number[] = [];
       neighborLists.set(nodeId, neighbors);
+      rawConnections.set(nodeId, parseConnectionIds(fullBlock));
       const node: TopologyNode = {
         nodeId,
         name,
@@ -287,11 +292,15 @@ export function parseTreeTopologyFromLua(
     }
   }
 
-  // tree.lua lists most edges on one end only; the solvers expect both.
-  for (const [nodeId, list] of neighborLists) {
-    for (const other of list) {
+  // tree.lua lists most edges on one end only; the solvers expect both. Like
+  // PoB's PassiveTree, link only two distinct nodes that both exist.
+  for (const [nodeId, raw] of rawConnections) {
+    const own = neighborLists.get(nodeId);
+    for (const other of raw) {
       const back = neighborLists.get(other);
-      if (back !== undefined && !back.includes(nodeId)) back.push(nodeId);
+      if (own === undefined || back === undefined || other === nodeId) continue;
+      if (!own.includes(other)) own.push(other);
+      if (!back.includes(nodeId)) back.push(nodeId);
     }
   }
 
