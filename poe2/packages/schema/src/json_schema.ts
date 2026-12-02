@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { z } from "zod";
 import {
-  CraftInspectOutputSchema,
-  CraftOddsOutputSchema,
   CraftPlanOutputSchema,
   FactCardSchema,
   HallucinationWarningSchema,
@@ -89,8 +87,6 @@ export const SCHEMA_REGISTRY = {
   TabletRegexOutput: TabletRegexOutputSchema,
   WaystoneRegexOutput: WaystoneRegexOutputSchema,
   StaleBaseWarning: StaleBaseWarningSchema,
-  CraftInspectOutput: CraftInspectOutputSchema,
-  CraftOddsOutput: CraftOddsOutputSchema,
   CraftPlanOutput: CraftPlanOutputSchema,
   WhatIfOutput: WhatIfOutputSchema,
   HallucinationWarning: HallucinationWarningSchema,

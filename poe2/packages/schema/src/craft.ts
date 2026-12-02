@@ -20,132 +20,131 @@ export const StaleBaseWarningSchema = z.object({
 });
 export type StaleBaseWarning = z.infer<typeof StaleBaseWarningSchema>;
 
-export const AffixSideSchema = z.enum(["prefix", "suffix"]);
-export type AffixSide = z.infer<typeof AffixSideSchema>;
+// Craft plan output. These mirror the result types of `@pob4agents/craft` (`CraftPlan`,
+// `PolicyStep`, `ActionEval`, `WhittlingReport`, `BuyVsCraftComparison`); a CLI test fails
+// when either side changes without the other.
 
-export const CraftItemRaritySchema = z.enum(["normal", "magic", "rare", "unique"]);
-export type CraftItemRarity = z.infer<typeof CraftItemRaritySchema>;
-
-export const WeightConfidenceSchema = z.enum(["verified", "estimated", "unmeasured"]);
+export const WeightConfidenceSchema = z.enum([
+  "exact_deterministic",
+  "verified_community",
+  "empirical_estimate",
+  "unmeasured",
+]);
 export type WeightConfidence = z.infer<typeof WeightConfidenceSchema>;
 
-export const CraftingModDtoSchema = z.object({
-  modId: z.string().min(1),
-  modType: z.string().min(1).optional(),
-  familyId: z.string().min(1),
-  families: z.array(z.string()).optional(),
-  affixSide: AffixSideSchema,
-  displayTier: z.number().int().positive(),
-  requiredLevel: z.number().int().nonnegative(),
-  statText: z.string().min(1),
-  sourcePool: z.string().min(1).default("normal"),
-  fractured: z.boolean().default(false),
-  isCrafted: z.boolean().default(false),
-  isDesecrated: z.boolean().default(false),
-  isAbyssMark: z.boolean().default(false),
-});
-export type CraftingModDto = z.infer<typeof CraftingModDtoSchema>;
+export const AffixSideSchema = z.enum(["prefix", "suffix", "implicit", "enchant", "rune", "none"]);
+export type AffixSide = z.infer<typeof AffixSideSchema>;
 
 export const WhittlingTargetSchema = z.object({
-  modId: z.string().min(1),
-  statText: z.string().min(1),
-  requiredLevel: z.number().int().nonnegative(),
+  modId: z.string(),
+  statText: z.string(),
   affixSide: AffixSideSchema,
-  protectedByFracture: z.boolean().optional(),
+  displayTier: z.number(),
+  requiredLevel: z.number(),
+  isProtected: z.boolean(),
+  removeProbability: z.number().min(0).max(1),
 });
 export type WhittlingTarget = z.infer<typeof WhittlingTargetSchema>;
 
 export const WhittlingReportSchema = z.object({
-  lowestRequiredLevel: z.number().int().nonnegative().nullable(),
-  targets: z.array(WhittlingTargetSchema),
-  note: z.string().optional(),
+  minRequiredLevel: z.number().nullable(),
+  targets: z.array(WhittlingTargetSchema).readonly(),
+  collateralRisk: z.number(),
+  isTied: z.boolean(),
+  collateralAlert: z.boolean(),
+  summary: z.string(),
 });
 export type WhittlingReport = z.infer<typeof WhittlingReportSchema>;
 
-export const CraftUnmodeledBoundarySchema = z.object({
-  itemKind: z.enum(["tablet", "relic"]),
-  affixPoolSupported: z.boolean(),
-  chargesModeled: z.boolean(),
-  synthesisModeled: z.boolean(),
-  disclaimer: z.string().min(1),
-});
-export type CraftUnmodeledBoundary = z.infer<typeof CraftUnmodeledBoundarySchema>;
-
-export const CraftInspectOutputSchema = z.object({
-  ok: z.literal(true),
-  game: GameIdSchema,
-  baseName: z.string().min(1),
-  baseSlug: z.string().min(1),
-  rarity: CraftItemRaritySchema,
-  ilvl: z.number().int().min(1).max(100),
-  corrupted: z.boolean(),
-  prefixCount: z.number().int().nonnegative(),
-  suffixCount: z.number().int().nonnegative(),
-  hasCrafted: z.boolean(),
-  hasDesecrated: z.boolean(),
-  hasFractured: z.boolean(),
-  mods: z.array(CraftingModDtoSchema),
-  unresolvedLines: z.array(z.string()).optional(),
-  whittling: WhittlingReportSchema.optional(),
-  staleBaseWarning: StaleBaseWarningSchema.optional(),
-  unmodeledBoundary: CraftUnmodeledBoundarySchema.optional(),
-  warnings: z.array(z.string()).optional(),
-});
-export type CraftInspectOutput = z.infer<typeof CraftInspectOutputSchema>;
-
 export const CraftActionEvalSchema = z.object({
-  actionId: z.string().min(1),
-  label: z.string().min(1),
+  lever: z.string(),
+  omens: z.array(z.string()).readonly(),
+  stepCostEx: z.number(),
   hitProbability: z.number().min(0).max(1),
-  expectedAttempts: z.number().positive().nullable(),
-  costPerAttemptEx: z.number().nonnegative().optional(),
-  expectedCostEx: z.number().nonnegative().nullable().optional(),
-  confidence: WeightConfidenceSchema,
-  note: z.string().optional(),
+  expectedCostPerHitEx: z.number().nullable(),
+  collateralRisk: z.number(),
+  weightConfidence: WeightConfidenceSchema,
+  notes: z.string(),
+  whittling: WhittlingReportSchema.nullable(),
 });
 export type CraftActionEval = z.infer<typeof CraftActionEvalSchema>;
 
-export const CraftOddsOutputSchema = z.object({
-  ok: z.literal(true),
-  game: GameIdSchema,
-  baseName: z.string().min(1),
-  baseSlug: z.string().min(1),
-  ilvl: z.number().int().min(1).max(100),
-  targets: z.array(z.string().min(1)),
-  confidence: WeightConfidenceSchema,
-  actions: z.array(CraftActionEvalSchema),
-  staleBaseWarning: StaleBaseWarningSchema.optional(),
-  warnings: z.array(z.string()).optional(),
+export const CraftPolicyStepSchema = z.object({
+  stepIndex: z.number().int(),
+  stage: z.string(),
+  action: z.string(),
+  omens: z.array(z.string()).readonly(),
+  goal: z.string(),
+  stepCostEx: z.number(),
+  hitProbability: z.number().min(0).max(1),
+  onMiss: z.string(),
+  weightConfidence: WeightConfidenceSchema,
+  notes: z.string(),
 });
-export type CraftOddsOutput = z.infer<typeof CraftOddsOutputSchema>;
+export type CraftPolicyStep = z.infer<typeof CraftPolicyStepSchema>;
 
-export const CraftPlanStepSchema = z.object({
-  step: z.number().int().positive(),
-  stateSummary: z.string().min(1),
-  action: z.string().min(1),
-  costEx: z.number().nonnegative(),
-  successProbability: z.number().min(0).max(1),
-  note: z.string().optional(),
+export const BuyVsCraftVerdictSchema = z.enum([
+  "buy_finished",
+  "craft_from_fractured",
+  "craft_from_normal",
+]);
+
+export const BuyVsCraftOptionSchema = z.object({
+  strategy: BuyVsCraftVerdictSchema,
+  totalExpectedEx: z.number(),
+  baseCostEx: z.number(),
+  craftCostEx: z.number(),
 });
-export type CraftPlanStep = z.infer<typeof CraftPlanStepSchema>;
 
-export const CraftPlanOutputSchema = z.object({
-  ok: z.literal(true),
-  game: GameIdSchema,
-  baseName: z.string().min(1),
-  baseSlug: z.string().min(1),
-  ilvl: z.number().int().min(1).max(100),
-  targets: z.array(z.string().min(1)),
-  stateCount: z.number().int().positive(),
-  policyIters: z.number().int().nonnegative(),
-  expectedEx: z.number().nonnegative(),
-  p50Ex: z.number().nonnegative(),
-  p80Ex: z.number().nonnegative(),
-  p95Ex: z.number().nonnegative(),
+export const BuyVsCraftComparisonSchema = z.object({
+  recommendation: BuyVsCraftVerdictSchema,
+  bestExpectedEx: z.number(),
+  savingsVsSecondBestEx: z.number(),
+  options: z.array(BuyVsCraftOptionSchema).readonly(),
+  notes: z.string(),
+});
+export type BuyVsCraftComparisonDto = z.infer<typeof BuyVsCraftComparisonSchema>;
+
+/** `@pob4agents/craft` `CraftPlan`: the MDP plan for one base and target set. */
+export const CraftPlanSchema = z.object({
+  game: z.literal("poe2"),
+  patch: z.string(),
+  baseType: z.string(),
+  baseSlug: z.string(),
+  ilvl: z.number().int(),
+  targets: z.array(z.string()).readonly(),
+  expectedCostEx: z.number(),
+  expectedCostDiv: z.number().nullable(),
+  p50CostEx: z.number(),
+  p80CostEx: z.number(),
+  p95CostEx: z.number(),
   restartRate: z.number().min(0).max(1),
-  steps: z.array(CraftPlanStepSchema),
-  confidence: WeightConfidenceSchema.optional(),
-  warnings: z.array(z.string()).optional(),
+  mdpStatesSolved: z.number().int(),
+  mdpIterations: z.number().int(),
+  recommendation: z.enum(["craft", "buy", "stop_loss_restart"]),
+  weightConfidence: WeightConfidenceSchema,
+  policySteps: z.array(CraftPolicyStepSchema).readonly(),
+  candidateActions: z.array(CraftActionEvalSchema).readonly(),
+  warnings: z.array(z.string()).readonly(),
+  usedFallbackPrices: z.boolean(),
+  buyPriceEx: z.number().nullable(),
+  buyVsCraft: BuyVsCraftComparisonSchema.nullable(),
+});
+export type CraftPlanDto = z.infer<typeof CraftPlanSchema>;
+
+/**
+ * `pob2 craft plan --json` and `pob2 craft next --json`: the plan plus where its prices came
+ * from; `next` adds the inspected item, and `--compare-market` adds the market quotes.
+ */
+export const CraftPlanOutputSchema = CraftPlanSchema.extend({
+  ok: z.literal(true),
+  cxSource: z.string(),
+  inspection: z.record(z.string(), z.unknown()).optional(),
+  marketQuote: z.record(z.string(), z.unknown()).optional(),
+  securableLocked: z.boolean().optional(),
+  authTier: z.string().optional(),
+  finishedQuote: z.unknown().optional(),
+  fracturedQuote: z.unknown().optional(),
 });
 export type CraftPlanOutput = z.infer<typeof CraftPlanOutputSchema>;
 

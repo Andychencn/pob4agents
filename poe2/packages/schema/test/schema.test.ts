@@ -4,7 +4,6 @@ import { describe, it } from "node:test";
 import {
   BuildAmplifierWarningCodeSchema,
   CliErrorEnvelopeSchema,
-  CraftInspectOutputSchema,
   CraftL10nDocSchema,
   CraftPlanOutputSchema,
   checkJsonDepth,
@@ -334,41 +333,50 @@ describe("@pob4agents/schema", () => {
     });
     assert.equal(stale.kind, "stale-base");
 
-    const craftInspect = CraftInspectOutputSchema.parse({
-      ok: true,
-      game: "poe2",
-      baseName: "Expert Hexer's Robe",
-      baseSlug: "Body_Armours_int",
-      rarity: "rare",
-      ilvl: 82,
-      corrupted: false,
-      prefixCount: 1,
-      suffixCount: 0,
-      hasCrafted: false,
-      hasDesecrated: false,
-      hasFractured: false,
-      mods: [],
-      staleBaseWarning: stale,
-    });
-    assert.equal(craftInspect.staleBaseWarning?.legacyPrefix, "Expert");
-
     const craftPlan = CraftPlanOutputSchema.parse({
       ok: true,
       game: "poe2",
-      baseName: "Attuned Wand",
+      patch: "0.5.5",
+      baseType: "Attuned Wand",
       baseSlug: "Wands",
       ilvl: 82,
       targets: ["T1 Spell Damage"],
-      stateCount: 684,
-      policyIters: 11,
-      expectedEx: 626.0281,
-      p50Ex: 443.15,
-      p80Ex: 960.02,
-      p95Ex: 1751.49,
+      expectedCostEx: 626.0281,
+      expectedCostDiv: 1.39,
+      p50CostEx: 443.15,
+      p80CostEx: 960.02,
+      p95CostEx: 1751.49,
       restartRate: 0.9862,
-      steps: [],
+      mdpStatesSolved: 684,
+      mdpIterations: 11,
+      recommendation: "craft",
+      weightConfidence: "verified_community",
+      policySteps: [
+        {
+          stepIndex: 1,
+          stage: "magic",
+          action: "Orb of Transmutation",
+          omens: [],
+          goal: "T1 Spell Damage",
+          stepCostEx: 0.05,
+          hitProbability: 0.12,
+          onMiss: "restart",
+          weightConfidence: "verified_community",
+          notes: "",
+        },
+      ],
+      candidateActions: [],
+      warnings: [],
+      usedFallbackPrices: true,
+      buyPriceEx: null,
+      buyVsCraft: null,
+      cxSource: "offline_baseline",
     });
-    assert.equal(craftPlan.stateCount, 684);
+    assert.equal(craftPlan.mdpStatesSolved, 684);
+    assert.equal(
+      CraftPlanOutputSchema.safeParse({ ...craftPlan, weightConfidence: "verified" }).success,
+      false,
+    );
 
     const whatIf = WhatIfOutputSchema.parse({
       ok: true,
