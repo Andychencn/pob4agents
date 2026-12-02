@@ -185,7 +185,7 @@ export type { TargetQueryInput } from "./pool/target_resolver.js";
 export type { BellmanSolution } from "./mdp/bellman.js";
 
 export type { AddProbSummary, MdpAction, MdpState } from "./mdp/cache.js";
-export { createFreshMdpState, PoolStatsCache } from "./mdp/cache.js";
+export { createFreshMdpState, PoolStatsCache, resolveBuiltInLever } from "./mdp/cache.js";
 export type { PlanCraftOptions } from "./mdp/solver.js";
 export { CraftMdpSolver } from "./mdp/solver.js";
 export { actionsForMdpState } from "./mdp/transitions.js";

@@ -22,6 +22,7 @@ import {
   parsePoeNinjaExchangePayload,
   REGAL_ORB_FLOORS,
   RemovedLeverError,
+  resolveBuiltInLever,
   selectBoneTierForIlvl,
   TRANSMUTE_ORB_FLOORS,
   withFracturedMod,
@@ -124,6 +125,14 @@ describe("PoE2 0.5.5+ Crafting Rules, Odds, PriceBook & #17 Sweetspot", () => {
         () => engine.resolveLever(name),
         (err: unknown) =>
           err instanceof AppError && err.code === "POE2-INVALID-ARGS" && err.exitCode === 1,
+        name,
+      );
+    }
+    // A lever the plan solver names itself is a data fault when unusable, not invalid input.
+    for (const name of ["Orb of Nothing", "Recombinator"]) {
+      assert.throws(
+        () => resolveBuiltInLever(engine, name),
+        (err: unknown) => err instanceof Error && !(err instanceof AppError),
         name,
       );
     }
