@@ -6,6 +6,12 @@ import { fileURLToPath } from "node:url";
 import { resolveKoffiAddonPath } from "@pob4agents/lua-bridge";
 import { build } from "esbuild";
 import { inject } from "postject";
+import {
+  REQUIRED_SSOT_DATA_FILES,
+  REQUIRED_SSOT_LUA_FILES,
+  REQUIRED_SSOT_TRADE2_META_FILES,
+  REQUIRED_SSOT_WORKLOAD_BUILD_FILES,
+} from "../src/cli/ssot_required.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -112,26 +118,14 @@ function stageSsotRuntimeAssets(ssotCfg) {
   }
 
   // Mandatory post-staging completeness check across ALL 4 SSOT asset groups
+  // The CLI's required lists, plus what only the SEA ships: the changelog and the drift fixture.
   const requiredStaged = [
-    "lua/headless_runner.lua",
-    "data/mechanics_facts.json",
-    "data/modsview_weights.json.gz",
-    "data/rune_instill_catalog.json.gz",
-    "data/poe2_en_bases.json.gz",
-    "data/poe2_craft_l10n.json.gz",
+    ...REQUIRED_SSOT_LUA_FILES.map((f) => `lua/${f}`),
+    ...REQUIRED_SSOT_DATA_FILES.map((f) => `data/${f}`),
     "data/CHANGELOG.md",
-    "trade2_meta/intl_leagues.json",
-    "trade2_meta/intl_items.json",
-    "trade2_meta/intl_stats.json",
-    "trade2_meta/tw_leagues.json",
-    "trade2_meta/tw_items.json",
-    "trade2_meta/tw_stats.json",
-    "trade2_meta/cn_leagues.json",
-    "trade2_meta/cn_items.json",
-    "trade2_meta/cn_stats.json",
+    ...REQUIRED_SSOT_TRADE2_META_FILES.map((f) => `trade2_meta/${f}`),
     "trade2_meta/drifted_1_0/intl_stats.json",
-    "workloads/relic_pool_45.json",
-    "builds/waystone_bricks.json",
+    ...REQUIRED_SSOT_WORKLOAD_BUILD_FILES,
   ];
   const missingStaged = requiredStaged.filter(
     (rel) => !fs.existsSync(path.join(SEA_SSOT_DIST, ...rel.split("/"))),

@@ -7,32 +7,11 @@ import { findPackagedTrade2MetaDir, findRepoTrade2MetaDir } from "@pob4agents/im
 import { findUpDir, isRunningAsSea, locatePoe2Assets } from "@pob4agents/lua-bridge";
 import { ERROR_CODES, type ErrorCode } from "@pob4agents/schema";
 
-export const REQUIRED_SSOT_LUA_FILES = ["headless_runner.lua"] as const;
-
-export const REQUIRED_SSOT_DATA_FILES = [
-  "mechanics_facts.json",
-  "modsview_weights.json.gz",
-  "rune_instill_catalog.json.gz",
-  "poe2_en_bases.json.gz",
-  "poe2_craft_l10n.json.gz",
-] as const;
-
-export const REQUIRED_SSOT_TRADE2_META_FILES = [
-  "intl_leagues.json",
-  "intl_items.json",
-  "intl_stats.json",
-  "tw_leagues.json",
-  "tw_items.json",
-  "tw_stats.json",
-  "cn_leagues.json",
-  "cn_items.json",
-  "cn_stats.json",
-] as const;
-
-export const REQUIRED_SSOT_WORKLOAD_BUILD_FILES = [
-  path.join("workloads", "relic_pool_45.json"),
-  path.join("builds", "waystone_bricks.json"),
-] as const;
+import {
+  REQUIRED_SSOT_DATA_FILES,
+  REQUIRED_SSOT_LUA_FILES,
+  REQUIRED_SSOT_TRADE2_META_FILES,
+} from "./ssot_required.js";
 
 export interface SsotDiscoveryOptions {
   readonly assetsDir?: string | undefined;
