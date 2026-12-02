@@ -6,27 +6,11 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { POE1_INSTALL_URL, poe1Redirect } from "@pob4agents/core";
-import { runCli } from "@pob4agents/pob2-cli";
 import { CliErrorEnvelopeSchema } from "@pob4agents/schema";
+import { captureCli } from "./support/cli.js";
 
 const POE1_XML = `<?xml version="1.0" encoding="UTF-8"?>
 <PathOfBuilding><Build level="95" className="Witch" ascendClassName="Necromancer" /></PathOfBuilding>`;
-
-async function captureCli(
-  argv: readonly string[],
-): Promise<{ readonly code: number; readonly stdout: string; readonly stderr: string }> {
-  let stdout = "";
-  let stderr = "";
-  const code = await runCli(argv, {
-    stdout: (chunk) => {
-      stdout += chunk;
-    },
-    stderr: (chunk) => {
-      stderr += chunk;
-    },
-  });
-  return { code, stdout, stderr };
-}
 
 function listSources(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

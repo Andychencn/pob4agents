@@ -6,44 +6,14 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { TOKEN_HEADER } from "@pob4agents/core";
-import {
-  type CliRunOptions,
-  httpPostRpc,
-  readDaemonState,
-  runCli,
-  startDaemonServer,
-} from "@pob4agents/pob2-cli";
+import { httpPostRpc, readDaemonState, startDaemonServer } from "@pob4agents/pob2-cli";
 import {
   CliErrorEnvelopeSchema,
   DaemonStateFileSchema,
   DaemonStatusOutputSchema,
   StopOutputSchema,
 } from "@pob4agents/schema";
-
-async function captureCli(
-  argv: readonly string[],
-  options: CliRunOptions = {},
-): Promise<{
-  readonly code: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}> {
-  let stdout = "";
-  let stderr = "";
-  const code = await runCli(
-    argv,
-    {
-      stdout: (chunk) => {
-        stdout += chunk;
-      },
-      stderr: (chunk) => {
-        stderr += chunk;
-      },
-    },
-    options,
-  );
-  return { code, stdout, stderr };
-}
+import { captureCli } from "./support/cli.js";
 
 function rawHttpPost(
   host: string,

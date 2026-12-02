@@ -7,13 +7,12 @@ import { describe, it } from "node:test";
 import { xmlToShareCode } from "@pob4agents/core";
 import {
   type ClipboardExecRunner,
-  type CliRunOptions,
   readSystemClipboard,
   resolveCliInput,
-  runCli,
   validateClipboardPayload,
 } from "@pob4agents/pob2-cli";
 import { CliErrorEnvelopeSchema } from "@pob4agents/schema";
+import { captureCli } from "./support/cli.js";
 
 const SAMPLE_TABLET_TEXT = [
   "Item Class: Tablet",
@@ -24,31 +23,6 @@ const SAMPLE_TABLET_TEXT = [
   "--------",
   "Monsters have 18% increased Effectiveness",
 ].join("\n");
-
-async function captureCli(
-  argv: readonly string[],
-  options: CliRunOptions = {},
-): Promise<{
-  readonly code: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}> {
-  let stdout = "";
-  let stderr = "";
-  const code = await runCli(
-    argv,
-    {
-      stdout: (chunk) => {
-        stdout += chunk;
-      },
-      stderr: (chunk) => {
-        stderr += chunk;
-      },
-    },
-    options,
-  );
-  return { code, stdout, stderr };
-}
 
 describe("#TG-TS1 bare inline guard and zero-echo --clipboard", () => {
   it("rejects >4,096-char bare inline input with POE2-INPUT-TOO-LARGE exit 1 and ZERO echo", async () => {

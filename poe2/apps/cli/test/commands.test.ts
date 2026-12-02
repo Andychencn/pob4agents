@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { findUpDir } from "@pob4agents/lua-bridge";
-import { type CliRunOptions, runCli } from "@pob4agents/pob2-cli";
+import type { CliRunOptions } from "@pob4agents/pob2-cli";
 import {
   CliErrorEnvelopeSchema,
   TabletInspectOutputSchema,
@@ -13,6 +13,7 @@ import {
   TabletRegexOutputSchema,
   WaystoneRegexOutputSchema,
 } from "@pob4agents/schema";
+import { type CliCapture, captureCli as captureCliWith } from "./support/cli.js";
 
 const REPO_ROOT = findUpDir("pnpm-workspace.yaml") ?? process.cwd();
 const META_DIR = path.join(REPO_ROOT, "tools", "data-pipeline", "fixtures", "trade2_meta");
@@ -45,37 +46,16 @@ function parseJsonRecord(raw: string): Record<string, unknown> {
   return out;
 }
 
-async function captureCli(
-  argv: readonly string[],
-  options: CliRunOptions = {},
-): Promise<{
-  readonly code: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}> {
-  let stdout = "";
-  let stderr = "";
-  const code = await runCli(
-    argv,
-    {
-      stdout: (chunk) => {
-        stdout += chunk;
-      },
-      stderr: (chunk) => {
-        stderr += chunk;
-      },
+function captureCli(argv: readonly string[], options: CliRunOptions = {}): Promise<CliCapture> {
+  return captureCliWith(argv, {
+    ...options,
+    env: {
+      POB2_NO_CHANGELOG_NOTICE: "1",
+      POB2_OFFLINE: "1",
+      POB2_META_FIXTURE_DIR: META_DIR,
+      ...options.env,
     },
-    {
-      ...options,
-      env: {
-        POB2_NO_CHANGELOG_NOTICE: "1",
-        POB2_OFFLINE: "1",
-        POB2_META_FIXTURE_DIR: META_DIR,
-        ...options.env,
-      },
-    },
-  );
-  return { code, stdout, stderr };
+  });
 }
 
 describe("Stage-1 CLI command contracts (tablet, regex, relic, craft, fix-gaps, spirit, update)", () => {

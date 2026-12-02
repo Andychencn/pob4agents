@@ -12,16 +12,12 @@ import {
   computeClosedHourTs,
   isKnownTrade2StatId,
 } from "@pob4agents/importers";
-import {
-  type CliCommandContext,
-  type CliRunOptions,
-  DefaultCommandRegistry,
-  runCli,
-} from "@pob4agents/pob2-cli";
+import { type CliCommandContext, DefaultCommandRegistry } from "@pob4agents/pob2-cli";
 import {
   collectKnownTrade2StatIds,
   runJewelRadarTradeSearch,
 } from "../src/cli/commands/builds/tree_jewel_trade.js";
+import { captureCli } from "./support/cli.js";
 
 function parseJsonUnknown(raw: string): unknown {
   const parsed: unknown = JSON.parse(raw);
@@ -32,27 +28,6 @@ function parseJsonRecord(raw: string): Record<string, unknown> {
   const parsed = parseJsonUnknown(raw);
   assert.ok(isRecord(parsed), `Expected JSON object, got: ${raw.slice(0, 200)}`);
   return parsed;
-}
-
-async function captureCli(
-  argv: readonly string[],
-  options: CliRunOptions = {},
-): Promise<{ readonly code: number; readonly stdout: string; readonly stderr: string }> {
-  let stdout = "";
-  let stderr = "";
-  const code = await runCli(
-    argv,
-    {
-      stdout: (chunk) => {
-        stdout += chunk;
-      },
-      stderr: (chunk) => {
-        stderr += chunk;
-      },
-    },
-    options,
-  );
-  return { code, stdout, stderr };
 }
 
 const META_DIVINE = "Metadata/Items/Currency/CurrencyModValues";

@@ -7,37 +7,12 @@ import { describe, it } from "node:test";
 import { createOutputValveTracker, OUTPUT_HIGH_WATER_CHARS } from "@pob4agents/core";
 import {
   CLI_VERSION,
-  type CliRunOptions,
   createDefaultCommandRegistry,
   emitCommandOutput,
   runCli,
 } from "@pob4agents/pob2-cli";
 import { CliErrorEnvelopeSchema } from "@pob4agents/schema";
-
-async function captureCli(
-  argv: readonly string[],
-  options: CliRunOptions = {},
-): Promise<{
-  readonly code: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}> {
-  let stdout = "";
-  let stderr = "";
-  const code = await runCli(
-    argv,
-    {
-      stdout: (chunk) => {
-        stdout += chunk;
-      },
-      stderr: (chunk) => {
-        stderr += chunk;
-      },
-    },
-    options,
-  );
-  return { code, stdout, stderr };
-}
+import { captureCli } from "./support/cli.js";
 
 describe("@pob4agents/pob2-cli unified CLI kernel", () => {
   it("prints help, help --brief, version, about (GPL-3.0-only & poe2brain), and lang", async () => {

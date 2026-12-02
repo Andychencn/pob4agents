@@ -5,34 +5,13 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import type { CraftPlan } from "@pob4agents/craft";
-import { type CliRunOptions, runCli } from "@pob4agents/pob2-cli";
 import { type CraftPlanDto, CraftPlanOutputSchema } from "@pob4agents/schema";
+import { captureCli } from "./support/cli.js";
 
 // Compile-time half of the contract: the schema type and craft's result type must accept
 // each other, so a field added, removed or retyped on one side fails `tsc`.
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 const planTypesMatch: Same<CraftPlan, CraftPlanDto> = true;
-
-async function captureCli(
-  argv: readonly string[],
-  options: CliRunOptions,
-): Promise<{ readonly code: number; readonly stdout: string; readonly stderr: string }> {
-  let stdout = "";
-  let stderr = "";
-  const code = await runCli(
-    argv,
-    {
-      stdout: (chunk) => {
-        stdout += chunk;
-      },
-      stderr: (chunk) => {
-        stderr += chunk;
-      },
-    },
-    options,
-  );
-  return { code, stdout, stderr };
-}
 
 describe("@pob4agents/pob2-cli craft plan --json contract", () => {
   it("matches CraftPlanOutputSchema with and without a buy price", async () => {

@@ -18,17 +18,16 @@ import {
 } from "@pob4agents/lua-bridge";
 import {
   assertPackagedAssetsHealth,
-  type CliRunOptions,
   httpPostRpc,
   resolveEffectiveAssetsDir,
   resolvePackagedRelicPoolPath,
   resolvePackagedSsotRoot,
   resolvePackagedTrade2MetaDir,
   resolvePackagedWaystoneBricksPath,
-  runCli,
   startDaemonServer,
 } from "@pob4agents/pob2-cli";
 import { CliErrorEnvelopeSchema, LoadOutputSchema } from "@pob4agents/schema";
+import { captureCli } from "./support/cli.js";
 
 const SAMPLE_POE2_BONDED_XML = `<?xml version="1.0" encoding="UTF-8"?>
 <PathOfBuilding2>
@@ -92,27 +91,6 @@ function parseJsonObj(raw: string): Record<string, unknown> {
   const parsed: unknown = JSON.parse(raw);
   assert.ok(isRecord(parsed), `Expected JSON object, got: ${raw.slice(0, 200)}`);
   return parsed;
-}
-
-async function captureCli(
-  argv: readonly string[],
-  options: CliRunOptions = {},
-): Promise<{ readonly code: number; readonly stdout: string; readonly stderr: string }> {
-  let stdout = "";
-  let stderr = "";
-  const code = await runCli(
-    argv,
-    {
-      stdout: (chunk) => {
-        stdout += chunk;
-      },
-      stderr: (chunk) => {
-        stderr += chunk;
-      },
-    },
-    options,
-  );
-  return { code, stdout, stderr };
 }
 
 function createStage3MockFactory(runtimeDir: string): {

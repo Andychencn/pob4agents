@@ -6,8 +6,9 @@ import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { describe, it } from "node:test";
 import { isRecord, xmlToShareCode } from "@pob4agents/core";
-import { type CliRunOptions, createDefaultCommandRegistry, runCli } from "@pob4agents/pob2-cli";
+import { type CliRunOptions, createDefaultCommandRegistry } from "@pob4agents/pob2-cli";
 import { CliErrorEnvelopeSchema, TabletInspectOutputSchema } from "@pob4agents/schema";
+import { type CliCapture, captureCli as captureCliWith } from "./support/cli.js";
 
 const POE2_SAMPLE_XML = `<?xml version="1.0" encoding="UTF-8"?>
 <PathOfBuilding2>
@@ -59,32 +60,11 @@ function parseJsonObj(raw: string): Record<string, unknown> {
   return parsed;
 }
 
-async function captureCli(
-  argv: readonly string[],
-  options: CliRunOptions = {},
-): Promise<{
-  readonly code: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}> {
-  let stdout = "";
-  let stderr = "";
-  const code = await runCli(
-    argv,
-    {
-      stdout: (chunk) => {
-        stdout += chunk;
-      },
-      stderr: (chunk) => {
-        stderr += chunk;
-      },
-    },
-    {
-      env: { POB2_NO_CHANGELOG_NOTICE: "1", ...(options.env ?? {}) },
-      ...options,
-    },
-  );
-  return { code, stdout, stderr };
+function captureCli(argv: readonly string[], options: CliRunOptions = {}): Promise<CliCapture> {
+  return captureCliWith(argv, {
+    env: { POB2_NO_CHANGELOG_NOTICE: "1", ...(options.env ?? {}) },
+    ...options,
+  });
 }
 
 describe("Stage 2B CLI Contract Matrix & Offline Commands", () => {
