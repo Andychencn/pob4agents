@@ -255,6 +255,12 @@ export async function callDaemon(
         if (err instanceof AppError) {
           throw err;
         }
+        // Only a refused connection proves the request never reached a daemon.
+        // A reset or hang-up can come after the daemon started the action, so
+        // starting another daemon and resending could run it twice.
+        if (!isConnectionRefused(err)) {
+          throw daemonTransportError(action, err);
+        }
         removeDaemonStateIfOwned(runtimeDir, existingState.pid);
         state = null;
       }
@@ -272,14 +278,39 @@ export async function callDaemon(
   if (action === "status") {
     return started.statusResult;
   }
-  const reply = await httpPostRpc(
-    started.state.host,
-    started.state.port,
-    started.state.token,
-    { action, params },
-    timeoutMs,
-  );
+  let reply: HttpRpcReply;
+  try {
+    reply = await httpPostRpc(
+      started.state.host,
+      started.state.port,
+      started.state.token,
+      { action, params },
+      timeoutMs,
+    );
+  } catch (err) {
+    if (err instanceof AppError) {
+      throw err;
+    }
+    throw daemonTransportError(action, err);
+  }
   return unwrapRpcReply(reply);
+}
+
+function isConnectionRefused(err: unknown): boolean {
+  return err instanceof Error && Reflect.get(err, "code") === "ECONNREFUSED";
+}
+
+function daemonTransportError(action: string, err: unknown): AppError {
+  const detail = err instanceof Error ? err.message : String(err);
+  return new AppError(
+    "POE2-DAEMON-ERROR",
+    "DaemonError",
+    `Lost the connection to the PoB2 daemon during '${action}' (${detail}). The daemon may still be running it.`,
+    {
+      exitCode: EXIT_CODES.ENGINE_UNAVAILABLE,
+      hint: "Run 'pob2 status' to check the daemon before retrying.",
+    },
+  );
 }
 
 export async function getDaemonStatus(
