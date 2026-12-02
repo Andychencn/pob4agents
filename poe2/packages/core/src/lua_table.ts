@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { escapeRegExp } from "./text.js";
 
-// `\\[\s\S]` so an escaped newline (valid Lua) stays inside its string.
-const LUA_SCAN_RE = /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|--[^\n]*|[{}]/g;
+// `\\[\s\S]` so an escaped newline (valid Lua) stays inside its string. Not global: every scan
+// takes its own copy from luaTokenScanner, so no two scans share a lastIndex.
+const LUA_SCAN_RE = /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|--[^\n]*|[{}]/;
 const LUA_RETURN_RE = /\breturn\s*\{/;
 const KEYED_INT_RE = /\[\s*(\d+)\s*\]\s*=\s*(\d+)/g;
 const BARE_INT_RE = /\b(\d+)\b/g;
@@ -110,8 +111,8 @@ export function extractLuaTableBody(
   let matchStart: number | null = null;
   let prevBraceEnd = 0;
 
-  LUA_SCAN_RE.lastIndex = 0;
-  let tokMatch = LUA_SCAN_RE.exec(scope);
+  const scan = luaTokenScanner();
+  let tokMatch = scan.exec(scope);
   while (tokMatch !== null) {
     const tok = tokMatch[0];
     const startIdx = tokMatch.index;
@@ -130,7 +131,7 @@ export function extractLuaTableBody(
         if (topLevelReturn) {
           return null;
         }
-        tokMatch = LUA_SCAN_RE.exec(scope);
+        tokMatch = scan.exec(scope);
         continue;
       }
       depth -= 1;
@@ -141,7 +142,7 @@ export function extractLuaTableBody(
         prevBraceEnd = endIdx;
       }
     }
-    tokMatch = LUA_SCAN_RE.exec(scope);
+    tokMatch = scan.exec(scope);
   }
   return null;
 }
@@ -151,8 +152,8 @@ export function splitTopLevelLuaEntries(tableBody: string): string[] {
   let depth = 0;
   let entryStart: number | null = null;
 
-  LUA_SCAN_RE.lastIndex = 0;
-  let tokMatch = LUA_SCAN_RE.exec(tableBody);
+  const scan = luaTokenScanner();
+  let tokMatch = scan.exec(tableBody);
   while (tokMatch !== null) {
     const tok = tokMatch[0];
     const startIdx = tokMatch.index;
@@ -172,7 +173,7 @@ export function splitTopLevelLuaEntries(tableBody: string): string[] {
         entryStart = null;
       }
     }
-    tokMatch = LUA_SCAN_RE.exec(tableBody);
+    tokMatch = scan.exec(tableBody);
   }
   return entries;
 }
