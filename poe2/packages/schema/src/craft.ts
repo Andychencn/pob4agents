@@ -23,7 +23,8 @@ export type StaleBasePrefix = z.infer<typeof StaleBasePrefixSchema>;
 
 /**
  * Structured `#34-B3` warning that `@pob4agents/core`'s `detectStaleBase` returns for removed
- * PoE2 0.1 `Expert` / `Advanced` item bases; `data base` shows only its `message`.
+ * PoE2 0.1 `Expert` / `Advanced` item bases; `data base` emits it as `staleBaseWarning` and copies
+ * its `message` into `warnings`.
  */
 export const StaleBaseWarningSchema = z.object({
   kind: z.literal("stale-base"),
