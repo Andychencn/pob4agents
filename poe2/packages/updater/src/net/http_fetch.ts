@@ -57,9 +57,21 @@ export function shouldBypassProxy(
   return false;
 }
 
-interface Agents {
+export interface ProxyAgents {
   readonly http: http.Agent;
   readonly https: https.Agent;
+}
+
+/**
+ * Node agents that send every request through `proxy` (http:// or https://, validated by the
+ * caller): plain HTTP as an absolute-URI request, HTTPS through a CONNECT tunnel, with the URL's
+ * credentials as Proxy-Authorization. Callers decide which requests bypass it.
+ */
+export function createProxyAgents(proxy: string): ProxyAgents {
+  return {
+    http: new http.Agent({ proxyEnv: { HTTP_PROXY: proxy, HTTPS_PROXY: proxy } }),
+    https: new https.Agent({ proxyEnv: { HTTP_PROXY: proxy, HTTPS_PROXY: proxy } }),
+  };
 }
 
 function headersOf(raw: http.IncomingHttpHeaders): Record<string, string> {
@@ -77,7 +89,7 @@ function headersOf(raw: http.IncomingHttpHeaders): Record<string, string> {
 function requestOnce(
   url: URL,
   init: HttpFetchInit,
-  agents: Agents,
+  agents: ProxyAgents,
   signal: AbortSignal,
 ): Promise<HttpFetchResponse> {
   const isHttps = url.protocol === "https:";
@@ -134,14 +146,8 @@ export function createHttpFetcher(
 ): HttpFetcher {
   const env = options.env ?? process.env;
   const proxy = options.proxy ?? null;
-  const direct: Agents = { http: http.globalAgent, https: https.globalAgent };
-  const proxied: Agents | null =
-    proxy === null
-      ? null
-      : {
-          http: new http.Agent({ proxyEnv: { HTTP_PROXY: proxy, HTTPS_PROXY: proxy } }),
-          https: new https.Agent({ proxyEnv: { HTTP_PROXY: proxy, HTTPS_PROXY: proxy } }),
-        };
+  const direct: ProxyAgents = { http: http.globalAgent, https: https.globalAgent };
+  const proxied: ProxyAgents | null = proxy === null ? null : createProxyAgents(proxy);
 
   return async (rawUrl: string, init: HttpFetchInit = {}): Promise<HttpFetchResponse> => {
     const timeoutMs = init.timeoutMs ?? 8_000;

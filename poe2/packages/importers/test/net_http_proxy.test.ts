@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import assert from "node:assert/strict";
+import http from "node:http";
+import { after, before, describe, it } from "node:test";
+import { createNodeHttpTransport } from "@pob4agents/importers";
+
+/** A forward proxy that records each request, answers plain HTTP itself and refuses CONNECT. */
+async function startRecordingProxy(): Promise<{
+  readonly url: string;
+  readonly seen: string[];
+  close(): Promise<void>;
+}> {
+  const seen: string[] = [];
+  const server = http.createServer((req, res) => {
+    seen.push(
+      `${req.method ?? ""} ${req.url ?? ""} auth=${req.headers["proxy-authorization"] ?? ""}`,
+    );
+    res.end(`proxied ${req.url ?? ""}`);
+  });
+  server.on("connect", (req, socket) => {
+    seen.push(`CONNECT ${req.url ?? ""} auth=${req.headers["proxy-authorization"] ?? ""}`);
+    socket.end("HTTP/1.1 502 Bad Gateway\r\n\r\n");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (address === null || typeof address === "string") {
+    throw new Error("proxy did not bind a TCP port");
+  }
+  return {
+    url: `http://127.0.0.1:${address.port}`,
+    seen,
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+}
+
+describe("@pob4agents/importers HTTP transport proxy", () => {
+  let proxy: Awaited<ReturnType<typeof startRecordingProxy>>;
+  before(async () => {
+    proxy = await startRecordingProxy();
+  });
+  after(async () => {
+    await proxy.close();
+  });
+
+  it("sends HTTP through the proxy with its credentials and tunnels HTTPS", async () => {
+    proxy.seen.length = 0;
+    const transport = createNodeHttpTransport(
+      proxy.url.replace("http://", "http://u%40x:p%3Aw@"),
+      {},
+    );
+    const resp = await transport({ url: "http://upstream.invalid/a?b=1", method: "GET" });
+    assert.equal(Buffer.from(resp.body).toString("utf8"), "proxied http://upstream.invalid/a?b=1");
+    await assert.rejects(
+      transport({ url: "https://upstream.invalid/x", method: "GET", timeoutMs: 5_000 }),
+    );
+    const basic = `Basic ${Buffer.from("u@x:p:w").toString("base64")}`;
+    assert.deepEqual(proxy.seen, [
+      `GET http://upstream.invalid/a?b=1 auth=${basic}`,
+      `CONNECT upstream.invalid:443 auth=${basic}`,
+    ]);
+  });
+
+  it("goes direct for NO_PROXY hosts", async () => {
+    proxy.seen.length = 0;
+    const transport = createNodeHttpTransport(proxy.url, { NO_PROXY: "upstream.invalid" });
+    await transport({ url: "http://upstream.invalid/x", method: "GET", timeoutMs: 5_000 }).catch(
+      () => null,
+    );
+    assert.deepEqual(proxy.seen, []);
+  });
+});

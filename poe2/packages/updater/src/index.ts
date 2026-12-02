@@ -266,6 +266,7 @@ export {
 } from "./locale_cfg.js";
 export {
   createHttpFetcher,
+  createProxyAgents,
   isLoopbackUrl,
   resolveHttpFetcher,
   shouldBypassProxy,

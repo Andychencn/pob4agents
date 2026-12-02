@@ -3,7 +3,6 @@ import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import path from "node:path";
-import tls from "node:tls";
 import zlib from "node:zlib";
 import {
   AppError,
@@ -11,10 +10,10 @@ import {
   isTruthyEnv,
   readOptionalNumber,
   redactSecrets,
-  redactUrlCredentials,
 } from "@pob4agents/core";
 import {
   atomicWriteFile,
+  createProxyAgents,
   isLoopbackUrl,
   resolveCacheDir,
   resolveProxy,
@@ -92,16 +91,6 @@ function decompressBody(raw: Buffer, contentEncoding: string | undefined): Buffe
   return raw;
 }
 
-function buildProxyAuthHeader(proxyUrl: URL): Record<string, string> {
-  if (proxyUrl.username === "" && proxyUrl.password === "") {
-    return {};
-  }
-  const user = decodeURIComponent(proxyUrl.username);
-  const pass = decodeURIComponent(proxyUrl.password);
-  const token = Buffer.from(`${user}:${pass}`, "utf8").toString("base64");
-  return { "Proxy-Authorization": `Basic ${token}` };
-}
-
 function dispatchHttpRequest(
   reqOpts: http.RequestOptions,
   useHttps: boolean,
@@ -149,7 +138,11 @@ export function createNodeHttpTransport(
   proxyUrl: string | null = null,
   env: Readonly<NodeJS.ProcessEnv> = process.env,
 ): HttpTransport {
-  const parsedProxy = proxyUrl !== null ? new URL(proxyUrl) : null;
+  const proxyProtocol = proxyUrl !== null ? new URL(proxyUrl).protocol : null;
+  const proxied =
+    proxyUrl !== null && (proxyProtocol === "http:" || proxyProtocol === "https:")
+      ? createProxyAgents(proxyUrl)
+      : null;
   return (req: HttpRequestSpec): Promise<HttpResponsePayload> =>
     new Promise((resolve, reject) => {
       let parsed: URL;
@@ -180,85 +173,9 @@ export function createNodeHttpTransport(
       const maxBytes = req.maxBytes ?? 32 * 1024 * 1024;
       const timeoutMs = req.timeoutMs ?? 15_000;
       const targetPort = parsed.port ? Number.parseInt(parsed.port, 10) : isHttps ? 443 : 80;
-      const useProxy =
-        parsedProxy !== null &&
-        (parsedProxy.protocol === "http:" || parsedProxy.protocol === "https:") &&
-        !shouldBypassProxy(req.url, env);
-
-      if (useProxy && parsedProxy !== null) {
-        const proxyIsHttps = parsedProxy.protocol === "https:";
-        const proxyPort = parsedProxy.port
-          ? Number.parseInt(parsedProxy.port, 10)
-          : proxyIsHttps
-            ? 443
-            : 80;
-        const proxyAuth = buildProxyAuthHeader(parsedProxy);
-        if (!isHttps) {
-          dispatchHttpRequest(
-            {
-              protocol: parsedProxy.protocol,
-              hostname: parsedProxy.hostname,
-              port: proxyPort,
-              path: req.url,
-              method: req.method,
-              headers: { ...headers, Host: parsed.host, ...proxyAuth },
-              timeout: timeoutMs,
-            },
-            proxyIsHttps,
-            bodyBuf,
-            maxBytes,
-            timeoutMs,
-            resolve,
-            reject,
-          );
-          return;
-        }
-        const connectMod = proxyIsHttps ? https : http;
-        const connectReq = connectMod.request({
-          hostname: parsedProxy.hostname,
-          port: proxyPort,
-          method: "CONNECT",
-          path: `${parsed.hostname}:${targetPort}`,
-          headers: { Host: `${parsed.hostname}:${targetPort}`, ...proxyAuth },
-          timeout: timeoutMs,
-        });
-        connectReq.on("connect", (proxyRes, socket) => {
-          if (proxyRes.statusCode !== 200) {
-            socket.destroy();
-            reject(
-              new Error(
-                `HTTP proxy CONNECT via ${redactUrlCredentials(proxyUrl ?? "")} failed with status ${proxyRes.statusCode ?? 0}`,
-              ),
-            );
-            return;
-          }
-          const tlsSocket = tls.connect({ socket, servername: parsed.hostname });
-          dispatchHttpRequest(
-            {
-              protocol: "https:",
-              hostname: parsed.hostname,
-              port: targetPort,
-              path: `${parsed.pathname}${parsed.search}`,
-              method: req.method,
-              headers,
-              timeout: timeoutMs,
-              createConnection: () => tlsSocket,
-            },
-            true,
-            bodyBuf,
-            maxBytes,
-            timeoutMs,
-            resolve,
-            reject,
-          );
-        });
-        connectReq.on("timeout", () => {
-          connectReq.destroy(new Error(`HTTP proxy CONNECT timed out after ${timeoutMs}ms`));
-        });
-        connectReq.on("error", reject);
-        connectReq.end();
-        return;
-      }
+      // Node's agents tunnel HTTPS with CONNECT and send the proxy URL's credentials.
+      const agents = proxied !== null && !shouldBypassProxy(req.url, env) ? proxied : null;
+      const agent = agents === null ? undefined : isHttps ? agents.https : agents.http;
 
       dispatchHttpRequest(
         {
@@ -269,6 +186,7 @@ export function createNodeHttpTransport(
           method: req.method,
           headers,
           timeout: timeoutMs,
+          ...(agent !== undefined ? { agent } : {}),
         },
         isHttps,
         bodyBuf,
