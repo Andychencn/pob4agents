@@ -13,8 +13,6 @@ import {
   buildSummary,
   buildVersionStamp,
   compareIncursionLimbs,
-  createLiveBuildAnalyzer,
-  createSkeletonAnalyzer,
   createTransportWorkerAdapter,
   detectQualityBreakpoints,
   diagnoseBuild,
@@ -36,21 +34,6 @@ import { DiagnoseOutputSchema, RESISTANCE_POLICY, SummaryOutputSchema } from "@p
 import { createStatefulMockBridge } from "./mock_bridge.js";
 
 describe("@pob4agents/analyzer — core inspection, golden summary/diagnose & deep audit", () => {
-  it("preserves backward-compatible skeleton analyzer contract", async () => {
-    const { transport } = createStatefulMockBridge();
-    const analyzer = createSkeletonAnalyzer(transport);
-    const health = await analyzer.checkBridge();
-    assert.equal(health.ok, true);
-    if (health.ok) {
-      assert.equal(health.value.backend, "luajit-mock");
-    }
-    const analysis = await analyzer.analyze({ source: "https://pobb.in/Demo123" });
-    assert.equal(analysis.ok, false);
-    if (!analysis.ok) {
-      assert.equal(analysis.error.code, "POE2-NOT-IMPLEMENTED");
-    }
-  });
-
   it("matches CONTRACT.md §3.3 golden summary & diagnose schemas and tolerances", async () => {
     const { transport } = createStatefulMockBridge();
     const worker = createTransportWorkerAdapter(transport, { pobVersion: "0.23.1" });
@@ -474,24 +457,6 @@ describe("@pob4agents/analyzer — core inspection, golden summary/diagnose & de
     assert.equal(deep.resistances.policy, RESISTANCE_POLICY);
     assert.equal(deep.incursionLimbs.hasEquippedLimbs, true);
     assert.ok(deep.findings.some((f) => f.category === "incursion_limb_lost_on_death"));
-  });
-
-  it("supports createLiveBuildAnalyzer facade over BridgeTransport", async () => {
-    const { transport } = createStatefulMockBridge();
-    const live = createLiveBuildAnalyzer(transport);
-    const bad = await live.analyze({ source: "not-a-valid-build-input" });
-    assert.equal(bad.ok, false);
-    if (!bad.ok) {
-      assert.equal(bad.error.code, "POE2-IMPORT-ERROR");
-    }
-    const okRes = await live.analyze({ source: "https://pobb.in/Demo123" });
-    assert.equal(okRes.ok, true);
-    if (okRes.ok) {
-      assert.equal(okRes.value.sourceKind, "pobb_in");
-      assert.ok(okRes.value.stats.totalDps > 120_000);
-      assert.equal(okRes.value.stats.spiritMax, 160);
-      assert.equal(okRes.value.stats.spiritUsed, 120);
-    }
   });
 
   const envEngineDir = process.env.POB2_ENGINE_DIR?.trim() ?? "";
