@@ -25,7 +25,7 @@ export interface SignatureVerificationOptions {
 export interface SignatureVerificationResult {
   readonly verified: boolean;
   readonly mode: "verified" | "not_present";
-  readonly source?: "header" | "sidecar_sig" | "metadata_field" | "local_sums" | undefined;
+  readonly source?: "header" | "sidecar_sig" | "local_sums" | undefined;
   readonly checkedFiles?: number | undefined;
 }
 
@@ -145,7 +145,7 @@ export function verifyManifestSignature(
   payload: Uint8Array | string,
   sigText: string | null | undefined,
   options: SignatureVerificationOptions & {
-    readonly source?: "header" | "sidecar_sig" | "metadata_field" | undefined;
+    readonly source?: "header" | "sidecar_sig" | undefined;
   } = {},
 ): SignatureVerificationResult {
   const label = options.label ?? "manifest";
@@ -182,7 +182,7 @@ export function verifyArchiveSignature(
   archiveBytes: Uint8Array,
   sigText: string | null | undefined,
   options: SignatureVerificationOptions & {
-    readonly source?: "header" | "sidecar_sig" | "metadata_field" | undefined;
+    readonly source?: "header" | "sidecar_sig" | undefined;
   } = {},
 ): SignatureVerificationResult {
   return verifyManifestSignature(archiveBytes, sigText, {

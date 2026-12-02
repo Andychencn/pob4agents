@@ -253,6 +253,11 @@ export {
   verifyPobSha1,
 } from "./manifest.js";
 export {
+  POBTOOLS_UPDATE_PUBLIC_KEYS,
+  verifyPobToolsManifest,
+  verifyPobToolsSignature,
+} from "./pobtools_trust.js";
+export {
   type ExtractZipOptions,
   extractZipSafely,
   fetchPobToolsLatestInfo,

@@ -20,6 +20,7 @@ import {
   SUMS_NAME,
   verifyLocalDirSignature,
 } from "@pob4agents/updater";
+import { makePobToolsTestKeypair } from "./pobtools_test_keys.js";
 
 function makeTestKeypair(): {
   readonly publicKeyB64: string;
@@ -106,15 +107,15 @@ describe("@pob4agents/updater Ed25519 verification wired into bootstrap & update
         { name: "PobTools-v1.9.0/Data/bridge/bridge.lua", content: "-- bridge v1.9.0\n" },
       ]);
       const appSha = sha256Hex(appZip);
-      const appSig = kp.sign(appZip);
       const v1Launch = "-- v1 launch\n";
       const v1Xml = makeManifest("0.24.0", v1Launch);
       const v1Sig = kp.sign(v1Xml);
       const toolsJson = JSON.stringify({
         version: "1.9.0",
-        assets: [{ name: "PobTools-update-v1.9.0.zip", sha256: appSha, ed25519Signature: appSig }],
+        assets: [{ name: "PobTools-update-v1.9.0.zip", sha256: appSha }],
       });
-      const toolsSig = kp.sign(toolsJson);
+      const ptKp = makePobToolsTestKeypair();
+      const toolsSig = ptKp.sign(toolsJson);
 
       const bootFetcher: HttpFetcher = async (url) => {
         if (url === POB2_MANIFEST_URL) {
@@ -132,12 +133,10 @@ describe("@pob4agents/updater Ed25519 verification wired into bootstrap & update
           };
         }
         if (url === `${POBTOOLS_DOWNLOAD_BASE}/v1.9.0/PobTools-manifest-v1.9.0.json`) {
-          return {
-            status: 200,
-            url,
-            headers: { "x-ed25519-signature": toolsSig },
-            body: Buffer.from(toolsJson, "utf8"),
-          };
+          return { status: 200, url, headers: {}, body: Buffer.from(toolsJson, "utf8") };
+        }
+        if (url === `${POBTOOLS_DOWNLOAD_BASE}/v1.9.0/PobTools-manifest-v1.9.0.json.sig`) {
+          return { status: 200, url, headers: {}, body: Buffer.from(toolsSig, "utf8") };
         }
         if (url === `${POBTOOLS_DOWNLOAD_BASE}/v1.9.0/PobTools-update-v1.9.0.zip`) {
           return { status: 200, url, headers: {}, body: appZip };
@@ -159,6 +158,7 @@ describe("@pob4agents/updater Ed25519 verification wired into bootstrap & update
         env: {},
         publicKeys: [kp.publicKeyB64],
         requireSignature: true,
+        pobToolsPublicKeys: [ptKp.publicKeyHex],
       });
       assert.equal(snap.state, STATE_UPDATED);
       assert.equal(snap.signatureVerified, true);
@@ -242,62 +242,80 @@ describe("@pob4agents/updater Ed25519 verification wired into bootstrap & update
     }
   });
 
-  it("rejects tampered online bootstrap archive signature fail-closed", async () => {
-    const kp = makeTestKeypair();
-    const otherKp = makeTestKeypair();
-    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-ed25519-tamper-"));
+  it("rejects an untrusted PobTools-zh manifest or a zip that does not match it", async () => {
+    const ptKp = makePobToolsTestKeypair();
+    const otherKp = makePobToolsTestKeypair();
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-pobtools-tamper-"));
     try {
       const appZip = buildMinimalZip([
         { name: "PobTools-v1.9.0/Data/bridge/bridge.lua", content: "-- bridge\n" },
       ]);
-      const appSha = sha256Hex(appZip);
-      const wrongSig = otherKp.sign(appZip); // signed by untrusted key!
+      const evilZip = buildMinimalZip([
+        { name: "PobTools-v1.9.0/Data/bridge/bridge.lua", content: "-- evil\n" },
+      ]);
       const v1Launch = "-- v1\n";
       const v1Xml = makeManifest("0.24.0", v1Launch);
       const toolsJson = JSON.stringify({
         version: "1.9.0",
-        assets: [{ name: "PobTools-update-v1.9.0.zip", sha256: appSha, signature: wrongSig }],
+        assets: [{ name: "PobTools-update-v1.9.0.zip", sha256: sha256Hex(appZip) }],
       });
 
-      const fetcher: HttpFetcher = async (url) => {
-        if (url === POB2_MANIFEST_URL) {
-          return { status: 200, url, headers: {}, body: Buffer.from(v1Xml, "utf8") };
-        }
-        if (url === POBTOOLS_LATEST_URL) {
-          return {
-            status: 302,
-            url,
-            headers: { location: "https://github.com/Hsiung-Shao/PobTools-zh/releases/tag/v1.9.0" },
-            body: new Uint8Array(),
-          };
-        }
-        if (url === `${POBTOOLS_DOWNLOAD_BASE}/v1.9.0/PobTools-manifest-v1.9.0.json`) {
-          return { status: 200, url, headers: {}, body: Buffer.from(toolsJson, "utf8") };
-        }
-        if (url === `${POBTOOLS_DOWNLOAD_BASE}/v1.9.0/PobTools-update-v1.9.0.zip`) {
-          return { status: 200, url, headers: {}, body: appZip };
-        }
-        if (url.endsWith("/src/Launch.lua")) {
-          return { status: 200, url, headers: {}, body: Buffer.from(v1Launch, "utf8") };
-        }
-        if (url.endsWith("/runtime/win32/lua51.dll") || url.endsWith("/runtime/win32/zlib1.dll")) {
-          return { status: 200, url, headers: {}, body: Buffer.from("MZ", "utf8") };
-        }
-        return { status: 404, url, headers: {}, body: new Uint8Array() };
-      };
+      const fetcherFor =
+        (toolsSig: string, zip: Buffer): HttpFetcher =>
+        async (url) => {
+          if (url === POB2_MANIFEST_URL) {
+            return { status: 200, url, headers: {}, body: Buffer.from(v1Xml, "utf8") };
+          }
+          if (url === POBTOOLS_LATEST_URL) {
+            return {
+              status: 302,
+              url,
+              headers: {
+                location: "https://github.com/Hsiung-Shao/PobTools-zh/releases/tag/v1.9.0",
+              },
+              body: new Uint8Array(),
+            };
+          }
+          if (url === `${POBTOOLS_DOWNLOAD_BASE}/v1.9.0/PobTools-manifest-v1.9.0.json`) {
+            return { status: 200, url, headers: {}, body: Buffer.from(toolsJson, "utf8") };
+          }
+          if (url === `${POBTOOLS_DOWNLOAD_BASE}/v1.9.0/PobTools-manifest-v1.9.0.json.sig`) {
+            return { status: 200, url, headers: {}, body: Buffer.from(toolsSig, "utf8") };
+          }
+          if (url === `${POBTOOLS_DOWNLOAD_BASE}/v1.9.0/PobTools-update-v1.9.0.zip`) {
+            return { status: 200, url, headers: {}, body: zip };
+          }
+          if (url.endsWith("/src/Launch.lua")) {
+            return { status: 200, url, headers: {}, body: Buffer.from(v1Launch, "utf8") };
+          }
+          if (
+            url.endsWith("/runtime/win32/lua51.dll") ||
+            url.endsWith("/runtime/win32/zlib1.dll")
+          ) {
+            return { status: 200, url, headers: {}, body: Buffer.from("MZ", "utf8") };
+          }
+          return { status: 404, url, headers: {}, body: new Uint8Array() };
+        };
+      const boot = (fetcher: HttpFetcher, dir: string) =>
+        bootstrapEngine({
+          runtimeDir: path.join(tmpRoot, dir),
+          fetcher,
+          platform: "win32",
+          env: {},
+          pobToolsPublicKeys: [ptKp.publicKeyHex],
+        });
 
       await assert.rejects(
-        () =>
-          bootstrapEngine({
-            runtimeDir: path.join(tmpRoot, "rt"),
-            fetcher,
-            platform: "win32",
-            env: {},
-            publicKeys: [kp.publicKeyB64],
-          }),
+        () => boot(fetcherFor(otherKp.sign(toolsJson), appZip), "untrusted"),
         (err: unknown) =>
-          isSignatureVerificationError(err) && err.reason === "invalid_ed25519_signature",
+          isSignatureVerificationError(err) && err.reason === "invalid_pobtools_signature",
       );
+      await assert.rejects(
+        () => boot(fetcherFor(ptKp.sign(toolsJson), evilZip), "tampered"),
+        (err: unknown) => err instanceof Error && err.message.startsWith("SHA256 mismatch"),
+      );
+      const snap = await boot(fetcherFor(ptKp.sign(toolsJson), appZip), "ok");
+      assert.equal(snap.pobToolsSignatureVerified, true);
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
@@ -392,14 +410,14 @@ describe("@pob4agents/updater Ed25519 verification wired into bootstrap & update
         { name: "PobTools-v1.9.0/Data/bridge/bridge.lua", content: "-- bridge v1.9.0\n" },
       ]);
       const appSha = sha256Hex(appZip);
-      const appSig = kp.sign(appZip);
       const v1Launch = "-- v1 launch\n";
       const v1Xml = makeManifest("0.24.0", v1Launch);
       const toolsJson = JSON.stringify({
         version: "1.9.0",
-        assets: [{ name: "PobTools-update-v1.9.0.zip", sha256: appSha, ed25519Signature: appSig }],
+        assets: [{ name: "PobTools-update-v1.9.0.zip", sha256: appSha }],
       });
-      const toolsSig = kp.sign(toolsJson);
+      const ptKp = makePobToolsTestKeypair();
+      const toolsSig = ptKp.sign(toolsJson);
 
       const partialFetcher: HttpFetcher = async (url) => {
         if (url === POB2_MANIFEST_URL) {
@@ -415,12 +433,10 @@ describe("@pob4agents/updater Ed25519 verification wired into bootstrap & update
           };
         }
         if (url === `${POBTOOLS_DOWNLOAD_BASE}/v1.9.0/PobTools-manifest-v1.9.0.json`) {
-          return {
-            status: 200,
-            url,
-            headers: { "x-ed25519-signature": toolsSig },
-            body: Buffer.from(toolsJson, "utf8"),
-          };
+          return { status: 200, url, headers: {}, body: Buffer.from(toolsJson, "utf8") };
+        }
+        if (url === `${POBTOOLS_DOWNLOAD_BASE}/v1.9.0/PobTools-manifest-v1.9.0.json.sig`) {
+          return { status: 200, url, headers: {}, body: Buffer.from(toolsSig, "utf8") };
         }
         if (url === `${POBTOOLS_DOWNLOAD_BASE}/v1.9.0/PobTools-update-v1.9.0.zip`) {
           return { status: 200, url, headers: {}, body: appZip };
@@ -441,6 +457,7 @@ describe("@pob4agents/updater Ed25519 verification wired into bootstrap & update
         env: {},
         publicKeys: [kp.publicKeyB64],
         requireSignature: false,
+        pobToolsPublicKeys: [ptKp.publicKeyHex],
       });
       assert.equal(snap.state, STATE_UPDATED);
       assert.equal(snap.signatureVerified, false);

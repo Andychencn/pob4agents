@@ -41,6 +41,7 @@ import {
   verifyPobSha1,
   withEngineUpdateLock,
 } from "@pob4agents/updater";
+import { makePobToolsTestKeypair } from "./pobtools_test_keys.js";
 
 function sha1(content: string): string {
   return crypto.createHash("sha1").update(Buffer.from(content, "utf8")).digest("hex");
@@ -416,6 +417,11 @@ describe("@pob4agents/updater Releases, Mirrors, Bootstrap, Incremental SHA-1 & 
   <File name="zlib1.dll" part="runtime" runtime="win32" sha1="${sha1(dllBody)}"/>
 </PoBVersion>`;
 
+      const toolsJson = JSON.stringify({
+        version: "1.8.15",
+        assets: [{ name: "PobTools-update-v1.8.15.zip", sha256: appSha }],
+      });
+      const ptKp = makePobToolsTestKeypair();
       const onlineFetcher: HttpFetcher = async (url) => {
         if (url === POB2_MANIFEST_URL) {
           return {
@@ -436,18 +442,10 @@ describe("@pob4agents/updater Releases, Mirrors, Bootstrap, Incremental SHA-1 & 
           };
         }
         if (url === `${POBTOOLS_DOWNLOAD_BASE}/v1.8.15/PobTools-manifest-v1.8.15.json`) {
-          return {
-            status: 200,
-            url,
-            headers: {},
-            body: Buffer.from(
-              JSON.stringify({
-                version: "1.8.15",
-                assets: [{ name: "PobTools-update-v1.8.15.zip", sha256: appSha }],
-              }),
-              "utf8",
-            ),
-          };
+          return { status: 200, url, headers: {}, body: Buffer.from(toolsJson, "utf8") };
+        }
+        if (url === `${POBTOOLS_DOWNLOAD_BASE}/v1.8.15/PobTools-manifest-v1.8.15.json.sig`) {
+          return { status: 200, url, headers: {}, body: Buffer.from(ptKp.sign(toolsJson), "utf8") };
         }
         if (url === `${POBTOOLS_DOWNLOAD_BASE}/v1.8.15/PobTools-update-v1.8.15.zip`) {
           return { status: 200, url, headers: {}, body: appZip };
@@ -467,6 +465,7 @@ describe("@pob4agents/updater Releases, Mirrors, Bootstrap, Incremental SHA-1 & 
         fetcher: onlineFetcher,
         platform: "win32",
         env: {},
+        pobToolsPublicKeys: [ptKp.publicKeyHex],
       });
       assert.equal(snap.state, STATE_UPDATED);
       assert.equal(snap.pobToolsVersion, "1.8.15");

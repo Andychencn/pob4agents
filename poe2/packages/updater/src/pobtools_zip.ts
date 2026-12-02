@@ -14,7 +14,8 @@ import {
   rewriteGithubUrl,
 } from "./constants.js";
 import { redactProxyUrl, UpdateAppError } from "./errors.js";
-import { decodeResponseText, type HttpFetcher, verifyFetchedPayloadSignature } from "./releases.js";
+import { verifyPobToolsManifest } from "./pobtools_trust.js";
+import { decodeResponseText, type HttpFetcher } from "./releases.js";
 import { isSignatureVerificationError } from "./signature.js";
 
 const EOCD_SIG = 0x06054b50;
@@ -50,7 +51,6 @@ export interface ExtractZipOptions {
 export interface PobToolsAssetDescriptor {
   readonly name: string;
   readonly sha256: string;
-  readonly signature?: string | undefined;
 }
 
 export interface PobToolsLatestInfo {
@@ -351,13 +351,8 @@ function readZipAssets(manifest: Readonly<Record<string, unknown>>): PobToolsAss
     }
     const name = readString(item, "name")?.trim() ?? "";
     const sha256 = (readString(item, "sha256") ?? "").trim().toLowerCase();
-    const signature = (
-      readString(item, "ed25519Signature") ??
-      readString(item, "signature") ??
-      ""
-    ).trim();
     if (name.toLowerCase().endsWith(".zip")) {
-      out.push({ name, sha256, ...(signature.length > 0 ? { signature } : {}) });
+      out.push({ name, sha256 });
     }
   }
   return out;
@@ -394,8 +389,8 @@ export async function fetchPobToolsLatestInfo(options: {
   readonly mirror?: string | null | undefined;
   readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
   readonly timeoutMs?: number | undefined;
-  readonly publicKeys?: readonly string[] | undefined;
-  readonly requireSignature?: boolean | undefined;
+  /** PobTools-zh ECDSA P-256 keys; defaults to its pinned release keys. */
+  readonly pobToolsPublicKeys?: readonly string[] | undefined;
 }): Promise<PobToolsLatestInfo> {
   const timeoutMs = options.timeoutMs ?? 8_000;
   const via = (url: string): string => rewriteGithubUrl(url, options.mirror, options.env);
@@ -430,10 +425,12 @@ export async function fetchPobToolsLatestInfo(options: {
       `Failed to fetch PobTools-zh manifest JSON (HTTP ${mResp.status}).`,
     );
   }
-  const sigOutcome = await verifyFetchedPayloadSignature(manifestUrl, mResp, options.fetcher, {
+  // The asset sha256 values below are trusted only because this manifest is
+  // signed, so a missing signature fails like PobTools-zh's own client does.
+  const sigOutcome = await verifyPobToolsManifest(manifestUrl, mResp, options.fetcher, {
     label: `PobTools-manifest-${tag}.json`,
-    publicKeys: options.publicKeys,
-    requireSignature: options.requireSignature,
+    publicKeys: options.pobToolsPublicKeys,
+    requireSignature: true,
     timeoutMs,
   });
   const parsedManifest: unknown = JSON.parse(decodeResponseText(mResp));
@@ -451,10 +448,10 @@ export async function fetchPobToolsLatestInfo(options: {
     );
     const dResp = await options.fetcher(dUrl, { timeoutMs });
     if (dResp.status === 200) {
-      await verifyFetchedPayloadSignature(dUrl, dResp, options.fetcher, {
+      await verifyPobToolsManifest(dUrl, dResp, options.fetcher, {
         label: `PobTools-manifest-${safeDataTag}.json`,
-        publicKeys: options.publicKeys,
-        requireSignature: options.requireSignature,
+        publicKeys: options.pobToolsPublicKeys,
+        requireSignature: true,
         timeoutMs,
       });
       const parsedData: unknown = JSON.parse(decodeResponseText(dResp));
@@ -473,17 +470,13 @@ export async function fetchPobToolsLatestInfo(options: {
   };
 }
 
+// The zip is trusted through the sha256 in its signed PobTools-zh manifest.
 async function downloadAndVerifyZip(
   url: string,
   expectedSha256: string,
   assetName: string,
   fetcher: HttpFetcher,
-  sigOpts?: {
-    readonly expectedSignature?: string | undefined;
-    readonly publicKeys?: readonly string[] | undefined;
-    readonly requireSignature?: boolean | undefined;
-  },
-): Promise<{ readonly bytes: Uint8Array; readonly signatureVerified: boolean }> {
+): Promise<Uint8Array> {
   let lastErr: unknown;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
@@ -494,12 +487,6 @@ async function downloadAndVerifyZip(
           `Failed to download release asset '${assetName}' (HTTP ${resp.status}).`,
         );
       }
-      const sigRes = await verifyFetchedPayloadSignature(url, resp, fetcher, {
-        label: assetName,
-        inlineSignature: sigOpts?.expectedSignature,
-        publicKeys: sigOpts?.publicKeys,
-        requireSignature: sigOpts?.requireSignature,
-      });
       const actual = crypto.createHash("sha256").update(resp.body).digest("hex").toLowerCase();
       if (expectedSha256.length === 0 || actual !== expectedSha256) {
         throw new UpdateAppError(
@@ -507,7 +494,7 @@ async function downloadAndVerifyZip(
           `SHA256 mismatch for '${assetName}': expected ${expectedSha256 || "<missing>"}, got ${actual}.`,
         );
       }
-      return { bytes: resp.body, signatureVerified: sigRes.verified };
+      return resp.body;
     } catch (err) {
       lastErr = err;
       if (
@@ -531,13 +518,10 @@ export async function stagePobToolsAssets(
     readonly includeZh?: boolean | undefined;
     readonly mirror?: string | null | undefined;
     readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
-    readonly publicKeys?: readonly string[] | undefined;
-    readonly requireSignature?: boolean | undefined;
   },
 ): Promise<StagePobToolsResult> {
   const stagedFiles = new Map<string, string>();
   const via = (url: string): string => rewriteGithubUrl(url, options.mirror, options.env);
-  const manifestSigned = toolsInfo.signatureVerified === true;
 
   const appAsset = pickPobToolsAppAsset(toolsInfo.manifest);
   if (appAsset === null) {
@@ -550,14 +534,14 @@ export async function stagePobToolsAssets(
   const appUrl = via(
     `${POBTOOLS_DOWNLOAD_BASE}/${toolsInfo.tag}/${encodeURIComponent(safeAppName)}`,
   );
-  const appRes = await downloadAndVerifyZip(appUrl, appAsset.sha256, safeAppName, options.fetcher, {
-    expectedSignature: appAsset.signature,
-    publicKeys: options.publicKeys,
-    requireSignature: options.requireSignature === true && !manifestSigned,
-  });
-  let sigVerified = manifestSigned || appRes.signatureVerified;
+  const appBytes = await downloadAndVerifyZip(
+    appUrl,
+    appAsset.sha256,
+    safeAppName,
+    options.fetcher,
+  );
   const appExtracted = extractZipSafely(
-    appRes.bytes,
+    appBytes,
     path.join(stagingDir, "_extract", path.parse(safeAppName).name),
     {
       skipPrefixes: ["PoE1", "PoE2"],
@@ -584,20 +568,14 @@ export async function stagePobToolsAssets(
         const dataUrl = via(
           `${POBTOOLS_DOWNLOAD_BASE}/${safeDataTag}/${encodeURIComponent(safeDataName)}`,
         );
-        const dataRes = await downloadAndVerifyZip(
+        const dataBytes = await downloadAndVerifyZip(
           dataUrl,
           dataAsset.sha256,
           safeDataName,
           options.fetcher,
-          {
-            expectedSignature: dataAsset.signature,
-            publicKeys: options.publicKeys,
-            requireSignature: options.requireSignature === true && !manifestSigned,
-          },
         );
-        sigVerified = sigVerified || dataRes.signatureVerified;
         const dataExtracted = extractZipSafely(
-          dataRes.bytes,
+          dataBytes,
           path.join(stagingDir, "_extract", path.parse(safeDataName).name),
           {
             skipPrefixes: ["PoE1", "PoE2"],
@@ -634,6 +612,6 @@ export async function stagePobToolsAssets(
     pobToolsVersion: toolsInfo.version,
     pobToolsTag: toolsInfo.tag,
     dataVersion: installedDataVer,
-    signatureVerified: sigVerified,
+    signatureVerified: toolsInfo.signatureVerified === true,
   };
 }

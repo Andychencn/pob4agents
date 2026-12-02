@@ -72,6 +72,8 @@ export interface BootstrapEngineOptions {
   readonly runtimeDirFsOps?: WritableDirFsOps | undefined;
   readonly publicKeys?: readonly string[] | undefined;
   readonly requireSignature?: boolean | undefined;
+  /** PobTools-zh ECDSA P-256 keys; defaults to its pinned release keys. */
+  readonly pobToolsPublicKeys?: readonly string[] | undefined;
 }
 
 export interface IncrementalUpdateOptions {
@@ -90,6 +92,7 @@ export interface IncrementalUpdateOptions {
   readonly runtimeDirFsOps?: WritableDirFsOps | undefined;
   readonly publicKeys?: readonly string[] | undefined;
   readonly requireSignature?: boolean | undefined;
+  readonly pobToolsPublicKeys?: readonly string[] | undefined;
 }
 
 export async function bootstrapEngine(
@@ -164,8 +167,7 @@ export async function bootstrapEngine(
         mirror: effMirror,
         env,
         timeoutMs: 8_000,
-        publicKeys: options.publicKeys,
-        requireSignature: options.requireSignature,
+        pobToolsPublicKeys: options.pobToolsPublicKeys,
       }),
       fetcher(manifestUrl, { timeoutMs: 8_000 }),
     ]);
@@ -201,8 +203,6 @@ export async function bootstrapEngine(
         includeZh: options.includeZh,
         mirror: effMirror,
         env,
-        publicKeys: options.publicKeys,
-        requireSignature: options.requireSignature,
       }),
       downloadManifestEntriesToStaging(manifest, diff.toDownload, stagingDir, {
         fetcher,
@@ -285,6 +285,7 @@ export async function checkAndApplyUpdates(
       env,
       publicKeys: options.publicKeys,
       requireSignature: options.requireSignature,
+      pobToolsPublicKeys: options.pobToolsPublicKeys,
     });
   }
 

@@ -186,7 +186,7 @@ export async function fetchSignedSums(
 
 /**
  * Verify Ed25519 signature metadata on a fetched manifest or archive response.
- * Checks `X-Ed25519-Signature` header, inline metadata signature, or `<url>.sig` sidecar.
+ * Checks the `X-Ed25519-Signature` header, else the `<url>.sig` sidecar.
  * Fail-closed (`SignatureVerificationError`) on invalid/tampered signature or missing required sig.
  */
 export async function verifyFetchedPayloadSignature(
@@ -195,7 +195,6 @@ export async function verifyFetchedPayloadSignature(
   fetcher: HttpFetcher,
   options: {
     readonly label: string;
-    readonly inlineSignature?: string | null | undefined;
     readonly publicKeys?: readonly string[] | undefined;
     readonly requireSignature?: boolean | undefined;
     readonly timeoutMs?: number | undefined;
@@ -208,15 +207,6 @@ export async function verifyFetchedPayloadSignature(
       publicKeys: options.publicKeys,
       requireSignature: options.requireSignature,
       source: "header",
-    });
-  }
-  const inline = options.inlineSignature?.trim();
-  if (inline !== undefined && inline.length > 0) {
-    return verifyManifestSignature(resp.body, inline, {
-      label: options.label,
-      publicKeys: options.publicKeys,
-      requireSignature: options.requireSignature,
-      source: "metadata_field",
     });
   }
   let sidecarSig: string | null = null;
