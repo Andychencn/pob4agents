@@ -6,6 +6,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import {
   discoverLatestTreeVersion,
+  type EngineCaps,
   enumerateJewelSocketsFromLua,
   estimateRespecCost,
   loadClassSpecsFromTree,
@@ -38,7 +39,7 @@ class MockCowLevelWorker implements SnapshotWorker {
   hasLoadedBuild = true;
 
   private reqCount = 0;
-  private readonly caps: Record<string, unknown>;
+  private readonly caps: EngineCaps;
   private readonly snaps = new Map<string, MockBuildState>();
   private readonly codes = new Map<string, MockBuildState>();
 
@@ -61,7 +62,7 @@ class MockCowLevelWorker implements SnapshotWorker {
   driftMode: "clean" | "tribute_cleared_on_flush" | "tribute_persistent_drift" = "clean";
   readonly calls: string[] = [];
 
-  constructor(caps: Record<string, unknown> = { cowSnapshot: true, clearDerivedCache: true }) {
+  constructor(caps: EngineCaps = { cowSnapshot: true, clearDerivedCache: true }) {
     this.caps = caps;
     this.codes.set("CODE_LV92", { ...this.state });
   }
@@ -78,7 +79,7 @@ class MockCowLevelWorker implements SnapshotWorker {
     return this.reqCount;
   }
 
-  getCaps(): Readonly<Record<string, unknown>> {
+  getCaps(): EngineCaps {
     return this.caps;
   }
 

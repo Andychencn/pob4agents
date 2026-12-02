@@ -18,6 +18,7 @@ import {
   type EngineLaunchSpec,
   isValidEngineDir,
   normalizeSlotName,
+  parseEngineCaps,
   resolvePinnedLuajitBinary,
   resolveSchemaErrorCode,
   sanitizeBridgeError,
@@ -681,5 +682,18 @@ describe("@pob4agents/lua-bridge BridgePool & AsyncMutex", () => {
       "fresh",
     ]);
     await pool.closeAll();
+  });
+});
+
+describe("@pob4agents/lua-bridge parseEngineCaps", () => {
+  it("keeps the known boolean flags and drops the rest", () => {
+    const caps = parseEngineCaps({
+      cowSnapshot: true,
+      directCalc: "yes",
+      localeSwitch: false,
+      zhReverse: true,
+      game: "poe2",
+    });
+    assert.deepEqual(caps, { cowSnapshot: true, localeSwitch: false });
   });
 });

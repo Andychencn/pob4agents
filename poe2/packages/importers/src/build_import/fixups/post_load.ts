@@ -6,6 +6,7 @@ import {
   stripPobColorCodes,
 } from "@pob4agents/core";
 import {
+  type EngineCaps,
   findDisconnectedPassiveNodes,
   loadTreeGraphFromTree,
   type TreeGraphData,
@@ -32,7 +33,7 @@ import {
 
 export interface FixupBridgeCaller {
   call(method: string, params?: Record<string, unknown>): Promise<unknown>;
-  readonly caps?: Readonly<Record<string, unknown>> | undefined;
+  readonly caps?: EngineCaps | undefined;
 }
 
 export interface CleanBuildNotes {

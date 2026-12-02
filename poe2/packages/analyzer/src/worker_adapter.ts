@@ -2,6 +2,7 @@
 import { AppError, type BridgeTransport, EXIT_CODES, isRecord } from "@pob4agents/core";
 import {
   type BatchCallItem,
+  type EngineCaps,
   MAX_UNDO_STEPS,
   parseNumericOrNull,
   type SnapshotWorker,
@@ -32,7 +33,7 @@ export interface AnalyzerWorker extends SnapshotWorker {
 
 export interface TransportAdapterOptions {
   readonly slotName?: string | undefined;
-  readonly caps?: Readonly<Record<string, unknown>> | undefined;
+  readonly caps?: EngineCaps | undefined;
   readonly pobVersion?: string | undefined;
   readonly engineDir?: string | undefined;
   readonly lastGoodCode?: string | null | undefined;
@@ -119,7 +120,7 @@ export function createTransportWorkerAdapter(
   options: TransportAdapterOptions = {},
 ): AnalyzerWorker {
   const slotName = (options.slotName ?? "main").trim() || "main";
-  const caps: Record<string, unknown> = { ...(options.caps ?? { cowSnapshot: true }) };
+  const caps: EngineCaps = { ...(options.caps ?? { cowSnapshot: true }) };
   let reqSeq = 0;
   let alive = true;
   let generation = 1;

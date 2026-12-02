@@ -10,6 +10,7 @@ import {
   partitionItemBondedLines,
 } from "@pob4agents/importers";
 import { decodeXmlEntities } from "@pob4agents/importers/pure";
+import type { EngineCaps } from "@pob4agents/lua-bridge";
 
 const ITEMS_BLOCK_RE = /<\s*Items\b[^>]*>([\s\S]*?)<\s*\/\s*Items\s*>/i;
 const SLOT_TAG_RE = /<\s*Slot\b([^>]*)\/?>/gi;
@@ -409,7 +410,7 @@ export async function exportPostFixupCode(
 
 export interface BridgeLoadClient {
   call(method: string, params?: Record<string, unknown>): Promise<Record<string, unknown>>;
-  getCaps(): Readonly<Record<string, unknown>>;
+  getCaps(): EngineCaps;
   recordLoadedBuild(code: string, buildInfo?: Record<string, unknown>): void;
 }
 

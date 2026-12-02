@@ -16,6 +16,7 @@ import {
 } from "@pob4agents/core";
 import { buildEngineLaunchSpec, type EngineLaunchSpec } from "../engine_command.js";
 import { BuildStateTracker } from "./build_state.js";
+import { type EngineCaps, parseEngineCaps } from "./caps.js";
 import {
   type BatchCallItem,
   type BridgeChildProcess,
@@ -63,7 +64,7 @@ export class BridgeClient implements BridgeTransport {
 
   private backendLabel = "unknown";
   private helloInfo: Record<string, unknown> = {};
-  private caps: Record<string, unknown> = {};
+  private caps: EngineCaps = {};
   private pobVersion: string | undefined;
   private bridgeVersion: string | undefined;
   private locale: string | undefined;
@@ -121,7 +122,7 @@ export class BridgeClient implements BridgeTransport {
     return this.channel.getRequestCount();
   }
 
-  getCaps(): Readonly<Record<string, unknown>> {
+  getCaps(): EngineCaps {
     return this.caps;
   }
 
@@ -284,7 +285,7 @@ export class BridgeClient implements BridgeTransport {
         const ver = verRes[0];
         if (ver !== undefined) {
           if (isRecord(ver.caps)) {
-            this.caps = { ...ver.caps };
+            this.caps = parseEngineCaps(ver.caps);
           }
           const pobVer = readOptionalString(ver, "pobVersion");
           if (pobVer) {

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 export { locatePoe2Assets, type Poe2AssetLocations } from "./asset_locator.js";
+export { type EngineCaps, parseEngineCaps } from "./bridge/caps.js";
 export {
   type BatchCallItem,
   type BridgeChildProcess,
