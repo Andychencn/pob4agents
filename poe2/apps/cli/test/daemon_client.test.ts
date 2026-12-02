@@ -233,4 +233,24 @@ describe("daemon client transport failures", () => {
       fs.rmSync(runtimeDir, { recursive: true, force: true });
     }
   });
+
+  it("never reports a daemon that does not answer as gone", async () => {
+    const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-daemon-client-"));
+    const dropping = await listenDroppingServer();
+    try {
+      writeState(runtimeDir, dropping.port, CURRENT);
+      await assert.rejects(
+        hasRunningDaemon({ runtimeDir }),
+        (err: unknown) => err instanceof AppError && err.message.includes("not answering"),
+      );
+      assert.notEqual(readDaemonState(runtimeDir), null);
+      const refusedPort = dropping.port;
+      await dropping.close();
+      writeState(runtimeDir, refusedPort, CURRENT);
+      assert.equal(await hasRunningDaemon({ runtimeDir }), false);
+    } finally {
+      await dropping.close().catch(() => undefined);
+      fs.rmSync(runtimeDir, { recursive: true, force: true });
+    }
+  });
 });

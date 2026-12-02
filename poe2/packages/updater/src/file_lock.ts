@@ -86,6 +86,10 @@ export function tryAcquireFileLock(lockPath: string, staleSec: number): string |
         // the cleanup hide the write error.
         try {
           fs.closeSync(fd);
+        } catch {
+          // Removing the file below is what matters.
+        }
+        try {
           fs.rmSync(lockPath, { force: true });
         } catch {
           // The stale check frees it later.

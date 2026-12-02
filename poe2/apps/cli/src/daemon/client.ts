@@ -171,8 +171,35 @@ export async function hasRunningDaemon(options: DaemonClientOptions = {}): Promi
   const platform = options.platform ?? process.platform;
   const runtimeDir = resolveRuntimeDir(options.runtimeDir, { env, platform });
   const state = await readUsableDaemonState(runtimeDir, true);
-  // A live pid may belong to another process now: ask the daemon itself.
-  return state !== null && (await probeDaemon(state, 3_000)) !== null;
+  if (state === null) {
+    return false;
+  }
+  // A live pid may belong to another process now, so ask the port. Only a
+  // refusal or a non-PoB2 answer proves no daemon holds the engine; one that
+  // is busy must not have the engine swapped under it.
+  try {
+    const reply = await httpPostRpc(
+      state.host,
+      state.port,
+      state.token,
+      { action: "ping", params: {} },
+      5_000,
+    );
+    return reply.body.game === GAME_ID;
+  } catch (err) {
+    if (isConnectionRefused(err)) {
+      return false;
+    }
+    throw new AppError(
+      "POE2-DAEMON-ERROR",
+      "DaemonError",
+      `The PoB2 daemon (pid ${state.pid}) is not answering.`,
+      {
+        exitCode: EXIT_CODES.ENGINE_UNAVAILABLE,
+        hint: "Wait for it to finish, or run 'pob2 stop', then retry.",
+      },
+    );
+  }
 }
 
 /**
