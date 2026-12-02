@@ -3,28 +3,12 @@ export { roundDecimals as roundTo } from "@pob4agents/core";
 
 import { isUnknownArray } from "@pob4agents/core";
 
-export { isRecord, isUnknownArray } from "@pob4agents/core";
-export function readStringArray(
-  obj: Readonly<Record<string, unknown>>,
-  key: string,
-): readonly string[] {
-  const value = obj[key];
-  if (!isUnknownArray(value)) {
-    return [];
-  }
-  const out: string[] = [];
-  for (const item of value) {
-    if (typeof item === "string") {
-      out.push(item);
-    }
-  }
-  return out;
-}
-
-export function normalizeLookupKey(text: string): string {
-  return text.trim().replace(/\s+/g, " ").toLowerCase();
-}
-
+export {
+  isRecord,
+  isUnknownArray,
+  normalizeLookupKey,
+  readStringArray,
+} from "@pob4agents/core";
 export function normalizeCanonicalKey(text: string): string {
   return text
     .trim()

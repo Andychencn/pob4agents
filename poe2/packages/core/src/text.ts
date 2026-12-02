@@ -8,6 +8,11 @@ export function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/** A name as a lookup key: trimmed, lower-case, inner whitespace runs as one space. */
+export function normalizeLookupKey(text: string): string {
+  return text.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
 /** `value` rounded half up to `decimals` places. */
 export function roundDecimals(value: number, decimals: number): number {
   const factor = 10 ** decimals;

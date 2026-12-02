@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { AppError, EXIT_CODES, err, ok, ownValue, type Result } from "@pob4agents/core";
-import { compareAscii, normLookupKey, roundDecimals } from "../shared/guards.js";
+import { compareAscii, normalizeLookupKey, roundDecimals } from "../shared/guards.js";
 import type { EmotionEntry, InstillRecipe, RuneEntry, RuneInstillCatalog } from "./catalog.js";
 
 export const DEFAULT_EMOTION_PRICES_EX: Readonly<Record<string, number>> = {
@@ -114,7 +114,7 @@ export function normalizeEmotionName(
       ),
     );
   }
-  const key = normLookupKey(raw);
+  const key = normalizeLookupKey(raw);
   let found = catalog.emotionsByKey.get(key);
   if (found === undefined) {
     for (const pref of LIVE_EMOTION_PREFIXES) {
@@ -144,7 +144,7 @@ export function resolveEmotionPriceEx(
 ): readonly [number, string] {
   if (priceBook !== undefined) {
     for (const cand of [emotion.liveName, emotion.legacyName]) {
-      const val = priceBook.pricesByKey[normLookupKey(cand)];
+      const val = priceBook.pricesByKey[normalizeLookupKey(cand)];
       if (val !== undefined && val > 0.0) {
         return [val, priceBook.sourceSummary];
       }
@@ -159,7 +159,7 @@ export function resolveRunePriceEx(
   priceBook?: PriceLookup | undefined,
 ): readonly [number, string] {
   if (priceBook !== undefined) {
-    const val = priceBook.pricesByKey[normLookupKey(rune.name)];
+    const val = priceBook.pricesByKey[normalizeLookupKey(rune.name)];
     if (val !== undefined && val > 0.0) {
       return [val, priceBook.sourceSummary];
     }

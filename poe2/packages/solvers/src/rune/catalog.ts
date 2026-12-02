@@ -10,7 +10,7 @@ import {
   readOptionalString,
   readStringOr,
 } from "@pob4agents/core";
-import { isRecord, normLookupKey, readStringArray } from "../shared/guards.js";
+import { isRecord, normalizeLookupKey, readStringArray } from "../shared/guards.js";
 
 export interface RuneSlotEffect {
   readonly slotKey: string;
@@ -93,7 +93,7 @@ export function goldRespecCostForLevel(
 }
 
 export function lookupRune(catalog: RuneInstillCatalog, query: string): RuneEntry | null {
-  return catalog.runesByKey.get(normLookupKey(query)) ?? null;
+  return catalog.runesByKey.get(normalizeLookupKey(query)) ?? null;
 }
 
 export function lookupInstill(catalog: RuneInstillCatalog, query: string): InstillRecipe | null {
@@ -101,7 +101,7 @@ export function lookupInstill(catalog: RuneInstillCatalog, query: string): Insti
   if (/^\d+$/.test(trimmed)) {
     return catalog.instillsByNodeId.get(Number.parseInt(trimmed, 10)) ?? null;
   }
-  return catalog.instillsByKey.get(normLookupKey(trimmed)) ?? null;
+  return catalog.instillsByKey.get(normalizeLookupKey(trimmed)) ?? null;
 }
 
 export function searchInstills(
@@ -109,7 +109,7 @@ export function searchInstills(
   query: string,
   limit = 20,
 ): readonly InstillRecipe[] {
-  const q = normLookupKey(query);
+  const q = normalizeLookupKey(query);
   if (q.length === 0) {
     return catalog.instills.slice(0, Math.max(0, limit));
   }
@@ -139,9 +139,9 @@ export function lookupInstillByRecipe(
   s2: string,
   s3: string,
 ): InstillRecipe | null {
-  const e1 = catalog.emotionsByKey.get(normLookupKey(s1));
-  const e2 = catalog.emotionsByKey.get(normLookupKey(s2));
-  const e3 = catalog.emotionsByKey.get(normLookupKey(s3));
+  const e1 = catalog.emotionsByKey.get(normalizeLookupKey(s1));
+  const e2 = catalog.emotionsByKey.get(normalizeLookupKey(s2));
+  const e3 = catalog.emotionsByKey.get(normalizeLookupKey(s3));
   if (e1 === undefined || e2 === undefined || e3 === undefined) {
     return null;
   }
@@ -204,7 +204,7 @@ export function parseRuneInstillCatalog(raw: unknown): Result<RuneInstillCatalog
       }
       for (const alias of [entry.name, entry.zhCn, entry.zhTw]) {
         if (alias.length > 0) {
-          runesByKey.set(normLookupKey(alias), entry);
+          runesByKey.set(normalizeLookupKey(alias), entry);
         }
       }
     }
@@ -233,7 +233,7 @@ export function parseRuneInstillCatalog(raw: unknown): Result<RuneInstillCatalog
       emotions.push(em);
       for (const alias of [em.short, em.legacyName, em.liveName, em.zhCn, em.zhTw]) {
         if (alias.length > 0) {
-          emotionsByKey.set(normLookupKey(alias), em);
+          emotionsByKey.set(normalizeLookupKey(alias), em);
         }
       }
     }
@@ -270,7 +270,7 @@ export function parseRuneInstillCatalog(raw: unknown): Result<RuneInstillCatalog
       instillsByRecipe.set(recipeKey(r0, r1, r2), item);
       for (const alias of [item.name, item.zhCn]) {
         if (alias.length > 0) {
-          instillsByKey.set(normLookupKey(alias), item);
+          instillsByKey.set(normalizeLookupKey(alias), item);
         }
       }
     }
@@ -307,7 +307,7 @@ export function parseRuneInstillCatalog(raw: unknown): Result<RuneInstillCatalog
       spiritSupports.push(sEnt);
       for (const alias of [sEnt.name, sEnt.skillId, sEnt.zhCn]) {
         if (alias.length > 0) {
-          spiritSupportsByKey.set(normLookupKey(alias), sEnt);
+          spiritSupportsByKey.set(normalizeLookupKey(alias), sEnt);
         }
       }
     }

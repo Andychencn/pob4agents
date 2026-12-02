@@ -91,6 +91,7 @@ export {
   readOptionalBoolean,
   readOptionalNumber,
   readOptionalString,
+  readStringArray,
   readStringOr,
 } from "./guards.js";
 export { searchPoe2ClassOrAscendancyI18n, translatePoe2ClassOrAscendancy } from "./i18n/classes.js";
@@ -129,7 +130,7 @@ export {
   shareCodeToXml,
   xmlToShareCode,
 } from "./share_codec.js";
-export { escapeRegExp, roundDecimals } from "./text.js";
+export { escapeRegExp, normalizeLookupKey, roundDecimals } from "./text.js";
 export type {
   BridgeHealth,
   BridgeRequest,

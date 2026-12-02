@@ -61,3 +61,18 @@ export function readBooleanOr(obj: Fields, key: string, fallback = false): boole
 export function ownValue<T>(table: Readonly<Record<string, T>>, key: string): T | undefined {
   return Object.hasOwn(table, key) ? table[key] : undefined;
 }
+
+/** The strings in the array at `obj[key]`; empty when it is not an array. */
+export function readStringArray(obj: Fields, key: string): readonly string[] {
+  const value = obj[key];
+  if (!isUnknownArray(value)) {
+    return [];
+  }
+  const out: string[] = [];
+  for (const item of value) {
+    if (typeof item === "string") {
+      out.push(item);
+    }
+  }
+  return out;
+}

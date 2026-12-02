@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
-export { isRecord, isUnknownArray, roundDecimals } from "@pob4agents/core";
+export {
+  isRecord,
+  isUnknownArray,
+  normalizeLookupKey,
+  readStringArray,
+  roundDecimals,
+} from "@pob4agents/core";
 
 import { AppError, EXIT_CODES, err, isUnknownArray, ok, type Result } from "@pob4agents/core";
 import { TRADE2_REALM_HOSTS, type Trade2Realm } from "@pob4agents/schema";
@@ -31,20 +37,6 @@ export function parseRealm(raw: string): Result<Realm> {
   );
 }
 
-export function readStringArray(obj: Record<string, unknown>, key: string): readonly string[] {
-  const val = obj[key];
-  if (!isUnknownArray(val)) {
-    return [];
-  }
-  const out: string[] = [];
-  for (const item of val) {
-    if (typeof item === "string") {
-      out.push(item);
-    }
-  }
-  return out;
-}
-
 export function readNumberArray(obj: Record<string, unknown>, key: string): readonly number[] {
   const val = obj[key];
   if (!isUnknownArray(val)) {
@@ -73,10 +65,6 @@ export function compareStringArrays(a: readonly string[], b: readonly string[]):
     }
   }
   return a.length - b.length;
-}
-
-export function normLookupKey(raw: string): string {
-  return raw.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
 export function encodeTrade2SearchUrl(
