@@ -305,7 +305,7 @@ export {
   POBTOOLS_UPDATE_PUBLIC_KEYS,
   verifyPobToolsManifest,
   verifyPobToolsSignature,
-} from "./pobtools/trust.js";
+} from "./zh_pack/trust.js";
 export {
   type ExtractZipOptions,
   extractZipSafely,
@@ -314,4 +314,4 @@ export {
   type PobToolsLatestInfo,
   type StagePobToolsResult,
   stagePobToolsAssets,
-} from "./pobtools/zip.js";
+} from "./zh_pack/zip.js";

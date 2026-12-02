@@ -27,7 +27,7 @@ import {
   verifyFetchedPayloadSignature,
 } from "../net/releases.js";
 import { isSignatureVerificationError, verifyLocalDirSignature } from "../net/signature.js";
-import { fetchPobToolsLatestInfo, stagePobToolsAssets } from "../pobtools/zip.js";
+import { fetchPobToolsLatestInfo, stagePobToolsAssets } from "../zh_pack/zip.js";
 import { recoverIdleEngine, STAGING_DIRNAME, withEngineUpdateLock } from "./engine_lock.js";
 import { diffPobManifest, type PobManifest, parsePobManifest } from "./manifest.js";
 import { ensurePosixPermissions } from "./posix_runtime.js";
