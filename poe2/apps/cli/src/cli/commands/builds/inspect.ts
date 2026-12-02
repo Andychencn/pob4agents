@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -8,6 +9,7 @@ import {
   readNumberOr,
   readStringOr,
 } from "@pob4agents/core";
+import type { DaemonRpcParams } from "@pob4agents/schema";
 import { callDaemon } from "../../../daemon/index.js";
 import { parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
 import { resolveCliInput } from "../../clipboard.js";
@@ -140,7 +142,7 @@ async function handleDiagnoseCommand(ctx: CliCommandContext): Promise<number> {
   const fileFlag = parsed.strings.get("--file");
   const inlinePos = parsed.positionals[0];
 
-  const rpcParams: Record<string, unknown> = {
+  const rpcParams: DaemonRpcParams<"diagnose"> = {
     target,
     overcap,
     chaos_floor: chaosFloor,

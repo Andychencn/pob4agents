@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
+
 import fs from "node:fs";
 import { AppError, EXIT_CODES, isRecord, readNumberOr, readStringOr } from "@pob4agents/core";
 import { normalizeSlotName } from "@pob4agents/lua-bridge";
+import type { DaemonRpcParams } from "@pob4agents/schema";
 import { callDaemon } from "../../../daemon/index.js";
 import { parseSubFlags, resolveTargetSlot } from "../../args.js";
 import { resolveCliInput } from "../../clipboard.js";
@@ -112,7 +114,7 @@ async function handleCompareCommand(ctx: CliCommandContext): Promise<number> {
   }
 
   const refSource = resolveOptionalBuildSourceArg(ctx, refInline, fileFlag, useClipboard);
-  const rpcParams: Record<string, unknown> = { target: mainSlot };
+  const rpcParams: DaemonRpcParams<"compare"> = { target: mainSlot };
   if (refSource !== undefined) {
     rpcParams.ref_source = refSource;
   } else {

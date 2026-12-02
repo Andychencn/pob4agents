@@ -232,26 +232,28 @@ export async function startDaemonServer(
   clearDaemonBootError(options.runtimeDir);
 
   const token = options.token ?? crypto.randomBytes(32).toString("hex");
-  const manager = new DaemonManager({
-    runtimeDir: options.runtimeDir,
-    engineDir: options.engineDir,
-    assetsDir: options.assetsDir,
-    luaDir: options.luaDir,
-    dataDir: options.dataDir,
-    token,
-    idleTimeoutSec: options.idleTimeoutSec,
-    disableGlobalIdle: options.disableGlobalIdle,
-    offline: options.offline,
-    env,
-    platform: options.platform,
-    bridgeClientFactory: options.bridgeClientFactory,
-    cpuWorkerCount: options.cpuWorkerCount,
-    cpuWorkerInit: options.cpuWorkerInit,
-    cpuPoolOptions: options.cpuPoolOptions,
-    warmMainWorker: options.warmMainWorker,
-  });
-
+  // Constructing the manager checks every RPC action has a handler; a failure there is a boot
+  // error too, so the waiting client reads it instead of timing out.
+  let manager: DaemonManager;
   try {
+    manager = new DaemonManager({
+      runtimeDir: options.runtimeDir,
+      engineDir: options.engineDir,
+      assetsDir: options.assetsDir,
+      luaDir: options.luaDir,
+      dataDir: options.dataDir,
+      token,
+      idleTimeoutSec: options.idleTimeoutSec,
+      disableGlobalIdle: options.disableGlobalIdle,
+      offline: options.offline,
+      env,
+      platform: options.platform,
+      bridgeClientFactory: options.bridgeClientFactory,
+      cpuWorkerCount: options.cpuWorkerCount,
+      cpuWorkerInit: options.cpuWorkerInit,
+      cpuPoolOptions: options.cpuPoolOptions,
+      warmMainWorker: options.warmMainWorker,
+    });
     await manager.start();
   } catch (err) {
     const appErr = toAppError(err);
