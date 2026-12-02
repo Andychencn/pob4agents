@@ -5,6 +5,51 @@ const LUA_SCAN_RE = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|--[^\n]*|[{}]/g;
 const LUA_RETURN_RE = /\breturn\s*\{/;
 const KEYED_INT_RE = /\[\s*(\d+)\s*\]\s*=\s*(\d+)/g;
 const BARE_INT_RE = /\b(\d+)\b/g;
+const LUA_ID_ENTRY_RE = /\[\s*(\d+)\s*\]\s*=\s*\{/g;
+
+/** Index of the `}` closing the table opened at `braceStart`, skipping strings and comments. */
+function matchingBraceEnd(text: string, braceStart: number): number {
+  const scan = new RegExp(LUA_SCAN_RE.source, "g");
+  scan.lastIndex = braceStart;
+  let depth = 0;
+  for (let m = scan.exec(text); m !== null; m = scan.exec(text)) {
+    if (m[0] === "{") {
+      depth += 1;
+    } else if (m[0] === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        return m.index;
+      }
+    }
+  }
+  return -1;
+}
+
+/**
+ * Call `visit` for each `[id] = { ... }` entry of a Lua table body (such as tree.lua `nodes`),
+ * with the text inside the entry's braces. Stops at the first entry that does not close.
+ */
+export function forEachLuaIdBlock(
+  tableBody: string,
+  visit: (id: number, block: string) => void,
+): void {
+  const entry = new RegExp(LUA_ID_ENTRY_RE.source, "g");
+  let pos = 0;
+  while (pos < tableBody.length) {
+    entry.lastIndex = pos;
+    const match = entry.exec(tableBody);
+    if (match === null || match[1] === undefined) {
+      return;
+    }
+    const braceStart = match.index + match[0].length - 1;
+    const end = matchingBraceEnd(tableBody, braceStart);
+    if (end < 0) {
+      return;
+    }
+    visit(Number.parseInt(match[1], 10), tableBody.slice(braceStart + 1, end));
+    pos = end + 1;
+  }
+}
 
 /**
  * Extract a direct child Lua table `key = { ... }` without descending into nested tables.

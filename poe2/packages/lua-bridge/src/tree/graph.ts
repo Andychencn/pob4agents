@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import fs from "node:fs";
-import { extractLuaTableBody } from "./lua_table_parser.js";
+import { extractLuaTableBody, forEachLuaIdBlock } from "./lua_table_parser.js";
 import { findTreeLua, parseClassSpecsFromLua } from "./runtime.js";
 
-const LUA_NODE_ENTRY_RE = /\[\s*(\d+)\s*\]\s*=\s*\{/g;
 const LUA_CONN_ID_RE = /(?:\[\s*"id"\s*\]|\bid\b)\s*=\s*(\d+)/g;
 const LUA_INT_TOKEN_RE = /\b(\d+)\b/g;
 const LUA_QUOTED_STR_RE = /"([^"]+)"/g;
 const LUA_CLASS_START_IDX_RE = /(?:\[\s*"classStartIndex"\s*\]|\bclassStartIndex\b)\s*=\s*(\d+)/;
 const LUA_ASC_START_RE = /(?:\[\s*"isAscendancyStart"\s*\]|\bisAscendancyStart\b)\s*=\s*true\b/;
 const LUA_MASTERY_RE = /(?:\[\s*"isMastery"\s*\]|\bisMastery\b)\s*=\s*true\b/;
+const LUA_ONLY_IMAGE_RE = /(?:\[\s*"isOnlyImage"\s*\]|\bisOnlyImage\b)\s*=\s*true\b/;
 const LUA_ASC_NAME_RE = /(?:\[\s*"ascendancyName"\s*\]|\bascendancyName\b)\s*=\s*"([^"]*)"/;
 
 export interface TreeGraphData {
@@ -68,36 +68,6 @@ function addMapSetEntry<K>(map: Map<K, Set<number>>, key: K, value: number): voi
     map.set(key, set);
   }
   set.add(value);
-}
-
-function findMatchingBraceEnd(source: string, braceStart: number): number {
-  let depth = 0;
-  let inStr = false;
-  let escaped = false;
-  for (let i = braceStart; i < source.length; i += 1) {
-    const ch = source[i];
-    if (inStr) {
-      if (escaped) {
-        escaped = false;
-      } else if (ch === "\\") {
-        escaped = true;
-      } else if (ch === '"') {
-        inStr = false;
-      }
-      continue;
-    }
-    if (ch === '"') {
-      inStr = true;
-    } else if (ch === "{") {
-      depth += 1;
-    } else if (ch === "}") {
-      depth -= 1;
-      if (depth === 0) {
-        return i;
-      }
-    }
-  }
-  return -1;
 }
 
 function extractNodeNeighbors(block: string): number[] {
@@ -175,26 +145,15 @@ export function parseTreeGraphFromLua(treeLuaText: string): TreeGraphData {
     }
   }
 
-  let pos = 0;
-  const len = nodesBody.length;
-  while (pos < len) {
-    LUA_NODE_ENTRY_RE.lastIndex = pos;
-    const match = LUA_NODE_ENTRY_RE.exec(nodesBody);
-    if (match === null || match[1] === undefined) {
-      break;
-    }
-    const nodeId = Number.parseInt(match[1], 10);
-    const braceStart = match.index + match[0].length - 1;
-    const endIdx = findMatchingBraceEnd(nodesBody, braceStart);
-    if (endIdx < 0) {
-      break;
-    }
-
-    const block = nodesBody.slice(braceStart + 1, endIdx);
+  const edges: Array<readonly [number, number]> = [];
+  const onlyImageIds = new Set<number>();
+  forEachLuaIdBlock(nodesBody, (nodeId, block) => {
     validNodeIds.add(nodeId);
-
+    if (LUA_ONLY_IMAGE_RE.test(block)) {
+      onlyImageIds.add(nodeId);
+    }
     for (const neighbor of extractNodeNeighbors(block)) {
-      addAdjacencyEdge(adjMut, nodeId, neighbor);
+      edges.push([nodeId, neighbor]);
     }
 
     if (LUA_MASTERY_RE.test(block)) {
@@ -233,8 +192,13 @@ export function parseTreeGraphFromLua(treeLuaText: string): TreeGraphData {
     if (csiMatch?.[1] !== undefined) {
       addMapSetEntry(classStartByIdMut, Number.parseInt(csiMatch[1], 10), nodeId);
     }
+  });
 
-    pos = endIdx + 1;
+  // As the engine's PassiveTree: no link to an image-only node, a missing node or itself.
+  for (const [a, b] of edges) {
+    if (validNodeIds.has(b) && !onlyImageIds.has(a) && !onlyImageIds.has(b)) {
+      addAdjacencyEdge(adjMut, a, b);
+    }
   }
 
   return {

@@ -15,6 +15,7 @@ import {
   loadQuestKeysFromLua,
   loadTreeNodeCatalog,
   parseGoldRespecPricesFromLua,
+  parseTreeGraphFromLua,
   parseTreeNodesFromLua,
   type SnapshotWorker,
   statDrift,
@@ -393,5 +394,28 @@ ${jewelLines}
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
+  });
+
+  it("links tree nodes as the engine does: never to image-only, missing or the same node", () => {
+    const treeLua = [
+      "return {",
+      "  nodes={",
+      '    [1]={ classesStart={ [1]="Witch" }, connections={ [1]={ id=2 }, [2]={ id=9 }, [3]={ id=1 } } },',
+      '    [2]={ name="Brace } in -- a string", connections={ [1]={ id=3 } } }, -- }',
+      "    [3]={ isOnlyImage=true, connections={ [1]={ id=4 } } },",
+      "    [4]={ connections={} },",
+      "  },",
+      "}",
+    ].join("\n");
+    const graph = parseTreeGraphFromLua(treeLua);
+    assert.deepEqual([...graph.validNodeIds].sort(), [1, 2, 3, 4]);
+    assert.deepEqual(
+      [...graph.adjacency.entries()].sort((a, b) => a[0] - b[0]),
+      [
+        [1, [2]],
+        [2, [1]],
+      ],
+    );
+    assert.deepEqual(graph.classStartByName.get("witch"), [1]);
   });
 });

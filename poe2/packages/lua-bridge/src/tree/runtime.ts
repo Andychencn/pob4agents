@@ -6,6 +6,7 @@ import { ownValue } from "@pob4agents/core";
 import { resolveGameDir } from "../engine_command.js";
 import {
   extractLuaTableBody,
+  forEachLuaIdBlock,
   parseLuaIntTable,
   splitTopLevelLuaEntries,
 } from "./lua_table_parser.js";
@@ -17,7 +18,6 @@ export {
 } from "./lua_table_parser.js";
 
 const TREE_DIR_VER_RE = /^(\d+)_(\d+)$/;
-const LUA_NODE_ENTRY_RE = /\[\s*(\d+)\s*\]\s*=\s*\{/g;
 const LUA_INT_ID_RE = /(?:\[\s*"integerId"\s*\]|\bintegerId\b)\s*=\s*(\d+)/;
 const LUA_CLASS_START_RE = /(?:\[\s*"classStartIndex"\s*\]|\bclassStartIndex\b)\s*=\s*(\d+)/;
 const LUA_ASC_START_RE = /(?:\[\s*"isAscendancyStart"\s*\]|\bisAscendancyStart\b)\s*=\s*true\b/;
@@ -119,51 +119,7 @@ function scanLuaNodeEntries(
   jewelSlotNodeIds: ReadonlySet<number>,
 ): Map<number, TreeNodeMeta> {
   const out = new Map<number, TreeNodeMeta>();
-  let pos = 0;
-  const len = nodesBody.length;
-
-  while (pos < len) {
-    LUA_NODE_ENTRY_RE.lastIndex = pos;
-    const match = LUA_NODE_ENTRY_RE.exec(nodesBody);
-    if (match === null || match[1] === undefined) {
-      break;
-    }
-    const nodeId = Number.parseInt(match[1], 10);
-    const braceStart = match.index + match[0].length - 1;
-
-    let depth = 0;
-    let inStr = false;
-    let escaped = false;
-    let endIdx = -1;
-    for (let i = braceStart; i < len; i += 1) {
-      const ch = nodesBody[i];
-      if (inStr) {
-        if (escaped) {
-          escaped = false;
-        } else if (ch === "\\") {
-          escaped = true;
-        } else if (ch === '"') {
-          inStr = false;
-        }
-        continue;
-      }
-      if (ch === '"') {
-        inStr = true;
-      } else if (ch === "{") {
-        depth += 1;
-      } else if (ch === "}") {
-        depth -= 1;
-        if (depth === 0) {
-          endIdx = i;
-          break;
-        }
-      }
-    }
-    if (endIdx < 0) {
-      break;
-    }
-
-    const block = nodesBody.slice(braceStart + 1, endIdx);
+  forEachLuaIdBlock(nodesBody, (nodeId, block) => {
     const name = matchStrField(block, "name");
     const ascendancyName = matchStrField(block, "ascendancyName");
     const classesStartBody = extractLuaTableBody(block, "classesStart");
@@ -187,8 +143,7 @@ function scanLuaNodeEntries(
       isNotable: LUA_NOTABLE_RE.test(block),
       isMastery: LUA_MASTERY_RE.test(block),
     });
-    pos = endIdx + 1;
-  }
+  });
   return out;
 }
 
