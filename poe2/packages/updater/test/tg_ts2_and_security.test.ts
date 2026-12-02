@@ -122,6 +122,21 @@ describe("@pob4agents/updater #TG-TS2 Guards (Permissions, 5s Precheck, Safe Pro
     assert.equal(capturedTimeoutMs, BOOTSTRAP_PRECHECK_TIMEOUT_MS);
     assert.equal(fetchCalls, 1);
 
+    // A pasted value given as the mirror is not repeated through the URL or a DNS error (#TG-TS1).
+    const host = `canary${"x".repeat(5_000)}`;
+    const dnsFetcher: HttpFetcher = async () => {
+      throw new Error(`getaddrinfo ENOTFOUND ${host}`);
+    };
+    await assert.rejects(
+      () => runBootstrapPrecheck({ fetcher: dnsFetcher, mirror: `https://${host}/`, env: {} }),
+      (err: unknown) => {
+        assert.ok(err instanceof UpdateAppError);
+        assert.doesNotMatch(`${err.message}${JSON.stringify(err.details)}`, /canary/);
+        assert.match(err.message, /ENOTFOUND <5006-char argument>/);
+        return true;
+      },
+    );
+
     // bootstrapEngine must fail at precheck and NEVER attempt manifest download afterwards.
     const seenUrls: string[] = [];
     const failFetcher: HttpFetcher = async (url) => {

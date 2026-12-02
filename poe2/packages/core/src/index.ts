@@ -138,6 +138,7 @@ export {
   xmlToShareCode,
 } from "./share_codec.js";
 export {
+  boundLongTokens,
   echoArg,
   echoPath,
   echoText,

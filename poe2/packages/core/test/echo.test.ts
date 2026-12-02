@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { echoArg, echoPath, echoText } from "@pob4agents/core";
+import { boundLongTokens, echoArg, echoPath, echoText } from "@pob4agents/core";
 
 describe("@pob4agents/core echo bounds (#TG-TS1)", () => {
   it("repeats a value up to its limit and names a longer one by size", () => {
@@ -22,7 +22,17 @@ describe("@pob4agents/core echo bounds (#TG-TS1)", () => {
   });
 
   it("never repeats a multi-line value, however short", () => {
+    assert.equal(echoArg("a\nb"), "<3-char argument>");
     assert.equal(echoText("a\nb"), "<3-char argument>");
     assert.equal(echoPath("a\r\nb"), "<4-char path>");
+  });
+
+  it("bounds each overlong unbroken run in a message, and only those", () => {
+    const url = `https://mirror.example.com/${"a".repeat(80)}`;
+    assert.equal(boundLongTokens(`failed for ${url}: timeout`), `failed for ${url}: timeout`);
+    assert.equal(
+      boundLongTokens(`ENOTFOUND ${"h".repeat(261)} (dns)`),
+      "ENOTFOUND <261-char argument> (dns)",
+    );
   });
 });

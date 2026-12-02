@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { countCodepoints } from "./io/output_valve.js";
 
 /** A PoB colour code (`^7`, `^xRRGGBB`); global, so use it only with `replace`. */
 export const POB_COLOR_CODE_RE = /\^(?:x[0-9A-Fa-f]{6}|\d)/g;
@@ -41,24 +42,20 @@ export function roundDecimals(value: number, decimals: number): number {
 }
 
 /** Longest argument an error message repeats; longer ones are named by size only. */
-/** Code points, as the inline-input guard counts them, so an emoji is one character, not two. */
-function codePointLength(text: string): number {
-  let n = 0;
-  for (const _ of text) {
-    n += 1;
-  }
-  return n;
-}
-
 const MAX_ECHOED_ARG_CHARS = 40;
 
+/** One line of at most `max` code points (as the inline-input guard counts), or its size. */
+function boundedEcho(text: string, max: number, noun: string): string {
+  const n = countCodepoints(text);
+  return n <= max && !/[\r\n]/.test(text) ? text : `<${n}-char ${noun}>`;
+}
+
 /**
- * `token` as an error message may show it. A long one may be a pasted build or item, which
- * the inline-input guard promises never to echo, so only its length is shown.
+ * `token` as an error message may show it. A long or multi-line one may be a pasted build or
+ * item, which the inline-input guard promises never to echo, so only its length is shown.
  */
 export function echoArg(token: string): string {
-  const n = codePointLength(token);
-  return n <= MAX_ECHOED_ARG_CHARS ? token : `<${n}-char argument>`;
+  return boundedEcho(token, MAX_ECHOED_ARG_CHARS, "argument");
 }
 
 /** Longest URL, mod or base name an error message repeats in full. */
@@ -70,8 +67,7 @@ const MAX_ECHOED_TEXT_CHARS = 120;
  * longer or multi-line may be a pasted build or item and is named by size only.
  */
 export function echoText(text: string): string {
-  const n = codePointLength(text);
-  return n <= MAX_ECHOED_TEXT_CHARS && !/[\r\n]/.test(text) ? text : `<${n}-char argument>`;
+  return boundedEcho(text, MAX_ECHOED_TEXT_CHARS, "argument");
 }
 
 /** Longest path an error message repeats: the classic Windows MAX_PATH, past which a real path is rare. */
@@ -83,6 +79,16 @@ const MAX_ECHOED_PATH_CHARS = 260;
  * and is named by size only.
  */
 export function echoPath(filePath: string): string {
-  const n = codePointLength(filePath);
-  return n <= MAX_ECHOED_PATH_CHARS && !/[\r\n]/.test(filePath) ? filePath : `<${n}-char path>`;
+  return boundedEcho(filePath, MAX_ECHOED_PATH_CHARS, "path");
+}
+
+const LONG_TOKEN_RE = new RegExp(`\\S{${MAX_ECHOED_PATH_CHARS + 1},}`, "gu");
+
+/**
+ * `text` (a URL, or a message built from one, such as a DNS error) with every unbroken run
+ * longer than MAX_PATH named by size: no real URL or hostname is that long, but one built
+ * from a pasted value is.
+ */
+export function boundLongTokens(text: string): string {
+  return text.replace(LONG_TOKEN_RE, (tok) => `<${countCodepoints(tok)}-char argument>`);
 }

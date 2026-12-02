@@ -2,6 +2,7 @@
 import {
   AppError,
   type AppErrorOptions,
+  boundLongTokens,
   EXIT_CODES,
   echoArg,
   echoText,
@@ -122,9 +123,10 @@ export function createBootstrapPrecheckError(
     readonly cause?: unknown;
   } = {},
 ): UpdateAppError {
-  const safeDetail = redactSecrets(detail);
+  // A mirror is user input, so the URL built from it and a DNS error naming its host are too.
+  const safeDetail = boundLongTokens(redactSecrets(detail));
   const safeProxy = context.proxy ? echoText(redactUrlCredentials(context.proxy)) : undefined;
-  const safeUrl = context.url ? redactUrlCredentials(context.url) : undefined;
+  const safeUrl = context.url ? boundLongTokens(redactUrlCredentials(context.url)) : undefined;
   const hint =
     "Configure POB2_PROXY=<http(s)://host:port>, switch to POB2_SOURCE=gitcode or POB2_GITHUB_MIRROR=<mirror-prefix>, " +
     `or install offline with --from-dir <local-engine-dir>. ${BOOTSTRAP_NO_CUSTOM_SCRIPT_WARNING}`;
