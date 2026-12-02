@@ -126,7 +126,6 @@ export function createEngineUpdater(): EngineUpdater {
 }
 
 export {
-  APP_DIR_NAME,
   BOOTSTRAP_PRECHECK_TIMEOUT_MS,
   GITHUB_MIRROR_PREFIXES,
   OK_STATES,

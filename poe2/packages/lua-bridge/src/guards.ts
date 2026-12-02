@@ -7,12 +7,12 @@ import {
   EXIT_CODES,
   isRecord,
   isTruthyEnv,
+  MAX_SHARE_XML_BYTES,
   ownValue,
   POB2_ENV_KEYS,
 } from "@pob4agents/core";
 import { ERROR_CODES, type ErrorCategory, type ErrorCode } from "@pob4agents/schema";
 
-export const MAX_SHARE_XML_BYTES = 64 * 1024 * 1024;
 export const MAX_UNDO_STEPS = 30;
 
 export const FORBIDDEN_RPC_METHODS: Readonly<Record<string, string>> = {

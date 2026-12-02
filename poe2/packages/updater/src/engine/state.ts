@@ -1,13 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import fs from "node:fs";
 import path from "node:path";
-import { EXIT_CODES, readOptionalString } from "@pob4agents/core";
-import {
-  ENGINE_SUBDIR,
-  isValidEngineDir,
-  resolveDataRoot,
-  resolveGameDir,
-} from "@pob4agents/lua-bridge";
+import { ENGINE_SUBDIR, EXIT_CODES, readOptionalString } from "@pob4agents/core";
+import { isValidEngineDir, resolveDataRoot, resolveGameDir } from "@pob4agents/lua-bridge";
 import {
   OK_STATES,
   POBTOOLS_META_FILENAME,

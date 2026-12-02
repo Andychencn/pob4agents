@@ -25,7 +25,6 @@ export {
 } from "./bridge/pool.js";
 export {
   buildEngineLaunchSpec,
-  ENGINE_SUBDIR,
   type EngineLaunchOptions,
   type EngineLaunchSpec,
   type EngineValidationOptions,
@@ -48,7 +47,6 @@ export {
   FORBIDDEN_RPC_METHODS,
   isBridgeDebugEnabled,
   isPidAlive,
-  MAX_SHARE_XML_BYTES,
   MAX_UNDO_STEPS,
   resolveSchemaErrorCode,
   sanitizeBridgeError,

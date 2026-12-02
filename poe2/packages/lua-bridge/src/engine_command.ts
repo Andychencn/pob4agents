@@ -2,11 +2,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { AppError, EXIT_CODES } from "@pob4agents/core";
+import { AppError, ENGINE_SUBDIR, EXIT_CODES } from "@pob4agents/core";
 import { locatePoe2Assets } from "./asset_locator.js";
 import { isRunningAsSea } from "./paths.js";
 
-export const ENGINE_SUBDIR = "PoE2" as const;
 export const POSIX_LUAJIT_COMMIT = "2460b3ff93a1c955de3d62cfc825de7d68dc272e" as const;
 export const POSIX_LUAUTF8_TAG = "0.1.6" as const;
 

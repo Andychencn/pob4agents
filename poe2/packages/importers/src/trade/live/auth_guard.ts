@@ -2,7 +2,13 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { AppError, EXIT_CODES, readOptionalString, redactSecrets } from "@pob4agents/core";
+import {
+  APP_DIR_NAME,
+  AppError,
+  EXIT_CODES,
+  readOptionalString,
+  redactSecrets,
+} from "@pob4agents/core";
 import type {
   Trade2AuthContext,
   Trade2AuthTier,
@@ -178,7 +184,7 @@ function normalizeCookieHeader(raw: string): {
 }
 
 function defaultSecretsFilePath(): string {
-  return path.join(os.homedir(), ".config", "pob4agents2", "secrets.json");
+  return path.join(os.homedir(), ".config", APP_DIR_NAME, "secrets.json");
 }
 
 function readRestrictedSecretsFile(secretsPath: string): {
