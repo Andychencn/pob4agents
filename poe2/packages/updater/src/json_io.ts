@@ -82,27 +82,43 @@ export function ensureWritableDir(
   }
 }
 
+const RENAME_ATTEMPTS = 3;
+const RENAME_BACKOFF_MS = 20;
+
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/** Windows refuses a rename over a file another process has open; that clears within moments. */
+function isRetryableRename(err: unknown): boolean {
+  const code = isRecord(err) && typeof err.code === "string" ? err.code : "";
+  return (
+    code === "EBUSY" || (process.platform === "win32" && (code === "EPERM" || code === "EACCES"))
+  );
+}
+
 function renameWithRetry(src: string, dst: string): void {
-  let lastErr: unknown;
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  for (let attempt = 1; ; attempt += 1) {
     try {
       fs.renameSync(src, dst);
       return;
     } catch (err) {
-      lastErr = err;
-      const code = isRecord(err) && typeof err.code === "string" ? err.code : "";
-      const retryable = code === "EBUSY" || (process.platform === "win32" && code === "EPERM");
-      if (!retryable || attempt >= 2) {
+      if (!isRetryableRename(err) || attempt >= RENAME_ATTEMPTS) {
         throw err;
       }
+      sleepSync(RENAME_BACKOFF_MS * attempt);
     }
   }
-  throw lastErr;
 }
 
-export function atomicWriteText(
+/**
+ * Write `data` to `filePath` through a temp file and a rename, so readers never see a partial
+ * file. Strings are written as UTF-8. A permission failure becomes the runtime-dir error unless
+ * `guardRuntimePermission` is false.
+ */
+export function atomicWriteFile(
   filePath: string,
-  content: string,
+  data: string | Uint8Array,
   options: AtomicWriteOptions = {},
 ): void {
   const resolved = path.resolve(filePath);
@@ -111,7 +127,9 @@ export function atomicWriteText(
   const nonce = crypto.randomBytes(4).toString("hex");
   const tmpPath = path.join(parent, `.${path.basename(resolved)}.${process.pid}.${nonce}.tmp`);
   const payload =
-    options.ensureTrailingNewline && !content.endsWith("\n") ? `${content}\n` : content;
+    typeof data === "string" && options.ensureTrailingNewline && !data.endsWith("\n")
+      ? `${data}\n`
+      : data;
 
   try {
     fs.mkdirSync(parent, { recursive: true });
@@ -139,6 +157,14 @@ export function atomicWriteText(
     }
     throw err;
   }
+}
+
+export function atomicWriteText(
+  filePath: string,
+  content: string,
+  options: AtomicWriteOptions = {},
+): void {
+  atomicWriteFile(filePath, content, options);
 }
 
 export function atomicWriteJson(

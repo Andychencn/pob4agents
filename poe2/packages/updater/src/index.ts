@@ -244,6 +244,7 @@ export {
 export { isFileLockStale, releaseFileLock, tryAcquireFileLock } from "./file_lock.js";
 export {
   type AtomicWriteOptions,
+  atomicWriteFile,
   atomicWriteJson,
   atomicWriteText,
   ensureWritableDir,

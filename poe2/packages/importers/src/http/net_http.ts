@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
@@ -15,6 +14,7 @@ import {
   redactUrlCredentials,
 } from "@pob4agents/core";
 import {
+  atomicWriteFile,
   isLoopbackUrl,
   resolveCacheDir,
   resolveProxy,
@@ -280,21 +280,9 @@ export function createNodeHttpTransport(
     });
 }
 
-export function writeFileAtomic(filePath: string, data: Buffer | string): void {
-  const dir = path.dirname(filePath);
-  fs.mkdirSync(dir, { recursive: true });
-  const tmpPath = `${filePath}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
-  fs.writeFileSync(tmpPath, data);
-  try {
-    fs.renameSync(tmpPath, filePath);
-  } catch (err) {
-    try {
-      fs.unlinkSync(tmpPath);
-    } catch {
-      // Ignore cleanup failure.
-    }
-    throw err;
-  }
+/** Atomic cache write; a cache is not the runtime dir, so permission errors stay raw. */
+export function writeFileAtomic(filePath: string, data: Uint8Array | string): void {
+  atomicWriteFile(filePath, data, { guardRuntimePermission: false });
 }
 
 interface DiskCacheEnvelope {

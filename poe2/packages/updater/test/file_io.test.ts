@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { releaseFileLock, tryAcquireFileLock } from "@pob4agents/updater";
+import { atomicWriteFile, releaseFileLock, tryAcquireFileLock } from "@pob4agents/updater";
 
 function withLockPath(fn: (lockPath: string) => void): void {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-file-lock-"));
@@ -57,5 +57,21 @@ describe("@pob4agents/updater file locks", () => {
       releaseFileLock(lockPath, next ?? "");
       assert.equal(fs.existsSync(lockPath), false);
     });
+  });
+});
+
+describe("atomicWriteFile", () => {
+  it("writes bytes and text in place and leaves no temp file", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-atomic-"));
+    try {
+      const target = path.join(dir, "nested", "cache.bin");
+      atomicWriteFile(target, new Uint8Array([0, 1, 2, 255]));
+      assert.deepEqual([...fs.readFileSync(target)], [0, 1, 2, 255]);
+      atomicWriteFile(target, "text", { ensureTrailingNewline: true });
+      assert.equal(fs.readFileSync(target, "utf8"), "text\n");
+      assert.deepEqual(fs.readdirSync(path.dirname(target)), ["cache.bin"]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

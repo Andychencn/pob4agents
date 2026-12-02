@@ -4,7 +4,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { AppError, EXIT_CODES, readOptionalNumber, readOptionalString } from "@pob4agents/core";
 import type { Trade2Realm } from "@pob4agents/schema";
-import { releaseFileLock, resolveCacheDir, tryAcquireFileLock } from "@pob4agents/updater";
+import {
+  atomicWriteFile,
+  releaseFileLock,
+  resolveCacheDir,
+  tryAcquireFileLock,
+} from "@pob4agents/updater";
 import { isRecord } from "../shared/guards.js";
 
 export interface RateLimitWindow {
@@ -260,14 +265,6 @@ function defaultSleep(ms: number): Promise<void> {
   });
 }
 
-function isRetryableRenameErr(error: unknown): boolean {
-  if (typeof error !== "object" || error === null || !("code" in error)) {
-    return false;
-  }
-  const code = String(error.code);
-  return code === "EPERM" || code === "EBUSY" || code === "EACCES";
-}
-
 /**
  * Cross-process file-backed sliding-window GGG Trade2 rate limiter isolated per realm.
  */
@@ -363,26 +360,9 @@ export class GGGRateLimiter {
     if (!this.diskEnabled) {
       return;
     }
-    const tmpPath = `${this.statePath}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
     try {
-      fs.writeFileSync(tmpPath, JSON.stringify(state), "utf8");
-      for (let attempt = 0; attempt < 3; attempt += 1) {
-        try {
-          fs.renameSync(tmpPath, this.statePath);
-          return;
-        } catch (err) {
-          if (!isRetryableRenameErr(err) || attempt === 2) {
-            throw err;
-          }
-          await defaultSleep(20);
-        }
-      }
+      atomicWriteFile(this.statePath, JSON.stringify(state), { guardRuntimePermission: false });
     } catch {
-      try {
-        fs.unlinkSync(tmpPath);
-      } catch {
-        // Ignore cleanup failure.
-      }
       this.diskEnabled = false;
     }
   }
