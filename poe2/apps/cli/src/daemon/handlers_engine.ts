@@ -37,23 +37,22 @@ const BRIDGE_RPC_SLOT_EXEMPT_METHODS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Run `fn` with every slot's engine stopped and its lock held, so nothing
- * spawns an engine on half-swapped files. Each engine restarts on its next
- * call and re-imports its last build.
+ * Run `fn` with every engine stopped and every slot held, so nothing spawns
+ * an engine on half-swapped files or reads stale game data. Each engine
+ * restarts on its next call and re-imports its last build.
  */
-async function withEnginesStopped<T>(pool: BridgePool, fn: () => Promise<T>): Promise<T> {
-  const releases: Array<() => void> = [];
-  try {
+function withEnginesStopped<T>(pool: BridgePool, fn: () => Promise<T>): Promise<T> {
+  return pool.runExclusive(async () => {
     for (const slot of pool.listSlots()) {
-      releases.push(await pool.getSlotMutex(slot).acquire());
       await pool.getSlot(slot).close();
     }
-    return await fn();
-  } finally {
-    for (const release of releases.reverse()) {
-      release();
+    try {
+      return await fn();
+    } finally {
+      // Parsed engine data (gems, skills, quest rewards) may have changed on disk.
+      clearGameDataStoreCache();
     }
-  }
+  });
 }
 
 async function handleUpdate(
@@ -78,9 +77,10 @@ async function handleUpdate(
   if (checkOnly) {
     return { ...(await run()), ok: true, game: GAME_ID };
   }
-  const snap = pool === null ? await run() : await withEnginesStopped(pool, run);
-  // Parsed engine data (gems, skills, quest rewards) may have changed on disk.
-  clearGameDataStoreCache();
+  const snap =
+    pool === null
+      ? await run().finally(clearGameDataStoreCache)
+      : await withEnginesStopped(pool, run);
   return { ...snap, ok: true, game: GAME_ID };
 }
 

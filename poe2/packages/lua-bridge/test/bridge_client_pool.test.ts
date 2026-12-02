@@ -627,4 +627,53 @@ describe("@pob4agents/lua-bridge BridgePool & AsyncMutex", () => {
       await pool.closeAll();
     }
   });
+
+  it("holds every slot, old or new, for the length of an exclusive section", async () => {
+    const pool = new BridgePool({
+      clientFactory: (slotName) =>
+        new BridgeClient({
+          slotName,
+          engineDir: os.tmpdir(),
+          runtimeDir: os.tmpdir(),
+          launchSpecOverride: makeFakeLaunchSpec(),
+        }),
+    });
+    const order: string[] = [];
+    let finishInFlight = (): void => undefined;
+    const inFlight = pool.runOnSlot("main", async () => {
+      order.push("main-start");
+      await new Promise<void>((resolve) => {
+        finishInFlight = resolve;
+      });
+      order.push("main-end");
+    });
+    let openSection = (): void => undefined;
+    const section = pool.runExclusive(async () => {
+      order.push("exclusive-start");
+      await new Promise<void>((resolve) => {
+        openSection = resolve;
+      });
+      order.push("exclusive-end");
+    });
+    // A slot first used while the section is pending or running waits for it.
+    const fresh = pool.runOnSlot("fresh", async () => {
+      order.push("fresh");
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(order, ["main-start"]);
+    finishInFlight();
+    await inFlight;
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(order, ["main-start", "main-end", "exclusive-start"]);
+    openSection();
+    await Promise.all([section, fresh]);
+    assert.deepEqual(order, [
+      "main-start",
+      "main-end",
+      "exclusive-start",
+      "exclusive-end",
+      "fresh",
+    ]);
+    await pool.closeAll();
+  });
 });

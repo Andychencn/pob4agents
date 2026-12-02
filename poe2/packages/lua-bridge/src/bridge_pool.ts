@@ -95,6 +95,7 @@ export class BridgePool {
   private readonly poolWaiters: Array<(entry: PoolWorkerEntry) => void> = [];
   private workerSeq = 0;
   private closed = false;
+  private exclusive: Promise<void> | null = null;
 
   constructor(options: BridgePoolOptions) {
     if (options.clientFactory !== undefined) {
@@ -174,8 +175,43 @@ export class BridgePool {
     return [...this.namedSlots.keys()].sort();
   }
 
+  /**
+   * Run `fn` with every slot locked, including slots first used while it
+   * runs: they wait for it instead of starting an engine. For work that
+   * must not overlap any engine, such as swapping the engine files.
+   */
+  async runExclusive<T>(fn: () => Promise<T>): Promise<T> {
+    this.assertOpen();
+    while (this.exclusive !== null) {
+      await this.exclusive;
+    }
+    let open = (): void => undefined;
+    this.exclusive = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const releases: Array<() => void> = [];
+    try {
+      // Every slot an action has started on already has a mutex, even
+      // before its client exists, so this waits for all of them.
+      for (const name of [...this.slotMutexes.keys()].sort()) {
+        releases.push(await this.getSlotMutex(name).acquire());
+      }
+      return await fn();
+    } finally {
+      for (const release of releases.reverse()) {
+        release();
+      }
+      this.exclusive = null;
+      open();
+    }
+  }
+
   async runOnSlot<T>(slot: string, fn: (client: BridgeClient) => Promise<T>): Promise<T> {
     this.assertOpen();
+    // No await between this check and taking the slot mutex below.
+    while (this.exclusive !== null) {
+      await this.exclusive;
+    }
     const norm = normalizeSlotName(slot);
     const mutex = this.getSlotMutex(norm);
     return mutex.runExclusive(async () => {
@@ -190,6 +226,9 @@ export class BridgePool {
     fn: (clientA: BridgeClient, clientB: BridgeClient) => Promise<T>,
   ): Promise<T> {
     this.assertOpen();
+    while (this.exclusive !== null) {
+      await this.exclusive;
+    }
     const normA = normalizeSlotName(slotA);
     const normB = normalizeSlotName(slotB);
     if (normA === normB) {
