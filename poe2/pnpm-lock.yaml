@@ -341,9 +341,6 @@ importers:
       '@pob4agents/core':
         specifier: workspace:*
         version: link:../core
-      '@pob4agents/craft':
-        specifier: workspace:*
-        version: link:../craft
       '@pob4agents/schema':
         specifier: workspace:*
         version: link:../schema

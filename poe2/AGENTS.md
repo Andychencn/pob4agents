@@ -50,7 +50,7 @@ The oracle's gate is in [oracle/AGENTS.md](oracle/AGENTS.md). A change to `oracl
 
 ## TypeScript rules
 
-- **Package DAG**: no cycles, and only the edges in `PACKAGE_DAG_ALLOWLIST` (`tools/arch-lint/src/types.ts`, the authoritative list; some are within a layer, such as `solvers -> craft`). Imports go through `@pob4agents/*` dependencies, never relative paths into another package.
+- **Package DAG**: no cycles, and only the edges in `PACKAGE_DAG_ALLOWLIST` (`tools/arch-lint/src/types.ts`, the authoritative list; some are within a layer, such as `analyzer -> importers`). Imports go through `@pob4agents/*` dependencies, never relative paths into another package.
   - L0 `schema` (external: `zod` only), `core`; L1 `craft`, `solvers`, `lua-bridge`, `updater`; L2 `importers`, `analyzer`; L3+L4 `apps/cli`. `tools/*` depend on no workspace package, and nothing depends on them.
   - `schema`, `core`, `craft`, `solvers` are pure isomorphic: their `src/` uses no `node:*`, Node built-ins, `koffi`, clipboard packages, `process`, `Buffer`, `__dirname` or `__filename`.
   - Only `lua-bridge` may depend on or import `koffi`.

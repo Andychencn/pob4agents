@@ -325,7 +325,6 @@ export {
   planWeaponSetAllocation,
 } from "./tree/weapon_set.js";
 export type {
-  CraftAssistedPlan,
   RelicItem,
   RelicPackRequest,
   RelicPlacement,

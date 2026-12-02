@@ -16,7 +16,6 @@
   },
   "dependencies": {
     "@pob4agents/core": "workspace:*",
-    "@pob4agents/craft": "workspace:*",
     "@pob4agents/schema": "workspace:*"
   },
   "devDependencies": {

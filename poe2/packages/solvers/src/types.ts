@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import type { Result } from "@pob4agents/core";
-import type { CraftCaseSpec } from "@pob4agents/craft";
 
 export interface RelicItem {
   readonly id: string;
@@ -26,12 +25,6 @@ export interface RelicSolveResult {
   readonly totalScore: number;
   readonly placedCount: number;
   readonly placements: readonly RelicPlacement[];
-}
-
-export interface CraftAssistedPlan {
-  readonly label: string;
-  readonly craftSpec: CraftCaseSpec;
-  readonly maxExaltedBudget: number;
 }
 
 export interface RelicSolver {
