@@ -101,14 +101,16 @@ function dispatchHttpRequest(
   reject: (reason?: unknown) => void,
 ): void {
   const mod = useHttps ? https : http;
-  // An overall deadline: the request's own timeout starts only once the agent hands over a
-  // socket, so a proxy that accepts CONNECT and then stalls the TLS handshake would hang forever.
+  // A deadline for the response to start: the request's own (idle) timeout starts only once the
+  // agent hands over a socket, so a proxy that accepts CONNECT and then stalls the TLS handshake
+  // would hang forever. Once the response starts, the idle timeout alone governs the body.
   const deadline = setTimeout(() => {
     const err = new Error(`HTTP request timed out after ${timeoutMs}ms`);
     clientReq.destroy(err);
     reject(err);
   }, timeoutMs);
   const clientReq = mod.request(reqOpts, (res) => {
+    clearTimeout(deadline);
     const chunks: Buffer[] = [];
     let total = 0;
     res.on("data", (chunk: Buffer | string) => {

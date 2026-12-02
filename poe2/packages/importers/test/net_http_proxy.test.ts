@@ -94,4 +94,35 @@ describe("@pob4agents/importers HTTP transport proxy", () => {
       await new Promise((resolve) => stalling.close(resolve));
     }
   });
+
+  it("lets a body that keeps arriving run past the deadline", async () => {
+    const origin = http.createServer((_req, res) => {
+      res.writeHead(200);
+      let sent = 0;
+      const tick = setInterval(() => {
+        res.write("x");
+        sent += 1;
+        if (sent === 6) {
+          clearInterval(tick);
+          res.end();
+        }
+      }, 100);
+    });
+    await new Promise<void>((resolve) => origin.listen(0, "127.0.0.1", resolve));
+    const address = origin.address();
+    assert.ok(address !== null && typeof address !== "string");
+    try {
+      const resp = await createNodeHttpTransport(
+        null,
+        {},
+      )({
+        url: `http://127.0.0.1:${address.port}/`,
+        method: "GET",
+        timeoutMs: 300,
+      });
+      assert.equal(Buffer.from(resp.body).toString("utf8"), "xxxxxx");
+    } finally {
+      await new Promise((resolve) => origin.close(resolve));
+    }
+  });
 });
