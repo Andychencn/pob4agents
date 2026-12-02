@@ -2,15 +2,12 @@
 import {
   applyPostLoadFixups,
   type CleanBuildNotes,
+  extractActiveSpecNodeIds,
   formatFoxIdolUnsimulatedWarning,
   hasFoxIdolEnablerInRaw,
   partitionItemBondedLines,
 } from "@pob4agents/importers";
 
-const TREE_BLOCK_RE = /<\s*Tree\b([^>]*)>([\s\S]*?)<\s*\/\s*Tree\s*>/i;
-const ACTIVE_SPEC_RE = /\bactiveSpec\s*=\s*["'](\d+)["']/i;
-const SPEC_TAG_RE = /<\s*Spec\b([^>]*)(?:\/>|>)/gi;
-const NODES_ATTR_RE = /\bnodes\s*=\s*["']([^"']*)["']/i;
 const ITEMS_BLOCK_RE = /<\s*Items\b[^>]*>([\s\S]*?)<\s*\/\s*Items\s*>/i;
 const SLOT_TAG_RE = /<\s*Slot\b([^>]*)\/?>/gi;
 const ITEM_BLOCK_RE = /<\s*Item\b([^>]*)>([\s\S]*?)<\s*\/\s*Item\s*>/gi;
@@ -41,55 +38,6 @@ function unescapeXmlEntities(raw: string): string {
     .replaceAll("&lt;", "<")
     .replaceAll("&gt;", ">")
     .replaceAll("&amp;", "&");
-}
-
-/**
- * Extract integer passive node IDs from the active `<Spec nodes="..."/>` in PoB2 XML.
- */
-export function extractActiveSpecNodeIds(xmlText: string): Set<number> {
-  const out = new Set<number>();
-  if (xmlText.length === 0 || !/<Spec\b/i.test(xmlText)) {
-    return out;
-  }
-
-  let nodesAttr = "";
-  const treeMatch = TREE_BLOCK_RE.exec(xmlText);
-  if (treeMatch !== null) {
-    const treeAttrs = treeMatch[1] ?? "";
-    const treeBody = treeMatch[2] ?? "";
-    const activeRaw = ACTIVE_SPEC_RE.exec(treeAttrs)?.[1];
-    const activeIdx = activeRaw !== undefined ? Number.parseInt(activeRaw, 10) : 1;
-    const specAttrsList: string[] = [];
-    SPEC_TAG_RE.lastIndex = 0;
-    let m = SPEC_TAG_RE.exec(treeBody);
-    while (m !== null) {
-      specAttrsList.push(m[1] ?? "");
-      m = SPEC_TAG_RE.exec(treeBody);
-    }
-    if (specAttrsList.length > 0) {
-      const chosen =
-        Number.isInteger(activeIdx) && activeIdx >= 1 && activeIdx <= specAttrsList.length
-          ? specAttrsList[activeIdx - 1]
-          : specAttrsList[0];
-      nodesAttr = NODES_ATTR_RE.exec(chosen ?? "")?.[1] ?? "";
-    }
-  }
-
-  if (nodesAttr.length === 0) {
-    SPEC_TAG_RE.lastIndex = 0;
-    const fallback = SPEC_TAG_RE.exec(xmlText);
-    if (fallback !== null) {
-      nodesAttr = NODES_ATTR_RE.exec(fallback[1] ?? "")?.[1] ?? "";
-    }
-  }
-
-  for (const tok of nodesAttr.match(/\d+/g) ?? []) {
-    const parsed = Number.parseInt(tok, 10);
-    if (Number.isFinite(parsed)) {
-      out.add(parsed);
-    }
-  }
-  return out;
 }
 
 export function computeTreeDisconnectedFixup(
@@ -361,7 +309,7 @@ export async function augmentPostLoadFixups(options: {
 
   const hasTreeWarn = warnings.some((w) => w.includes("[tree-disconnected]"));
   if (!hasTreeWarn && options.callBridge !== undefined) {
-    const requestedNodes = extractActiveSpecNodeIds(options.resolvedXml);
+    const requestedNodes = new Set(extractActiveSpecNodeIds(options.resolvedXml));
     if (requestedNodes.size > 0) {
       const treeState = await options.callBridge("get_tree_state", {}).catch(() => null);
       if (isPlainRecord(treeState)) {

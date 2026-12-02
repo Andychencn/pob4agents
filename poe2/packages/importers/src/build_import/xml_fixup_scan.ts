@@ -4,7 +4,7 @@ import {
   loadTreeGraphFromTree,
   type TreeGraphData,
 } from "@pob4agents/lua-bridge";
-import { extractActiveSpecNodeIds } from "./classify.js";
+import { extractActiveSpecNodeIds, findActiveSpecAttrs } from "./classify.js";
 import {
   formatFoxIdolUnsimulatedWarning,
   hasFoxIdolEnablerInRaw,
@@ -13,8 +13,6 @@ import {
 import { type EquippedItemRawTuple, scanResOverrideLinesInItems } from "./res_override.js";
 
 const BUILD_TAG_RE = /<Build\b([^>]*)>/i;
-const TREE_ACTIVE_SPEC_RE = /<Tree\b[^>]*\bactiveSpec\s*=\s*["'](\d+)["']/i;
-const SPEC_TAG_RE = /<Spec\b([^>]*)>/gi;
 const ITEMS_BLOCK_RE = /<Items\b([^>]*)>([\s\S]*?)<\/Items>/i;
 const ITEM_SET_RE = /<ItemSet\b([^>]*)>([\s\S]*?)<\/ItemSet>/gi;
 const SLOT_TAG_RE = /<Slot\b([^>]*)\/?>/gi;
@@ -100,16 +98,7 @@ export function parseBuildMetaFromXml(xmlText: string): XmlBuildMeta {
       ? Number.parseInt(levelStr.trim(), 10)
       : undefined;
 
-  const activeSpecRaw = TREE_ACTIVE_SPEC_RE.exec(xmlText)?.[1];
-  const activeIdx = activeSpecRaw !== undefined ? Number.parseInt(activeSpecRaw, 10) : 1;
-  const specAttrsList: string[] = [];
-  SPEC_TAG_RE.lastIndex = 0;
-  let sm = SPEC_TAG_RE.exec(xmlText);
-  while (sm !== null) {
-    specAttrsList.push(sm[1] ?? "");
-    sm = SPEC_TAG_RE.exec(xmlText);
-  }
-  const chosenSpec = specAttrsList[activeIdx - 1] ?? specAttrsList[0] ?? "";
+  const chosenSpec = findActiveSpecAttrs(xmlText) ?? "";
   const classIdStr = readXmlAttr(chosenSpec, "classId");
   const classId =
     classIdStr !== undefined && /^\d+$/.test(classIdStr.trim())

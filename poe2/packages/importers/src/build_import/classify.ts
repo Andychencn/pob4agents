@@ -236,23 +236,38 @@ export function classifyImportInput(rawInput: string): ParsedImportSource {
   return { kind: "unknown", normalized: trimmed };
 }
 
+const TREE_BLOCK_RE = /<Tree\b([^>]*)>([\s\S]*?)<\/Tree\s*>/i;
+const SPEC_ATTRS_RE = /<Spec\b([^>]*)>/gi;
+const ACTIVE_SPEC_ATTR_RE = /\bactiveSpec\s*=\s*["'](\d+)["']/i;
+const NODES_ATTR_RE = /\bnodes\s*=\s*["']([^"']*)["']/i;
+const FIRST_SPEC_NODES_RE = /<Spec\b[^>]*\bnodes\s*=\s*["']([^"']*)["']/i;
+
+/**
+ * Attributes of the active `<Spec>`: the `<Tree activeSpec>`-th of all specs
+ * in the tree (the first when out of range), as PoB and the oracle pick it.
+ */
+export function findActiveSpecAttrs(xmlText: string): string | undefined {
+  const tree = TREE_BLOCK_RE.exec(xmlText);
+  if (tree === null) {
+    return undefined;
+  }
+  const specs = [...(tree[2] ?? "").matchAll(SPEC_ATTRS_RE)].map((m) => m[1] ?? "");
+  const rawActive = ACTIVE_SPEC_ATTR_RE.exec(tree[1] ?? "")?.[1];
+  const activeIdx = rawActive !== undefined ? Number.parseInt(rawActive, 10) : 1;
+  return activeIdx >= 1 && activeIdx <= specs.length ? specs[activeIdx - 1] : specs[0];
+}
+
+/** Sorted passive node ids of the active spec. */
 export function extractActiveSpecNodeIds(xmlText: string): number[] {
   if (!xmlText.includes("<Spec")) {
     return [];
   }
-  const activeMatch = /<Tree\b[^>]*\bactiveSpec\s*=\s*["'](\d+)["']/i.exec(xmlText);
-  const activeIdx = activeMatch?.[1] !== undefined ? Number.parseInt(activeMatch[1], 10) : 1;
-  const specs: string[] = [];
-  const specRe = /<Spec\b[^>]*\bnodes\s*=\s*["']([^"']*)["']/gi;
-  let m = specRe.exec(xmlText);
-  while (m !== null) {
-    specs.push(m[1] ?? "");
-    m = specRe.exec(xmlText);
-  }
-  if (specs.length === 0) {
-    return [];
-  }
-  const chosen = specs[activeIdx - 1] ?? specs[0] ?? "";
+  const activeAttrs = findActiveSpecAttrs(xmlText);
+  // Without a well-formed <Tree>, the oracle falls back to the first spec with nodes.
+  const chosen =
+    activeAttrs !== undefined
+      ? (NODES_ATTR_RE.exec(activeAttrs)?.[1] ?? "")
+      : (FIRST_SPEC_NODES_RE.exec(xmlText)?.[1] ?? "");
   const seen = new Set<number>();
   const numRe = /\d+/g;
   let nm = numRe.exec(chosen);

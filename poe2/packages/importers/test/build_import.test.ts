@@ -17,6 +17,7 @@ import {
 import {
   convertWeGameBundleToPob2Xml,
   decodeBuildPayloadPure,
+  extractActiveSpecNodeIds,
   sanitizeWeGameResponses,
   scanResOverrideLinesInItems,
   stripBondedLinesFromItemRaw,
@@ -361,5 +362,17 @@ Fire Resistance is +30%`;
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
+  });
+
+  it("picks the active spec by position among all specs, as PoB does", () => {
+    const xml = (active: string) =>
+      `<PathOfBuilding2><Tree activeSpec="${active}"><Spec title="empty"/>` +
+      `<Spec nodes="30,10,20"><WeaponSet1 nodes="99"/></Spec><Spec nodes="5"/></Tree></PathOfBuilding2>`;
+    // A spec without nodes= still counts towards activeSpec.
+    assert.deepEqual(extractActiveSpecNodeIds(xml("2")), [10, 20, 30]);
+    assert.deepEqual(extractActiveSpecNodeIds(xml("3")), [5]);
+    // The active spec being empty never borrows another spec's nodes.
+    assert.deepEqual(extractActiveSpecNodeIds(xml("1")), []);
+    assert.deepEqual(extractActiveSpecNodeIds(xml("9")), []);
   });
 });
