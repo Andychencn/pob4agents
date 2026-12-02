@@ -8,6 +8,7 @@ import {
   validateBuildXml,
   validateUrl,
 } from "@pob4agents/core";
+import { resolveProxy } from "@pob4agents/updater";
 import { callDaemon } from "../../daemon/index.js";
 import { parseSubFlags, resolveTargetSlot } from "../args.js";
 import { resolveCliInput } from "../clipboard.js";
@@ -159,6 +160,7 @@ async function handleLoadCommand(ctx: CliCommandContext): Promise<number> {
     }
   }
 
+  const effectiveProxy = resolveProxy(undefined, ctx.env);
   const res = await callDaemon(
     "load",
     {
@@ -166,6 +168,7 @@ async function handleLoadCommand(ctx: CliCommandContext): Promise<number> {
       source: sourcePayload,
       sourceLabel,
       ...(buildsDirRaw !== undefined ? { builds_dir: path.resolve(ctx.cwd, buildsDirRaw) } : {}),
+      ...(effectiveProxy !== null ? { proxy: effectiveProxy } : {}),
     },
     { runtimeDir: ctx.runtimeDir, env: ctx.env, platform: ctx.options.platform },
   );

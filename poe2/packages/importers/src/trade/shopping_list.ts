@@ -24,6 +24,7 @@ import {
 export interface ShoppingItemInput {
   readonly slot: string;
   readonly name: string;
+  readonly title?: string | undefined;
   readonly baseType: string;
   readonly rarity: "Normal" | "Magic" | "Rare" | "Unique";
   readonly rawText: string;
@@ -32,6 +33,7 @@ export interface ShoppingItemInput {
   readonly currentEquipmentDefences?: SlotBuildContext["currentEquipmentDefences"];
   readonly loadBearing?: LoadBearingSlotReport | undefined;
   readonly cachedPriceEx?: number | undefined;
+  readonly cachedPriceSource?: "cache" | "poe_ninja_l0" | undefined;
 }
 
 export interface ShoppingGemInput {
@@ -130,6 +132,16 @@ export interface ShoppingListResult {
   readonly warnings: readonly string[];
 }
 
+export interface PricedUniqueSlotEntry {
+  readonly slot: string;
+  readonly name: string;
+  readonly baseType: string;
+  readonly priceEx: number;
+  readonly priceDisplay: number;
+  readonly source: "cache" | "poe_ninja_l0";
+  readonly tradeUrl: string;
+}
+
 export interface AppraiseReportResult {
   readonly ok: true;
   readonly game: "poe2";
@@ -143,12 +155,14 @@ export interface AppraiseReportResult {
   readonly consumablesTotalDisplay: number;
   readonly uniquesKnownTotalEx: number;
   readonly uniquesKnownTotalDisplay: number;
+  readonly pricedUniqueSlots: readonly PricedUniqueSlotEntry[];
   readonly unpricedUniqueSlots: readonly {
     readonly slot: string;
     readonly name: string;
     readonly tradeUrl: string;
     readonly status: "unpriced_use_l0_link";
   }[];
+  readonly uniquePricingNote: string;
   readonly rareSlotLinks: readonly {
     readonly slot: string;
     readonly tradeUrl: string;
@@ -175,18 +189,77 @@ function convertExToCurrency(
   return roundTo(amountEx / Math.max(0.0001, divRate), 3);
 }
 
+/**
+ * Extract the clean unique item title (e.g. `"Hoghunt"` instead of `"Hoghunt, Runemastered Felled Greatclub"`).
+ */
+export function extractCleanUniqueName(item: {
+  readonly name: string;
+  readonly title?: string | undefined;
+  readonly baseType: string;
+  readonly rarity: string;
+  readonly rawText?: string | undefined;
+}): string {
+  const rawName = item.name.trim();
+  if (item.rarity.trim().toLowerCase() !== "unique") {
+    return rawName;
+  }
+  const base = item.baseType.trim();
+  const stripTrailingBase = (text: string): string => {
+    const trimmed = text.trim();
+    if (base.length === 0) {
+      return trimmed;
+    }
+    const suffix = `, ${base}`;
+    if (trimmed.length > suffix.length && trimmed.toLowerCase().endsWith(suffix.toLowerCase())) {
+      return trimmed.slice(0, trimmed.length - suffix.length).trim();
+    }
+    return trimmed;
+  };
+
+  if (item.title !== undefined && item.title.trim().length > 0) {
+    return stripTrailingBase(item.title);
+  }
+  if (item.rawText !== undefined && item.rawText.trim().length > 0) {
+    const lines = item.rawText
+      .replaceAll("\r\n", "\n")
+      .replaceAll("\r", "\n")
+      .split("\n")
+      .map((ln) => ln.trim())
+      .filter((ln) => ln.length > 0);
+    const rarIdx = lines.findIndex((ln) => /^Rarity:\s*UNIQUE\b/i.test(ln));
+    if (rarIdx >= 0 && lines[rarIdx + 1] !== undefined) {
+      const titleLine = lines[rarIdx + 1] ?? "";
+      if (titleLine.length > 0 && titleLine.toLowerCase() !== base.toLowerCase()) {
+        return stripTrailingBase(titleLine);
+      }
+    }
+  }
+  return stripTrailingBase(rawName);
+}
+
 function lookupPriceEx(name: string, priceBook?: CxPriceBook | undefined): number | null {
   if (priceBook === undefined) {
     return null;
   }
-  const key = resolveCxCanonicalKey(name);
+  const trimmed = name.trim();
+  const key = resolveCxCanonicalKey(trimmed);
   const direct = priceBook.pricesByKey[key];
   if (direct !== undefined && direct > 0) {
     return direct;
   }
-  const distKey = resolveCxCanonicalKey(`distilled_${name}`);
+  const distKey = resolveCxCanonicalKey(`distilled_${trimmed}`);
   const distHit = priceBook.pricesByKey[distKey];
-  return distHit !== undefined && distHit > 0 ? distHit : null;
+  if (distHit !== undefined && distHit > 0) {
+    return distHit;
+  }
+  if (/^liquid\s+/i.test(trimmed)) {
+    const swapped = resolveCxCanonicalKey(trimmed.replace(/^liquid\s+/i, "distilled "));
+    const swappedHit = priceBook.pricesByKey[swapped];
+    if (swappedHit !== undefined && swappedHit > 0) {
+      return swappedHit;
+    }
+  }
+  return null;
 }
 
 function determineEconomyBasis(
@@ -230,11 +303,13 @@ export function buildShoppingList(input: ShoppingListInput): ShoppingListResult 
 
   for (const item of input.items) {
     const stripped = stripConsumablesFromItemRaw(item.rawText, {
+      slot: item.slot,
       socketBoundNames: input.socketBoundNames,
       instillRecipes: input.instillRecipes,
     });
     strippedAll.push(stripped);
 
+    const cleanName = extractCleanUniqueName(item);
     let queryPayload: Trade2QueryBody;
     let queryKind: "unique_exact" | "rare_weighted";
     let loadBearingTags: readonly string[] = [];
@@ -242,7 +317,7 @@ export function buildShoppingList(input: ShoppingListInput): ShoppingListResult 
     if (item.rarity === "Unique") {
       queryKind = "unique_exact";
       const localName = localizeTermWithFallback(
-        item.name,
+        cleanName,
         "unique",
         item.slot,
         input.realm,
@@ -305,7 +380,7 @@ export function buildShoppingList(input: ShoppingListInput): ShoppingListResult 
 
     itemEntries.push({
       slot: item.slot,
-      name: item.name,
+      name: cleanName,
       baseType: item.baseType,
       rarity: item.rarity,
       queryKind,
@@ -354,11 +429,26 @@ export function buildShoppingList(input: ShoppingListInput): ShoppingListResult 
   for (const [name, qty] of Object.entries(bucket.socketables)) {
     pushConsumable("socketable", name, qty);
   }
+  const mergedAnointEmotions = new Map<string, number>();
   for (const [emo, qty] of Object.entries(bucket.anointEmotions)) {
-    pushConsumable("anoint_emotion", `Distilled ${emo}`, qty);
+    const trimmed = emo.trim();
+    const emoName = /^(?:distilled|liquid)\s+/i.test(trimmed) ? trimmed : `Distilled ${trimmed}`;
+    mergedAnointEmotions.set(emoName, (mergedAnointEmotions.get(emoName) ?? 0) + qty);
+  }
+  for (const [emoName, qty] of mergedAnointEmotions) {
+    pushConsumable("anoint_emotion", emoName, qty);
   }
   if (bucket.currency.artificersOrb > 0) {
     pushConsumable("currency", "Artificer's Orb", bucket.currency.artificersOrb);
+  }
+  if (bucket.currency.armourersScrap > 0) {
+    pushConsumable("currency", "Armourer's Scrap", bucket.currency.armourersScrap);
+  }
+  if (bucket.currency.blacksmithsWhetstone > 0) {
+    pushConsumable("currency", "Blacksmith's Whetstone", bucket.currency.blacksmithsWhetstone);
+  }
+  if (bucket.currency.arcanistsEtcher > 0) {
+    pushConsumable("currency", "Arcanist's Etcher", bucket.currency.arcanistsEtcher);
   }
 
   const gemLevelAlerts: ShoppingGemAlert[] = [];
@@ -418,6 +508,7 @@ export function buildAppraiseReport(input: ShoppingListInput): AppraiseReportRes
   consumablesTotalEx = roundTo(consumablesTotalEx, 2);
 
   let uniquesKnownTotalEx = 0;
+  const pricedUniqueSlots: PricedUniqueSlotEntry[] = [];
   const unpricedUniqueSlots: Array<{
     readonly slot: string;
     readonly name: string;
@@ -430,10 +521,16 @@ export function buildAppraiseReport(input: ShoppingListInput): AppraiseReportRes
     readonly loadBearingTags: readonly string[];
   }> = [];
 
-  const cachedBySlot = new Map<string, number>();
+  const cachedBySlot = new Map<
+    string,
+    { readonly priceEx: number; readonly source: "cache" | "poe_ninja_l0" }
+  >();
   for (const rawItem of input.items) {
     if (rawItem.cachedPriceEx !== undefined && rawItem.cachedPriceEx > 0) {
-      cachedBySlot.set(rawItem.slot, rawItem.cachedPriceEx);
+      cachedBySlot.set(rawItem.slot, {
+        priceEx: rawItem.cachedPriceEx,
+        source: rawItem.cachedPriceSource ?? "cache",
+      });
     }
   }
 
@@ -441,7 +538,16 @@ export function buildAppraiseReport(input: ShoppingListInput): AppraiseReportRes
     if (entry.queryKind === "unique_exact") {
       const cached = cachedBySlot.get(entry.slot);
       if (cached !== undefined) {
-        uniquesKnownTotalEx += cached;
+        uniquesKnownTotalEx += cached.priceEx;
+        pricedUniqueSlots.push({
+          slot: entry.slot,
+          name: entry.name,
+          baseType: entry.baseType,
+          priceEx: roundTo(cached.priceEx, 2),
+          priceDisplay: convertExToCurrency(cached.priceEx, displayCurrency, input.priceBook),
+          source: cached.source,
+          tradeUrl: entry.tradeUrl,
+        });
       } else {
         unpricedUniqueSlots.push({
           slot: entry.slot,
@@ -459,6 +565,13 @@ export function buildAppraiseReport(input: ShoppingListInput): AppraiseReportRes
     }
   }
   uniquesKnownTotalEx = roundTo(uniquesKnownTotalEx, 2);
+
+  const uniquePricingNote =
+    unpricedUniqueSlots.length > 0
+      ? `GGG CDN CX covers stackable currency/socketables/emotions only; ${unpricedUniqueSlots.length} unpriced unique(s) provide 1-click securable L0 trade links without burning Trade2 search quota.`
+      : pricedUniqueSlots.length > 0
+        ? `All ${pricedUniqueSlots.length} unique(s) priced via L0 cache/poe.ninja overview (0 Trade2 search API calls); GGG CDN CX covers stackable consumables.`
+        : "No equipped uniques; GGG CDN CX covers stackable currency/socketables/emotions (0 Trade2 search API calls).";
 
   return {
     ok: true,
@@ -481,7 +594,9 @@ export function buildAppraiseReport(input: ShoppingListInput): AppraiseReportRes
       displayCurrency,
       input.priceBook,
     ),
+    pricedUniqueSlots,
     unpricedUniqueSlots,
+    uniquePricingNote,
     rareSlotLinks,
     consumables: list.consumables,
     missingTranslations: list.missingTranslations,

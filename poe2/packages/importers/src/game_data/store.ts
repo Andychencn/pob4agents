@@ -342,62 +342,74 @@ export class GameDataStore {
     return this.questRewardsCache;
   }
 
+  private ensureGemQualitySource(): {
+    readonly gems: readonly ParsedGemLuaEntry[];
+    readonly skills: readonly ParsedSkillQualityEntry[];
+  } {
+    if (this.gemQualitySourceCache !== null) {
+      return this.gemQualitySourceCache;
+    }
+    let gems: ParsedGemLuaEntry[] = [];
+    const skills: ParsedSkillQualityEntry[] = [];
+
+    const gemsCandidates: string[] = [];
+    if (this.gemsLuaPath !== undefined) {
+      gemsCandidates.push(this.gemsLuaPath);
+    }
+    if (this.engineDir !== undefined) {
+      gemsCandidates.push(path.join(resolveGameDir(this.engineDir), "Data", "Gems.lua"));
+    }
+    for (const cand of gemsCandidates) {
+      if (fs.existsSync(cand) && fs.statSync(cand).isFile()) {
+        gems = parseGemsLuaText(fs.readFileSync(cand, "utf8"));
+        if (gems.length > 0) {
+          break;
+        }
+      }
+    }
+
+    const skillsDirCandidates: string[] = [];
+    if (this.skillsDir !== undefined) {
+      skillsDirCandidates.push(this.skillsDir);
+    }
+    if (this.engineDir !== undefined) {
+      skillsDirCandidates.push(path.join(resolveGameDir(this.engineDir), "Data", "Skills"));
+    }
+    for (const dir of skillsDirCandidates) {
+      if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) {
+        continue;
+      }
+      const files = fs
+        .readdirSync(dir)
+        .filter((f) => f.endsWith(".lua") && !SKIPPED_SKILLS_LUA_FILES.has(f.toLowerCase()))
+        .sort();
+      for (const f of files) {
+        const parsed = parseSkillQualityStatsLuaText(fs.readFileSync(path.join(dir, f), "utf8"));
+        skills.push(...parsed);
+      }
+      if (skills.length > 0) {
+        break;
+      }
+    }
+
+    this.gemQualitySourceCache = { gems, skills };
+    return this.gemQualitySourceCache;
+  }
+
+  getGemLuaSource(): {
+    readonly gems: readonly ParsedGemLuaEntry[];
+    readonly skills: readonly ParsedSkillQualityEntry[];
+  } {
+    return this.ensureGemQualitySource();
+  }
+
   /**
    * Dynamically parse PoB2 runtime `Data/Gems.lua` + `Data/Skills/*.lua` to extract
    * gem `qualityStats` and integer quality breakpoint rules (~159+ rules in 0.5.5, zero 1.0 hardcoding).
    */
   getGemQualityRules(options: GemQualityRulesFilterOptions = {}): readonly GemQualityRuleRecord[] {
-    if (this.gemQualitySourceCache === null) {
-      let gems: ParsedGemLuaEntry[] = [];
-      const skills: ParsedSkillQualityEntry[] = [];
-
-      const gemsCandidates: string[] = [];
-      if (this.gemsLuaPath !== undefined) {
-        gemsCandidates.push(this.gemsLuaPath);
-      }
-      if (this.engineDir !== undefined) {
-        gemsCandidates.push(path.join(resolveGameDir(this.engineDir), "Data", "Gems.lua"));
-      }
-      for (const cand of gemsCandidates) {
-        if (fs.existsSync(cand) && fs.statSync(cand).isFile()) {
-          gems = parseGemsLuaText(fs.readFileSync(cand, "utf8"));
-          if (gems.length > 0) {
-            break;
-          }
-        }
-      }
-
-      const skillsDirCandidates: string[] = [];
-      if (this.skillsDir !== undefined) {
-        skillsDirCandidates.push(this.skillsDir);
-      }
-      if (this.engineDir !== undefined) {
-        skillsDirCandidates.push(path.join(resolveGameDir(this.engineDir), "Data", "Skills"));
-      }
-      for (const dir of skillsDirCandidates) {
-        if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) {
-          continue;
-        }
-        const files = fs
-          .readdirSync(dir)
-          .filter((f) => f.endsWith(".lua") && !SKIPPED_SKILLS_LUA_FILES.has(f.toLowerCase()))
-          .sort();
-        for (const f of files) {
-          const parsed = parseSkillQualityStatsLuaText(fs.readFileSync(path.join(dir, f), "utf8"));
-          skills.push(...parsed);
-        }
-        if (skills.length > 0) {
-          break;
-        }
-      }
-
-      this.gemQualitySourceCache = { gems, skills };
-    }
-    return buildGemQualityRulesFromLua(
-      this.gemQualitySourceCache.gems,
-      this.gemQualitySourceCache.skills,
-      options,
-    );
+    const src = this.ensureGemQualitySource();
+    return buildGemQualityRulesFromLua(src.gems, src.skills, options);
   }
 
   getUniques(): readonly UniqueItemRecord[] {

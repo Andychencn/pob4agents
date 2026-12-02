@@ -231,16 +231,39 @@ function appendCoreProbeFindings(
 
   const bonded = readRecord(probe, "bondedRunes");
   const affCnt = readInteger(bonded, "affectedItemCount", 0);
-  if (affCnt > 0 && !readBoolOr(bonded, "canUseBonded", false)) {
-    const asc = readStringOr(bonded, "ascendClassName") || "None";
+  const canUseBonded = readBoolOr(bonded, "canUseBonded", false);
+  const bondedAsc = readStringOr(bonded, "ascendClassName") || "None";
+  if (affCnt > 0 && !canUseBonded) {
     const slots = readRecordArray(bonded, "affectedItems")
       .map((it) => readStringOr(it, "slot"))
       .filter((s) => s.length > 0);
     findings.push({
       category: "inactive_bonded_runes",
       severity: "warning",
-      message: `Build (${asc}) lacks Shaman's 'Wisdom of the Maji' (CanUseBondedModifiers); Bonded rune modifiers on ${affCnt} item(s) (${slots.join(", ")}) are inactive.`,
-      details: { ascendClassName: asc, affectedSlots: slots },
+      message: `Build (${bondedAsc}) lacks Shaman's 'Wisdom of the Maji' (CanUseBondedModifiers); Bonded rune modifiers on ${affCnt} item(s) (${slots.join(", ")}) are inactive.`,
+      details: { ascendClassName: bondedAsc, affectedSlots: slots },
+    });
+  }
+
+  const foxIdolEntries = readRecordArray(bonded, "foxIdolUnsimulated");
+  if (foxIdolEntries.length > 0 && !canUseBonded) {
+    let localLineCount = 0;
+    for (const entry of foxIdolEntries) {
+      const bl = entry.bondedLines;
+      if (Array.isArray(bl)) {
+        localLineCount += bl.length;
+      }
+    }
+    findings.push({
+      category: "pob2_unsimulated_fox_idol_bonded",
+      severity: "warning",
+      code: "POE2-UNSIMULATED-R06",
+      message: `[PoB2未模拟] Fox Idol in Body Armour activates Bonded modifiers of all Idols socketed in that Body Armour in-game (${localLineCount} line(s)) on ${bondedAsc}, while upstream PoB2 0.23.1 does not yet simulate local Idol Bonded activation.`,
+      details: {
+        tag: "[PoB2未模拟]",
+        ascendClassName: bondedAsc,
+        foxIdolUnsimulated: foxIdolEntries,
+      },
     });
   }
 

@@ -50,6 +50,7 @@ export interface UniqueItemRecord {
   readonly itemClass: string;
   readonly league?: string | undefined;
   readonly source?: string | undefined;
+  readonly implicits?: readonly string[] | undefined;
   readonly mods: readonly string[];
 }
 
@@ -333,20 +334,31 @@ export function parseUniquesLuaText(source: string, itemClassHint = "Unknown"): 
     if (name.length > 0 && baseType.length > 0) {
       let league: string | undefined;
       let sourceRef: string | undefined;
+      let expectedImplicits = 0;
+      const implicits: string[] = [];
       const mods: string[] = [];
       for (const ln of lines.slice(2)) {
         if (ln.startsWith("League:")) {
           league = ln.slice("League:".length).trim();
         } else if (ln.startsWith("Source:")) {
           sourceRef = ln.slice("Source:".length).trim();
+        } else if (ln.startsWith("Implicits:")) {
+          const parsedImp = Number.parseInt(ln.slice("Implicits:".length).trim(), 10);
+          if (Number.isFinite(parsedImp) && parsedImp > 0) {
+            expectedImplicits = parsedImp;
+          }
         } else if (
           !ln.startsWith("Variant:") &&
           !ln.startsWith("Selected Variant:") &&
-          !ln.startsWith("Implicits:") &&
+          !ln.startsWith("Has Alt Variant:") &&
+          !ln.startsWith("Selected Alt Variant:") &&
           !ln.startsWith("Requires ") &&
           !ln.startsWith("LevelReq:") &&
           !ln.startsWith("Sockets:")
         ) {
+          if (implicits.length < expectedImplicits) {
+            implicits.push(ln);
+          }
           mods.push(ln);
         }
       }
@@ -356,6 +368,7 @@ export function parseUniquesLuaText(source: string, itemClassHint = "Unknown"): 
         itemClass: itemClassHint,
         ...(league !== undefined && league.length > 0 ? { league } : {}),
         ...(sourceRef !== undefined && sourceRef.length > 0 ? { source: sourceRef } : {}),
+        ...(implicits.length > 0 ? { implicits } : {}),
         mods,
       });
     }

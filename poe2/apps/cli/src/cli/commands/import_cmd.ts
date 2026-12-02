@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { AppError, EXIT_CODES, GAME_ID } from "@pob4agents/core";
-import { scanLocalPob2Builds } from "@pob4agents/importers";
+import { extractXmlImportSummaryAndStats, scanLocalPob2Builds } from "@pob4agents/importers";
 import { resolveEngineRoot } from "@pob4agents/updater";
 import { callDaemon } from "../../daemon/index.js";
 import { parseBuildInfoFromXml, resolveFullPoe2BuildSource } from "../../daemon/worker_bridge.js";
@@ -153,6 +153,21 @@ async function handleImportCommand(ctx: CliCommandContext): Promise<number> {
   }
 
   const buildInfo = parseBuildInfoFromXml(resolved.xml);
+  const extracted = extractXmlImportSummaryAndStats(resolved.xml);
+  const mergedSummary: Record<string, unknown> = {
+    ...resolved.summary,
+    ...extracted.summary,
+  };
+  const hasXmlStats = Object.keys(extracted.stats).length > 0;
+  const mergedStats: Readonly<Record<string, number | string>> = hasXmlStats
+    ? extracted.stats
+    : resolved.stats;
+  const statsSource = hasXmlStats
+    ? "xml_player_stat"
+    : Object.keys(resolved.stats).length > 0
+      ? "importer"
+      : "none";
+
   const payload: Record<string, unknown> = {
     ok: true,
     game: GAME_ID,
@@ -162,13 +177,12 @@ async function handleImportCommand(ctx: CliCommandContext): Promise<number> {
     xmlBytes: Buffer.byteLength(resolved.xml, "utf8"),
     xmlPath: writtenXmlPath,
     buildInfo,
-    summary: resolved.summary,
-    stats: resolved.stats,
+    summary: mergedSummary,
+    stats: mergedStats,
+    statsSource,
     warnings: resolved.warnings,
-    ...(fmt === "xml" || (fmt === "summary" && writtenXmlPath === null)
-      ? { xml: resolved.xml }
-      : {}),
-    ...(fmt === "code" || fmt === "summary" ? { code: resolved.code } : {}),
+    ...(fmt === "xml" ? { xml: resolved.xml } : {}),
+    ...(fmt === "code" ? { code: resolved.code } : {}),
     ...(loadedResult !== undefined ? { loaded: loadedResult } : {}),
   };
 
@@ -181,8 +195,9 @@ async function handleImportCommand(ctx: CliCommandContext): Promise<number> {
 
   const lines: string[] = [
     `### Imported PoE2 Build (${resolved.sourceKind}: ${resolved.sourceLabel})`,
-    `- Class: ${buildInfo.className} / ${buildInfo.ascendClassName || "None"} | Lv${buildInfo.level} | tree=${buildInfo.treeVersion}`,
-    `- XML: ${Buffer.byteLength(resolved.xml, "utf8")} bytes | Share code: ${resolved.code.length} chars`,
+    `- Class: ${extracted.summary.className} / ${extracted.summary.ascendClassName || "None"} | Lv${extracted.summary.level} | tree=${extracted.summary.treeVersion}`,
+    `- Main Skill: ${extracted.summary.mainSkillLabel || `Group #${extracted.summary.mainSocketGroup}`} | Nodes: ${extracted.summary.allocatedNodesCount} | Equipped: ${extracted.summary.equippedItemsCount} | Skill Groups: ${extracted.summary.skillGroupsCount}`,
+    `- XML: ${Buffer.byteLength(resolved.xml, "utf8")} bytes | Share code: ${resolved.code.length} chars | PlayerStats: ${Object.keys(mergedStats).length} (${statsSource})`,
   ];
   if (writtenXmlPath !== null) {
     lines.push(`- Written XML: ${writtenXmlPath}`);

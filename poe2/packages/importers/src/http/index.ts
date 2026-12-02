@@ -38,6 +38,7 @@ export {
   isTransientHttpStatus,
   NetHttpClient,
   type NetHttpClientOptions,
+  shouldBypassProxy,
   writeFileAtomic,
 } from "./net_http.js";
 export {
@@ -55,3 +56,13 @@ export {
   type RateLimiterOptions,
   type RateLimitWindow,
 } from "./rate_limiter.js";
+export {
+  type FetchPoeNinjaUniquePricesOptions,
+  fetchPoeNinjaUniquePrices,
+  inferUniqueOverviewCategoryForSlot,
+  lookupUniquePriceEx,
+  POE_NINJA_UNIQUE_OVERVIEW_URL,
+  type PoeNinjaUniqueCategory,
+  parsePoeNinjaUniqueOverviewPayload,
+  UNIQUE_PRICE_CACHE_TTL_MS,
+} from "./unique_prices.js";

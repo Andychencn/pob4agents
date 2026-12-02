@@ -35,6 +35,8 @@ export interface ParsedImportSource {
 const POBB_IN_PATTERN =
   /^https?:\/\/(?:www\.)?pobb\.in\/(?:pob\/)?([A-Za-z0-9._-]+?)(?:\/raw)?\/?(?:[?#].*)?$/i;
 const POE_NINJA_BUILDS_PATTERN = /^https?:\/\/(?:www\.)?poe\.ninja\/poe2\/builds\/[^\s]+$/i;
+const POE_NINJA_CHARACTER_PATTERN =
+  /^https?:\/\/(?:www\.)?poe\.ninja\/poe2\/builds\/[^/?#]+\/character\/[^/?#]+\/[^/?#]+/i;
 const POE_NINJA_POB_PATTERN =
   /^https?:\/\/(?:www\.)?(?:poe\.ninja\/poe2|poe2\.ninja)\/pob\/(?:raw\/)?([A-Za-z0-9._-]+?)\/?(?:[?#].*)?$/i;
 const POE2DB_POB_PATTERN =
@@ -64,6 +66,10 @@ const URI_DOWNLOAD_TEMPLATES: Readonly<
 
 export function isWeGameShareUrl(raw: string): boolean {
   return raw.trim().toLowerCase().includes("wegame.com.cn/helper/poe2");
+}
+
+export function isPoeNinjaCharacterUrl(raw: string): boolean {
+  return POE_NINJA_CHARACTER_PATTERN.test(raw.trim());
 }
 
 export function looksLikeLocalFilePath(raw: string): boolean {

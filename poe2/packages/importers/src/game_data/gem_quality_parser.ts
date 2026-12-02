@@ -8,6 +8,7 @@ export interface ParsedGemLuaEntry {
   readonly isLineage: boolean;
   readonly gemType: string;
   readonly naturalMaxLevel: number;
+  readonly tags?: readonly string[] | undefined;
 }
 
 export interface GemQualityStatEntry {
@@ -23,6 +24,13 @@ export interface ParsedSkillQualityEntry {
   readonly support: boolean;
   readonly hidden: boolean;
   readonly qualityStats: readonly GemQualityStatEntry[];
+  readonly description?: string | undefined;
+  readonly castTime?: number | undefined;
+  readonly spiritReservation?: number | undefined;
+  readonly manaCost?: number | undefined;
+  readonly levelRequirement?: number | undefined;
+  readonly skillTypes?: readonly string[] | undefined;
+  readonly statLines?: readonly string[] | undefined;
 }
 
 export interface GemQualityRuleRecord {
@@ -213,6 +221,21 @@ export function parseGemsLuaText(source: string): ParsedGemLuaEntry[] {
       const isLineage =
         matchBoolField(block, "isLineage") === true || /\blineage\s*=\s*true\b/.test(tagsBody);
       const naturalMaxLevel = matchNumberField(block, "naturalMaxLevel") ?? 20;
+      const tags: string[] = [];
+      const tagRe = /\b([a-zA-Z0-9_]+)\s*=\s*true\b/g;
+      let tm = tagRe.exec(tagsBody);
+      while (tm !== null) {
+        const rawTag = tm[1];
+        if (
+          rawTag !== undefined &&
+          rawTag !== "grants_active_skill" &&
+          rawTag !== "support" &&
+          rawTag !== "lineage"
+        ) {
+          tags.push(rawTag.replaceAll("_", " "));
+        }
+        tm = tagRe.exec(tagsBody);
+      }
 
       out.push({
         gemId,
@@ -223,6 +246,7 @@ export function parseGemsLuaText(source: string): ParsedGemLuaEntry[] {
         isLineage,
         gemType,
         naturalMaxLevel,
+        ...(tags.length > 0 ? { tags } : {}),
       });
     }
     pos = closeIdx + 1;
@@ -259,13 +283,53 @@ export function parseSkillQualityStatsLuaText(source: string): ParsedSkillQualit
       true,
     );
     const combined = [...qEntries, ...altEntries];
-    if (combined.length > 0) {
+    const description = matchStringField(block, "description");
+    const castTime = matchNumberField(block, "castTime");
+    const levelsBody = extractBraceBlock(block, "levels") ?? "";
+    const spiritReservation = matchNumberField(levelsBody, "spiritReservationFlat");
+    const manaCost = matchNumberField(levelsBody, "Mana");
+    const levelRequirement = matchNumberField(levelsBody, "levelRequirement");
+    const skillTypesBody = extractBraceBlock(block, "skillTypes") ?? "";
+    const skillTypes: string[] = [];
+    const stRe = /\[SkillType\.([A-Za-z0-9_]+)\]\s*=\s*true/g;
+    let stm = stRe.exec(skillTypesBody);
+    while (stm !== null) {
+      if (stm[1] !== undefined) {
+        skillTypes.push(stm[1]);
+      }
+      stm = stRe.exec(skillTypesBody);
+    }
+    const statLines: string[] = [];
+    const csBody = extractBraceBlock(block, "constantStats");
+    if (csBody !== null) {
+      const csRe = /\{\s*"([^"]+)"\s*,\s*(-?\d+(?:\.\d+)?)\s*\}/g;
+      let csm = csRe.exec(csBody);
+      while (csm !== null && statLines.length < 10) {
+        if (csm[1] !== undefined && csm[2] !== undefined) {
+          statLines.push(`${csm[1].replaceAll("_", " ")}: ${csm[2]}`);
+        }
+        csm = csRe.exec(csBody);
+      }
+    }
+    if (
+      combined.length > 0 ||
+      description !== undefined ||
+      spiritReservation !== undefined ||
+      skillTypes.length > 0
+    ) {
       out.push({
         skillId,
         name: matchStringField(block, "name") ?? skillId,
         support: matchBoolField(block, "support") === true,
         hidden: matchBoolField(block, "hidden") === true,
         qualityStats: combined,
+        ...(description !== undefined && description.length > 0 ? { description } : {}),
+        ...(castTime !== undefined ? { castTime } : {}),
+        ...(spiritReservation !== undefined ? { spiritReservation } : {}),
+        ...(manaCost !== undefined ? { manaCost } : {}),
+        ...(levelRequirement !== undefined ? { levelRequirement } : {}),
+        ...(skillTypes.length > 0 ? { skillTypes } : {}),
+        ...(statLines.length > 0 ? { statLines } : {}),
       });
     }
     pos = closeIdx + 1;

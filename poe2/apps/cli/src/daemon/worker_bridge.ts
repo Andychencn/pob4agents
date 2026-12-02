@@ -87,7 +87,10 @@ export function extractNotesFromXmlFallback(xml: string): {
   };
 }
 
-export function createSlotHistoryBridge(rec: DaemonSlotRecord): SlotHistoryAdapter {
+export function createSlotHistoryBridge(
+  rec: DaemonSlotRecord,
+  onMutated?: () => void,
+): SlotHistoryAdapter {
   return {
     slotName: rec.slotName,
     getCommittedCode() {
@@ -111,6 +114,9 @@ export function createSlotHistoryBridge(rec: DaemonSlotRecord): SlotHistoryAdapt
         rec.rev += 1;
       }
       rec.committedCode = afterCode ?? rec.committedCode;
+      if (changed) {
+        onMutated?.();
+      }
     },
     undo(currentCode) {
       const prev = rec.undoStack.pop();
@@ -129,6 +135,7 @@ export function createSlotHistoryBridge(rec: DaemonSlotRecord): SlotHistoryAdapt
       rec.sourceLabel = prev.sourceLabel;
       rec.buildInfo = prev.buildInfo;
       rec.rev += 1;
+      onMutated?.();
       return prev.code;
     },
     redo(currentCode) {
@@ -148,6 +155,7 @@ export function createSlotHistoryBridge(rec: DaemonSlotRecord): SlotHistoryAdapt
       rec.sourceLabel = next.sourceLabel;
       rec.buildInfo = next.buildInfo;
       rec.rev += 1;
+      onMutated?.();
       return next.code;
     },
     getDepths() {
@@ -166,8 +174,9 @@ export function wrapBridgeClientAsAnalyzerWorker(
   client: BridgeClient,
   rec: DaemonSlotRecord,
   engineDir: string,
+  onMutated?: () => void,
 ): AnalyzerWorker {
-  const slotHistory = createSlotHistoryBridge(rec);
+  const slotHistory = createSlotHistoryBridge(rec, onMutated);
   return {
     slotName: client.slotName,
     get lastGoodCode() {
@@ -215,6 +224,7 @@ export interface FullBuildResolutionOptions {
   readonly engineDir?: string | undefined;
   readonly buildsDirs?: readonly string[] | undefined;
   readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
+  readonly proxy?: string | undefined;
   readonly platform?: NodeJS.Platform | undefined;
   readonly timeoutMs?: number | undefined;
 }
@@ -244,6 +254,8 @@ export async function resolveFullPoe2BuildSource(
   try {
     return await resolvePoe2BuildSource(effectiveSource, {
       engineDir: options.engineDir,
+      env: options.env,
+      proxy: options.proxy,
       timeoutMs: options.timeoutMs,
     });
   } catch (err) {

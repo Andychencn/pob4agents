@@ -14,6 +14,7 @@ import {
   resolveDaemonStatePath,
   spawnHiddenDaemon,
 } from "./runtime.js";
+import { removeSlotRecoveryFile } from "./slot_recovery.js";
 import type { DaemonClientOptions } from "./types.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -342,6 +343,7 @@ export async function stopDaemon(
   const env = options.env ?? process.env;
   const platform = options.platform ?? process.platform;
   const runtimeDir = resolveRuntimeDir(options.runtimeDir, { env, platform });
+  removeSlotRecoveryFile(runtimeDir);
   const state = readDaemonState(runtimeDir);
   if (state === null) {
     return { ok: true, game: GAME_ID, stopped: false, pid: null };

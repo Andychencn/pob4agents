@@ -12,6 +12,7 @@ local HIT_LADDER = { 1000, 5000, 10000, 20000 }
 local RESISTS = { "Fire", "Cold", "Lightning", "Chaos" }
 local ATTRS = { "Str", "Dex", "Int" }
 
+local META_REASON = "PoB2 does not simulate PoE2 Meta Energy generation / trigger rate."
 local UNSIMULATED_PATTERNS = {
 	{ match = "tempest bell", issue = "#2123", name = "Tempest Bell",
 	  reason = "PoB2 does not simulate Bell strike cadence, combo hit rate, or shockwave overlap." },
@@ -19,18 +20,12 @@ local UNSIMULATED_PATTERNS = {
 	  reason = "PoB2 does not simulate Infernal Cry exert cadence or combust explosion overlap." },
 	{ match = "ember fusillade", issue = "#1850", name = "Ember Fusillade",
 	  reason = "PoB2 does not simulate multi-projectile volley delay / overlapping shotgunning." },
-	{ match = "cast on critical", issue = "#181/#2166", name = "Cast on Critical (Meta Energy)",
-	  reason = "PoB2 does not simulate PoE2 Meta Energy generation / trigger rate." },
-	{ match = "cast on freeze", issue = "#181/#2166", name = "Cast on Freeze (Meta Energy)",
-	  reason = "PoB2 does not simulate PoE2 Meta Energy generation / trigger rate." },
-	{ match = "cast on shock", issue = "#181/#2166", name = "Cast on Shock (Meta Energy)",
-	  reason = "PoB2 does not simulate PoE2 Meta Energy generation / trigger rate." },
-	{ match = "cast on ignite", issue = "#181/#2166", name = "Cast on Ignite (Meta Energy)",
-	  reason = "PoB2 does not simulate PoE2 Meta Energy generation / trigger rate." },
-	{ match = "cast on minion death", issue = "#181/#2166", name = "Cast on Minion Death (Meta Energy)",
-	  reason = "PoB2 does not simulate PoE2 Meta Energy generation / trigger rate." },
-	{ match = "cast on dodge", issue = "#181/#2166", name = "Cast on Dodge (Meta Energy)",
-	  reason = "PoB2 does not simulate PoE2 Meta Energy generation / trigger rate." },
+	{ match = "cast on critical", issue = "#181/#2166", name = "Cast on Critical (Meta Energy)", reason = META_REASON },
+	{ match = "cast on freeze", issue = "#181/#2166", name = "Cast on Freeze (Meta Energy)", reason = META_REASON },
+	{ match = "cast on shock", issue = "#181/#2166", name = "Cast on Shock (Meta Energy)", reason = META_REASON },
+	{ match = "cast on ignite", issue = "#181/#2166", name = "Cast on Ignite (Meta Energy)", reason = META_REASON },
+	{ match = "cast on minion death", issue = "#181/#2166", name = "Cast on Minion Death (Meta Energy)", reason = META_REASON },
+	{ match = "cast on dodge", issue = "#181/#2166", name = "Cast on Dodge (Meta Energy)", reason = META_REASON },
 	{ match = "invocation", issue = "#181/#2166", name = "Meta Invocation",
 	  reason = "PoB2 does not simulate Meta Invocation Energy accumulation or release cadence." },
 }
@@ -172,71 +167,93 @@ local function scan_unsimulated_skills(build)
 	return hits
 end
 
+local function norm_b(s)
+	s = tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	while s:match("^%b{}") do s = s:gsub("^%b{}%s*", "") end
+	return s:gsub("%s+", " "):lower()
+end
+
+local function is_idol(re, rn)
+	if type(re) == "table" then
+		for _, c in pairs(re) do if type(c) == "table" and tostring(c.type or ""):lower() == "idol" then return true end end
+	end
+	local l = tostring(rn or ""):lower()
+	return l:find("idol", 1, true) ~= nil or l:find("魔偶", 1, true) ~= nil
+end
+
+local function has_fox_ba(sn, it)
+	if tostring(sn or ""):lower() ~= "body armour" then return false end
+	for _, rn in ipairs(it.runes or {}) do
+		local l = tostring(rn or ""):lower()
+		if l == "fox idol" or l == "狐狸魔偶" or l == "狐狸雕像" then return true end
+	end
+	local raw = type(it.raw) == "string" and it.raw or ""
+	return raw:lower():find("idols socketed in this item gain the benefits of their bonded modifiers", 1, true) ~= nil
+		or raw:find("镶嵌在该物品上的", 1, true) ~= nil or raw:find("鑲嵌在此物品中的", 1, true) ~= nil
+end
+
 local function scan_bonded_runes(build, mod_db)
 	local spec = build and build.spec
 	local asc_name = tostring((spec and spec.curAscendClassName) or "")
-	local is_shaman = asc_name:lower() == "shaman"
-	local can_use_bonded = (mod_db and mod_db:Flag(nil, "Condition:CanUseBondedModifiers")) and true or false
-	local affected = {}
+	local can_use = (mod_db and mod_db:Flag(nil, "Condition:CanUseBondedModifiers")) and true or false
+	local affected, fox_unsim, seen_ids, all_ba_idol = {}, {}, {}, {}
 	local itab = build and build.itemsTab
 	local rune_db = data and data.itemMods and data.itemMods.Runes or {}
-	local seen_ids = {}
+	for _, re in pairs(rune_db) do
+		local ba = type(re) == "table" and re["body armour"] or nil
+		if type(ba) == "table" and tostring(ba.type or ""):lower() == "idol" then
+			for _, ml in ipairs(ba) do if type(ml) == "string" and ml:find("Bonded:", 1, true) then all_ba_idol[norm_b(ml)] = true end end
+		end
+	end
 	for slot_name, sl in pairs((itab and itab.slots) or {}) do
 		local iid = sl and tonumber(sl.selItemId) or 0
 		if iid > 0 and not seen_ids[iid] then
 			seen_ids[iid] = true
 			local it = itab.items and itab.items[iid]
 			if type(it) == "table" then
-				local bonded_lines, runes_with_bonded = {}, {}
+				local blines, r_bonded, idols, non_idol_b, sock_idol_b = {}, {}, {}, {}, {}
 				for _, ml in ipairs(it.runeModLines or {}) do
 					local ln = type(ml) == "table" and tostring(ml.line or "") or ""
-					if (type(ml) == "table" and ml.bonded) or ln:find("Bonded:", 1, true) then
-						bonded_lines[#bonded_lines + 1] = ln
-					end
+					if (type(ml) == "table" and ml.bonded) or ln:find("Bonded:", 1, true) then blines[#blines + 1] = ln end
 				end
-				if #bonded_lines == 0 and type(it.raw) == "string" and it.raw:find("Bonded:", 1, true) then
-					for line in (it.raw:gsub("\r", "") .. "\n"):gmatch("([^\n]*)\n") do
-						if line:find("Bonded:", 1, true) then bonded_lines[#bonded_lines + 1] = line end
-					end
+				if #blines == 0 and type(it.raw) == "string" and it.raw:find("Bonded:", 1, true) then
+					for line in (it.raw:gsub("\r", "") .. "\n"):gmatch("([^\n]*)\n") do if line:find("Bonded:", 1, true) then blines[#blines + 1] = line end end
 				end
+				local fox_ba = has_fox_ba(slot_name, it)
 				for _, rname in ipairs(it.runes or {}) do
-					local rentry = rune_db[rname]
-					if type(rentry) == "table" then
+					local re = rune_db[rname]
+					local idol = is_idol(re, rname)
+					if idol then
+						idols[#idols + 1] = rname
+						for _, ml in ipairs((type(re) == "table" and type(re["body armour"]) == "table" and re["body armour"]) or {}) do
+							if type(ml) == "string" and ml:find("Bonded:", 1, true) then sock_idol_b[norm_b(ml)] = true end
+						end
+					end
+					if type(re) == "table" then
 						local has_b = false
-						for _, cat in pairs(rentry) do
-							if type(cat) == "table" then
-								for _, ml in ipairs(cat) do
-									if type(ml) == "string" and ml:find("Bonded:", 1, true) then
-										has_b = true
-										break
-									end
-								end
-							end
+						for _, cat in pairs((fox_ba and type(re["body armour"]) == "table") and { re["body armour"] } or re) do
+							if type(cat) == "table" then for _, ml in ipairs(cat) do if type(ml) == "string" and ml:find("Bonded:", 1, true) then has_b = true break end end end
 							if has_b then break end
 						end
-						if has_b then runes_with_bonded[#runes_with_bonded + 1] = rname end
+						if has_b then r_bonded[#r_bonded + 1] = rname; if not idol then non_idol_b[#non_idol_b + 1] = rname end end
 					end
 				end
-				if #bonded_lines > 0 or #runes_with_bonded > 0 then
-					affected[#affected + 1] = {
-						slot = slot_name,
-						itemId = iid,
-						itemName = it.name or it.title or "Item",
-						runes = runes_with_bonded,
-						bondedLines = bonded_lines,
-					}
+				if fox_ba and not can_use then
+					local loc, inact, nr = {}, {}, #(it.runes or {})
+					for _, bl in ipairs(blines) do
+						local nb = norm_b(bl)
+						if (#non_idol_b == 0 and nr > 0) or sock_idol_b[nb] or all_ba_idol[nb] or nr == 0 then loc[#loc + 1] = bl else inact[#inact + 1] = bl end
+					end
+					fox_unsim[#fox_unsim + 1] = { slot = slot_name, itemId = iid, itemName = it.name or it.title or "Item", idolRunes = idols, bondedLines = loc, enablerDetected = true }
+					if #inact > 0 or #non_idol_b > 0 then affected[#affected + 1] = { slot = slot_name, itemId = iid, itemName = it.name or it.title or "Item", runes = non_idol_b, bondedLines = inact } end
+				elseif #blines > 0 or #r_bonded > 0 then
+					affected[#affected + 1] = { slot = slot_name, itemId = iid, itemName = it.name or it.title or "Item", runes = r_bonded, bondedLines = blines }
 				end
 			end
 		end
 	end
 	table.sort(affected, function(a, b) return tostring(a.slot) < tostring(b.slot) end)
-	return {
-		ascendClassName = asc_name,
-		isShaman = is_shaman,
-		canUseBonded = can_use_bonded,
-		affectedItemCount = #affected,
-		affectedItems = affected,
-	}
+	return { ascendClassName = asc_name, isShaman = asc_name:lower() == "shaman", canUseBonded = can_use, affectedItemCount = #affected, affectedItems = affected, foxIdolUnsimulated = fox_unsim }
 end
 
 local function check_weapon_set_swap_gaps(build)

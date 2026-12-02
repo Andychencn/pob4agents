@@ -718,22 +718,23 @@
   },
   {
     "slug": "crafting_augment_sockets_overwrite_and_bonded",
-    "title": "Equipment Augment Sockets: Runes/Soul Cores/Idols CAN Be Overwritten (Stale 0.1 Trap!) + Shaman Bonded Mods",
+    "title": "Equipment Augment Sockets: Runes/Soul Cores/Idols CAN Be Overwritten (Stale 0.1 Trap!) + Shaman & Fox Idol Body Armour Bonded Mods",
     "category": "crafting",
     "tags": [
       "runes",
       "soul cores",
       "idols",
+      "fox idol",
       "talisman",
       "artificers orb",
       "socket-bound",
       "bonded",
       "shaman"
     ],
-    "poe1_or_stale_trap": "Warning players that 'once you socket a Rune into armour/weapons in PoE2, it is permanent forever and bricks the socket' (stale 0.1.0 launch behavior).",
-    "poe2_live_rule": "In PoE2 0.5.5, standard Augments (Runes, Soul Cores, Azmeri Idols, Ancient Augments — max 1 Ancient Augment equipped at once) placed into Artificer's Orb sockets CANNOT be retrieved, but CAN be overwritten/replaced by socketing a new Augment! The ONLY exception is 'Socket-bound' Augments (such as Atziri's Soul Cores), which explicitly state they cannot be removed or replaced. Additionally, Runes and Idols carry secondary 'Bonded' modifiers active only when the Druid Shaman's 'Wisdom of the Maji' notable is allocated.",
-    "formula_expr": "StandardAugmentOverwrite = Allowed; SocketBoundOverwrite = Forbidden",
-    "source_ref": "RePoE keywords.min.json[Augment, SocketBound, Ancient, ShamanOnlyMods] & augments.min.json",
+    "poe1_or_stale_trap": "Warning players that 'once you socket a Rune into armour/weapons in PoE2, it is permanent forever and bricks the socket' (stale 0.1.0 launch behavior), or assuming Bonded modifiers are ONLY ever active on Shaman (missing the Body Armour Fox Idol exception).",
+    "poe2_live_rule": "In PoE2 0.5.5, standard Augments (Runes, Soul Cores, Azmeri Idols, Ancient Augments — max 1 Ancient Augment equipped at once) placed into Artificer's Orb sockets CANNOT be retrieved, but CAN be overwritten/replaced by socketing a new Augment! The ONLY exception is 'Socket-bound' Augments (such as Atziri's Soul Cores), which explicitly state they cannot be removed or replaced. Secondary 'Bonded' modifiers on Runes and Idols are globally activated by Druid Shaman's 'Wisdom of the Maji' notable (CanUseBondedModifiers). Body Armour Fox Idol exception: socketing a Fox Idol into Body Armour grants 'Idols socketed in this item gain the benefits of their Bonded modifiers', activating Bonded modifiers for all Idols (including Fox Idol itself and other Idols, but NOT non-Idol Runes/Soul Cores or other equipment slots) socketed in that same Body Armour on ANY ascendancy (upstream PoB2 0.23.1 [PoB2未模拟]).",
+    "formula_expr": "StandardAugmentOverwrite = Allowed; SocketBoundOverwrite = Forbidden; BondedActive = ShamanWisdomOfTheMaji || (Slot == BodyArmour && HasFoxIdol && SocketableType == Idol)",
+    "source_ref": "RePoE keywords.min.json[Augment, SocketBound, Ancient, ShamanOnlyMods], augments.min.json & ModRunes.lua[Fox Idol]",
     "patch_verified": "0.5.5"
   },
   {

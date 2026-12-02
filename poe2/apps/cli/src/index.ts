@@ -143,6 +143,7 @@ export {
   resolveDaemonLogPath,
   resolveDaemonPort,
   resolveDaemonStatePath,
+  resolveSlotRecoveryPath,
   runDaemonUntilStopped,
   type SlotSnapshotEntry,
   spawnHiddenDaemon,

@@ -30,6 +30,13 @@ import {
   resolveDaemonIdleSec,
   resolveDaemonStatePath,
 } from "./runtime.js";
+import {
+  buildSlotStatusSnapshot,
+  persistSlotsToRecoveryFile,
+  rehydrateSlotClientIfNeeded,
+  removeSlotRecoveryFile,
+  restoreSlotsFromRecoveryFile,
+} from "./slot_recovery.js";
 import type {
   DaemonManagerOptions,
   DaemonRpcHandler,
@@ -119,6 +126,7 @@ export class DaemonManager implements DaemonRpcHost {
 
     this.ensureSlotRecord("main");
     this.ensureSlotRecord("compare");
+    restoreSlotsFromRecoveryFile(this.runtimeDir, this.slots);
 
     const engineReady =
       options.bridgeClientFactory !== undefined ||
@@ -182,6 +190,12 @@ export class DaemonManager implements DaemonRpcHost {
 
   getSlotRecord(rawSlot?: string | null): DaemonSlotRecord {
     return this.ensureSlotRecord(rawSlot);
+  }
+  async ensureSlotRehydrated(rawSlot: string, client: BridgeClient): Promise<void> {
+    await rehydrateSlotClientIfNeeded(this.slots.get(normalizeSlotName(rawSlot)), client);
+  }
+  persistSlotsRecovery(): void {
+    persistSlotsToRecoveryFile(this.runtimeDir, this.slots);
   }
 
   hasLoadedSlot(rawSlot?: string | null): boolean {
@@ -278,27 +292,10 @@ export class DaemonManager implements DaemonRpcHost {
 
   private buildSlotStatus(slotName: string): Record<string, unknown> {
     const rec = this.ensureSlotRecord(slotName);
-    const client: BridgeClient | undefined = this.bridgePool?.hasSlot(slotName)
+    const client = this.bridgePool?.hasSlot(slotName)
       ? this.bridgePool.getSlot(slotName)
       : undefined;
-    const alive = client?.isAlive() ?? false;
-    const hasLoadedBuild = rec.committedCode !== null || client?.hasLoadedBuild === true;
-    const buildInfo = rec.buildInfo ?? client?.buildInfo ?? null;
-    const hello =
-      client !== undefined && Object.keys(client.getHelloInfo()).length > 0
-        ? client.getHelloInfo()
-        : null;
-
-    return {
-      alive,
-      hasLoadedBuild,
-      buildInfo,
-      hello,
-      rev: rec.rev,
-      undoDepth: rec.undoStack.length,
-      redoDepth: rec.redoStack.length,
-      ...(rec.sourceLabel !== null ? { sourceLabel: rec.sourceLabel } : {}),
-    };
+    return buildSlotStatusSnapshot(rec, client);
   }
 
   buildStatusPayload(): Record<string, unknown> {
@@ -364,10 +361,12 @@ export class DaemonManager implements DaemonRpcHost {
     }
 
     const buildsDir = readOptionalString(params, "builds_dir");
+    const proxy = readOptionalString(params, "proxy");
     const resolved = await resolveFullPoe2BuildSource(rawInput, {
       engineDir: this.engineDir,
       buildsDirs: buildsDir !== undefined ? [buildsDir] : undefined,
       env: this.env,
+      proxy,
       platform: this.platform,
     });
     const sourceLabel = readOptionalString(params, "sourceLabel") ?? resolved.sourceLabel;
@@ -405,7 +404,9 @@ export class DaemonManager implements DaemonRpcHost {
     rec.committedCode = effectiveCode;
     rec.sourceLabel = sourceLabel;
     rec.buildInfo = buildInfo;
+    rec.pendingRehydrate = false;
     rec.rev += 1;
+    this.persistSlotsRecovery();
 
     const allWarnings = mergeUniqueWarnings(resolved.warnings, fixupWarnings);
     return {
@@ -470,7 +471,9 @@ export class DaemonManager implements DaemonRpcHost {
     rec.committedCode = nextEntry.code;
     rec.sourceLabel = nextEntry.sourceLabel;
     rec.buildInfo = nextEntry.buildInfo;
+    rec.pendingRehydrate = false;
     rec.rev += 1;
+    this.persistSlotsRecovery();
 
     return {
       ok: true,
@@ -534,9 +537,12 @@ export class DaemonManager implements DaemonRpcHost {
       );
     }
     const rpcParams = isRecord(params.params) ? params.params : {};
-    const result = await this.bridgePool.runOnSlot(target, (client) =>
-      client.call(method, rpcParams),
-    );
+    const result = await this.bridgePool.runOnSlot(target, async (client) => {
+      if (!BRIDGE_RPC_SLOT_EXEMPT_METHODS.has(method)) {
+        await this.ensureSlotRehydrated(target, client);
+      }
+      return client.call(method, rpcParams);
+    });
     return { ok: true, game: GAME_ID, target, method, result };
   }
 
@@ -621,6 +627,7 @@ export class DaemonManager implements DaemonRpcHost {
       return;
     }
     this.stopping = true;
+    removeSlotRecoveryFile(this.runtimeDir);
     removeDaemonStateIfOwned(this.runtimeDir, process.pid);
     if (this.bridgePool !== null) {
       await this.bridgePool.closeAll();

@@ -36,8 +36,8 @@
     },
     {
       "file": "lua/deep_audit_probe.lua",
-      "bytes": 21247,
-      "sha256": "862cb674d7396cd14ee301a76d7b4fd97fd497d50c8ad1f245f6a90fbf20c600"
+      "bytes": 23338,
+      "sha256": "6486aedb52f602ca0feb1dc8db8e492a2319c933b1bbf544a22606d79acef8ae"
     },
     {
       "file": "lua/dehydration_and_fixup.lua",
@@ -106,8 +106,8 @@
     },
     {
       "file": "data/mechanics_facts.json",
-      "bytes": 54727,
-      "sha256": "bf5a2165dfd2379b92476e97936ccd91799e6168183d9b7de468455d7601d7c8"
+      "bytes": 55389,
+      "sha256": "ac6107310653d870347bd2b16acb1cd2eb501653660c813f8b616f8aa5391227"
     },
     {
       "file": "data/modsview_weights.json.gz",
