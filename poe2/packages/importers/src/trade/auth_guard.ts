@@ -133,17 +133,48 @@ export function isAllowedRealmCookieTarget(
 
 function normalizeCookieHeader(raw: string): {
   readonly header: string;
-  readonly secretToken: string;
+  readonly secretTokens: readonly string[];
 } {
   const trimmed = raw.trim();
   if (trimmed.length === 0) {
-    return { header: "", secretToken: "" };
+    return { header: "", secretTokens: [] };
   }
+  const tokens = new Set<string>();
+  const addToken = (val: string): void => {
+    const clean = val.trim();
+    if (clean.length >= 3) {
+      tokens.add(clean);
+    }
+  };
   if (trimmed.includes("=")) {
-    const m = /\bPOESESSID=([^;\s]+)/i.exec(trimmed);
-    return { header: trimmed, secretToken: m?.[1] ?? trimmed };
+    addToken(trimmed);
+    const body = trimmed.replace(/^cookie\s*:\s*/i, "").trim();
+    addToken(body);
+    for (const part of body.split(";")) {
+      const pair = part.trim();
+      if (pair.length === 0) {
+        continue;
+      }
+      addToken(pair);
+      const eqIdx = pair.indexOf("=");
+      if (eqIdx >= 0) {
+        const rawVal = pair.slice(eqIdx + 1).trim();
+        addToken(rawVal);
+        if (
+          rawVal.length >= 2 &&
+          ((rawVal.startsWith('"') && rawVal.endsWith('"')) ||
+            (rawVal.startsWith("'") && rawVal.endsWith("'")))
+        ) {
+          addToken(rawVal.slice(1, -1));
+        }
+      }
+    }
+    return { header: trimmed, secretTokens: [...tokens] };
   }
-  return { header: `POESESSID=${trimmed}`, secretToken: trimmed };
+  const header = `POESESSID=${trimmed}`;
+  addToken(header);
+  addToken(trimmed);
+  return { header, secretTokens: [...tokens] };
 }
 
 function defaultSecretsFilePath(): string {
@@ -211,7 +242,17 @@ export function createTrade2AuthProvider(
   }
 
   const privateHeaders = new Map<Trade2Realm, string>();
-  const privateSecretTokens: string[] = [];
+  const privateSecretTokenSet = new Set<string>();
+
+  const registerSecretTokensOnly = (raw: string | undefined): void => {
+    if (raw === undefined || raw.trim().length === 0) {
+      return;
+    }
+    const norm = normalizeCookieHeader(raw);
+    for (const token of norm.secretTokens) {
+      privateSecretTokenSet.add(token);
+    }
+  };
 
   const registerCookie = (realm: Trade2Realm, raw: string | undefined): void => {
     if (raw === undefined || raw.trim().length === 0) {
@@ -220,11 +261,8 @@ export function createTrade2AuthProvider(
     const norm = normalizeCookieHeader(raw);
     if (norm.header.length > 0) {
       privateHeaders.set(realm, norm.header);
-      if (norm.secretToken.length >= 6) {
-        privateSecretTokens.push(norm.secretToken);
-      }
-      if (norm.header.length >= 6) {
-        privateSecretTokens.push(norm.header);
+      for (const token of norm.secretTokens) {
+        privateSecretTokenSet.add(token);
       }
     }
   };
@@ -234,10 +272,14 @@ export function createTrade2AuthProvider(
   const twSource = rawFullCookie || rawIntlSess || fileSecrets.tw;
   registerCookie("intl", intlSource);
   registerCookie("tw", twSource);
+  if (rawFullCookie.length > 0 && rawIntlSess.length > 0) {
+    registerSecretTokensOnly(rawIntlSess);
+  }
 
   // CN (long-term tiered support)
   const cnSource = rawCnSess || fileSecrets.cn;
   registerCookie("cn", cnSource);
+  const privateSecretTokens = [...privateSecretTokenSet];
 
   // Resolve per-realm base URLs & validate CN loopback override
   const baseUrls: Record<Trade2Realm, string> = { ...TRADE2_REALM_HOSTS };

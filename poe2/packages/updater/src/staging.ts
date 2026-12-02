@@ -420,6 +420,12 @@ export function makeSnapshotRecord(
     ...(fields.signatureVerified !== undefined
       ? { signatureVerified: fields.signatureVerified }
       : {}),
+    ...(fields.manifestSignatureVerified !== undefined
+      ? { manifestSignatureVerified: fields.manifestSignatureVerified }
+      : {}),
+    ...(fields.pobToolsSignatureVerified !== undefined
+      ? { pobToolsSignatureVerified: fields.pobToolsSignatureVerified }
+      : {}),
     ...(fields.probe !== undefined ? { probe: fields.probe } : {}),
   };
   saveUpdateState(snapshot, rtDir, env);

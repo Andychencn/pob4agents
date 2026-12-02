@@ -40,13 +40,15 @@ const runeCatalogCache = new Map<string, RuneInstillCatalog>();
 
 function readJsonFile(filePath: string): unknown {
   const raw = fs.readFileSync(filePath, "utf8");
-  return JSON.parse(raw);
+  const parsed: unknown = JSON.parse(raw);
+  return parsed;
 }
 
 function readGzipJsonFile(filePath: string): unknown {
   const compressed = fs.readFileSync(filePath);
   const inflated = zlib.gunzipSync(compressed).toString("utf8");
-  return JSON.parse(inflated);
+  const parsed: unknown = JSON.parse(inflated);
+  return parsed;
 }
 
 function readOptionalGzipJson(filePath: string): unknown {
@@ -305,7 +307,8 @@ export function parseJsonOrFile(rawOrPath: string, cwd: string): unknown {
   }
   if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
     try {
-      return JSON.parse(trimmed);
+      const parsed: unknown = JSON.parse(trimmed);
+      return parsed;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       throw new AppError("POE2-INVALID-ARGS", "InvalidArgs", `Invalid inline JSON: ${msg}`, {

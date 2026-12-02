@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { isRecord, readOptionalNumber, readOptionalString, roundTo } from "../shared/guards.js";
+import {
+  isRecord,
+  isUnknownArray,
+  readOptionalNumber,
+  readOptionalString,
+  roundTo,
+} from "../shared/guards.js";
 import {
   ANCHOR_META_CHAOS,
   ANCHOR_META_DIVINE,
@@ -85,7 +91,7 @@ function aggregateMarkets(
   const targetLeague = league?.trim().toLowerCase();
 
   for (const snap of snapshots) {
-    if (!isRecord(snap) || !Array.isArray(snap.markets)) {
+    if (!isRecord(snap) || !isUnknownArray(snap.markets)) {
       continue;
     }
     for (const m of snap.markets) {
@@ -98,7 +104,7 @@ function aggregateMarkets(
       }
       let left = "";
       let right = "";
-      if (Array.isArray(m.market_pair) && m.market_pair.length >= 2) {
+      if (isUnknownArray(m.market_pair) && m.market_pair.length >= 2) {
         left = typeof m.market_pair[0] === "string" ? m.market_pair[0] : "";
         right = typeof m.market_pair[1] === "string" ? m.market_pair[1] : "";
       } else {
@@ -402,7 +408,9 @@ export function buildCxPriceBook(
   );
   const quotes = new Map<string, CxPriceQuote>();
   const sourcesUsed = new Set<string>();
-  if (markets.size > 0) {
+  const hasLiveGggQuotes =
+    anchors.hasLiveDivine || anchors.hasLiveChaos || candidatesByKey.size > 0;
+  if (hasLiveGggQuotes) {
     sourcesUsed.add("ggg_cx_api");
   }
 
@@ -410,7 +418,7 @@ export function buildCxPriceBook(
     key: "exalted_orb",
     exalted: 1.0,
     volumeDiv: 9999,
-    source: markets.size > 0 ? "ggg_cx_api" : "baseline",
+    source: hasLiveGggQuotes ? "ggg_cx_api" : "baseline",
     thinBookWarning: false,
   });
   quotes.set("divine_orb", {
@@ -486,7 +494,7 @@ export function parsePoe2ScoutPayload(
 ): SecondaryPriceFeed {
   const pricesEx: Record<string, number> = {};
   const volumesDiv: Record<string, number> = {};
-  const items = isRecord(payload) && Array.isArray(payload.items) ? payload.items : [];
+  const items = isRecord(payload) && isUnknownArray(payload.items) ? payload.items : [];
   for (const row of items) {
     if (!isRecord(row)) {
       continue;
@@ -510,7 +518,7 @@ export function parsePoeNinjaExchangePayload(
 ): SecondaryPriceFeed {
   const pricesEx: Record<string, number> = {};
   const volumesDiv: Record<string, number> = {};
-  if (!isRecord(payload) || !Array.isArray(payload.lines)) {
+  if (!isRecord(payload) || !isUnknownArray(payload.lines)) {
     return { source: "poe.ninja", pricesEx, volumesDiv };
   }
   const core = isRecord(payload.core) ? payload.core : {};
@@ -523,7 +531,7 @@ export function parsePoeNinjaExchangePayload(
   }
 
   const idToName = new Map<string, string>();
-  if (Array.isArray(payload.items)) {
+  if (isUnknownArray(payload.items)) {
     for (const it of payload.items) {
       if (!isRecord(it)) {
         continue;

@@ -68,7 +68,11 @@ export function formatInspectMarkdown(rep: ItemInspectionReport): string {
   return lines.join("\n");
 }
 
-export function formatCraftPlanMarkdown(plan: CraftPlan, title: string): string {
+export function formatCraftPlanMarkdown(
+  plan: CraftPlan,
+  title: string,
+  extraWarnings: readonly string[] = [],
+): string {
   const divPart = plan.expectedCostDiv !== null ? ` (~${plan.expectedCostDiv.toFixed(2)} Div)` : "";
   const lines: string[] = [
     `### ${title} [PoE2 ${plan.patch}] — ${plan.baseType} (\`${plan.baseSlug}\`, ilvl ${plan.ilvl})`,
@@ -82,8 +86,12 @@ export function formatCraftPlanMarkdown(plan: CraftPlan, title: string): string 
       `  ${step.stepIndex}. [${step.stage}] ${step.action}${omens} (${step.stepCostEx.toFixed(2)} Ex, ${(step.hitProbability * 100).toFixed(2)}%) — ${step.goal}`,
     );
   }
-  for (const w of plan.warnings) {
-    lines.push(`- [Note] ${w}`);
+  const seen = new Set<string>();
+  for (const w of [...plan.warnings, ...extraWarnings]) {
+    if (w.length > 0 && !seen.has(w)) {
+      seen.add(w);
+      lines.push(`- [Note] ${w}`);
+    }
   }
   return lines.join("\n");
 }

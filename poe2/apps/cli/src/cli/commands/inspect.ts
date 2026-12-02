@@ -12,6 +12,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isUnknownArray(value: unknown): value is readonly unknown[] {
+  return Array.isArray(value);
+}
+
 function readStr(obj: Readonly<Record<string, unknown>>, key: string, fallback = ""): string {
   const val = obj[key];
   return typeof val === "string" ? val : fallback;
@@ -50,7 +54,7 @@ export function formatSummaryMarkdown(res: Readonly<Record<string, unknown>>): s
     `- ${dpsKey}: **${dps.toFixed(1)}** | TotalEHP: **${ehp.toFixed(1)}** | Life: **${life.toFixed(0)}** | Spirit: **${spirit.toFixed(0)}**`,
     `- Resists: Fire ${fRes}% / Cold ${cRes}% / Lightning ${lRes}% / Chaos ${chRes}%`,
   ];
-  const warns = Array.isArray(res.warnings) ? res.warnings : [];
+  const warns: readonly unknown[] = isUnknownArray(res.warnings) ? res.warnings : [];
   for (const w of warns) {
     if (typeof w === "string" && w.length > 0) {
       lines.push(`- [warning] ${w}`);
@@ -62,7 +66,7 @@ export function formatSummaryMarkdown(res: Readonly<Record<string, unknown>>): s
 export function formatAuditMarkdown(res: Readonly<Record<string, unknown>>): string {
   const resAudit = isRecord(res.resistances) ? res.resistances : {};
   const policy = readStr(resAudit, "policy", "cap_plus_overcap_buffer_no_equalization");
-  const findings = Array.isArray(res.findings) ? res.findings : [];
+  const findings: readonly unknown[] = isUnknownArray(res.findings) ? res.findings : [];
   const lines = [
     `### PoE2 Deep Audit | Resistance Policy: \`${policy}\` | Findings: ${findings.length}`,
   ];
@@ -74,7 +78,7 @@ export function formatAuditMarkdown(res: Readonly<Record<string, unknown>>): str
     lines.push(`- [${sev} ${cat}] ${msg}`);
   }
   const quest = isRecord(res.questRewards) ? res.questRewards : null;
-  if (quest !== null && Array.isArray(quest.missedRewards) && quest.missedRewards.length > 0) {
+  if (quest !== null && isUnknownArray(quest.missedRewards) && quest.missedRewards.length > 0) {
     lines.push(`- Missed campaign quest rewards: ${quest.missedRewards.length}`);
   }
   const mana = isRecord(res.manaSustainability) ? res.manaSustainability : null;
@@ -220,7 +224,7 @@ async function handleItemsCommand(ctx: CliCommandContext): Promise<number> {
     },
     { runtimeDir: ctx.runtimeDir, env: ctx.env, platform: ctx.options.platform },
   );
-  const items = Array.isArray(res.items) ? res.items : [];
+  const items: readonly unknown[] = isUnknownArray(res.items) ? res.items : [];
   const lines = [`### Equipped PoE2 Items (slot=${canonSlot ?? "all"}, count=${items.length})`];
   for (const it of items.slice(0, 30)) {
     if (!isRecord(it)) continue;
@@ -239,7 +243,7 @@ async function handleSkillsCommand(ctx: CliCommandContext): Promise<number> {
     { target },
     { runtimeDir: ctx.runtimeDir, env: ctx.env, platform: ctx.options.platform },
   );
-  const groups = Array.isArray(res.groups) ? res.groups : [];
+  const groups: readonly unknown[] = isUnknownArray(res.groups) ? res.groups : [];
   const mainIdx = readNum(res, "mainSocketGroup", 1);
   const lines = [`### PoE2 Skill Groups (main=#${mainIdx}, total=${groups.length})`];
   for (let i = 0; i < groups.length; i += 1) {

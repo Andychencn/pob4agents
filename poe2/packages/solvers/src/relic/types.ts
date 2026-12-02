@@ -2,6 +2,7 @@
 import { AppError, EXIT_CODES, err, ok, type Result } from "@pob4agents/core";
 import {
   isRecord,
+  isUnknownArray,
   type Realm,
   readNumber,
   readNumberArray,
@@ -253,7 +254,7 @@ export interface RelicTradeQueryResult {
 }
 
 export function parseRelicPoolDoc(raw: unknown): Result<RelicPoolDoc> {
-  if (!isRecord(raw) || !isRecord(raw.board) || !Array.isArray(raw.relics)) {
+  if (!isRecord(raw) || !isRecord(raw.board) || !isUnknownArray(raw.relics)) {
     return err(
       new AppError(
         "POE2-INVALID-ARGS",
@@ -322,7 +323,7 @@ export function parseRelicPoolDoc(raw: unknown): Result<RelicPoolDoc> {
       );
     }
     const name = readOptionalString(item, "name");
-    const mods = Array.isArray(item.mods) ? readStringArray(item, "mods") : undefined;
+    const mods = isUnknownArray(item.mods) ? readStringArray(item, "mods") : undefined;
     relics.push({
       id,
       ...(name !== undefined ? { name } : {}),

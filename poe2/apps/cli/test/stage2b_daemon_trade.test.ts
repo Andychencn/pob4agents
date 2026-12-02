@@ -88,8 +88,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function parseJsonObj(raw: string): Record<string, unknown> {
+function parseJsonUnknown(raw: string): unknown {
   const parsed: unknown = JSON.parse(raw);
+  return parsed;
+}
+
+function parseJsonObj(raw: string): Record<string, unknown> {
+  const parsed = parseJsonUnknown(raw);
   assert.ok(isRecord(parsed), `Expected JSON object, got: ${raw.slice(0, 200)}`);
   return parsed;
 }
@@ -554,24 +559,24 @@ describe("Stage 2B Loopback HTTP 401 Zero-Leak & Full Daemon Lifecycle", () => {
       // 1. Load valid PoE2 XML & reject PoE1 XML
       const loadRes = await captureCli(["load", xmlA, "--json"], { runtimeDir, env });
       assert.equal(loadRes.code, 0, loadRes.stdout);
-      const loadValid = LoadOutputSchema.parse(JSON.parse(loadRes.stdout));
+      const loadValid = LoadOutputSchema.parse(parseJsonUnknown(loadRes.stdout));
       assert.equal(loadValid.buildInfo.level, 90);
 
       const badLoad = await captureCli(["load", poe1File, "--json"], { runtimeDir, env });
       assert.equal(badLoad.code, 1);
-      const badEnv = CliErrorEnvelopeSchema.parse(JSON.parse(badLoad.stdout));
+      const badEnv = CliErrorEnvelopeSchema.parse(parseJsonUnknown(badLoad.stdout));
       assert.equal(badEnv.errorKind, "CrossGameBlock");
 
       // 2. summary, diagnose (golden schema + resistance policy), audit
       const sumRes = await captureCli(["summary", "--json"], { runtimeDir, env });
       assert.equal(sumRes.code, 0, sumRes.stdout);
-      const sumValid = SummaryOutputSchema.parse(JSON.parse(sumRes.stdout));
+      const sumValid = SummaryOutputSchema.parse(parseJsonUnknown(sumRes.stdout));
       assert.equal(sumValid.build.level, 90);
       assert.ok(sumValid.primaryDps > 100000);
 
       const diagRes = await captureCli(["diagnose", "--json"], { runtimeDir, env });
       assert.equal(diagRes.code, 0, diagRes.stdout);
-      const diagValid = DiagnoseOutputSchema.parse(JSON.parse(diagRes.stdout));
+      const diagValid = DiagnoseOutputSchema.parse(parseJsonUnknown(diagRes.stdout));
       assert.equal(diagValid.audit.resistances.policy, "cap_plus_overcap_buffer_no_equalization");
 
       for (const readCmd of [
@@ -601,7 +606,7 @@ describe("Stage 2B Loopback HTTP 401 Zero-Leak & Full Daemon Lifecycle", () => {
 
       // Confirm build rolled back to Lv90
       const afterPreview = SummaryOutputSchema.parse(
-        JSON.parse((await captureCli(["summary", "--json"], { runtimeDir, env })).stdout),
+        parseJsonUnknown((await captureCli(["summary", "--json"], { runtimeDir, env })).stdout),
       );
       assert.equal(afterPreview.build.level, 90);
 
@@ -612,21 +617,21 @@ describe("Stage 2B Loopback HTTP 401 Zero-Leak & Full Daemon Lifecycle", () => {
       );
       assert.equal(wiApply.code, 0, wiApply.stdout);
       const appliedSum = SummaryOutputSchema.parse(
-        JSON.parse((await captureCli(["summary", "--json"], { runtimeDir, env })).stdout),
+        parseJsonUnknown((await captureCli(["summary", "--json"], { runtimeDir, env })).stdout),
       );
       assert.equal(appliedSum.build.level, 95);
 
       const undoRes = await captureCli(["undo", "--json"], { runtimeDir, env });
       assert.equal(undoRes.code, 0, undoRes.stdout);
       const undoneSum = SummaryOutputSchema.parse(
-        JSON.parse((await captureCli(["summary", "--json"], { runtimeDir, env })).stdout),
+        parseJsonUnknown((await captureCli(["summary", "--json"], { runtimeDir, env })).stdout),
       );
       assert.equal(undoneSum.build.level, 90);
 
       const redoRes = await captureCli(["redo", "--json"], { runtimeDir, env });
       assert.equal(redoRes.code, 0, redoRes.stdout);
       const redoneSum = SummaryOutputSchema.parse(
-        JSON.parse((await captureCli(["summary", "--json"], { runtimeDir, env })).stdout),
+        parseJsonUnknown((await captureCli(["summary", "--json"], { runtimeDir, env })).stdout),
       );
       assert.equal(redoneSum.build.level, 95);
 
@@ -636,7 +641,7 @@ describe("Stage 2B Loopback HTTP 401 Zero-Leak & Full Daemon Lifecycle", () => {
         { runtimeDir, env },
       );
       assert.equal(noOpSkill.code, 1, noOpSkill.stdout);
-      const noOpEnv = CliErrorEnvelopeSchema.parse(JSON.parse(noOpSkill.stdout));
+      const noOpEnv = CliErrorEnvelopeSchema.parse(parseJsonUnknown(noOpSkill.stdout));
       assert.equal(noOpEnv.code, "POE2-NO-OP");
 
       // 6. #37 item inspect --ablate, item db, live fix-gaps, live spirit, trade shopping-list/appraise, compare & diff
@@ -659,7 +664,7 @@ describe("Stage 2B Loopback HTTP 401 Zero-Leak & Full Daemon Lifecycle", () => {
       // 7. Stop daemon via CLI
       const stopRes = await captureCli(["stop", "--json"], { runtimeDir, env });
       assert.equal(stopRes.code, 0, stopRes.stdout);
-      const stopValid = StopOutputSchema.parse(JSON.parse(stopRes.stdout));
+      const stopValid = StopOutputSchema.parse(parseJsonUnknown(stopRes.stdout));
       assert.equal(stopValid.stopped, true);
     } finally {
       await running.stop().catch(() => {});

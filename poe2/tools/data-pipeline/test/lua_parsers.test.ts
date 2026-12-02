@@ -19,6 +19,7 @@ import {
 } from "../src/lua_parsers.js";
 import { extractPob2LuaDataDir, runRegeneratePipeline } from "../src/regenerate.js";
 import { SchemaValidationError } from "../src/schemas.js";
+import { isRecord, isUnknownArray } from "../src/types.js";
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
 const TOOL_ROOT = path.resolve(TEST_DIR, "..");
@@ -397,10 +398,18 @@ describe("PoB2 Data/*.lua Zod-validated parsers (#11)", () => {
 
       const gzPath = path.join(outDir, "poe2_pipeline_bundle.json.gz");
       assert.ok(fs.existsSync(gzPath));
-      const unpacked = JSON.parse(gunzipSync(fs.readFileSync(gzPath)).toString("utf8"));
+      const unpacked: unknown = JSON.parse(gunzipSync(fs.readFileSync(gzPath)).toString("utf8"));
+      assert.ok(isRecord(unpacked));
       assert.equal(unpacked.poe2Patch, "1.0.0");
-      assert.equal(unpacked.tabletRelicDict.tabletBases.length, 8);
-      assert.equal(unpacked.luaData.spectres.length, 2);
+      assert.ok(isRecord(unpacked.tabletRelicDict));
+      assert.ok(
+        isUnknownArray(unpacked.tabletRelicDict.tabletBases) &&
+          unpacked.tabletRelicDict.tabletBases.length === 8,
+      );
+      assert.ok(isRecord(unpacked.luaData));
+      assert.ok(
+        isUnknownArray(unpacked.luaData.spectres) && unpacked.luaData.spectres.length === 2,
+      );
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }

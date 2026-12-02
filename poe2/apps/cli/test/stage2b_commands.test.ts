@@ -52,8 +52,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function parseJsonObj(raw: string): Record<string, unknown> {
+function parseJsonUnknown(raw: string): unknown {
   const parsed: unknown = JSON.parse(raw);
+  return parsed;
+}
+
+function parseJsonObj(raw: string): Record<string, unknown> {
+  const parsed = parseJsonUnknown(raw);
   assert.ok(isRecord(parsed), `Expected JSON object, got: ${raw.slice(0, 200)}`);
   return parsed;
 }
@@ -113,7 +118,7 @@ describe("Stage 2B CLI Contract Matrix & Offline Commands", () => {
 
           const bad = await captureCli([def.name, sub.name, "--unknown-contract-flag", "--json"]);
           assert.equal(bad.code, 1, `${def.name} ${sub.name} unknown flag should exit 1`);
-          const envl = CliErrorEnvelopeSchema.parse(JSON.parse(bad.stdout));
+          const envl = CliErrorEnvelopeSchema.parse(parseJsonUnknown(bad.stdout));
           assert.equal(envl.ok, false);
           assert.equal(envl.game, "poe2");
         }
@@ -123,7 +128,7 @@ describe("Stage 2B CLI Contract Matrix & Offline Commands", () => {
         if (def.name !== "help" && def.name !== "version" && def.name !== "about") {
           const bad = await captureCli([def.name, "--unknown-contract-flag", "--json"]);
           assert.equal(bad.code, 1, `${def.name} unknown flag should exit 1`);
-          const envl = CliErrorEnvelopeSchema.parse(JSON.parse(bad.stdout));
+          const envl = CliErrorEnvelopeSchema.parse(parseJsonUnknown(bad.stdout));
           assert.equal(envl.ok, false);
           assert.equal(envl.game, "poe2");
         }
@@ -260,7 +265,7 @@ describe("Stage 2B CLI Contract Matrix & Offline Commands", () => {
       ]) {
         const crossRes = await captureCli(crossCmd, { runtimeDir: tmpDir });
         assert.equal(crossRes.code, 1, `${crossCmd.join(" ")} must exit 1`);
-        const crossEnv = CliErrorEnvelopeSchema.parse(JSON.parse(crossRes.stdout));
+        const crossEnv = CliErrorEnvelopeSchema.parse(parseJsonUnknown(crossRes.stdout));
         assert.equal(crossEnv.errorKind, "CrossGameBlock");
         assert.equal(crossEnv.code, "POE2-CROSS-GAME-BLOCK");
       }
@@ -271,7 +276,7 @@ describe("Stage 2B CLI Contract Matrix & Offline Commands", () => {
       for (const cmd of ["load", "import"]) {
         const res = await captureCli([cmd, huge, "--json"]);
         assert.equal(res.code, 1, `${cmd} huge inline must exit 1`);
-        const envl = CliErrorEnvelopeSchema.parse(JSON.parse(res.stdout));
+        const envl = CliErrorEnvelopeSchema.parse(parseJsonUnknown(res.stdout));
         assert.equal(envl.code, "POE2-INPUT-TOO-LARGE");
         assert.ok(!res.stdout.includes(sentinel), "stdout must NEVER echo huge inline input");
         assert.ok(!res.stderr.includes(sentinel), "stderr must NEVER echo huge inline input");
@@ -509,7 +514,7 @@ describe("Stage 2B CLI Contract Matrix & Offline Commands", () => {
     ]) {
       const res = await captureCli(badTrade);
       assert.equal(res.code, 1, `${badTrade.join(" ")} must exit 1`);
-      CliErrorEnvelopeSchema.parse(JSON.parse(res.stdout));
+      CliErrorEnvelopeSchema.parse(parseJsonUnknown(res.stdout));
     }
 
     // #TG-TS3 POE2-NO-OP exit 1
@@ -524,7 +529,7 @@ describe("Stage 2B CLI Contract Matrix & Offline Commands", () => {
     ]) {
       const res = await captureCli(noOpArgs);
       assert.equal(res.code, 1, `${noOpArgs.join(" ")} must exit 1`);
-      const envl = CliErrorEnvelopeSchema.parse(JSON.parse(res.stdout));
+      const envl = CliErrorEnvelopeSchema.parse(parseJsonUnknown(res.stdout));
       assert.equal(envl.code, "POE2-NO-OP");
     }
   });

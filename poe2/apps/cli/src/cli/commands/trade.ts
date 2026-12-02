@@ -34,6 +34,10 @@ function readStr(obj: Readonly<Record<string, unknown>>, key: string, fallback =
   return typeof val === "string" ? val : fallback;
 }
 
+function isUnknownArray(value: unknown): value is readonly unknown[] {
+  return Array.isArray(value);
+}
+
 async function handleTradeLink(ctx: CliCommandContext, args: readonly string[]): Promise<number> {
   const parsed = parseSubFlags(
     args,
@@ -142,8 +146,9 @@ async function handleTradeLink(ctx: CliCommandContext, args: readonly string[]):
       );
       const qJsonStr = readStr(gen, "queryJson");
       if (qJsonStr.length > 0) {
-        body = extractWeightedBodyFromPobQuery(JSON.parse(qJsonStr), { maxFilters, minWeight });
-        weights = Array.isArray(gen.filters) ? gen.filters.slice(0, maxFilters) : [];
+        const parsedQuery: unknown = JSON.parse(qJsonStr);
+        body = extractWeightedBodyFromPobQuery(parsedQuery, { maxFilters, minWeight });
+        weights = isUnknownArray(gen.filters) ? gen.filters.slice(0, maxFilters) : [];
         statName = readStr(gen, "stat") || statName;
         equippedItem = readStr(gen, "equippedItem") || null;
       } else {

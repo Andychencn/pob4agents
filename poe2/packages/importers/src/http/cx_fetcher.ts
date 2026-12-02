@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import { resolveCacheDir } from "@pob4agents/updater";
+import { isRecord, isUnknownArray } from "../shared/guards.js";
 import {
   buildCxPriceBook,
   type CxPriceBook,
@@ -59,13 +60,18 @@ export interface FetchCxPriceBookOptions {
 
 export type ResolveCxPriceBookOptions = FetchCxPriceBookOptions;
 
+function hasNonEmptyMarkets(payload: unknown): boolean {
+  return isRecord(payload) && isUnknownArray(payload.markets) && payload.markets.length > 0;
+}
+
 function readHourlyCache(cacheDir: string, hourTs: number): unknown | null {
   const filePath = path.join(cacheDir, "cx", `cx_poe2_${hourTs}.json.gz`);
   if (!fs.existsSync(filePath)) {
     return null;
   }
   try {
-    return JSON.parse(zlib.gunzipSync(fs.readFileSync(filePath)).toString("utf8"));
+    const parsed: unknown = JSON.parse(zlib.gunzipSync(fs.readFileSync(filePath)).toString("utf8"));
+    return parsed;
   } catch {
     return null;
   }
@@ -260,7 +266,7 @@ export async function fetchOfficialCxPriceBook(
       });
       if (resp.status === 200) {
         const parsed: unknown = JSON.parse(resp.body.toString("utf8"));
-        if (cacheDir !== null) {
+        if (cacheDir !== null && hasNonEmptyMarkets(parsed)) {
           writeHourlyCache(cacheDir, cand, parsed);
         }
         anchorHour = cand;
@@ -301,7 +307,7 @@ export async function fetchOfficialCxPriceBook(
         });
         if (resp.status === 200) {
           const parsed: unknown = JSON.parse(resp.body.toString("utf8"));
-          if (cacheDir !== null) {
+          if (cacheDir !== null && hasNonEmptyMarkets(parsed)) {
             writeHourlyCache(cacheDir, h, parsed);
           }
           snapshots.push(parsed);
@@ -324,14 +330,32 @@ export async function fetchOfficialCxPriceBook(
     }
   }
 
+  // Verify GGG CDN CX snapshots yielded usable live rates for the requested league;
+  // HTTP 200 `{ markets: [] }` or 0 usable league rates MUST fall through to 2nd poe.ninja -> 3rd poe2scout.
+  const prelimBook =
+    snapshots.length > 0
+      ? buildCxPriceBook(snapshots, {
+          league: options.league,
+          hoursAggregated,
+          stale,
+          extraMetaMap: options.extraMetaMap,
+          extraWarnings: warnings,
+        })
+      : null;
+  const gggHasUsableRates =
+    prelimBook !== null &&
+    prelimBook.sourceSummary !== "offline_baseline" &&
+    Object.values(prelimBook.quotesByKey).some(
+      (q) => q.source === "ggg_cx_api" && q.key !== "exalted_orb",
+    );
+
   // Secondary/tertiary fallbacks in strict §1.4 priority order: 2nd poe.ninja -> 3rd poe2scout.
   const secondaryFeeds: SecondaryPriceFeed[] = [];
-  const needSecondary = snapshots.length === 0 || stale;
+  const needSecondary = snapshots.length === 0 || stale || !gggHasUsableRates;
   if (!effectiveOffline) {
     const tryNinja =
       options.includePoeNinjaFallback === true ||
-      (options.includePoeNinjaFallback !== false &&
-        (needSecondary || options.poeNinjaUrl !== undefined));
+      (options.includePoeNinjaFallback !== false && needSecondary);
     let ninjaFeed: SecondaryPriceFeed | null = null;
     if (tryNinja) {
       ninjaFeed = await fetchPoeNinjaSecondary(client, options, timeoutMs, warnings);
@@ -342,8 +366,7 @@ export async function fetchOfficialCxPriceBook(
 
     const tryScout =
       options.includePoe2ScoutFallback === true ||
-      (options.includePoe2ScoutFallback !== false &&
-        ((needSecondary && ninjaFeed === null) || options.poe2ScoutUrl !== undefined));
+      (options.includePoe2ScoutFallback !== false && needSecondary && ninjaFeed === null);
     if (tryScout) {
       const scoutFeed = await fetchPoe2ScoutSecondary(client, options, timeoutMs, warnings);
       if (scoutFeed !== null) {
@@ -352,11 +375,15 @@ export async function fetchOfficialCxPriceBook(
     }
   }
 
-  return buildCxPriceBook(snapshots, {
+  if (prelimBook !== null && secondaryFeeds.length === 0 && gggHasUsableRates) {
+    return prelimBook;
+  }
+
+  return buildCxPriceBook(gggHasUsableRates ? snapshots : [], {
     league: options.league,
-    hoursAggregated,
+    hoursAggregated: gggHasUsableRates ? hoursAggregated : [],
     secondaryFeeds,
-    stale,
+    stale: gggHasUsableRates ? stale : false,
     extraMetaMap: options.extraMetaMap,
     extraWarnings: warnings,
   });

@@ -246,7 +246,8 @@ describe("Deterministic mtime:0 SSOT emission, <=1.50 MiB budget, safety guards,
         const buf = fs.readFileSync(path.join(out1, fileName));
         assert.equal(buf.readUInt32LE(4), 0, `${fileName} mtime != 0`);
         // Verify gunzip roundtrip parses cleanly
-        JSON.parse(gunzipSync(buf).toString("utf8"));
+        const parsed: unknown = JSON.parse(gunzipSync(buf).toString("utf8"));
+        assert.notEqual(parsed, undefined);
       }
       assert.ok(fs.existsSync(path.join(out1, "data_manifest.json")));
 

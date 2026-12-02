@@ -7,24 +7,110 @@ import {
   orchestrateBuyVsCraft,
 } from "@pob4agents/analyzer";
 import { AppError, EXIT_CODES, normalizePoe2EquipmentSlot } from "@pob4agents/core";
+import { computeIlvlSweetspot } from "@pob4agents/craft";
 import { callDaemon, readDaemonState } from "../../daemon/index.js";
 import { parseFloatFlag, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../args.js";
 import { loadCraftEngine, parseJsonOrFile } from "../data_loader.js";
 import { emitCommandOutput } from "../output.js";
 import type { CliCommandContext } from "../types.js";
+import { formatSweetspotMarkdown } from "./craft_format.js";
 import {
   createCliSecurableMarketPricer,
   cxToCraftPriceBook,
+  mergeDeduplicatedWarnings,
   parseTrade2RealmFlag,
   resolveCliCxPriceBook,
   resolveDefaultLeagueForRealm,
 } from "./trade_helpers.js";
 
+export function rejectLegacyCraftTarget(args: readonly string[]): void {
+  for (const token of args) {
+    if (token === "--") {
+      break;
+    }
+    if (token === "--target" || token.startsWith("--target=")) {
+      throw new AppError(
+        "POE2-INVALID-ARGS",
+        "InvalidArgs",
+        "`pob2 craft` uses repeatable `--want <mod>` for target modifiers (`--target` is reserved for daemon build slots).",
+        {
+          exitCode: EXIT_CODES.INVALID_ARGS,
+          hint: 'Replace `--target` with `--want`, e.g. `--want "T2 maximum Life"`.',
+          ruleId: "POE2_CLI_CRAFT_TARGET_TO_WANT",
+        },
+      );
+    }
+  }
+}
+
+export function runCraftSweetspotCommand(ctx: CliCommandContext, args: readonly string[]): number {
+  rejectLegacyCraftTarget(args);
+  const parsed = parseSubFlags(
+    args,
+    {
+      strings: ["--base", "--lever", "--max-ilvl", "--baseline-ilvl", "--max-blocked"],
+      multiples: ["--want", "--omen"],
+    },
+    "craft sweetspot",
+  );
+  const baseName = parsed.strings.get("--base");
+  const wants = parsed.multiples.get("--want") ?? [];
+  if (baseName === undefined || baseName.trim().length === 0) {
+    throw new AppError(
+      "POE2-INVALID-ARGS",
+      "InvalidArgs",
+      "craft sweetspot requires --base <BaseName>.",
+      { exitCode: EXIT_CODES.INVALID_ARGS },
+    );
+  }
+  if (wants.length === 0) {
+    throw new AppError(
+      "POE2-INVALID-ARGS",
+      "InvalidArgs",
+      "craft sweetspot requires at least one --want <mod>.",
+      { exitCode: EXIT_CODES.INVALID_ARGS },
+    );
+  }
+
+  const engine = loadCraftEngine({
+    assetsDir: ctx.options.assetsDir,
+    cwd: ctx.cwd,
+    env: ctx.env,
+  });
+  const maxSearchIlvl = parseIntFlag(parsed.strings.get("--max-ilvl"), "--max-ilvl", {
+    min: 1,
+    max: 100,
+  });
+  const baselineIlvl = parseIntFlag(parsed.strings.get("--baseline-ilvl"), "--baseline-ilvl", {
+    min: 1,
+    max: 100,
+  });
+  const maxBlockedMods = parseIntFlag(parsed.strings.get("--max-blocked"), "--max-blocked", {
+    min: 1,
+    max: 100,
+  });
+  const leverName = parsed.strings.get("--lever");
+  const omens = parsed.multiples.get("--omen");
+
+  const report = computeIlvlSweetspot(engine, baseName, wants, {
+    ...(maxSearchIlvl !== undefined ? { maxSearchIlvl } : {}),
+    ...(baselineIlvl !== undefined ? { baselineIlvl } : {}),
+    ...(maxBlockedMods !== undefined ? { maxBlockedMods } : {}),
+    ...(leverName !== undefined ? { leverName } : {}),
+    ...(omens !== undefined ? { omens } : {}),
+  });
+
+  return emitCommandOutput(ctx, { ...report }, formatSweetspotMarkdown(report));
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function formatBuyVsCraftMarkdown(rep: BuyVsCraftOrchestratorReport): string {
+function formatBuyVsCraftMarkdown(
+  rep: BuyVsCraftOrchestratorReport,
+  warnings: readonly string[],
+): string {
   const cmp = rep.comparison;
   const lines = [
     `### PoE2 Buy-vs-Craft (#23) — ${rep.baseName} (ilvl ${rep.ilvl}) | Verdict: \`${cmp.recommendation}\``,
@@ -37,13 +123,13 @@ function formatBuyVsCraftMarkdown(rep: BuyVsCraftOrchestratorReport): string {
       `- Market finished quote (securable): median=${rep.finishedQuote.medianEx ?? "N/A"} Ex (samples=${rep.finishedQuote.sampleCount})`,
     );
   }
-  for (const w of rep.warnings) {
+  for (const w of warnings) {
     lines.push(`- [warning] ${w}`);
   }
   return lines.join("\n");
 }
 
-function formatCraftForSlotMarkdown(rep: CraftForSlotReport): string {
+function formatCraftForSlotMarkdown(rep: CraftForSlotReport, warnings: readonly string[]): string {
   const lines = [
     `### PoE2 Craft For-Slot M3 (#18) — ${rep.slot} (Budget=${rep.budgetEx} Ex | Gradient=${rep.gradientUsed} | WithinBudget=${rep.withinBudgetCount}/${rep.candidates.length})`,
   ];
@@ -53,7 +139,7 @@ function formatCraftForSlotMarkdown(rep: CraftForSlotReport): string {
       `- #${c.rank} [${tag}] ${c.label}: expected=${c.expectedCostEx} Ex (P80=${c.p80CostEx} Ex), verdict=\`${c.recommendation}\`, optIlvl=${c.optimalIlvl ?? c.requestedIlvl}`,
     );
   }
-  for (const w of rep.warnings) {
+  for (const w of warnings) {
     lines.push(`- [warning] ${w}`);
   }
   return lines.join("\n");
@@ -138,10 +224,11 @@ export async function runCraftBuyVsCraftCommand(
     seed,
   });
 
+  const warnings = mergeDeduplicatedWarnings(report.warnings, pricer.getTradeWarnings());
   return emitCommandOutput(
     ctx,
-    { ...report, cxSource: cxBook.sourceSummary },
-    formatBuyVsCraftMarkdown(report),
+    { ...report, warnings, cxSource: cxBook.sourceSummary },
+    formatBuyVsCraftMarkdown(report, warnings),
   );
 }
 
@@ -317,9 +404,10 @@ export async function runCraftForSlotCommand(
     nSims,
     seed,
   });
+  const warnings = mergeDeduplicatedWarnings(report.warnings, pricer.getTradeWarnings());
   return emitCommandOutput(
     ctx,
-    { ...report, cxSource: cxBook.sourceSummary },
-    formatCraftForSlotMarkdown(report),
+    { ...report, warnings, cxSource: cxBook.sourceSummary },
+    formatCraftForSlotMarkdown(report, warnings),
   );
 }

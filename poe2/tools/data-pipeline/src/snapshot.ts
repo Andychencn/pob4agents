@@ -5,6 +5,7 @@ import { isDntItem, MAX_JSON_DEPTH, MAX_PAYLOAD_BYTES, parseJsonSafely } from ".
 import {
   asOptionalString,
   isRecord,
+  isUnknownArray,
   REALM_BASE_URLS,
   TRADE2_ENDPOINTS,
   TRADE2_REALMS,
@@ -161,8 +162,8 @@ export interface SnapshotRunSummary {
   readonly realms: Readonly<Record<Trade2Realm, RealmFetchSummary>>;
 }
 
-function getRawResultArray(raw: unknown): unknown[] {
-  if (!isRecord(raw) || !Array.isArray(raw.result)) {
+function getRawResultArray(raw: unknown): readonly unknown[] {
+  if (!isRecord(raw) || !isUnknownArray(raw.result)) {
     return [];
   }
   return raw.result;
@@ -260,7 +261,7 @@ export function trimItemsWithStats(raw: unknown): TrimItemsResult {
     if (!isRecord(group) || typeof group.id !== "string" || typeof group.label !== "string") {
       continue;
     }
-    const rawEntries = Array.isArray(group.entries) ? group.entries : [];
+    const rawEntries = isUnknownArray(group.entries) ? group.entries : [];
     const matched: Trade2ItemEntry[] = [];
     for (const entry of rawEntries) {
       if (!isRecord(entry) || typeof entry.type !== "string") {
@@ -308,7 +309,7 @@ export function selectStatIdsFromIntl(intlStatsRaw: unknown): {
   const decoyCandidates: string[] = [];
 
   for (const group of getRawResultArray(intlStatsRaw)) {
-    if (!isRecord(group) || typeof group.id !== "string" || !Array.isArray(group.entries)) {
+    if (!isRecord(group) || typeof group.id !== "string" || !isUnknownArray(group.entries)) {
       continue;
     }
     for (const entry of group.entries) {
@@ -366,7 +367,7 @@ export function trimStats(
     if (group.id !== "pseudo" && group.id !== "implicit" && group.id !== "explicit") {
       continue;
     }
-    const rawEntries = Array.isArray(group.entries) ? group.entries : [];
+    const rawEntries = isUnknownArray(group.entries) ? group.entries : [];
     const kept: Trade2StatEntry[] = [];
     for (const entry of rawEntries) {
       if (

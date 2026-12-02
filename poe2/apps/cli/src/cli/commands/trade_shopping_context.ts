@@ -12,6 +12,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isUnknownArray(value: unknown): value is readonly unknown[] {
+  return Array.isArray(value);
+}
+
 function readStr(obj: Readonly<Record<string, unknown>>, key: string, fallback = ""): string {
   const val = obj[key];
   return typeof val === "string" ? val : fallback;
@@ -146,7 +150,7 @@ function parseAttributeDeficits(
       }
     }
   }
-  if (Array.isArray(rawBricked)) {
+  if (isUnknownArray(rawBricked)) {
     for (const item of rawBricked) {
       if (!isRecord(item) || !isRecord(item.missing)) continue;
       for (const attr of ["Str", "Dex", "Int"] as const) {
@@ -187,7 +191,7 @@ export function extractLoadBearingBySlot(
 ): ReadonlyMap<string, LoadBearingSlotReport> {
   const map = new Map<string, LoadBearingSlotReport>();
   const rawList = probeRes.loadBearingGear;
-  if (!Array.isArray(rawList)) {
+  if (!isUnknownArray(rawList)) {
     return map;
   }
   for (const entry of rawList) {
@@ -389,7 +393,9 @@ export function extractDaemonBuildContext(params: {
 
   const tagSet = new Set<string>();
   const mainIdx = readNum(params.skillsRes, "mainSocketGroup") ?? 1;
-  const groups = Array.isArray(params.skillsRes.groups) ? params.skillsRes.groups : [];
+  const groups: readonly unknown[] = isUnknownArray(params.skillsRes.groups)
+    ? params.skillsRes.groups
+    : [];
   const selectedGroup: unknown =
     groups[Math.max(0, Math.trunc(mainIdx) - 1)] ??
     groups.find((g) => isRecord(g) && g.enabled !== false);
@@ -404,7 +410,7 @@ export function extractDaemonBuildContext(params: {
 
   if (isRecord(selectedGroup)) {
     collectTagsFromText(readStr(selectedGroup, "label"));
-    if (Array.isArray(selectedGroup.gems)) {
+    if (isUnknownArray(selectedGroup.gems)) {
       for (const g of selectedGroup.gems) {
         if (!isRecord(g) || g.enabled === false) continue;
         const isSup = g.isSupport === true;
@@ -413,7 +419,7 @@ export function extractDaemonBuildContext(params: {
         }
         for (const listKey of ["tags", "skillTags", "flags"] as const) {
           const rawTags = g[listKey];
-          if (Array.isArray(rawTags)) {
+          if (isUnknownArray(rawTags)) {
             for (const t of rawTags) {
               if (typeof t === "string" && t.trim().length > 0) {
                 tagSet.add(t.trim().toLowerCase());
@@ -458,7 +464,7 @@ export function extractDaemonBuildContext(params: {
 
 export function parseOfflineBuildContextDoc(raw: unknown): ShoppingListInput["buildContext"] {
   if (!isRecord(raw)) return {};
-  const skillTags = Array.isArray(raw.skillTags)
+  const skillTags = isUnknownArray(raw.skillTags)
     ? raw.skillTags.filter((t): t is string => typeof t === "string" && t.trim().length > 0)
     : undefined;
   const damageShares = isRecord(raw.damageShares)

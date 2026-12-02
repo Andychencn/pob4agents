@@ -64,6 +64,8 @@ export interface UpdateStateSnapshot {
   readonly pobFilesChanged?: number | undefined;
   readonly pobFilesDeleted?: number | undefined;
   readonly signatureVerified?: boolean | undefined;
+  readonly manifestSignatureVerified?: boolean | undefined;
+  readonly pobToolsSignatureVerified?: boolean | undefined;
   readonly probe?: Readonly<Record<string, unknown>> | undefined;
 }
 

@@ -27,19 +27,24 @@ import { locatePoe2Assets } from "@pob4agents/lua-bridge";
 import { TRADE2_LOCKED_STATUS, WhatIfOutputSchema } from "@pob4agents/schema";
 import { createStatefulMockBridge, GOLDEN_MAIN_XML } from "./mock_bridge.js";
 
+function parseJsonUnknown(raw: string): unknown {
+  const parsed: unknown = JSON.parse(raw);
+  return parsed;
+}
+
 function loadRealCraftEngine(): ModPoolEngine {
   const assets = locatePoe2Assets();
-  const modsView = JSON.parse(
+  const modsView = parseJsonUnknown(
     zlib
       .gunzipSync(fs.readFileSync(path.join(assets.dataDir, "modsview_weights.json.gz")))
       .toString("utf8"),
   );
-  const enBases = JSON.parse(
+  const enBases = parseJsonUnknown(
     zlib
       .gunzipSync(fs.readFileSync(path.join(assets.dataDir, "poe2_en_bases.json.gz")))
       .toString("utf8"),
   );
-  const overrides = JSON.parse(
+  const overrides = parseJsonUnknown(
     fs.readFileSync(path.join(assets.dataDir, "weights_overrides.json"), "utf8"),
   );
   const parsed = parseCraftingDataCatalog({ modsView, enBases, overrides });

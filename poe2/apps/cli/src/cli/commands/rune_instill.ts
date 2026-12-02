@@ -42,6 +42,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isUnknownArray(value: unknown): value is readonly unknown[] {
+  return Array.isArray(value);
+}
+
 function readStr(obj: Readonly<Record<string, unknown>>, key: string, fallback = ""): string {
   const val = obj[key];
   return typeof val === "string" ? val : fallback;
@@ -73,7 +77,9 @@ function formatParetoMarkdown(data: Readonly<Record<string, unknown>>): string {
       `- [Budget Pareto] ${readStr(champ, "name")} (${readStr(champ, "zhCn")}) | ${readNum(champ, "pctOfBis").toFixed(1)}% BiS | cost=${readNum(champ, "costEx").toFixed(1)} Ex`,
     );
   }
-  const frontier = Array.isArray(data.paretoFrontier) ? data.paretoFrontier : [];
+  const frontier: readonly unknown[] = isUnknownArray(data.paretoFrontier)
+    ? data.paretoFrontier
+    : [];
   for (const row of frontier.slice(0, 12)) {
     if (!isRecord(row)) continue;
     lines.push(

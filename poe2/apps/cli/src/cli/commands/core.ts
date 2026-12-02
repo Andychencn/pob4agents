@@ -117,6 +117,10 @@ function handleAboutCommand(ctx: CliCommandContext): number {
   return emitCommandOutput(ctx, payload, md);
 }
 
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 async function handleLangCommand(ctx: CliCommandContext): Promise<number> {
   const parsed = parseSubFlags(ctx.subArgs, {}, "lang");
   if (parsed.positionals.length > 1) {
@@ -159,12 +163,13 @@ async function handleLangCommand(ctx: CliCommandContext): Promise<number> {
         },
       );
       daemonSwitched = true;
-      if (
-        typeof rpcRes.slotsUpdated === "object" &&
-        rpcRes.slotsUpdated !== null &&
-        !Array.isArray(rpcRes.slotsUpdated)
-      ) {
-        slotsUpdated = Object.fromEntries(Object.entries(rpcRes.slotsUpdated));
+      const rawSlots = rpcRes.slotsUpdated;
+      if (isRecord(rawSlots)) {
+        const next: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(rawSlots)) {
+          next[k] = v;
+        }
+        slotsUpdated = next;
       }
     }
   } catch {

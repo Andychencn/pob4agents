@@ -25,6 +25,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isUnknownArray(value: unknown): value is readonly unknown[] {
+  return Array.isArray(value);
+}
+
 function readStr(obj: Readonly<Record<string, unknown>>, key: string, fallback = ""): string {
   const val = obj[key];
   return typeof val === "string" ? val : fallback;
@@ -124,7 +128,7 @@ async function delegateToTabletInspect(
 }
 
 function formatAblationMarkdown(res: Readonly<Record<string, unknown>>): string {
-  const rows = Array.isArray(res.ablations) ? res.ablations : [];
+  const rows: readonly unknown[] = isUnknownArray(res.ablations) ? res.ablations : [];
   const lines = [
     `### PoE2 Affix Ablation (#37) — [${readStr(res, "slot")}] ${readStr(res, "itemName")}`,
     `- Mode: \`${readStr(res, "evaluationMode")}\` | Baseline DPS=${readNum(res, "baselineDps", 0).toFixed(1)} | EHP=${readNum(res, "baselineEhp", 0).toFixed(1)} | Affixes=${rows.length}`,
@@ -234,7 +238,7 @@ async function handleItemInspect(ctx: CliCommandContext, args: readonly string[]
       { target, slot: canonSlot, include_raw: true },
       { runtimeDir: ctx.runtimeDir, env: ctx.env, platform: ctx.options.platform },
     );
-    const itemsList = Array.isArray(loaded.items) ? loaded.items : [];
+    const itemsList: readonly unknown[] = isUnknownArray(loaded.items) ? loaded.items : [];
     const firstMeta = isRecord(itemsList[0]) ? itemsList[0] : {};
     const rawVal = readStr(loaded, "raw") || readStr(firstMeta, "raw");
     if (rawVal.trim().length === 0) {
@@ -352,7 +356,7 @@ async function handleItemDb(ctx: CliCommandContext, args: readonly string[]): Pr
         timeoutMs: 90_000,
       },
     );
-    const results = Array.isArray(res.results) ? res.results : [];
+    const results: readonly unknown[] = isUnknownArray(res.results) ? res.results : [];
     const lines = [
       `### PoE2 Live Unique Ranking — ${canonSlot} (stat=${readStr(res, "stat", "CombinedDPS")}, top ${results.length})`,
     ];
@@ -394,7 +398,7 @@ async function handleItemDb(ctx: CliCommandContext, args: readonly string[]): Pr
     return emitCommandOutput(
       ctx,
       res,
-      `### PoE2 Live Unique Ranking — ${canonSlot} (${Array.isArray(res.results) ? res.results.length : 0} results)`,
+      `### PoE2 Live Unique Ranking — ${canonSlot} (${isUnknownArray(res.results) ? res.results.length : 0} results)`,
     );
   }
 

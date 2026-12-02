@@ -117,9 +117,12 @@ export function collectRedactedTradeWarnings(
     (options.degradedReason === "intl_session_expired" ||
       options.degradedReason === "cn_session_expired");
   if (isExpiredSession) {
-    const alreadyNotified = out.some((w) => /POB2_(?:CN_)?POESESSID|expired|invalid/i.test(w));
+    const alreadyNotified = out.some((w) => /POB2_(?:CN_)?POESESSID|POB2_POE_COOKIE/.test(w));
     if (!alreadyNotified) {
-      if (options.note !== undefined && /POB2_(?:CN_)?POESESSID|expired/i.test(options.note)) {
+      if (
+        options.note !== undefined &&
+        /POB2_(?:CN_)?POESESSID|POB2_POE_COOKIE/.test(options.note)
+      ) {
         push(options.note);
       } else if (options.degradedReason === "cn_session_expired") {
         push(
@@ -129,6 +132,24 @@ export function collectRedactedTradeWarnings(
         push(
           "Configured POB2_POESESSID expired or was rejected; downgraded to Guest L1 / L0 securable mode. Update POB2_POESESSID to restore Auth L1 search.",
         );
+      }
+    }
+  }
+  return out;
+}
+
+export function mergeDeduplicatedWarnings(
+  ...lists: readonly (readonly string[] | undefined)[]
+): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const list of lists) {
+    if (list === undefined) continue;
+    for (const entry of list) {
+      const trimmed = entry.trim();
+      if (trimmed.length > 0 && !seen.has(trimmed)) {
+        seen.add(trimmed);
+        out.push(trimmed);
       }
     }
   }
@@ -311,6 +332,10 @@ function buildItemPricerQuery(
   });
 }
 
+export interface CliSecurableMarketPricer extends SecurableMarketPricer {
+  getTradeWarnings(): readonly string[];
+}
+
 /**
  * Adapter wiring `@pob4agents/importers` `priceSingleItem` into `@pob4agents/analyzer`'s
  * `SecurableMarketPricer` for `#23` Buy-vs-Craft and `#18` `craft for-slot`.
@@ -320,8 +345,10 @@ export function createCliSecurableMarketPricer(
   realm: Trade2Realm,
   league: string,
   preResolvedPriceBook?: CxPriceBook | undefined,
-): SecurableMarketPricer {
+): CliSecurableMarketPricer {
   const session = createCliTrade2Session(ctx);
+  const collectedWarnings: string[] = [];
+  const seenWarnings = new Set<string>();
   let priceBookPromise: Promise<CxPriceBook> | undefined =
     preResolvedPriceBook !== undefined ? Promise.resolve(preResolvedPriceBook) : undefined;
 
@@ -347,6 +374,17 @@ export function createCliSecurableMarketPricer(
       priceBook,
       client: session.client,
     });
+    const safeWarnings = collectRedactedTradeWarnings(session, [], {
+      authFallback: res.authFallback,
+      degradedReason: res.degradedReason,
+      note: res.note,
+    });
+    for (const w of safeWarnings) {
+      if (!seenWarnings.has(w)) {
+        seenWarnings.add(w);
+        collectedWarnings.push(w);
+      }
+    }
     return {
       statusOption: TRADE2_LOCKED_STATUS,
       authTier: res.authTier ?? session.client.getAuthTier(realm),
@@ -362,5 +400,6 @@ export function createCliSecurableMarketPricer(
     quoteFinishedItem: (req) => runQuote(req.baseName, req.ilvl, false),
     quoteFracturedBase: (req) => runQuote(req.baseName, req.ilvl, true),
     quoteNormalBase: (req) => runQuote(req.baseName, req.ilvl, false),
+    getTradeWarnings: () => [...collectedWarnings],
   };
 }

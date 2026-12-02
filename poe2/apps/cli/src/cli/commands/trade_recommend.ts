@@ -118,11 +118,14 @@ export async function handleTradeRecommend(
         },
       );
       const qJson = readStr(gen, "queryJson");
-      baseQuery =
-        qJson.length > 0
-          ? extractWeightedBodyFromPobQuery(JSON.parse(qJson), { maxFilters: 35 })
-          : buildBasicSecurableQuery({ slot: canonSlot });
-      daemonAvailable = qJson.length > 0;
+      if (qJson.length > 0) {
+        const parsedQuery: unknown = JSON.parse(qJson);
+        baseQuery = extractWeightedBodyFromPobQuery(parsedQuery, { maxFilters: 35 });
+        daemonAvailable = true;
+      } else {
+        baseQuery = buildBasicSecurableQuery({ slot: canonSlot });
+        daemonAvailable = false;
+      }
     } catch (err) {
       if (
         explicitTarget !== undefined &&

@@ -37,6 +37,14 @@ export class PayloadSizeError extends Error {
 /**
  * Iterative (stack-safe) JSON depth guard. Rejects any object/array nested deeper than `maxDepth`.
  */
+function isUnknownArray(value: unknown): value is readonly unknown[] {
+  return Array.isArray(value);
+}
+
+function isUnknownRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 export function assertJsonDepth(
   value: unknown,
   label = "payload",
@@ -54,15 +62,15 @@ export function assertJsonDepth(
       throw new DepthGuardError(label, maxDepth);
     }
     const val = current.val;
-    if (Array.isArray(val)) {
+    if (isUnknownArray(val)) {
       if (current.depth + 1 > maxDepth && val.length > 0) {
         throw new DepthGuardError(label, maxDepth);
       }
       for (let i = 0; i < val.length; i += 1) {
         stack.push({ val: val[i], depth: current.depth + 1 });
       }
-    } else if (typeof val === "object" && val !== null) {
-      const values = Object.values(val);
+    } else if (isUnknownRecord(val)) {
+      const values: readonly unknown[] = Object.values(val);
       if (current.depth + 1 > maxDepth && values.length > 0) {
         throw new DepthGuardError(label, maxDepth);
       }

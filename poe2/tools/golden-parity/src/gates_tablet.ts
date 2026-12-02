@@ -25,8 +25,13 @@ const ONE_USE_UNIQUES: ReadonlyArray<{ readonly strategy: string; readonly uniqu
 
 const REALMS = ["intl", "tw", "cn"] as const;
 
+function isUnknownArray(value: unknown): value is readonly unknown[] {
+  return Array.isArray(value);
+}
+
 function readJsonFile(filePath: string): unknown {
-  return JSON.parse(fs.readFileSync(filePath, "utf8"));
+  const parsed: unknown = JSON.parse(fs.readFileSync(filePath, "utf8"));
+  return parsed;
 }
 
 function readStringField(obj: Record<string, unknown>, key: string): string | undefined {
@@ -101,11 +106,11 @@ export function extractExplicitStats(
   statsDoc: unknown,
 ): Array<{ readonly id: string; readonly text: string }> {
   const out: Array<{ readonly id: string; readonly text: string }> = [];
-  if (!isRecord(statsDoc) || !Array.isArray(statsDoc.result)) {
+  if (!isRecord(statsDoc) || !isUnknownArray(statsDoc.result)) {
     return out;
   }
   for (const group of statsDoc.result) {
-    if (!isRecord(group) || group.id !== "explicit" || !Array.isArray(group.entries)) {
+    if (!isRecord(group) || group.id !== "explicit" || !isUnknownArray(group.entries)) {
       continue;
     }
     for (const entry of group.entries) {
@@ -123,11 +128,11 @@ function collectQueryFilterIds(queryPayload: unknown): string[] {
     return ids;
   }
   const stats = queryPayload.query.stats;
-  if (!Array.isArray(stats)) {
+  if (!isUnknownArray(stats)) {
     return ids;
   }
   for (const group of stats) {
-    if (!isRecord(group) || !Array.isArray(group.filters)) {
+    if (!isRecord(group) || !isUnknownArray(group.filters)) {
       continue;
     }
     for (const f of group.filters) {
@@ -155,11 +160,11 @@ function readMinUsesFilterValue(payload: unknown): number | null {
     return null;
   }
   const q = payload.queryPayload.query;
-  if (!isRecord(q) || !Array.isArray(q.stats)) {
+  if (!isRecord(q) || !isUnknownArray(q.stats)) {
     return null;
   }
   for (const group of q.stats) {
-    if (!isRecord(group) || !Array.isArray(group.filters)) {
+    if (!isRecord(group) || !isUnknownArray(group.filters)) {
       continue;
     }
     for (const f of group.filters) {
@@ -181,7 +186,7 @@ export async function runGate2TabletManifest(
   candidate: ParityTarget,
 ): Promise<ParityCheckRecord> {
   const manifest = readJsonFile(paths.tabletsManifestPath);
-  const cases = isRecord(manifest) && Array.isArray(manifest.cases) ? manifest.cases : [];
+  const cases = isRecord(manifest) && isUnknownArray(manifest.cases) ? manifest.cases : [];
   const failures: string[] = [];
   let inspectRuns = 0;
 
@@ -335,7 +340,7 @@ async function runGate2ScenarioC(
       scenarioFailures.push(`${strategy}: exit=${res.exitCode}`);
       continue;
     }
-    const warnings = Array.isArray(res.json.buildWarnings) ? res.json.buildWarnings : [];
+    const warnings = isUnknownArray(res.json.buildWarnings) ? res.json.buildWarnings : [];
     const codes = new Set<string>();
     for (const w of warnings) {
       if (isRecord(w) && typeof w.code === "string") {
@@ -396,7 +401,7 @@ async function runGate2DriftedBreaker(
     if (driftedRes.json.fallbackApplied !== true) {
       driftedFailures.push(`fallbackApplied=${String(driftedRes.json.fallbackApplied)} != true`);
     }
-    const driftWarnings = Array.isArray(driftedRes.json.driftWarnings)
+    const driftWarnings = isUnknownArray(driftedRes.json.driftWarnings)
       ? driftedRes.json.driftWarnings
       : [];
     if (driftWarnings.length === 0) {

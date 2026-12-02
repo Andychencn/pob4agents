@@ -234,6 +234,8 @@ export async function bootstrapEngine(
     }
 
     ensurePosixPermissions(engDir, plat);
+    const manifestSigVerified = manifestSig.verified;
+    const pobToolsSigVerified = pobToolsRes.signatureVerified === true;
     return makeSnapshotRecord(STATE_UPDATED, engDir, rtDir, env, {
       localPobVersion: manifest.version,
       remotePobVersion: manifest.version,
@@ -242,7 +244,9 @@ export async function bootstrapEngine(
       dataVersion: pobToolsRes.dataVersion,
       pobManifestEtag: etag,
       updatedFilesCount: staged.size,
-      signatureVerified: manifestSig.verified || pobToolsRes.signatureVerified === true,
+      signatureVerified: manifestSigVerified && pobToolsSigVerified,
+      manifestSignatureVerified: manifestSigVerified,
+      pobToolsSignatureVerified: pobToolsSigVerified,
       ...(applyRes.probe !== null ? { probe: applyRes.probe } : {}),
     });
   });
@@ -403,6 +407,7 @@ export async function checkAndApplyUpdates(
         updatedFilesCount: staged.size,
         deletedFilesCount: diff.toDelete.length,
         signatureVerified: manifestSigVerified,
+        manifestSignatureVerified: manifestSigVerified,
         ...(applyRes.probe !== null ? { probe: applyRes.probe } : {}),
       });
     });

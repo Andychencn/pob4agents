@@ -162,6 +162,8 @@ describe("@pob4agents/updater Ed25519 verification wired into bootstrap & update
       });
       assert.equal(snap.state, STATE_UPDATED);
       assert.equal(snap.signatureVerified, true);
+      assert.equal(snap.manifestSignatureVerified, true);
+      assert.equal(snap.pobToolsSignatureVerified, true);
 
       // Incremental update with valid header signature
       const v2Launch = "-- v2 signed launch\n";
@@ -377,6 +379,73 @@ describe("@pob4agents/updater Ed25519 verification wired into bootstrap & update
         (err: unknown) =>
           isSignatureVerificationError(err) && err.reason === "missing_sha256sums_for_signature",
       );
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("reports signatureVerified=false truthfully when only one artifact (PobTools) is signed while manifest.xml is unsigned", async () => {
+    const kp = makeTestKeypair();
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-ed25519-partial-"));
+    try {
+      const appZip = buildMinimalZip([
+        { name: "PobTools-v1.9.0/Data/bridge/bridge.lua", content: "-- bridge v1.9.0\n" },
+      ]);
+      const appSha = sha256Hex(appZip);
+      const appSig = kp.sign(appZip);
+      const v1Launch = "-- v1 launch\n";
+      const v1Xml = makeManifest("0.24.0", v1Launch);
+      const toolsJson = JSON.stringify({
+        version: "1.9.0",
+        assets: [{ name: "PobTools-update-v1.9.0.zip", sha256: appSha, ed25519Signature: appSig }],
+      });
+      const toolsSig = kp.sign(toolsJson);
+
+      const partialFetcher: HttpFetcher = async (url) => {
+        if (url === POB2_MANIFEST_URL) {
+          // Unsigned manifest.xml (no header signature and no .sig sidecar)
+          return { status: 200, url, headers: { etag: '"e1"' }, body: Buffer.from(v1Xml, "utf8") };
+        }
+        if (url === POBTOOLS_LATEST_URL) {
+          return {
+            status: 302,
+            url,
+            headers: { location: "https://github.com/Hsiung-Shao/PobTools-zh/releases/tag/v1.9.0" },
+            body: new Uint8Array(),
+          };
+        }
+        if (url === `${POBTOOLS_DOWNLOAD_BASE}/v1.9.0/PobTools-manifest-v1.9.0.json`) {
+          return {
+            status: 200,
+            url,
+            headers: { "x-ed25519-signature": toolsSig },
+            body: Buffer.from(toolsJson, "utf8"),
+          };
+        }
+        if (url === `${POBTOOLS_DOWNLOAD_BASE}/v1.9.0/PobTools-update-v1.9.0.zip`) {
+          return { status: 200, url, headers: {}, body: appZip };
+        }
+        if (url.endsWith("/src/Launch.lua")) {
+          return { status: 200, url, headers: {}, body: Buffer.from(v1Launch, "utf8") };
+        }
+        if (url.endsWith("/runtime/win32/lua51.dll") || url.endsWith("/runtime/win32/zlib1.dll")) {
+          return { status: 200, url, headers: {}, body: Buffer.from("MZ", "utf8") };
+        }
+        return { status: 404, url, headers: {}, body: new Uint8Array() };
+      };
+
+      const snap = await bootstrapEngine({
+        runtimeDir: path.join(tmpRoot, "rt"),
+        fetcher: partialFetcher,
+        platform: "win32",
+        env: {},
+        publicKeys: [kp.publicKeyB64],
+        requireSignature: false,
+      });
+      assert.equal(snap.state, STATE_UPDATED);
+      assert.equal(snap.signatureVerified, false);
+      assert.equal(snap.manifestSignatureVerified, false);
+      assert.equal(snap.pobToolsSignatureVerified, true);
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }

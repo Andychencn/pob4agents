@@ -9,7 +9,12 @@ import type {
 import type { CxPriceBook } from "../http/cx_valuation.js";
 import { createNetHttpClient, type NetHttpClient } from "../http/net_http.js";
 import { type GGGRateLimiter, getGGGRateLimiter } from "../http/rate_limiter.js";
-import { isRecord, readOptionalNumber, readOptionalString } from "../shared/guards.js";
+import {
+  isRecord,
+  isUnknownArray,
+  readOptionalNumber,
+  readOptionalString,
+} from "../shared/guards.js";
 import { createTrade2AuthProvider, type Trade2AuthProvider } from "./auth_guard.js";
 import { type DualModePreparedQuery, prepareDualModeQuery } from "./complexity.js";
 import {
@@ -82,27 +87,32 @@ interface RawSearchDispatchResult {
   readonly outcome?: RawSearchCallOutcome | undefined;
 }
 
-function classifySessionFailure(
-  realm: Trade2Realm,
-  authTier: Trade2AuthTier,
-  outcome: RawSearchCallOutcome,
-): boolean {
+interface FetchEntriesOutcome {
+  readonly entries: Record<string, unknown>[];
+  readonly sessionRejected: boolean;
+  readonly failedHttpStatus?: number | undefined;
+  readonly errorMessage?: string | undefined;
+}
+
+function classifySessionFailure(authTier: Trade2AuthTier, outcome: RawSearchCallOutcome): boolean {
   // Only classify as an expired/rejected configured cookie when an authenticated session was actually sent.
   if (authTier !== "auth") {
     return false;
   }
-  if (outcome.httpStatus === 401 || outcome.httpStatus === 403) {
-    return true;
-  }
-  if (realm === "cn" && outcome.errorCode === 8) {
-    return true;
-  }
-  const msgLow = (outcome.errorMessage ?? "").toLowerCase();
-  return outcome.errorCode === 2 && msgLow.includes("logging in");
+  return (
+    outcome.httpStatus === 401 ||
+    outcome.httpStatus === 403 ||
+    outcome.errorCode === 8 ||
+    outcome.errorCode === 2
+  );
 }
 
 function isComplexityError(outcome: RawSearchCallOutcome): boolean {
-  return outcome.errorCode === 2 && (outcome.errorMessage ?? "").toLowerCase().includes("complex");
+  if (outcome.httpStatus === 401 || outcome.httpStatus === 403) {
+    return false;
+  }
+  const msgLow = (outcome.errorMessage ?? "").toLowerCase();
+  return outcome.errorCode === 2 && msgLow.includes("complex") && !msgLow.includes("logging in");
 }
 
 function makeL0Result(params: {
@@ -223,12 +233,12 @@ export class Trade2Client {
     }
   }
 
-  async fetchEntries(
+  private async fetchEntriesWithOutcome(
     realm: Trade2Realm,
     ids: readonly string[],
     queryId: string,
     maxBatches = 5,
-  ): Promise<Record<string, unknown>[]> {
+  ): Promise<FetchEntriesOutcome> {
     const out: Record<string, unknown>[] = [];
     const baseUrl = this.auth.getBaseUrl(realm).replace(/\/+$/, "");
     const limiter = this.getLimiter(realm);
@@ -240,7 +250,11 @@ export class Trade2Client {
       const endpoint = `${baseUrl}/api/trade2/fetch/${chunk}?query=${encodeURIComponent(queryId)}&realm=${TRADE2_GAME_REALM}`;
       const authRes = this.auth.resolveRequestHeaders(realm, endpoint);
       if (!authRes.ok) {
-        break;
+        return {
+          entries: out,
+          sessionRejected: false,
+          ...(authRes.errorMessage !== undefined ? { errorMessage: authRes.errorMessage } : {}),
+        };
       }
       const inFlightId = await limiter.beforeRequest("fetch");
       let respHeaders: Readonly<Record<string, string>> | undefined;
@@ -252,12 +266,43 @@ export class Trade2Client {
           timeoutMs: this.timeoutMs,
         });
         respHeaders = resp.headers;
-        if (resp.status < 200 || resp.status >= 300) {
-          break;
+        let parsed: unknown = null;
+        if (resp.body.length > 0) {
+          try {
+            parsed = JSON.parse(resp.body.toString("utf8"));
+          } catch {
+            parsed = null;
+          }
         }
-        const parsed: unknown = JSON.parse(resp.body.toString("utf8"));
-        if (isRecord(parsed) && Array.isArray(parsed.result)) {
-          for (const entry of parsed.result) {
+        const payload = isRecord(parsed) ? parsed : {};
+        const errObj = isRecord(payload.error) ? payload.error : null;
+        const errCode = errObj !== null ? readOptionalNumber(errObj, "code") : undefined;
+        const errMsg =
+          errObj !== null
+            ? this.auth.redact(readOptionalString(errObj, "message") ?? "")
+            : undefined;
+        if (
+          authRes.authTier === "auth" &&
+          (resp.status === 401 || resp.status === 403 || errCode === 8 || errCode === 2)
+        ) {
+          this.auth.markSessionExpired(realm);
+          return {
+            entries: out,
+            sessionRejected: true,
+            failedHttpStatus: resp.status,
+            ...(errMsg !== undefined ? { errorMessage: errMsg } : {}),
+          };
+        }
+        if (resp.status < 200 || resp.status >= 300 || errObj !== null) {
+          return {
+            entries: out,
+            sessionRejected: false,
+            failedHttpStatus: resp.status,
+            ...(errMsg !== undefined ? { errorMessage: errMsg } : {}),
+          };
+        }
+        if (isUnknownArray(payload.result)) {
+          for (const entry of payload.result) {
             if (isRecord(entry)) {
               out.push(entry);
             }
@@ -267,7 +312,17 @@ export class Trade2Client {
         await limiter.afterResponse("fetch", inFlightId, respHeaders);
       }
     }
-    return out;
+    return { entries: out, sessionRejected: false };
+  }
+
+  async fetchEntries(
+    realm: Trade2Realm,
+    ids: readonly string[],
+    queryId: string,
+    maxBatches = 5,
+  ): Promise<Record<string, unknown>[]> {
+    const res = await this.fetchEntriesWithOutcome(realm, ids, queryId, maxBatches);
+    return res.entries;
   }
 
   private async runWithComplexityRetries(
@@ -310,18 +365,47 @@ export class Trade2Client {
       warnings: string[];
     },
   ): Promise<Trade2LiveSearchResult | "retry_guest"> {
-    if (plan.liveQuery === null) {
-      return makeL0Result({
+    const toL0 = (
+      authTier: Trade2AuthTier,
+      degradedReason: Trade2DegradedReason | undefined,
+      authFallback = state.authFallback,
+      httpStatus = state.httpStatus,
+    ): Trade2LiveSearchResult =>
+      makeL0Result({
         realm: options.realm,
         league: options.league,
-        authTier: this.getAuthTier(options.realm),
-        authFallback: state.authFallback,
-        httpStatus: state.httpStatus,
-        degradedReason: state.degradedReason,
+        authTier,
+        authFallback,
+        httpStatus,
+        degradedReason,
         queryPayload: plan.l0Query,
         tradeUrl: plan.l0Shortlink,
         warnings: state.warnings,
       });
+
+    const onSessionRejected = (httpStatus?: number): Trade2LiveSearchResult | "retry_guest" => {
+      state.degradedReason = this.auth.markSessionExpired(options.realm);
+      state.authFallback = true;
+      if (httpStatus !== undefined) {
+        state.httpStatus = httpStatus;
+      }
+      if (this.auth.hasConfiguredSession(options.realm)) {
+        const notice = this.auth.getSessionExpiredNotice(options.realm);
+        if (!state.warnings.includes(notice)) {
+          state.warnings.push(notice);
+        }
+      }
+      if (options.realm === "cn") {
+        return toL0("none", state.degradedReason, true, httpStatus);
+      }
+      if (plan.mode === "auth_l1") {
+        return "retry_guest";
+      }
+      return toL0("guest", state.degradedReason, true, httpStatus);
+    };
+
+    if (plan.liveQuery === null) {
+      return toL0(this.getAuthTier(options.realm), state.degradedReason);
     }
 
     let rawRes: RawSearchDispatchResult;
@@ -339,32 +423,14 @@ export class Trade2Client {
           err instanceof Error ? err.message : "Trade2 request failed; degraded to L0.",
         ),
       );
-      return makeL0Result({
-        realm: options.realm,
-        league: options.league,
-        authTier: this.getAuthTier(options.realm),
-        authFallback: state.authFallback,
-        degradedReason: isRate ? "rate_limited" : "http_error",
-        queryPayload: plan.l0Query,
-        tradeUrl: plan.l0Shortlink,
-        warnings: state.warnings,
-      });
+      return toL0(this.getAuthTier(options.realm), isRate ? "rate_limited" : "http_error");
     }
 
     if (rawRes.hostRejected === true || rawRes.outcome === undefined) {
       state.warnings.push(
         rawRes.hostRejectedMsg ?? "Blocked non-whitelisted host; degraded to L0.",
       );
-      return makeL0Result({
-        realm: options.realm,
-        league: options.league,
-        authTier: rawRes.authTierUsed,
-        authFallback: true,
-        degradedReason: "host_rejected",
-        queryPayload: plan.l0Query,
-        tradeUrl: plan.l0Shortlink,
-        warnings: state.warnings,
-      });
+      return toL0(rawRes.authTierUsed, "host_rejected", true);
     }
 
     const outcome = rawRes.outcome;
@@ -372,84 +438,58 @@ export class Trade2Client {
 
     if (outcome.httpStatus === 429) {
       state.warnings.push("Trade2 rate limit hit (HTTP 429); degraded cleanly to L0 shortlink.");
-      return makeL0Result({
-        realm: options.realm,
-        league: options.league,
-        authTier: rawRes.authTierUsed,
-        authFallback: state.authFallback,
-        httpStatus: 429,
-        degradedReason: "rate_limited",
-        queryPayload: plan.l0Query,
-        tradeUrl: plan.l0Shortlink,
-        warnings: state.warnings,
-      });
+      return toL0(rawRes.authTierUsed, "rate_limited", state.authFallback, 429);
     }
 
-    if (classifySessionFailure(options.realm, rawRes.authTierUsed, outcome)) {
-      state.degradedReason = this.auth.markSessionExpired(options.realm);
-      state.authFallback = true;
-      if (this.auth.hasConfiguredSession(options.realm)) {
-        state.warnings.push(this.auth.redact(this.auth.getSessionExpiredNotice(options.realm)));
-      }
-      if (options.realm === "cn") {
-        return makeL0Result({
-          realm: options.realm,
-          league: options.league,
-          authTier: "none",
-          authFallback: true,
-          httpStatus: outcome.httpStatus,
-          degradedReason: state.degradedReason,
-          queryPayload: plan.l0Query,
-          tradeUrl: plan.l0Shortlink,
-          warnings: state.warnings,
-        });
-      }
-      if (plan.mode === "auth_l1") {
-        return "retry_guest";
-      }
-      return makeL0Result({
-        realm: options.realm,
-        league: options.league,
-        authTier: "guest",
-        authFallback: true,
-        httpStatus: outcome.httpStatus,
-        degradedReason: state.degradedReason,
-        queryPayload: plan.l0Query,
-        tradeUrl: plan.l0Shortlink,
-        warnings: state.warnings,
-      });
+    if (classifySessionFailure(rawRes.authTierUsed, outcome)) {
+      return onSessionRejected(outcome.httpStatus);
     }
 
     if (!outcome.ok) {
       state.warnings.push(
         `Trade2 search HTTP ${outcome.httpStatus}${outcome.errorMessage ? `: ${outcome.errorMessage}` : ""}; degraded to L0 shortlink.`,
       );
-      return makeL0Result({
-        realm: options.realm,
-        league: options.league,
-        authTier: rawRes.authTierUsed,
-        authFallback: state.authFallback,
-        httpStatus: outcome.httpStatus,
-        degradedReason: state.degradedReason ?? "http_error",
-        queryPayload: plan.l0Query,
-        tradeUrl: plan.l0Shortlink,
-        warnings: state.warnings,
-      });
+      return toL0(
+        rawRes.authTierUsed,
+        state.degradedReason ?? "http_error",
+        state.authFallback,
+        outcome.httpStatus,
+      );
     }
 
     const queryId = readOptionalString(outcome.payload, "id") ?? null;
     const total = readOptionalNumber(outcome.payload, "total") ?? 0;
-    const rawIds = Array.isArray(outcome.payload.result)
+    const rawIds = isUnknownArray(outcome.payload.result)
       ? outcome.payload.result.filter((x): x is string => typeof x === "string")
       : [];
     const fetchLimit = Math.max(0, Math.min(50, options.fetchLimit ?? 10));
     const pickedIds = rawIds.slice(0, fetchLimit);
     const maxBatches = Math.ceil(Math.max(1, fetchLimit) / MAX_FETCH_BATCH_IDS);
 
-    const rawEntries =
+    const fetchOutcome: FetchEntriesOutcome =
       queryId !== null && pickedIds.length > 0
-        ? await this.fetchEntries(options.realm, pickedIds, queryId, maxBatches)
-        : [];
+        ? await this.fetchEntriesWithOutcome(options.realm, pickedIds, queryId, maxBatches)
+        : { entries: [], sessionRejected: false };
+
+    if (fetchOutcome.sessionRejected) {
+      return onSessionRejected(fetchOutcome.failedHttpStatus);
+    }
+
+    if (fetchOutcome.failedHttpStatus !== undefined && fetchOutcome.entries.length === 0) {
+      const fetchStatus = fetchOutcome.failedHttpStatus;
+      state.httpStatus = fetchStatus;
+      state.warnings.push(
+        `Trade2 fetch HTTP ${fetchStatus}${fetchOutcome.errorMessage ? `: ${fetchOutcome.errorMessage}` : ""}; degraded to L0 shortlink.`,
+      );
+      return toL0(
+        rawRes.authTierUsed,
+        state.degradedReason ?? (fetchStatus === 429 ? "rate_limited" : "http_error"),
+        state.authFallback,
+        fetchStatus,
+      );
+    }
+
+    const rawEntries = fetchOutcome.entries;
     const compact = rawEntries
       .map((e) => compactTradeListing(e, options.priceBook?.pricesByKey))
       .filter((r): r is CompactListingRow => r !== null);

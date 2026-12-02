@@ -392,4 +392,148 @@ describe("@pob4agents/importers Stage 1 consolidation, Special Jewels live + 1.0
       },
     );
   });
+
+  it("handles intl code=8/code=2 (without 'logging in'), fetchEntries HTTP 401, and multi-cookie substring redaction", async () => {
+    const multiCookieHeader = "a=val1; other_cookie=SECRET_ABC; skey=SECRET_CN; POESESSID=TOK";
+    type ServerScenario = "intl_code8" | "intl_code2_generic" | "fetch_401" | "multi_cookie_echo";
+    let scenario: ServerScenario = "intl_code8";
+
+    await withLoopbackServer(
+      (req, res) => {
+        const url = req.url ?? "";
+        const hasCookie = req.headers.cookie !== undefined;
+
+        if (scenario === "intl_code8" && url.includes("/api/trade2/search/") && hasCookie) {
+          res.writeHead(400, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: { code: 8, message: "Unauthorized" } }));
+          return;
+        }
+        if (scenario === "intl_code2_generic" && url.includes("/api/trade2/search/") && hasCookie) {
+          res.writeHead(400, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: { code: 2, message: "Invalid auth session" } }));
+          return;
+        }
+        if (scenario === "fetch_401" && url.includes("/api/trade2/fetch/") && hasCookie) {
+          res.writeHead(401, { "Content-Type": "application/json" });
+          res.end(
+            JSON.stringify({
+              error: { code: 8, message: `Fetch rejected ${req.headers.cookie ?? ""}` },
+            }),
+          );
+          return;
+        }
+        if (scenario === "multi_cookie_echo") {
+          res.writeHead(400, { "Content-Type": "application/json" });
+          res.end(
+            JSON.stringify({
+              error: {
+                code: 99,
+                message: "Rejected fragments: SECRET_ABC | SECRET_CN | val1 | TOK",
+              },
+            }),
+          );
+          return;
+        }
+        if (url.includes("/api/trade2/search/")) {
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ id: "q_ok", total: 1, result: ["item_ok"] }));
+          return;
+        }
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify({
+            result: [
+              {
+                id: "item_ok",
+                listing: {
+                  account: { name: "seller_guest" },
+                  price: { amount: 12, currency: "exalted" },
+                },
+                item: { name: "Fallback Ring", typeLine: "Ruby Ring", ilvl: 82 },
+              },
+            ],
+          }),
+        );
+      },
+      async (baseUrl) => {
+        const tmp = makeTempDir("pob2-cookie-edge-");
+        try {
+          const queryBody = lockSecurableQuery({
+            query: { status: { option: "securable" }, stats: [] },
+          });
+          const makeClient = (env: NodeJS.ProcessEnv) =>
+            createTrade2Client({
+              authProvider: createTrade2AuthProvider({
+                env,
+                secretsPath: null,
+                testLoopbackBaseUrls: { intl: baseUrl },
+              }),
+              httpClient: createNetHttpClient({ cacheDir: tmp }),
+              rateLimiterFactory: (realm) =>
+                new GGGRateLimiter(realm, { cacheDir: tmp, disableDiskPersistence: true }),
+            });
+
+          // 1) INTL errorCode === 8 -> degrades to Guest L1 + explicit cookie expiry warning
+          scenario = "intl_code8";
+          const res8 = await makeClient({ POB2_POESESSID: "INTL_CODE8_SECRET" }).search({
+            realm: "intl",
+            league: "Standard",
+            queryBody,
+          });
+          assert.equal(res8.tier, "L1");
+          assert.equal(res8.authTier, "guest");
+          assert.equal(res8.authFallback, true);
+          assert.equal(res8.degradedReason, "intl_session_expired");
+          assert.ok(res8.warnings.some((w) => w.includes("POB2_POESESSID")));
+          assert.equal(JSON.stringify(res8).includes("INTL_CODE8_SECRET"), false);
+
+          // 2) INTL errorCode === 2 WITHOUT "logging in" wording -> degrades to Guest L1 + expiry warning
+          scenario = "intl_code2_generic";
+          const res2 = await makeClient({ POB2_POESESSID: "INTL_CODE2_SECRET" }).search({
+            realm: "intl",
+            league: "Standard",
+            queryBody,
+          });
+          assert.equal(res2.tier, "L1");
+          assert.equal(res2.authTier, "guest");
+          assert.equal(res2.authFallback, true);
+          assert.equal(res2.degradedReason, "intl_session_expired");
+          assert.ok(res2.warnings.some((w) => w.includes("POB2_POESESSID")));
+
+          // 3) fetchEntries HTTP 401 on authTier="auth" -> triggers expiry warning + Guest L1 retry (NOT silent empty L1)
+          scenario = "fetch_401";
+          const resFetch401 = await makeClient({ POB2_POESESSID: "FETCH_401_SECRET" }).search({
+            realm: "intl",
+            league: "Standard",
+            queryBody,
+          });
+          assert.equal(resFetch401.tier, "L1");
+          assert.equal(resFetch401.authTier, "guest");
+          assert.equal(resFetch401.authFallback, true);
+          assert.equal(resFetch401.degradedReason, "intl_session_expired");
+          assert.equal(resFetch401.listings.length, 1);
+          assert.ok(resFetch401.warnings.some((w) => w.includes("POB2_POESESSID")));
+          assert.equal(JSON.stringify(resFetch401).includes("FETCH_401_SECRET"), false);
+
+          // 4) Multi-pair cookie header -> EVERY cookie value substring (incl. 3-char TOK) is scrubbed!
+          scenario = "multi_cookie_echo";
+          const resMulti = await makeClient({ POB2_POE_COOKIE: multiCookieHeader }).search({
+            realm: "intl",
+            league: "Standard",
+            queryBody,
+          });
+          const serialized = JSON.stringify(resMulti);
+          for (const secret of ["SECRET_ABC", "SECRET_CN", "val1", "TOK"]) {
+            assert.equal(
+              serialized.includes(secret),
+              false,
+              `Expected cookie token '${secret}' to be 100% redacted from output`,
+            );
+          }
+        } finally {
+          fs.rmSync(tmp, { recursive: true, force: true });
+        }
+      },
+    );
+  });
 });

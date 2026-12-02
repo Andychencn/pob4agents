@@ -13,6 +13,7 @@ import {
   inspectTablet,
   isExcludedDefaultTradeLeague,
   isRecord,
+  isUnknownArray,
   ONE_USE_TABLET_UNIQUES,
   PSEUDO_USES_REMAINING_ID,
   planTablet,
@@ -40,7 +41,8 @@ function findRepoRoot(): string {
 }
 
 function readJson(filePath: string): unknown {
-  return JSON.parse(fs.readFileSync(filePath, "utf8"));
+  const parsed: unknown = JSON.parse(fs.readFileSync(filePath, "utf8"));
+  return parsed;
 }
 
 function loadMetaDocs(metaDir: string, realm: Realm): RawTrade2RealmDocs {
@@ -395,8 +397,8 @@ describe("Gate 2 (#25) Map Device Tablet Pure Kernel", () => {
     }
 
     const manifestRaw = readJson(path.join(tabletsDir, "manifest.json"));
-    assert.equal(isRecord(manifestRaw) && Array.isArray(manifestRaw.cases), true);
-    if (!isRecord(manifestRaw) || !Array.isArray(manifestRaw.cases)) {
+    assert.equal(isRecord(manifestRaw) && isUnknownArray(manifestRaw.cases), true);
+    if (!isRecord(manifestRaw) || !isUnknownArray(manifestRaw.cases)) {
       return;
     }
 

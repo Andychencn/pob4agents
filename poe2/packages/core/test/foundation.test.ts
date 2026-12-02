@@ -229,6 +229,20 @@ return {
     assert.equal(scrubbed.includes("tok_999"), false);
     assert.ok(scrubbed.includes("http://***@127.0.0.1:notaport/api"));
     assert.ok(scrubbed.includes("POESESSID=<REDACTED>"));
+
+    // Arbitrary multi-pair Cookie headers, JSON Cookie fields, skey, and short (len >= 3) extraSecrets
+    const multiCookie =
+      'Header Cookie: a=foo; other_cookie=SECRET_ABC; skey=SECRET_CN; POESESSID=TOK_123 and json {"Cookie":"x=VAL_X; y=VAL_Y"}';
+    const scrubbedMulti = redactSecrets(multiCookie);
+    for (const secret of ["foo", "SECRET_ABC", "SECRET_CN", "TOK_123", "VAL_X", "VAL_Y"]) {
+      assert.equal(
+        scrubbedMulti.includes(secret),
+        false,
+        `expected '${secret}' to be redacted from '${scrubbedMulti}'`,
+      );
+    }
+    const shortScrubbed = redactSecrets("leaked TOK and RED here", ["TOK", "RED"]);
+    assert.equal(shortScrubbed, "leaked <REDACTED> and <REDACTED> here");
   });
 
   it("enforces #TG-TS4 high-water text safety valve with codepoint safety and untouched --json", () => {

@@ -136,7 +136,8 @@ function readJsonFileSync(filePath: string): unknown {
   const text = filePath.endsWith(".gz")
     ? zlib.gunzipSync(buf).toString("utf8")
     : buf.toString("utf8");
-  return JSON.parse(text);
+  const parsed: unknown = JSON.parse(text);
+  return parsed;
 }
 
 /**

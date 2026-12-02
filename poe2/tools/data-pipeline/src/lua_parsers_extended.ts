@@ -32,7 +32,7 @@ import {
   Pob2UniqueItemSchema,
   parseWithSchema,
 } from "./schemas.js";
-import { isRecord } from "./types.js";
+import { isRecord, isUnknownArray } from "./types.js";
 
 const EMOTION_TIER_ORDER: readonly string[] = [
   "Ire",
@@ -415,13 +415,13 @@ export function parseTreeJson(raw: unknown, treeVersion: string): Pob2TreeSummar
   }
 
   const classes: Pob2TreeClass[] = [];
-  if (Array.isArray(raw.classes)) {
+  if (isUnknownArray(raw.classes)) {
     for (const cls of raw.classes) {
       if (!isRecord(cls) || typeof cls.name !== "string" || cls.name.trim().length === 0) {
         continue;
       }
       const ascendancies: string[] = [];
-      if (Array.isArray(cls.ascendancies)) {
+      if (isUnknownArray(cls.ascendancies)) {
         for (const asc of cls.ascendancies) {
           if (isRecord(asc) && typeof asc.name === "string" && asc.name.trim().length > 0) {
             ascendancies.push(asc.name.trim());
@@ -433,7 +433,7 @@ export function parseTreeJson(raw: unknown, treeVersion: string): Pob2TreeSummar
   }
 
   const jewelSlots: number[] = [];
-  if (Array.isArray(raw.jewelSlots)) {
+  if (isUnknownArray(raw.jewelSlots)) {
     for (const slot of raw.jewelSlots) {
       if (typeof slot === "number" && Number.isInteger(slot) && slot >= 0) {
         jewelSlots.push(slot);
@@ -448,7 +448,7 @@ export function parseTreeJson(raw: unknown, treeVersion: string): Pob2TreeSummar
       if (
         !isRecord(nodeVal) ||
         typeof nodeVal.name !== "string" ||
-        !Array.isArray(nodeVal.recipe)
+        !isUnknownArray(nodeVal.recipe)
       ) {
         continue;
       }
@@ -471,7 +471,7 @@ export function parseTreeJson(raw: unknown, treeVersion: string): Pob2TreeSummar
       if (!Number.isInteger(nodeId) || nodeId < 0) {
         continue;
       }
-      const stats = Array.isArray(nodeVal.stats)
+      const stats = isUnknownArray(nodeVal.stats)
         ? nodeVal.stats.filter((s): s is string => typeof s === "string")
         : [];
       instills.push({ nodeId, name: nodeVal.name, recipe: [r0, r1, r2], stats });

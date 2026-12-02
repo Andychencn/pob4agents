@@ -66,8 +66,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function parseJsonObj(raw: string): Record<string, unknown> {
+function parseJsonUnknown(raw: string): unknown {
   const parsed: unknown = JSON.parse(raw);
+  return parsed;
+}
+
+function parseJsonObj(raw: string): Record<string, unknown> {
+  const parsed = parseJsonUnknown(raw);
   assert.ok(isRecord(parsed), `Expected JSON object, got: ${raw.slice(0, 200)}`);
   return parsed;
 }
@@ -93,6 +98,10 @@ async function captureCli(
   return { code, stdout, stderr };
 }
 
+const META_DIVINE = "Metadata/Items/Currency/CurrencyModValues";
+const META_EXALTED = "Metadata/Items/Currency/CurrencyAddModToRare";
+const META_CHAOS = "Metadata/Items/Currency/CurrencyRerollRare";
+
 function seedCachedCxSnapshot(cacheDir: string, divineExRatio = 240, chaosExRatio = 12): number {
   const hourTs = computeClosedHourTs();
   const cxDir = path.join(cacheDir, "cx");
@@ -102,17 +111,17 @@ function seedCachedCxSnapshot(cacheDir: string, divineExRatio = 240, chaosExRati
     markets: [
       {
         league: "Standard",
-        market_id: "divine|exalted",
-        volume_traded: { divine: 120, exalted: 120 * divineExRatio },
-        lowest_ratio: { divine: 1, exalted: divineExRatio },
-        highest_ratio: { divine: 1, exalted: divineExRatio },
+        market_id: `${META_DIVINE}|${META_EXALTED}`,
+        volume_traded: { [META_DIVINE]: 120, [META_EXALTED]: 120 * divineExRatio },
+        lowest_ratio: { [META_DIVINE]: 1, [META_EXALTED]: divineExRatio },
+        highest_ratio: { [META_DIVINE]: 1, [META_EXALTED]: divineExRatio },
       },
       {
         league: "Standard",
-        market_id: "chaos|exalted",
-        volume_traded: { chaos: 500, exalted: 500 * chaosExRatio },
-        lowest_ratio: { chaos: 1, exalted: chaosExRatio },
-        highest_ratio: { chaos: 1, exalted: chaosExRatio },
+        market_id: `${META_CHAOS}|${META_EXALTED}`,
+        volume_traded: { [META_CHAOS]: 500, [META_EXALTED]: 500 * chaosExRatio },
+        lowest_ratio: { [META_CHAOS]: 1, [META_EXALTED]: chaosExRatio },
+        highest_ratio: { [META_CHAOS]: 1, [META_EXALTED]: chaosExRatio },
       },
     ],
   };
@@ -496,7 +505,7 @@ async function verifyDaemonTabletJewelAndGround(
     { runtimeDir, env: baseEnv },
   );
   assert.equal(tabRes.code, 0, tabRes.stdout + tabRes.stderr);
-  const parsedTab = TabletPlanOutputSchema.parse(JSON.parse(tabRes.stdout));
+  const parsedTab = TabletPlanOutputSchema.parse(parseJsonUnknown(tabRes.stdout));
   assert.equal(parsedTab.unlockedSlots, 4);
   assert.ok((parsedTab.mapHints?.length ?? 0) >= 1);
   assert.ok(Array.isArray(parsedTab.buildWarnings));
@@ -516,7 +525,7 @@ async function verifyDaemonTabletJewelAndGround(
     { runtimeDir, env: baseEnv },
   );
   assert.equal(gpRes.code, 0, gpRes.stdout + gpRes.stderr);
-  const parsedGp = TabletPlanOutputSchema.parse(JSON.parse(gpRes.stdout));
+  const parsedGp = TabletPlanOutputSchema.parse(parseJsonUnknown(gpRes.stdout));
   assert.equal(parsedGp.minUsesApplied, 1);
   assert.ok((parsedGp.mapHints?.length ?? 0) >= 2);
 
@@ -757,7 +766,7 @@ describe("Wave 4 CLI Wiring — Live CX, Build Context, Jewel Trade, Tablet/Reli
       { runtimeDir, env: baseEnv },
     );
     assert.equal(xmlTabRes.code, 0, xmlTabRes.stdout + xmlTabRes.stderr);
-    const xmlTabObj = TabletPlanOutputSchema.parse(JSON.parse(xmlTabRes.stdout));
+    const xmlTabObj = TabletPlanOutputSchema.parse(parseJsonUnknown(xmlTabRes.stdout));
     assert.equal(xmlTabObj.unlockedSlots, 5);
 
     fs.rmSync(tmpDir, { recursive: true, force: true });

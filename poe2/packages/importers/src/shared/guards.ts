@@ -3,6 +3,10 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+export function isUnknownArray(value: unknown): value is readonly unknown[] {
+  return Array.isArray(value);
+}
+
 export function readOptionalString(
   obj: Readonly<Record<string, unknown>>,
   key: string,
@@ -41,7 +45,7 @@ export function readStringArray(
   key: string,
 ): readonly string[] {
   const value = obj[key];
-  if (!Array.isArray(value)) {
+  if (!isUnknownArray(value)) {
     return [];
   }
   const out: string[] = [];
@@ -75,7 +79,7 @@ export function deepCloneJson(value: unknown): unknown {
   if (value === null || typeof value !== "object") {
     return value;
   }
-  if (Array.isArray(value)) {
+  if (isUnknownArray(value)) {
     return value.map((item) => deepCloneJson(item));
   }
   const out: Record<string, unknown> = {};

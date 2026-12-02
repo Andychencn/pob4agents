@@ -35,10 +35,10 @@ import {
   type TriRealmTabletRelicDict,
 } from "./schemas.js";
 import { buildZhToBaseOverlay, TRI_REALM_TABLET_RELIC_DICT } from "./tablet_relic_dict.js";
-import { isRecord } from "./types.js";
+import { isRecord, isUnknownArray } from "./types.js";
 
 export function canonicalizeJson(value: unknown): unknown {
-  if (Array.isArray(value)) {
+  if (isUnknownArray(value)) {
     return value.map((item) => canonicalizeJson(item));
   }
   if (isRecord(value)) {
@@ -95,7 +95,10 @@ export function writeGzipAtomic(
   const { gzBuffer, uncompressedBytes, sha256 } = deterministicGzip(payload);
   // Round-trip verify before touching target path
   const checkText = gunzipSync(gzBuffer).toString("utf8");
-  JSON.parse(checkText);
+  const parsedCheck: unknown = JSON.parse(checkText);
+  if (parsedCheck === undefined) {
+    throw new Error(`Invalid empty JSON round-trip for '${filePath}'`);
+  }
 
   const tmpPath = `${filePath}.tmp.${process.pid}`;
   fs.mkdirSync(path.dirname(filePath), { recursive: true });

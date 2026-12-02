@@ -201,6 +201,7 @@ export {
   encodeTrade2SearchUrl,
   isRealm,
   isRecord,
+  isUnknownArray,
   makeSecurableStatus,
   normLookupKey,
   parseRealm,

@@ -38,6 +38,10 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+export function isUnknownArray(value: unknown): value is readonly unknown[] {
+  return Array.isArray(value);
+}
+
 export function readOptionalString(obj: Record<string, unknown>, key: string): string | undefined {
   const val = obj[key];
   return typeof val === "string" ? val : undefined;
@@ -73,7 +77,7 @@ export function readBoolean(obj: Record<string, unknown>, key: string, fallback 
 
 export function readStringArray(obj: Record<string, unknown>, key: string): readonly string[] {
   const val = obj[key];
-  if (!Array.isArray(val)) {
+  if (!isUnknownArray(val)) {
     return [];
   }
   const out: string[] = [];
@@ -87,7 +91,7 @@ export function readStringArray(obj: Record<string, unknown>, key: string): read
 
 export function readNumberArray(obj: Record<string, unknown>, key: string): readonly number[] {
   const val = obj[key];
-  if (!Array.isArray(val)) {
+  if (!isUnknownArray(val)) {
     return [];
   }
   const out: number[] = [];

@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-only
 const URL_USERINFO_SECRET_RE = /:\/\/[^/@\s]+@/g;
-const POESESSID_RE = /\b(POESESSID)=([A-Za-z0-9]+)/gi;
+const POESESSID_RE = /\b(POESESSID)=(?:"[^\r\n"]*"|'[^\r\n']*'|[^;\s"'<>},]+)/gi;
 const OTHER_COOKIE_SECRET_RE =
-  /\b(POE_CN_SESSID|cf_clearance)=(?:"[^\r\n"]*"|'[^\r\n']*'|[^;\s"'<>]+)/gi;
+  /\b(POE_CN_SESSID|cf_clearance|skey|p_skey)=(?:"[^\r\n"]*"|'[^\r\n']*'|[^;\s"'<>},]+)/gi;
+const COOKIE_QUOTED_HEADER_RE = /(\bCookie["']\s*[:=]\s*["'])([^\r\n"']+)/gi;
+const COOKIE_PLAIN_HEADER_RE = /(\bCookie\s*:\s*)([^\r\n]+)/gi;
+const COOKIE_PAIR_RE = /\b([A-Za-z0-9_.-]+)=(?:"[^\r\n"]*"|'[^\r\n']*'|[^;\s"'<>},]+)/g;
 const AUTH_HEADER_RE =
   /(\b(?:Authorization|Proxy-Authorization|X-PoB2?-Token)["']?\s*[:=]\s*["']?)(?:(?:Bearer|Basic|Token)\s+)?[^\s,;"'<>}]+/gi;
 const BEARER_RE = /\bBearer\s+[^\s,;"'<>]+/gi;
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function redactCookiePairs(rawCookieBody: string): string {
+  return rawCookieBody.replace(COOKIE_PAIR_RE, "$1=<REDACTED>");
 }
 
 /**
@@ -30,8 +37,8 @@ export function redactUrlCredentials(text: string): string {
 /**
  * `#TG-TS2` safe secret & proxy-credential redactor:
  * - Redacts URL userinfo (`://user:pass@` -> `://***@`) without calling `new URL()`.
- * - Redacts `POESESSID=[A-Za-z0-9]+` -> `POESESSID=<REDACTED>`.
- * - Redacts CN session cookies, Cloudflare clearance cookies, auth headers, and optional caller secrets.
+ * - Redacts `POESESSID=<val>`, arbitrary `<name>=<val>` pairs after `Cookie:` headers,
+ *   CN session cookies, Cloudflare clearance cookies, auth headers, and caller secrets (`len >= 3`).
  * - Wrapped in `try/catch` so malformed URLs/ports (`:notaport`, `:99999`) never throw `TypeError`.
  */
 export function redactSecrets(text: string, extraSecrets: readonly string[] = []): string {
@@ -42,13 +49,22 @@ export function redactSecrets(text: string, extraSecrets: readonly string[] = []
     let cleaned = text;
 
     const uniqueSecrets = [
-      ...new Set(extraSecrets.map((s) => s.trim()).filter((s) => s.length >= 6)),
+      ...new Set(extraSecrets.map((s) => s.trim()).filter((s) => s.length >= 3)),
     ].sort((a, b) => b.length - a.length);
-    for (const secret of uniqueSecrets) {
-      cleaned = cleaned.replace(new RegExp(escapeRegExp(secret), "g"), "<REDACTED>");
+    if (uniqueSecrets.length > 0) {
+      const combinedRe = new RegExp(uniqueSecrets.map(escapeRegExp).join("|"), "g");
+      cleaned = cleaned.replace(combinedRe, "<REDACTED>");
     }
 
     cleaned = cleaned.replace(URL_USERINFO_SECRET_RE, "://***@");
+    cleaned = cleaned.replace(
+      COOKIE_QUOTED_HEADER_RE,
+      (_match: string, prefix: string, body: string) => `${prefix}${redactCookiePairs(body)}`,
+    );
+    cleaned = cleaned.replace(
+      COOKIE_PLAIN_HEADER_RE,
+      (_match: string, prefix: string, body: string) => `${prefix}${redactCookiePairs(body)}`,
+    );
     cleaned = cleaned.replace(POESESSID_RE, "$1=<REDACTED>");
     cleaned = cleaned.replace(OTHER_COOKIE_SECRET_RE, "$1=<REDACTED>");
     cleaned = cleaned.replace(AUTH_HEADER_RE, "$1<REDACTED>");

@@ -3,14 +3,12 @@ import { orchestrateBuyVsCraft } from "@pob4agents/analyzer";
 import { AppError, EXIT_CODES } from "@pob4agents/core";
 import {
   CraftMdpSolver,
-  computeIlvlSweetspot,
   computeMatchedTiersForState,
   computeNextStepOutcomes,
   createCraftingState,
   defaultRarityForLever,
   inspectBasePool,
   inspectItemText,
-  PriceBook,
 } from "@pob4agents/craft";
 import { TRADE2_LOCKED_STATUS } from "@pob4agents/schema";
 import { parseFloatFlag, parseIntFlag, parseSubFlags } from "../args.js";
@@ -21,37 +19,22 @@ import type { CliCommandContext, CliCommandRegistry } from "../types.js";
 import {
   formatCraftPlanMarkdown,
   formatInspectMarkdown,
-  formatSweetspotMarkdown,
   serializeInspectionReport,
 } from "./craft_format.js";
-import { runCraftBuyVsCraftCommand, runCraftForSlotCommand } from "./craft_m2_m3.js";
+import {
+  rejectLegacyCraftTarget,
+  runCraftBuyVsCraftCommand,
+  runCraftForSlotCommand,
+  runCraftSweetspotCommand,
+} from "./craft_m2_m3.js";
 import {
   createCliSecurableMarketPricer,
   cxToCraftPriceBook,
+  mergeDeduplicatedWarnings,
   parseTrade2RealmFlag,
   resolveCliCxPriceBook,
   resolveDefaultLeagueForRealm,
 } from "./trade_helpers.js";
-
-function rejectLegacyCraftTarget(args: readonly string[]): void {
-  for (const token of args) {
-    if (token === "--") {
-      break;
-    }
-    if (token === "--target" || token.startsWith("--target=")) {
-      throw new AppError(
-        "POE2-INVALID-ARGS",
-        "InvalidArgs",
-        "`pob2 craft` uses repeatable `--want <mod>` for target modifiers (`--target` is reserved for daemon build slots).",
-        {
-          exitCode: EXIT_CODES.INVALID_ARGS,
-          hint: 'Replace `--target` with `--want`, e.g. `--want "T2 maximum Life"`.',
-          ruleId: "POE2_CLI_CRAFT_TARGET_TO_WANT",
-        },
-      );
-    }
-  }
-}
 
 function handleCraftInspect(ctx: CliCommandContext, args: readonly string[]): number {
   const parsed = parseSubFlags(
@@ -116,13 +99,13 @@ function handleCraftInspect(ctx: CliCommandContext, args: readonly string[]): nu
   return emitCommandOutput(ctx, serializeInspectionReport(rep), formatInspectMarkdown(rep));
 }
 
-function handleCraftOdds(ctx: CliCommandContext, args: readonly string[]): number {
+async function handleCraftOdds(ctx: CliCommandContext, args: readonly string[]): Promise<number> {
   rejectLegacyCraftTarget(args);
   const parsed = parseSubFlags(
     args,
     {
       booleans: ["--outcomes", "--clipboard"],
-      strings: ["--base", "--ilvl", "--lever", "--text", "--file"],
+      strings: ["--base", "--ilvl", "--lever", "--text", "--file", "--realm", "--league"],
       multiples: ["--want", "--omen", "--exclude"],
     },
     "craft odds",
@@ -243,8 +226,11 @@ function handleCraftOdds(ctx: CliCommandContext, args: readonly string[]): numbe
     return emitCommandOutput(ctx, payload, md);
   }
 
+  const realm = parseTrade2RealmFlag(parsed.strings.get("--realm"));
+  const league = resolveDefaultLeagueForRealm(ctx, realm, parsed.strings.get("--league"));
+  const cxBook = await resolveCliCxPriceBook(ctx, league);
   const solver = new CraftMdpSolver(engine);
-  const pb = PriceBook.build(undefined, excluded.length > 0 ? { excluded } : undefined);
+  const pb = cxToCraftPriceBook(cxBook, excluded);
   const actions = solver.evaluateNextActions(state, targetSpecs, pb);
   const matchedTiers = computeMatchedTiersForState(engine, state, targetSpecs, { omens });
   const payload: Record<string, unknown> = {
@@ -252,6 +238,7 @@ function handleCraftOdds(ctx: CliCommandContext, args: readonly string[]): numbe
     base: state.base.name,
     baseSlug: state.base.poe2dbSlug,
     ilvl: state.ilvl,
+    cxSource: cxBook.sourceSummary,
     matchedTiers,
     actions,
     ...(pb.warnings.length > 0 ? { warnings: pb.warnings } : {}),
@@ -339,12 +326,13 @@ async function handleCraftPlan(ctx: CliCommandContext, args: readonly string[]):
     env: ctx.env,
   });
 
+  const realm = parseTrade2RealmFlag(parsed.strings.get("--realm"));
+  const league = resolveDefaultLeagueForRealm(ctx, realm, parsed.strings.get("--league"));
+  const cxBook = await resolveCliCxPriceBook(ctx, league);
+  const pb = cxToCraftPriceBook(cxBook, excluded);
+
   if (compareMarket) {
-    const realm = parseTrade2RealmFlag(parsed.strings.get("--realm"));
-    const league = resolveDefaultLeagueForRealm(ctx, realm, parsed.strings.get("--league"));
-    const cxBook = await resolveCliCxPriceBook(ctx, league);
     const pricer = createCliSecurableMarketPricer(ctx, realm, league, cxBook);
-    const pb = cxToCraftPriceBook(cxBook, excluded);
     const bvc = await orchestrateBuyVsCraft({
       engine,
       baseName,
@@ -357,22 +345,31 @@ async function handleCraftPlan(ctx: CliCommandContext, args: readonly string[]):
       nSims,
       seed,
     });
+    const tradeWarnings = mergeDeduplicatedWarnings(bvc.warnings, pricer.getTradeWarnings());
+    const mergedWarnings = mergeDeduplicatedWarnings(bvc.normalPlan.warnings, tradeWarnings);
     return emitCommandOutput(
       ctx,
       {
         ...bvc.normalPlan,
+        warnings: mergedWarnings,
+        cxSource: cxBook.sourceSummary,
         securableLocked: true,
         authTier: bvc.authTier,
         buyVsCraft: bvc.comparison,
         finishedQuote: bvc.finishedQuote,
         fracturedQuote: bvc.fracturedQuote,
       },
-      formatCraftPlanMarkdown(bvc.normalPlan, "PoE2 Crafting MDP Plan (Buy-vs-Craft)"),
+      formatCraftPlanMarkdown(
+        bvc.normalPlan,
+        "PoE2 Crafting MDP Plan (Buy-vs-Craft)",
+        tradeWarnings,
+      ),
     );
   }
 
   const solver = new CraftMdpSolver(engine);
   const plan = solver.planCraft(baseName, ilvl, wants, {
+    priceBook: pb,
     baseCostEx,
     buyPriceEx: buyPriceEx ?? null,
     fracturedBaseBuyoutEx: fracturedBuyoutEx ?? null,
@@ -383,7 +380,7 @@ async function handleCraftPlan(ctx: CliCommandContext, args: readonly string[]):
 
   return emitCommandOutput(
     ctx,
-    { ...plan },
+    { ...plan, cxSource: cxBook.sourceSummary },
     formatCraftPlanMarkdown(plan, "PoE2 Crafting MDP Plan"),
   );
 }
@@ -443,13 +440,18 @@ async function handleCraftNext(ctx: CliCommandContext, args: readonly string[]):
     ...(ilvlOverride !== undefined ? { ilvlOverride } : {}),
   });
 
+  const realm = parseTrade2RealmFlag(parsed.strings.get("--realm"));
+  const league = resolveDefaultLeagueForRealm(ctx, realm, parsed.strings.get("--league"));
+  const cxBook = await resolveCliCxPriceBook(ctx, league);
+  const excluded = parsed.multiples.get("--exclude") ?? [];
+  const pb = cxToCraftPriceBook(cxBook, excluded);
+
   let buyPriceEx =
     parseFloatFlag(parsed.strings.get("--buy-price"), "--buy-price", { min: 0 }) ?? null;
   let marketQuote: Record<string, unknown> | undefined;
+  let tradeWarnings: readonly string[] = [];
   if (parsed.booleans.get("--compare-market") === true) {
-    const realm = parseTrade2RealmFlag(parsed.strings.get("--realm"));
-    const league = resolveDefaultLeagueForRealm(ctx, realm, parsed.strings.get("--league"));
-    const pricer = createCliSecurableMarketPricer(ctx, realm, league);
+    const pricer = createCliSecurableMarketPricer(ctx, realm, league, cxBook);
     const q = await pricer.quoteFinishedItem({
       baseName: rep.state.base.name,
       ilvl: rep.state.ilvl,
@@ -461,12 +463,13 @@ async function handleCraftNext(ctx: CliCommandContext, args: readonly string[]):
       buyPriceEx = q.medianEx;
     }
     marketQuote = { ...q };
+    tradeWarnings = pricer.getTradeWarnings();
   }
 
   const solver = new CraftMdpSolver(engine);
-  const excluded = parsed.multiples.get("--exclude") ?? [];
   const plan = solver.planCraft(rep.state.base, rep.state.ilvl, wants, {
     startingState: rep.state,
+    priceBook: pb,
     protectExisting: parsed.booleans.get("--protect-existing") === true,
     baseCostEx:
       parseFloatFlag(parsed.strings.get("--base-cost"), "--base-cost", { min: 0, fallback: 2.0 }) ??
@@ -482,76 +485,19 @@ async function handleCraftNext(ctx: CliCommandContext, args: readonly string[]):
     seed: parseIntFlag(parsed.strings.get("--seed"), "--seed", { fallback: 42 }) ?? 42,
   });
 
-  const md = `${formatInspectMarkdown(rep)}\n\n${formatCraftPlanMarkdown(plan, "PoE2 Next-Step Craft Evaluation")}`;
+  const mergedWarnings = mergeDeduplicatedWarnings(plan.warnings, tradeWarnings);
+  const md = `${formatInspectMarkdown(rep)}\n\n${formatCraftPlanMarkdown(plan, "PoE2 Next-Step Craft Evaluation", tradeWarnings)}`;
   return emitCommandOutput(
     ctx,
     {
       ...plan,
+      warnings: mergedWarnings,
+      cxSource: cxBook.sourceSummary,
       inspection: serializeInspectionReport(rep),
       ...(marketQuote !== undefined ? { marketQuote } : {}),
     },
     md,
   );
-}
-
-function handleCraftSweetspot(ctx: CliCommandContext, args: readonly string[]): number {
-  rejectLegacyCraftTarget(args);
-  const parsed = parseSubFlags(
-    args,
-    {
-      strings: ["--base", "--lever", "--max-ilvl", "--baseline-ilvl", "--max-blocked"],
-      multiples: ["--want", "--omen"],
-    },
-    "craft sweetspot",
-  );
-  const baseName = parsed.strings.get("--base");
-  const wants = parsed.multiples.get("--want") ?? [];
-  if (baseName === undefined || baseName.trim().length === 0) {
-    throw new AppError(
-      "POE2-INVALID-ARGS",
-      "InvalidArgs",
-      "craft sweetspot requires --base <BaseName>.",
-      { exitCode: EXIT_CODES.INVALID_ARGS },
-    );
-  }
-  if (wants.length === 0) {
-    throw new AppError(
-      "POE2-INVALID-ARGS",
-      "InvalidArgs",
-      "craft sweetspot requires at least one --want <mod>.",
-      { exitCode: EXIT_CODES.INVALID_ARGS },
-    );
-  }
-
-  const engine = loadCraftEngine({
-    assetsDir: ctx.options.assetsDir,
-    cwd: ctx.cwd,
-    env: ctx.env,
-  });
-  const maxSearchIlvl = parseIntFlag(parsed.strings.get("--max-ilvl"), "--max-ilvl", {
-    min: 1,
-    max: 100,
-  });
-  const baselineIlvl = parseIntFlag(parsed.strings.get("--baseline-ilvl"), "--baseline-ilvl", {
-    min: 1,
-    max: 100,
-  });
-  const maxBlockedMods = parseIntFlag(parsed.strings.get("--max-blocked"), "--max-blocked", {
-    min: 1,
-    max: 100,
-  });
-  const leverName = parsed.strings.get("--lever");
-  const omens = parsed.multiples.get("--omen");
-
-  const report = computeIlvlSweetspot(engine, baseName, wants, {
-    ...(maxSearchIlvl !== undefined ? { maxSearchIlvl } : {}),
-    ...(baselineIlvl !== undefined ? { baselineIlvl } : {}),
-    ...(maxBlockedMods !== undefined ? { maxBlockedMods } : {}),
-    ...(leverName !== undefined ? { leverName } : {}),
-    ...(omens !== undefined ? { omens } : {}),
-  });
-
-  return emitCommandOutput(ctx, { ...report }, formatSweetspotMarkdown(report));
 }
 
 async function handleCraftGroup(ctx: CliCommandContext): Promise<number> {
@@ -567,7 +513,7 @@ async function handleCraftGroup(ctx: CliCommandContext): Promise<number> {
     case "next":
       return handleCraftNext(ctx, rest);
     case "sweetspot":
-      return handleCraftSweetspot(ctx, rest);
+      return runCraftSweetspotCommand(ctx, rest);
     case "buy-vs-craft":
       return runCraftBuyVsCraftCommand(ctx, rest);
     case "for-slot":

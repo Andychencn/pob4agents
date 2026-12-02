@@ -228,4 +228,139 @@ describe("@pob4agents/importers Live CDN CX Priority & resolveCxPriceBook", () =
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it("falls through to poe.ninja/poe2scout when GGG CDN CX returns HTTP 200 { markets: [] } or wrong-league markets", async () => {
+    const tmp = makeTempDir("pob2-cx-empty-");
+    const nowMs = Date.UTC(2026, 11, 2, 14, 5, 0);
+    let gggMode: "healthy" | "empty_markets" | "other_league" = "healthy";
+    let ninjaOk = true;
+    let ninjaHits = 0;
+    let scoutHits = 0;
+
+    try {
+      await withLoopbackServer(
+        (req, res) => {
+          const url = req.url ?? "";
+          if (url.startsWith("/ggg/")) {
+            res.writeHead(200, { "Content-Type": "application/json" });
+            if (gggMode === "empty_markets") {
+              res.end(JSON.stringify({ markets: [] }));
+              return;
+            }
+            const league = gggMode === "healthy" ? "Standard" : "Hardcore";
+            res.end(
+              JSON.stringify({
+                markets: [
+                  {
+                    league,
+                    market_pair: [
+                      "Metadata/Items/Currency/CurrencyModValues",
+                      "Metadata/Items/Currency/CurrencyAddModToRare",
+                    ],
+                    volume_traded: {
+                      "Metadata/Items/Currency/CurrencyModValues": 100,
+                      "Metadata/Items/Currency/CurrencyAddModToRare": 50000,
+                    },
+                  },
+                ],
+              }),
+            );
+            return;
+          }
+          if (url.startsWith("/ninja")) {
+            ninjaHits += 1;
+            if (!ninjaOk) {
+              res.writeHead(502);
+              res.end();
+              return;
+            }
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(
+              JSON.stringify({
+                core: { primary: "divine", rates: { exalted: 345 } },
+                items: [{ id: "chaos", name: "Chaos Orb" }],
+                lines: [{ id: "chaos", primaryValue: 0.04, volumePrimaryValue: 12 }],
+              }),
+            );
+            return;
+          }
+          if (url.startsWith("/scout")) {
+            scoutHits += 1;
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(
+              JSON.stringify({
+                items: [{ text: "Divine Orb", currentPrice: 377, volume: 20 }],
+              }),
+            );
+            return;
+          }
+          res.writeHead(502);
+          res.end();
+        },
+        async (baseUrl) => {
+          // 1. Healthy GGG CDN CX must NOT hit secondary feeds even when override URLs are configured
+          gggMode = "healthy";
+          const healthyRes = await resolveCxPriceBook({
+            league: "Standard",
+            cacheDir: path.join(tmp, "c0"),
+            baseUrl: `${baseUrl}/ggg`,
+            poeNinjaUrl: `${baseUrl}/ninja`,
+            poe2ScoutUrl: `${baseUrl}/scout`,
+            nowMs,
+          });
+          assert.equal(healthyRes.divineRateEx, 500);
+          assert.equal(healthyRes.sourceSummary, "ggg_cx_api");
+          assert.equal(ninjaHits, 0);
+          assert.equal(scoutHits, 0);
+
+          // 2. HTTP 200 { markets: [] } -> falls through to 2nd poe.ninja (does NOT hit scout)
+          gggMode = "empty_markets";
+          ninjaOk = true;
+          const emptyRes = await resolveCxPriceBook({
+            league: "Standard",
+            cacheDir: path.join(tmp, "c1"),
+            baseUrl: `${baseUrl}/ggg`,
+            poeNinjaUrl: `${baseUrl}/ninja`,
+            poe2ScoutUrl: `${baseUrl}/scout`,
+            nowMs,
+          });
+          assert.equal(emptyRes.divineRateEx, 345);
+          assert.equal(emptyRes.sourceSummary, "poe.ninja");
+          assert.equal(ninjaHits, 1);
+          assert.equal(scoutHits, 0);
+
+          // 3. HTTP 200 with ONLY Hardcore markets for Standard request -> falls through to 2nd poe.ninja
+          gggMode = "other_league";
+          const wrongLeagueRes = await resolveCxPriceBook({
+            league: "Standard",
+            cacheDir: path.join(tmp, "c2"),
+            baseUrl: `${baseUrl}/ggg`,
+            poeNinjaUrl: `${baseUrl}/ninja`,
+            poe2ScoutUrl: `${baseUrl}/scout`,
+            nowMs,
+          });
+          assert.equal(wrongLeagueRes.divineRateEx, 345);
+          assert.equal(wrongLeagueRes.sourceSummary, "poe.ninja");
+          assert.equal(ninjaHits, 2);
+
+          // 4. HTTP 200 { markets: [] } + poe.ninja 502 -> falls through to 3rd poe2scout!
+          gggMode = "empty_markets";
+          ninjaOk = false;
+          const scoutRes = await resolveCxPriceBook({
+            league: "Standard",
+            cacheDir: path.join(tmp, "c3"),
+            baseUrl: `${baseUrl}/ggg`,
+            poeNinjaUrl: `${baseUrl}/ninja`,
+            poe2ScoutUrl: `${baseUrl}/scout`,
+            nowMs,
+          });
+          assert.equal(scoutRes.divineRateEx, 377);
+          assert.equal(scoutRes.sourceSummary, "poe2scout");
+          assert.equal(scoutHits, 1);
+        },
+      );
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 });

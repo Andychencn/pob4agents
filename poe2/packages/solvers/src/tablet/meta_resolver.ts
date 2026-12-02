@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { AppError, EXIT_CODES, err, ok, type Result } from "@pob4agents/core";
-import { isRecord, type Realm, readOptionalBoolean, readOptionalString } from "../shared/guards.js";
+import {
+  isRecord,
+  isUnknownArray,
+  type Realm,
+  readOptionalBoolean,
+  readOptionalString,
+} from "../shared/guards.js";
 import {
   type CandidateStat,
   PSEUDO_USES_REMAINING_ID,
@@ -71,7 +77,7 @@ export function isExcludedDefaultTradeLeague(id: string, text?: string | undefin
 }
 
 export function selectDefaultTradeLeague(raw: unknown, label = "leagues.json"): Result<string> {
-  if (!isRecord(raw) || !Array.isArray(raw.result)) {
+  if (!isRecord(raw) || !isUnknownArray(raw.result)) {
     return err(metaSchemaErr(label, "expected object with 'result' array"));
   }
   for (const entry of raw.result) {
@@ -100,14 +106,14 @@ interface ExtractedTabletItems {
 }
 
 function extractTabletItems(raw: unknown, label: string): Result<ExtractedTabletItems> {
-  if (!isRecord(raw) || !Array.isArray(raw.result)) {
+  if (!isRecord(raw) || !isUnknownArray(raw.result)) {
     return err(metaSchemaErr(label, "expected object with 'result' array"));
   }
   const normals: string[] = [];
   const uniques: Array<readonly [string, string]> = [];
 
   for (const group of raw.result) {
-    if (!isRecord(group) || !Array.isArray(group.entries)) {
+    if (!isRecord(group) || !isUnknownArray(group.entries)) {
       return err(metaSchemaErr(label, "item group must contain 'entries' array"));
     }
     for (const entry of group.entries) {
@@ -188,7 +194,7 @@ interface ParsedStatsDoc {
 }
 
 function parseStatsDoc(raw: unknown, label: string): Result<ParsedStatsDoc> {
-  if (!isRecord(raw) || !Array.isArray(raw.result)) {
+  if (!isRecord(raw) || !isUnknownArray(raw.result)) {
     return err(metaSchemaErr(label, "expected object with 'result' array"));
   }
 
@@ -197,7 +203,7 @@ function parseStatsDoc(raw: unknown, label: string): Result<ParsedStatsDoc> {
   let hasPseudoUses = false;
 
   for (const group of raw.result) {
-    if (!isRecord(group) || !Array.isArray(group.entries)) {
+    if (!isRecord(group) || !isUnknownArray(group.entries)) {
       return err(metaSchemaErr(label, "stat group must contain 'entries' array"));
     }
     const gid = readOptionalString(group, "id") ?? "";

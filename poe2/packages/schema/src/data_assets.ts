@@ -8,6 +8,14 @@ export const TOTAL_DATA_BUNDLE_BUDGET_BYTES = 1_572_864;
 export const FACT_CARD_PROVENANCE_RE =
   /(?:\.lua\b|poe2db\.tw|poe2wiki\.net|pathofexile\.com|Patch\s+\d+\.\d|RePoE\s+[a-z0-9_.[\]]+|EE2\s+[a-z0-9_.]+|PoB2\s+)/i;
 
+function isUnknownArray(value: unknown): value is readonly unknown[] {
+  return Array.isArray(value);
+}
+
+function isUnknownRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 export function checkJsonDepth(value: unknown, maxDepth = MAX_JSON_DEPTH): boolean {
   const stack: Array<{ readonly val: unknown; readonly depth: number }> = [
     { val: value, depth: 0 },
@@ -21,15 +29,15 @@ export function checkJsonDepth(value: unknown, maxDepth = MAX_JSON_DEPTH): boole
       return false;
     }
     const val = current.val;
-    if (Array.isArray(val)) {
+    if (isUnknownArray(val)) {
       if (current.depth + 1 > maxDepth && val.length > 0) {
         return false;
       }
       for (let i = 0; i < val.length; i += 1) {
         stack.push({ val: val[i], depth: current.depth + 1 });
       }
-    } else if (typeof val === "object" && val !== null) {
-      const entries = Object.values(val);
+    } else if (isUnknownRecord(val)) {
+      const entries: readonly unknown[] = Object.values(val);
       if (current.depth + 1 > maxDepth && entries.length > 0) {
         return false;
       }
