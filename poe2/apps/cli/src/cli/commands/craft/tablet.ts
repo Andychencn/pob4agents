@@ -22,7 +22,7 @@ import { resolveCliInput } from "../../clipboard.js";
 import { loadTrade2MetaBundle, parseJsonOrFile } from "../../data_loader.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../../types.js";
-import { loadOfflineBuildInput, parsePlayerStatsFromXml } from "../build/rebalance_xml.js";
+import { loadOfflineBuildInput, parsePlayerStatsFromXml } from "../builds/rebalance_xml.js";
 import {
   collectRedactedTradeWarnings,
   createCliTrade2Session,

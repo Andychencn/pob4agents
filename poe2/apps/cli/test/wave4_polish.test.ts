@@ -21,7 +21,7 @@ import {
 import {
   collectKnownTrade2StatIds,
   runJewelRadarTradeSearch,
-} from "../src/cli/commands/build/tree_jewel_trade.js";
+} from "../src/cli/commands/builds/tree_jewel_trade.js";
 
 function parseJsonUnknown(raw: string): unknown {
   const parsed: unknown = JSON.parse(raw);

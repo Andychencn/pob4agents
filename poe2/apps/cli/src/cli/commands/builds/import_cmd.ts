@@ -4,8 +4,11 @@ import path from "node:path";
 import { AppError, EXIT_CODES, GAME_ID } from "@pob4agents/core";
 import { extractXmlImportSummaryAndStats, scanLocalPob2Builds } from "@pob4agents/importers";
 import { resolveEngineRoot } from "@pob4agents/updater";
+import {
+  parseBuildInfoFromXml,
+  resolveFullPoe2BuildSource,
+} from "../../../daemon/handlers/worker_bridge.js";
 import { callDaemon } from "../../../daemon/index.js";
-import { parseBuildInfoFromXml, resolveFullPoe2BuildSource } from "../../../daemon/handlers/worker_bridge.js";
 import { parseFloatFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
 import { resolveCliInput } from "../../clipboard.js";
 import { emitCommandOutput } from "../../output.js";
