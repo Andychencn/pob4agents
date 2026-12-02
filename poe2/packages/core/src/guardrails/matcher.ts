@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { escapeRegExp } from "../text.js";
+import { escapeRegExp, POB_COLOR_CODE_RE } from "../text.js";
 export const GUARDRAIL_SCOPES = [
   "slot",
   "category",
@@ -17,7 +17,7 @@ export type GuardrailScope = (typeof GUARDRAIL_SCOPES)[number];
 
 export const ALL_QUERY_SCOPES: ReadonlySet<GuardrailScope> = new Set(GUARDRAIL_SCOPES);
 
-export const POB_COLOR_CODE_RE = /\^(?:x[0-9A-Fa-f]{6}|\d)/g;
+export { POB_COLOR_CODE_RE };
 
 const POE2_LINK_RE = /\[[^\]|]+\|([^\]]+)\]|\[([^\]]+)\]/g;
 const COMBINING_MARK_RE = /\p{Mn}/gu;

@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { isRecord } from "@pob4agents/core";
+import { isRecord, POB_COLOR_CODE_RE } from "@pob4agents/core";
 import type { BatchCallItem } from "../bridge/protocol.js";
 
 import type { SnapshotWorker } from "./types.js";
-
-const POB_COLOR_CODE_RE = /\^(?:\d|x[0-9a-fA-F]{6})/g;
 
 /**
  * Derived/cached PoB2 stats (e.g. Tribute from Undying Hate / Heroic Tragedy) that can

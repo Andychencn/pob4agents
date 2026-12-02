@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { POB_COLOR_CODE_RE } from "../text.js";
 import { SIMP_CHARS, TRAD_CHARS } from "./han_fold_table.js";
 
 const POE_HAN_OVERRIDES: Readonly<Record<string, string>> = {
@@ -26,7 +27,6 @@ const PUNCT_FOLD: Readonly<Record<string, string>> = {
 const COMBINING_MARK_RE = /\p{Mn}/gu;
 /** A CJK Unified Ideograph (U+4E00..U+9FFF); non-global, so `.test` is stateless. */
 export const HAS_CJK_RE = /[\u4e00-\u9fff]/;
-const POB_COLOR_RE = /\^(?:x[0-9A-Fa-f]{6}|\d)/g;
 
 /**
  * `#34-B2`: Tencent CN & TW local modifier prefixes that must be stripped/normalized
@@ -119,7 +119,7 @@ export function normalizeClipboardModLine(
   options: { readonly foldToSimplified?: boolean } = {},
 ): string {
   const noColor = line
-    .replace(POB_COLOR_RE, "")
+    .replace(POB_COLOR_CODE_RE, "")
     .replaceAll("\u00a0", " ")
     .replaceAll("\u3000", " ");
   let normPunct = "";
