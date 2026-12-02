@@ -23,6 +23,7 @@ describe("@pob4agents/core echo bounds (#TG-TS1)", () => {
 
   it("never repeats a multi-line value, however short", () => {
     assert.equal(echoArg("a\nb"), "<3-char argument>");
+    assert.equal(echoText("a\u2028b"), "<3-char argument>");
     assert.equal(echoText("a\nb"), "<3-char argument>");
     assert.equal(echoPath("a\r\nb"), "<4-char path>");
   });

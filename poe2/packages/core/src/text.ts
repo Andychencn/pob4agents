@@ -44,10 +44,13 @@ export function roundDecimals(value: number, decimals: number): number {
 /** Longest argument an error message repeats; longer ones are named by size only. */
 const MAX_ECHOED_ARG_CHARS = 40;
 
+/** Any line break, the Unicode line and paragraph separators included. */
+const LINE_BREAK_RE = /[\r\n\u2028\u2029]/;
+
 /** One line of at most `max` code points (as the inline-input guard counts), or its size. */
 function boundedEcho(text: string, max: number, noun: string): string {
   const n = countCodepoints(text);
-  return n <= max && !/[\r\n]/.test(text) ? text : `<${n}-char ${noun}>`;
+  return n <= max && !LINE_BREAK_RE.test(text) ? text : `<${n}-char ${noun}>`;
 }
 
 /**
