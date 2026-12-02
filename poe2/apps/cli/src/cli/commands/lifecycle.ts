@@ -1,8 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import path from "node:path";
 import { AppError, EXIT_CODES, isTruthyEnv } from "@pob4agents/core";
-import { bootstrapEngine, checkAndApplyUpdates, OK_STATES } from "@pob4agents/updater";
-import { getDaemonStatus, runDaemonUntilStopped, stopDaemon } from "../../daemon/index.js";
+import {
+  bootstrapEngine,
+  checkAndApplyUpdates,
+  OK_STATES,
+  resolveMirror,
+  resolveProxy,
+  resolveReleaseSource,
+} from "@pob4agents/updater";
+import {
+  callDaemon,
+  getDaemonStatus,
+  hasRunningDaemon,
+  runDaemonUntilStopped,
+  stopDaemon,
+} from "../../daemon/index.js";
 import { parseIntFlag, parseSubFlags } from "../args.js";
 import { emitCommandOutput } from "../output.js";
 import { assertPackagedAssetsHealth } from "../ssot_assets.js";
@@ -70,6 +83,9 @@ async function handleBootstrapCommand(ctx: CliCommandContext): Promise<number> {
   );
 }
 
+// An update downloads the engine; allow far longer than an ordinary action.
+const UPDATE_RPC_TIMEOUT_MS = 15 * 60_000;
+
 async function handleUpdateCommand(ctx: CliCommandContext): Promise<number> {
   const parsed = parseSubFlags(
     ctx.subArgs,
@@ -90,24 +106,53 @@ async function handleUpdateCommand(ctx: CliCommandContext): Promise<number> {
 
   const engineDirRaw = parsed.strings.get("--engine-dir");
   const isOffline = ctx.flags.offline || isTruthyEnv(ctx.env.POB2_OFFLINE);
-
-  const snap = await checkAndApplyUpdates({
+  const checkOnly = parsed.booleans.get("--check") === true;
+  const force = parsed.booleans.get("--force") === true;
+  const daemonOptions = {
     runtimeDir: ctx.runtimeDir,
-    engineDir: engineDirRaw !== undefined ? path.resolve(ctx.cwd, engineDirRaw) : undefined,
-    checkOnly: parsed.booleans.get("--check") === true,
-    force: parsed.booleans.get("--force") === true,
-    offline: isOffline,
-    proxy: parsed.strings.get("--proxy"),
-    mirror: parsed.strings.get("--mirror"),
-    source: parsed.strings.get("--source"),
-    platform: ctx.options.platform,
     env: ctx.env,
-  });
+    platform: ctx.options.platform,
+    autoStart: false,
+    timeoutMs: UPDATE_RPC_TIMEOUT_MS,
+  };
+
+  // A running daemon has the engine loaded: let it stop its engines, swap
+  // the files and drop its cached game data, as the oracle does.
+  const viaDaemon =
+    !checkOnly &&
+    !isOffline &&
+    engineDirRaw === undefined &&
+    (await hasRunningDaemon(daemonOptions));
+  const snap: Readonly<Record<string, unknown>> = viaDaemon
+    ? await callDaemon(
+        "update",
+        {
+          force,
+          proxy: resolveProxy(parsed.strings.get("--proxy"), ctx.env),
+          mirror: resolveMirror(parsed.strings.get("--mirror"), ctx.env),
+          source: resolveReleaseSource(parsed.strings.get("--source"), ctx.env),
+        },
+        daemonOptions,
+      )
+    : {
+        ...(await checkAndApplyUpdates({
+          runtimeDir: ctx.runtimeDir,
+          engineDir: engineDirRaw !== undefined ? path.resolve(ctx.cwd, engineDirRaw) : undefined,
+          checkOnly,
+          force,
+          offline: isOffline,
+          proxy: parsed.strings.get("--proxy"),
+          mirror: parsed.strings.get("--mirror"),
+          source: parsed.strings.get("--source"),
+          platform: ctx.options.platform,
+          env: ctx.env,
+        })),
+      };
 
   const md = [
-    `PoB2 update: state=${snap.state}`,
-    `local=${snap.localPobVersion ?? "none"} remote=${snap.remotePobVersion ?? "unknown"}`,
-    `engineDir=${snap.engineDir}`,
+    `PoB2 update: state=${String(snap.state)}`,
+    `local=${String(snap.localPobVersion ?? "none")} remote=${String(snap.remotePobVersion ?? "unknown")}`,
+    `engineDir=${String(snap.engineDir)}`,
   ].join(" | ");
   return emitCommandOutput(ctx, { ...snap }, md);
 }

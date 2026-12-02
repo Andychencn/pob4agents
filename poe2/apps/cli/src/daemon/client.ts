@@ -168,6 +168,14 @@ async function retireDaemon(runtimeDir: string, state: DaemonStateFile): Promise
   removeDaemonStateIfOwned(runtimeDir, state.pid);
 }
 
+/** Whether a live daemon of this CLI version is running (an older one is retired). */
+export async function hasRunningDaemon(options: DaemonClientOptions = {}): Promise<boolean> {
+  const env = options.env ?? process.env;
+  const platform = options.platform ?? process.platform;
+  const runtimeDir = resolveRuntimeDir(options.runtimeDir, { env, platform });
+  return (await readUsableDaemonState(runtimeDir)) !== null;
+}
+
 /** The recorded daemon if it is alive and compatible; otherwise cleans up and returns null. */
 async function readUsableDaemonState(runtimeDir: string): Promise<DaemonStateFile | null> {
   const state = readDaemonState(runtimeDir);

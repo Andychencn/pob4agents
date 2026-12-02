@@ -7,6 +7,7 @@ import path from "node:path";
 import { PassThrough } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import { describe, it } from "node:test";
+import { getGameDataStore } from "@pob4agents/importers";
 import {
   type BridgeChildProcess,
   type BridgeChildSpawner,
@@ -30,6 +31,7 @@ function buildXml(level: number): string {
 interface EngineSwitches {
   failImports: boolean;
   readonly children: BridgeChildProcess[];
+  readonly methods?: string[];
 }
 
 function mockResult(method: string): Record<string, unknown> {
@@ -72,6 +74,7 @@ function createSpawner(switches: EngineSwitches): BridgeChildSpawner {
           typeof parsed.id === "number" &&
           typeof parsed.method === "string"
         ) {
+          switches.methods?.push(parsed.method);
           const reply =
             parsed.method === "import_code" && switches.failImports
               ? { id: parsed.id, ok: false, error: "mock import failure" }
@@ -211,6 +214,43 @@ describe("daemon slot history", () => {
       assert.equal(slot.undoStack.length, 1, "undo on a dead engine must not skip the engine");
       assert.equal(slot.redoStack.length, 0);
       assert.equal(slot.sourceLabel, "b.xml");
+    } finally {
+      await manager.dispatch("stop", {}).catch(() => undefined);
+      fs.rmSync(runtimeDir, { recursive: true, force: true });
+    }
+  });
+
+  it("stops the engines for an update, then restarts them with the build and fresh game data", async () => {
+    const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-slot-update-"));
+    const methods: string[] = [];
+    const switches: EngineSwitches = { failImports: false, children: [], methods };
+    const manager = new DaemonManager({
+      runtimeDir,
+      token: "t".repeat(64),
+      offline: true,
+      disableGlobalIdle: true,
+      env: { POB2_RUNTIME_DIR: runtimeDir },
+      bridgeClientFactory: createFactory(runtimeDir, switches),
+    });
+    try {
+      const fileA = path.join(runtimeDir, "a.xml");
+      fs.writeFileSync(fileA, buildXml(90), "utf8");
+      await manager.dispatch("load", { source: fileA });
+      const storeBefore = getGameDataStore({ engineDir: runtimeDir });
+      const enginesBefore = switches.children.length;
+
+      await manager.dispatch("update", { offline: true });
+      assert.equal(
+        manager.getBridgePool()?.getSlot("main").isAlive(),
+        false,
+        "every engine must stop before the files are swapped",
+      );
+      assert.notEqual(getGameDataStore({ engineDir: runtimeDir }), storeBefore);
+
+      methods.length = 0;
+      await manager.dispatch("bridge_rpc", { method: "get_build_info" });
+      assert.equal(switches.children.length, enginesBefore + 1, "the engine restarts on demand");
+      assert.equal(methods.includes("import_code"), true, "the restarted engine reloads the build");
     } finally {
       await manager.dispatch("stop", {}).catch(() => undefined);
       fs.rmSync(runtimeDir, { recursive: true, force: true });

@@ -3,6 +3,7 @@ export {
   callDaemon,
   getDaemonStatus,
   type HttpRpcReply,
+  hasRunningDaemon,
   httpPostRpc,
   stopDaemon,
 } from "./client.js";

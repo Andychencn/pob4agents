@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { AppError, EXIT_CODES, GAME_ID, POB2_ENV_KEYS } from "@pob4agents/core";
-import { normalizeSlotName, validateRpcMethod } from "@pob4agents/lua-bridge";
+import { clearGameDataStoreCache } from "@pob4agents/importers";
+import { type BridgePool, normalizeSlotName, validateRpcMethod } from "@pob4agents/lua-bridge";
 import { checkAndApplyUpdates, getActiveLang, setActiveLang } from "@pob4agents/updater";
 import type { DaemonRpcHost } from "./types.js";
 
@@ -35,6 +36,26 @@ const BRIDGE_RPC_SLOT_EXEMPT_METHODS: ReadonlySet<string> = new Set([
   "set_translate",
 ]);
 
+/**
+ * Run `fn` with every slot's engine stopped and its lock held, so nothing
+ * spawns an engine on half-swapped files. Each engine restarts on its next
+ * call and re-imports its last build.
+ */
+async function withEnginesStopped<T>(pool: BridgePool, fn: () => Promise<T>): Promise<T> {
+  const releases: Array<() => void> = [];
+  try {
+    for (const slot of pool.listSlots()) {
+      releases.push(await pool.getSlotMutex(slot).acquire());
+      await pool.getSlot(slot).close();
+    }
+    return await fn();
+  } finally {
+    for (const release of releases.reverse()) {
+      release();
+    }
+  }
+}
+
 async function handleUpdate(
   host: DaemonRpcHost,
   params: Readonly<Record<string, unknown>>,
@@ -49,10 +70,18 @@ async function handleUpdate(
       force: readOptionalBoolean(params, "force") ?? false,
       proxy: readOptionalString(params, "proxy"),
       mirror: readOptionalString(params, "mirror"),
+      source: readOptionalString(params, "source"),
       env: host.getEnv(),
       platform: host.getPlatform(),
     });
-  return { ...(await run()), ok: true, game: GAME_ID };
+  const pool = host.getBridgePool();
+  if (checkOnly) {
+    return { ...(await run()), ok: true, game: GAME_ID };
+  }
+  const snap = pool === null ? await run() : await withEnginesStopped(pool, run);
+  // Parsed engine data (gems, skills, quest rewards) may have changed on disk.
+  clearGameDataStoreCache();
+  return { ...snap, ok: true, game: GAME_ID };
 }
 
 async function handleLang(
