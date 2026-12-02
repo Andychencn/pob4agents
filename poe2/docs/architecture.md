@@ -75,6 +75,7 @@ Only `POB2_*` names (and the standard proxy and OS variables); never `POB_*`.
 | `POB2_ENGINE_DIR` / `POB2_ROOT` | Explicit engine root |
 | `POB2_LEGACY_DIR` | Fallback engine, used only when valid |
 | `POB2_DATA_DIR` | The engine's `Data/` directory; never the asset data |
+| `POB2_L10N_DIR` | Fallback for the `zh-rCN` / `zh-rTW` translation data when `POB2_DATA_DIR` has none |
 | `POB2_CACHE_DIR` | HTTP, exchange-rate, metadata and rate-limit cache |
 | `POB2_ASSETS_DIR` | Asset root holding `lua/` and `data/` |
 | `POB2_META_FIXTURE_DIR` | Trade2 metadata directory (`{intl,tw,cn}_{leagues,items,stats}.json`) |
@@ -89,7 +90,7 @@ Only `POB2_*` names (and the standard proxy and OS variables); never `POB_*`.
 | `POB2_SOURCE` | Release channel: `github` (default) or `gitcode` |
 | `POB2_LANG` | Display language `zh-CN` (default), `zh-TW` or `en`; overrides `config.json` |
 | `POB2_NO_CHANGELOG_NOTICE` | No changelog notice after an upgrade |
-| `POB2_POESESSID` / `POB2_POE_COOKIE` / `POB2_CN_POESESSID` / `POB2_CN_TRADE_BASE_URL` | Trade2 sessions and the loopback cn test URL; read only by `auth_guard.ts` and removed from the environment at once (see [guides/trade.md](guides/trade.md)) |
+| `POB2_POESESSID` / `POB2_POE_COOKIE` / `POB2_CN_POESESSID` / `POB2_CN_TRADE_BASE_URL` | Trade2 sessions and the loopback cn test URL; read only by `auth_guard.ts` (the CLI also checks `POB2_CN_TRADE_BASE_URL` for the loopback test URL) and removed from the environment at once (see [guides/trade.md](guides/trade.md)) |
 | `POB2_TEST_PERF_SLACK` | Timing multiplier for performance-sensitive CLI tests (default `1`) |
 | `POB2_DEBUG` | Debug output from the bridge guards |
 

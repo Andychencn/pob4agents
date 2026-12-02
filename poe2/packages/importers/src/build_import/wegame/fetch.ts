@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import fs from "node:fs";
 import path from "node:path";
-import { AppError, EXIT_CODES, validateUrl } from "@pob4agents/core";
+import { AppError, EXIT_CODES, POB2_ENV_KEYS, validateUrl } from "@pob4agents/core";
 import {
   discoverLatestTreeVersion,
   loadClassSpecsFromTree,
@@ -171,7 +171,7 @@ export async function fetchWeGameShare(
 }
 
 function discoverOptionalL10nDir(engineDir?: string | undefined): string | null {
-  for (const envKey of ["POB2_DATA_DIR", "POB2_L10N_DIR"]) {
+  for (const envKey of [POB2_ENV_KEYS.DATA_DIR, POB2_ENV_KEYS.L10N_DIR]) {
     const raw = (process.env[envKey] ?? "").trim();
     if (raw.length > 0) {
       if (fs.existsSync(path.join(raw, "zh-rCN"))) {
