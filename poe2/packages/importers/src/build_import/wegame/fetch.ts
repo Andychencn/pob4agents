@@ -170,9 +170,12 @@ export async function fetchWeGameShare(
   return sanitizeWeGameResponses(responses);
 }
 
-function discoverOptionalL10nDir(engineDir?: string | undefined): string | null {
+function discoverOptionalL10nDir(
+  engineDir: string | undefined,
+  env: Readonly<NodeJS.ProcessEnv>,
+): string | null {
   for (const envKey of [POB2_ENV_KEYS.DATA_DIR, POB2_ENV_KEYS.L10N_DIR]) {
-    const raw = (process.env[envKey] ?? "").trim();
+    const raw = (env[envKey] ?? "").trim();
     if (raw.length > 0) {
       if (fs.existsSync(path.join(raw, "zh-rCN"))) {
         return raw;
@@ -183,7 +186,7 @@ function discoverOptionalL10nDir(engineDir?: string | undefined): string | null 
       }
     }
   }
-  const effEngine = engineDir?.trim() || (process.env.POB2_ENGINE_DIR ?? "").trim();
+  const effEngine = engineDir?.trim() || (env[POB2_ENV_KEYS.ENGINE_DIR] ?? "").trim();
   if (effEngine.length > 0) {
     const cand = path.join(path.dirname(effEngine), "Data", "poe2");
     if (fs.existsSync(path.join(cand, "zh-rCN"))) {
@@ -221,6 +224,7 @@ function readL10nEntries(filePath: string): Readonly<Record<string, string>> {
 export function createWeGameTranslatorFromStore(
   store?: GameDataStore | undefined,
   engineDir?: string | undefined,
+  env: Readonly<NodeJS.ProcessEnv> = process.env,
 ): WeGameTranslator {
   const s = store ?? getGameDataStore();
   const l10n = s.getCraftL10n();
@@ -239,7 +243,7 @@ export function createWeGameTranslatorFromStore(
   }> = [...runes];
   const knownRuneNames = new Set(runes.map((r) => r.name));
 
-  const l10nDir = discoverOptionalL10nDir(engineDir ?? s.engineDir);
+  const l10nDir = discoverOptionalL10nDir(engineDir ?? s.engineDir, env);
   if (l10nDir !== null) {
     for (const loc of ["zh-rTW", "zh-rCN"] as const) {
       const locDir = path.join(l10nDir, loc);
@@ -288,9 +292,10 @@ export function buildWeGameConvertOptionsFromEngine(
     readonly engineDir?: string | undefined;
     readonly store?: GameDataStore | undefined;
     readonly treeVersion?: string | undefined;
+    readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
   } = {},
 ): WeGameConvertOptions {
-  const translator = createWeGameTranslatorFromStore(options.store, options.engineDir);
+  const translator = createWeGameTranslatorFromStore(options.store, options.engineDir, options.env);
   if (options.engineDir === undefined || options.engineDir.trim().length === 0) {
     return {
       translator,

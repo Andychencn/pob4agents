@@ -95,14 +95,17 @@ export function ensurePosixPermissions(
 
 export function selfTestPosixRuntime(
   binDir: string,
-  options: { readonly timeoutMs?: number | undefined } = {},
+  options: {
+    readonly timeoutMs?: number | undefined;
+    readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
+  } = {},
 ): string | null {
   const luajitPath = path.join(path.resolve(binDir), "luajit");
   if (!fs.existsSync(luajitPath)) {
     return `Pinned LuaJIT binary not found at ${luajitPath}`;
   }
   const childEnv: NodeJS.ProcessEnv = {
-    ...process.env,
+    ...(options.env ?? process.env),
     LUA_CPATH: `${path.resolve(binDir)}/?.so;;`,
   };
   const proc = spawnSync(luajitPath, ["-e", POSIX_SELF_TEST_LUA], {

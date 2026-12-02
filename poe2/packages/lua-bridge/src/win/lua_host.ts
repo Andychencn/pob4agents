@@ -232,7 +232,10 @@ export function runLuaScript(
   }
 }
 
-export function runLuaHostCli(argv: readonly string[]): number {
+export function runLuaHostCli(
+  argv: readonly string[],
+  env: Readonly<NodeJS.ProcessEnv> = process.env,
+): number {
   let idx = 0;
   let dllOverride: string | undefined;
   if (argv.length >= 2 && argv[0] === "--dll") {
@@ -250,7 +253,7 @@ export function runLuaHostCli(argv: readonly string[]): number {
   }
   const scriptArgs = positional.slice(1);
   if (!dllOverride) {
-    const envDll = process.env[POB2_ENV_KEYS.LUA51_DLL]?.trim();
+    const envDll = env[POB2_ENV_KEYS.LUA51_DLL]?.trim();
     if (envDll) {
       dllOverride = envDll;
     }

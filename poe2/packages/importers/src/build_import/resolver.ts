@@ -142,6 +142,7 @@ function resolveLocalFileBuildSource(
     const convOpts = buildWeGameConvertOptionsFromEngine({
       engineDir: options.engineDir,
       store: options.store,
+      env: options.env,
     });
     const res = convertWeGameBundleToPob2Xml(parsed, convOpts);
     validateBuildXml(res.xml, { expectedGame: "poe2", sourceHint: fileName });
@@ -212,6 +213,7 @@ export async function resolvePoe2BuildSource(
     const convOpts = buildWeGameConvertOptionsFromEngine({
       engineDir: options.engineDir,
       store: options.store,
+      env: options.env,
     });
     const res = convertWeGameBundleToPob2Xml(bundle, convOpts);
     validateBuildXml(res.xml, { expectedGame: "poe2", sourceHint: raw });
