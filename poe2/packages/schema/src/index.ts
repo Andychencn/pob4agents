@@ -95,6 +95,12 @@ export {
   SummaryOutputSchema,
 } from "./daemon.js";
 export {
+  DAEMON_RPC_PARAMS,
+  type DaemonRpcAction,
+  type DaemonRpcParams,
+  isDaemonRpcAction,
+} from "./daemon_rpc.js";
+export {
   type CraftL10nDoc,
   CraftL10nDocSchema,
   checkJsonDepth,

@@ -8,7 +8,7 @@ import path from "node:path";
 import { PassThrough } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import { describe, it } from "node:test";
-import { isRecord } from "@pob4agents/core";
+import { AppError, isRecord } from "@pob4agents/core";
 import { getGameDataStore } from "@pob4agents/importers";
 import {
   type BridgeChildProcess,
@@ -298,6 +298,36 @@ describe("daemon slot history", () => {
       const loaded = await load;
       await trial;
       assert.equal(manager.getSlotRecord("main").rev, readNumberField(loaded, "rev"));
+    } finally {
+      await manager.dispatch("stop", {}).catch(() => undefined);
+      fs.rmSync(runtimeDir, { recursive: true, force: true });
+    }
+  });
+
+  it("checks each RPC action's params against the action table before its handler runs", async () => {
+    const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-rpc-table-"));
+    const manager = new DaemonManager({
+      runtimeDir,
+      token: "t".repeat(64),
+      offline: true,
+      disableGlobalIdle: true,
+      env: { POB2_RUNTIME_DIR: runtimeDir },
+    });
+    const invalid = (pattern: RegExp) => (err: unknown) =>
+      err instanceof AppError && err.code === "POE2-INVALID-ARGS" && pattern.test(err.message);
+    try {
+      await assert.rejects(
+        manager.dispatch("summary", { target: 5 }),
+        invalid(/^Invalid params for daemon RPC action 'summary': target: /),
+      );
+      await assert.rejects(manager.dispatch("bridge_rpc", {}), invalid(/'bridge_rpc': method: /));
+      await assert.rejects(
+        manager.dispatch(`x${"y".repeat(100)}`, {}),
+        invalid(/^Unknown daemon RPC action: '<101-char argument>'\.$/),
+      );
+      // A key the table does not name still reaches the handler unread, as before.
+      const pong = await manager.dispatch("ping", { extra: 1 });
+      assert.equal(pong.pong, true);
     } finally {
       await manager.dispatch("stop", {}).catch(() => undefined);
       fs.rmSync(runtimeDir, { recursive: true, force: true });

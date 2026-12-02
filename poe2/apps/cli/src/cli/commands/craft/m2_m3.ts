@@ -229,7 +229,12 @@ export async function runCraftBuyVsCraftCommand(
   );
 }
 
-function parseCandidatesJson(raw: unknown): CraftSlotCandidateBundle[] {
+/** A candidate as the CLI builds it: plain-text targets, so it also goes over the daemon RPC. */
+interface CraftCandidate extends CraftSlotCandidateBundle {
+  readonly targets: readonly string[];
+}
+
+function parseCandidatesJson(raw: unknown): CraftCandidate[] {
   if (!Array.isArray(raw)) {
     throw new AppError(
       "POE2-INVALID-ARGS",
@@ -238,7 +243,7 @@ function parseCandidatesJson(raw: unknown): CraftSlotCandidateBundle[] {
       { exitCode: EXIT_CODES.INVALID_ARGS },
     );
   }
-  const out: CraftSlotCandidateBundle[] = [];
+  const out: CraftCandidate[] = [];
   for (const entry of raw) {
     if (!isRecord(entry)) continue;
     const baseName = typeof entry.baseName === "string" ? entry.baseName.trim() : "";
@@ -312,7 +317,7 @@ export async function runCraftForSlotCommand(
   const seed = parseIntFlag(parsed.strings.get("--seed"), "--seed", { fallback: 42 }) ?? 42;
   const excluded = parsed.multiples.get("--exclude") ?? [];
 
-  let candidates: CraftSlotCandidateBundle[] = [];
+  let candidates: CraftCandidate[] = [];
   const candidatesRaw = parsed.strings.get("--candidates");
   if (candidatesRaw !== undefined) {
     candidates = parseCandidatesJson(parseJsonOrFile(candidatesRaw, ctx.cwd));

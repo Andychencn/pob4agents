@@ -4,6 +4,7 @@ import {
   AppError,
   CrossGameError,
   EXIT_CODES,
+  echoArg,
   GAME_ID,
   isRecord,
   POB2_ENV_KEYS,
@@ -16,6 +17,7 @@ import {
   MAX_UNDO_STEPS,
   normalizeSlotName,
 } from "@pob4agents/lua-bridge";
+import { DAEMON_RPC_PARAMS, type DaemonRpcAction, isDaemonRpcAction } from "@pob4agents/schema";
 import { getActiveLang, resolveEngineRoot } from "@pob4agents/updater";
 import { resolveEffectiveAssetsDir, resolveSchemaErrorCode } from "../assets/ssot_assets.js";
 import { CpuWorkerPool } from "../workers/cpu_pool.js";
@@ -53,6 +55,19 @@ import type {
   DaemonSlotRecord,
 } from "./types.js";
 
+/** Actions `dispatch` answers itself; every other action has a registered handler. */
+const BUILT_IN_ACTIONS: ReadonlySet<DaemonRpcAction> = new Set<DaemonRpcAction>([
+  "ping",
+  "status",
+  "stop",
+  "load",
+  "slot_load",
+  "undo",
+  "slot_undo",
+  "redo",
+  "slot_redo",
+]);
+
 export class DaemonManager implements DaemonRpcHost {
   readonly runtimeDir: string;
   readonly engineDir: string;
@@ -68,7 +83,7 @@ export class DaemonManager implements DaemonRpcHost {
   private readonly env: Readonly<NodeJS.ProcessEnv>;
   private readonly platform: NodeJS.Platform;
   private readonly slots = new Map<string, DaemonSlotRecord>();
-  private readonly customHandlers = new Map<string, DaemonRpcHandler>();
+  private readonly customHandlers = new Map<DaemonRpcAction, DaemonRpcHandler>();
   private readonly bridgePool: BridgePool | null;
   private readonly cpuPool: CpuWorkerPool;
   private readonly warmMainWorker: boolean;
@@ -137,6 +152,17 @@ export class DaemonManager implements DaemonRpcHost {
     registerEngineRpcHandlers(this);
     registerAnalysisRpcHandlers(this);
     registerRebalanceRuneRpcHandlers(this);
+    // The action table promises a handler for each action; fail at start, not on first use.
+    const unhandled = Object.keys(DAEMON_RPC_PARAMS).filter(
+      (action) => !isDaemonRpcAction(action) || !this.handles(action),
+    );
+    if (unhandled.length > 0) {
+      throw new Error(`Daemon RPC actions without a handler: ${unhandled.join(", ")}.`);
+    }
+  }
+
+  private handles(action: DaemonRpcAction): boolean {
+    return BUILT_IN_ACTIONS.has(action) || this.customHandlers.has(action);
   }
 
   setShutdownHook(hook: () => Promise<void> | void): void {
@@ -146,7 +172,7 @@ export class DaemonManager implements DaemonRpcHost {
   /**
    * Extensibility hook for Stage 2B (`importers` / `analyzer` RPC handlers).
    */
-  registerRpcHandler(action: string, handler: DaemonRpcHandler): void {
+  registerRpcHandler(action: DaemonRpcAction, handler: DaemonRpcHandler): void {
     this.customHandlers.set(action, handler);
   }
 
@@ -472,6 +498,26 @@ export class DaemonManager implements DaemonRpcHost {
     params: Readonly<Record<string, unknown>>,
   ): Promise<Record<string, unknown>> {
     this.touch();
+    if (!isDaemonRpcAction(action)) {
+      throw new AppError(
+        "POE2-INVALID-ARGS",
+        "InvalidArgs",
+        `Unknown daemon RPC action: '${echoArg(action)}'.`,
+        { exitCode: EXIT_CODES.INVALID_ARGS },
+      );
+    }
+    const checked = DAEMON_RPC_PARAMS[action].safeParse(params);
+    if (!checked.success) {
+      const issue = checked.error.issues[0];
+      const where =
+        issue === undefined || issue.path.length === 0 ? "" : `${issue.path.join(".")}: `;
+      throw new AppError(
+        "POE2-INVALID-ARGS",
+        "InvalidArgs",
+        `Invalid params for daemon RPC action '${action}': ${where}${issue?.message ?? "invalid"}.`,
+        { exitCode: EXIT_CODES.INVALID_ARGS },
+      );
+    }
     const custom = this.customHandlers.get(action);
     if (custom !== undefined) {
       return custom(params);
@@ -499,12 +545,8 @@ export class DaemonManager implements DaemonRpcHost {
       case "slot_redo":
         return this.handleUndoOrRedo("redo", params);
       default:
-        throw new AppError(
-          "POE2-INVALID-ARGS",
-          "InvalidArgs",
-          `Unknown daemon RPC action: '${action}'.`,
-          { exitCode: EXIT_CODES.INVALID_ARGS },
-        );
+        // In the table but not registered: a wiring fault, not the caller's.
+        throw new Error(`Daemon RPC action '${action}' has no handler.`);
     }
   }
 

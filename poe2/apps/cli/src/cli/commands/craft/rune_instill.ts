@@ -12,6 +12,7 @@ import {
   readNumberOr,
   readStringOr,
 } from "@pob4agents/core";
+import type { DaemonRpcParams } from "@pob4agents/schema";
 import {
   lookupInstillByRecipe,
   lookupRune,
@@ -78,10 +79,10 @@ function formatParetoMarkdown(data: Readonly<Record<string, unknown>>): string {
   return lines.join("\n");
 }
 
-async function tryLiveDaemonRpc(
+async function tryLiveDaemonRpc<A extends "rune_rank" | "rank_instill">(
   ctx: CliCommandContext,
-  action: string,
-  params: Readonly<Record<string, unknown>>,
+  action: A,
+  params: DaemonRpcParams<A>,
   propagateNoBuild = false,
 ): Promise<{ readonly data: Record<string, unknown> | null; readonly note: string | null }> {
   if (ctx.flags.offline || readDaemonState(ctx.runtimeDir) === null) {

@@ -4,6 +4,8 @@ import { AppError, EXIT_CODES, GAME_ID, isRecord, TOKEN_HEADER } from "@pob4agen
 import {
   DAEMON_MAX_RPC_BODY_BYTES,
   DAEMON_PROTOCOL_VERSION,
+  type DaemonRpcAction,
+  type DaemonRpcParams,
   type DaemonStateFile,
   ErrorCategorySchema,
   ErrorCodeSchema,
@@ -339,9 +341,10 @@ async function ensureDaemonStarted(
   }
 }
 
-export async function callDaemon(
-  action: string,
-  params: Readonly<Record<string, unknown>> = {},
+/** Sends `action` with `params`, typed by the action table the daemon validates against. */
+export async function callDaemon<A extends DaemonRpcAction>(
+  action: A,
+  params: DaemonRpcParams<A>,
   options: DaemonClientOptions = {},
 ): Promise<Record<string, unknown>> {
   const env = options.env ?? process.env;
