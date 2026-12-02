@@ -364,7 +364,7 @@ jobs:
     needs: [prepare, assemble]
     if: needs.prepare.outputs.dry_run == 'false'
     runs-on: ubuntu-latest
-    environment: release
+    environment: release-poe2
     steps:
       - name: Checkout release commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -385,12 +385,12 @@ jobs:
       - name: Sign SHA256SUMS.txt, then verify against pob2 public keys
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
-          SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          SIGNING_KEY: ${{ secrets.POE2_RELEASE_SIGNING_KEY }}
         run: |
           set -euo pipefail
           tools=poe2/oracle/packaging/release_tools.py
           if [ -z "$SIGNING_KEY" ]; then
-            echo "::error::The RELEASE_SIGNING_KEY secret is not set in the release environment; releases must be signed."
+            echo "::error::The POE2_RELEASE_SIGNING_KEY secret is not set in the release-poe2 environment; releases must be signed."
             exit 1
           fi
           key="$RUNNER_TEMP/release-signing-key.pem"
