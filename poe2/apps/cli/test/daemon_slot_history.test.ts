@@ -29,6 +29,7 @@ function buildXml(level: number): string {
 
 interface EngineSwitches {
   failImports: boolean;
+  readonly children: BridgeChildProcess[];
 }
 
 function mockResult(method: string): Record<string, unknown> {
@@ -108,6 +109,7 @@ function createSpawner(switches: EngineSwitches): BridgeChildSpawner {
         return true;
       },
     });
+    switches.children.push(child);
     return child;
   };
 }
@@ -143,7 +145,7 @@ function readNumberField(value: unknown, key: string): number | undefined {
 describe("daemon slot history", () => {
   it("keeps undo/redo stacks intact when the engine rejects the restored build", async () => {
     const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-slot-history-"));
-    const switches: EngineSwitches = { failImports: false };
+    const switches: EngineSwitches = { failImports: false, children: [] };
     const manager = new DaemonManager({
       runtimeDir,
       token: "t".repeat(64),
@@ -176,6 +178,39 @@ describe("daemon slot history", () => {
       const undo = await manager.dispatch("undo", {});
       assert.equal(readNumberField(undo, "undoDepth"), 0);
       assert.equal(readNumberField(undo, "redoDepth"), 1);
+    } finally {
+      await manager.dispatch("stop", {}).catch(() => undefined);
+      fs.rmSync(runtimeDir, { recursive: true, force: true });
+    }
+  });
+
+  it("asks a restarted engine to accept the restored build when the engine had died", async () => {
+    const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-slot-history-dead-"));
+    const switches: EngineSwitches = { failImports: false, children: [] };
+    const manager = new DaemonManager({
+      runtimeDir,
+      token: "t".repeat(64),
+      offline: true,
+      disableGlobalIdle: true,
+      env: { POB2_RUNTIME_DIR: runtimeDir },
+      bridgeClientFactory: createFactory(runtimeDir, switches),
+    });
+    try {
+      const fileA = path.join(runtimeDir, "a.xml");
+      const fileB = path.join(runtimeDir, "b.xml");
+      fs.writeFileSync(fileA, buildXml(90), "utf8");
+      fs.writeFileSync(fileB, buildXml(94), "utf8");
+      await manager.dispatch("load", { source: fileA });
+      await manager.dispatch("load", { source: fileB });
+
+      for (const child of switches.children) child.kill();
+      switches.failImports = true;
+      await assert.rejects(manager.dispatch("undo", {}));
+
+      const slot = manager.getSlotRecord("main");
+      assert.equal(slot.undoStack.length, 1, "undo on a dead engine must not skip the engine");
+      assert.equal(slot.redoStack.length, 0);
+      assert.equal(slot.sourceLabel, "b.xml");
     } finally {
       await manager.dispatch("stop", {}).catch(() => undefined);
       fs.rmSync(runtimeDir, { recursive: true, force: true });

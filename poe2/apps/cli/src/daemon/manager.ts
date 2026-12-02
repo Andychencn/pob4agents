@@ -378,8 +378,7 @@ export class DaemonManager implements DaemonRpcHost {
     let fixupWarnings: readonly string[] = [];
     let loadExtras: Record<string, unknown> = {};
     let effectiveCode = resolved.code;
-    // Commit under the engine's slot lock, or concurrent loads can leave the
-    // record and the engine holding different builds.
+    // Commit under the slot lock so concurrent loads never split record and engine.
     const commitRecord = (): void => {
       this.pushUndoSnapshot(rec);
       rec.committedCode = effectiveCode;
@@ -455,7 +454,8 @@ export class DaemonManager implements DaemonRpcHost {
         );
       }
 
-      if (client?.isAlive() === true) {
+      // call() respawns a dead engine, so the engine confirms every restore.
+      if (client !== null) {
         const restoredCode = ensureCodeAndXml(nextEntry.code).code;
         await client.call("import_code", { code: restoredCode, mode: "replace" });
         const info = await client.call("get_build_info", {}).catch(() => nextEntry.buildInfo);
