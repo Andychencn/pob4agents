@@ -131,7 +131,6 @@ jobs:
         with:
           node-version: "26"
 
-
       - name: Install workspace dependencies (frozen)
         working-directory: poe2
         run: pnpm install --frozen-lockfile
@@ -170,7 +169,6 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
-
 
       - name: Install workspace dependencies and build TypeScript packages
         run: |
@@ -304,7 +302,6 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
-
 
       - name: Install workspace dependencies and build TypeScript packages
         working-directory: poe2

@@ -28,6 +28,7 @@ pnpm arch-lint                # architecture gate
 pnpm typecheck                # tsc -b over the workspace
 pnpm test                     # tsc -b, then node --test in every package
 pnpm data-pipeline            # Trade2 drift check (offline)
+pnpm assets:manifest          # re-sync assets/manifest.json after an asset edit
 pnpm golden-parity            # parity fixtures; `pnpm --filter @pob4agents/golden-parity run parity:all` runs every suite against the recorded snapshots
 pnpm --filter @pob4agents/craft test                   # one package
 pnpm --filter @pob4agents/pob2-cli run build:sea       # single-file binary in apps/cli/dist/sea/
