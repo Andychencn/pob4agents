@@ -29,7 +29,7 @@ All `what-if` subcommands execute inside an in-memory CoW snapshot (`applied=fal
 pob2 what-if equip --slot "Weapon 1" (--item-text "<txt>" | --item-file f | --unequip) [--weapon-swap] [--apply]
 # Shorthand unequip: pob2 what-if equip --unequip "Body Armour"
 pob2 what-if tree --tree-node <id> [--alloc-mode 0|1|2] [--attribute-node <id> --attribute str|dex|int] [--apply]
-pob2 what-if skill --gem-group G [--gem-index I] [--gem-level N] [--gem-quality Q] [--gem-enabled/--no-gem-enabled] [--set1/--set2] [--apply]
+pob2 what-if skill --gem-group G [--gem-index I] [--gem-level N] [--gem-quality Q] [--gem-enabled true|false] [--set1 true|false] [--set2 true|false] [--apply]
 pob2 what-if config [--level N] [--config-key K --config-value V] [--custom-mods "<txt>"] [--apply]
 pob2 what-if apply --spec '{"config":{"level":95,"enemyLevel":82},"tree":{"tree_node":331}}' [--apply]
 # Also accepts --spec-file <path> with flat or nested JSON specs

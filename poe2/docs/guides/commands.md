@@ -49,7 +49,7 @@ pob2 what-if apply (--spec <json|@file> | --spec-file <path> | --variants <json|
 pob2 item inspect [SLOT] [--slot <S> | --text <T> | --file <F> | --clipboard] [--base <B>] [--ilvl N] [--no-implicits] [--ablate] [--target <slot>]   # Affixes and 0.5.5+ legality; --ablate (needs a slot) measures each affix in the engine
 pob2 item inspect (--text|--file|--clipboard) [--realm intl|tw|cn] [--price] [--meta-dir <dir>]   # A tablet is handed to tablet inspect; --price works only there
 pob2 item db [--slot <S>] [--search <query>] [--sort <stat>] [--stat <stat>] [--limit 15] [--top N] [--realm intl|tw|cn] [--no-sanctified] [--offline-catalog] [--target <slot>]   # --slot without --search ranks uniques in the engine; otherwise the offline catalog
-pob2 craft inspect [--text <txt> | --file <path> | --clipboard | --base <Base> [--ilvl 82]] [--lever <L>] [--omen <O>]...   # Affixes, open slots, stale bases (POE2-STALE-BASE), legality
+pob2 craft inspect [--text <txt> | --file <path> | --clipboard | --base <Base> [--ilvl 82]] [--lever <L>] [--omen <O>]...   # Affixes, open slots, stale bases (STALE_BASE_PREFIX), legality
 pob2 craft odds (--base <Base> [--ilvl 82] | --text|--file|--clipboard) (--want <mod>... | --outcomes) [--exclude <mod>]... [--lever <L>] [--omen <O>]...   # One-step hit probability or the full mod-family breakdown
 pob2 craft plan --base <Base> [--ilvl 82] --want <mod>... [--exclude <mod>]... [--base-cost 2] [--buy-price <P>] [--fractured-buyout <P>] [--sims N] [--seed N] [--compare-market [--realm R] [--league L]]   # MDP route with P50/P80/P95 cost
 pob2 craft next (--text <txt> | --file <path> | --clipboard) --want <mod>... [--protect-existing] [plan's flags]   # Best next step and stop-loss for an item in progress

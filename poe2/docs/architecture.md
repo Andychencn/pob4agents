@@ -123,7 +123,7 @@ Deliberate tightenings over the oracle, recorded in section 7 of `CONTRACT.md` a
 
 ### PoE2 only
 
-`core/guardrails/` refuses PoE1 input with exit `1` and `POE2-CROSS-GAME-BLOCK`: PoE1 build XML (`<PathOfBuilding>`), PoE1-only classes and traps, PoE1 bases (`checkPoe1BaseHallucination`), PoE1 URLs (`URL_GATE_RULES`), a PoE1 `daemon.json` and the PoE1 token header. Stale `0.1` bases (`Expert`, `Advanced`) warn with `POE2-STALE-BASE` instead of mapping silently (`#34-B3`). The game rules that differ from PoE1 are the red lines in [../AGENTS.md](../AGENTS.md).
+`core/guardrails/` refuses PoE1 input with exit `1` and `POE2-CROSS-GAME-BLOCK`: PoE1 build XML (`<PathOfBuilding>`), PoE1-only classes and traps, PoE1 bases (`checkPoe1BaseHallucination`), PoE1 URLs (`URL_GATE_RULES`), a PoE1 `daemon.json` and the PoE1 token header. Stale `0.1` bases (`Expert`, `Advanced`) warn instead of mapping silently in `data base`, `craft inspect` and `craft next` (`#34-B3`). The game rules that differ from PoE1 are the red lines in [../AGENTS.md](../AGENTS.md).
 
 ### Network
 
@@ -154,4 +154,4 @@ From `poe2/`:
 ## CI and releases
 
 - `ci-ts.yml` (pushes and pull requests to `main` and `p4a2dev` that touch `poe2/`): `lint`, `arch-lint`, `typecheck` and `data-pipeline` once on Linux; `test`, `build:sea` and a `pob2 --version` smoke on Linux, Windows and macOS; `golden-parity` and `parity:gates` on Linux and Windows (Node 26).
-- The engine workflows (`engine-poe2-pr.yml`, `engine-poe2-release.yml`) and `release-poe2.yml` build and ship the Python oracle. The TypeScript CLI has no release yet: the SEA is built locally until the Phase 2 cutover, and its conditions are in [ts-contributor-guide.md](ts-contributor-guide.md) section 8.
+- The engine workflows (`engine-poe2-pr.yml`, `engine-poe2-release.yml`) and `release-poe2.yml` build and ship the Python oracle. The TypeScript CLI has no release yet: `ci-ts.yml` builds the SEA on every OS as a smoke test but ships nothing until the Phase 2 cutover, whose conditions are in [ts-contributor-guide.md](ts-contributor-guide.md) section 8.
