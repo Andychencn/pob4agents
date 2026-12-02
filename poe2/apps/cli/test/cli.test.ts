@@ -118,15 +118,15 @@ describe("@pob4agents/pob2-cli unified CLI kernel", () => {
         ["bootstrap", "--from-dir", pasted, "--json"],
         ["version", "--fields", pasted, "--json"],
         ["about", "--section", pasted, "--json"],
+        ["craft", "odds", "--base", "Sapphire Ring", "--want", "Life", "--lever", pasted, "--json"],
       ]) {
         const res = await captureCli(argv, { env, cwd: runtimeDir });
         assert.equal(res.code, 1, argv.slice(0, 3).join(" "));
         assert.doesNotMatch(res.stdout + res.stderr, /canary/i, argv.slice(0, 3).join(" "));
       }
-      // Not exit 1, but the same promise: an internal error, a lever lookup, a no-match reply.
+      // Not exit 1, but the same promise: an OS error on the path, no-match replies.
       for (const [argv, code] of [
         [["setup", "--workspace", pasted, "--json"], 5],
-        [["craft", "odds", "--base", "Sapphire Ring", "--want", "Life", "--lever", pasted], 5],
         [["instill", "lookup", pasted, "--json"], 0],
         [["data", "base", `Expert ${pasted}`], 0],
       ] as const) {

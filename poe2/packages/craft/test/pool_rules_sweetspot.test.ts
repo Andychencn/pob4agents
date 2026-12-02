@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { AppError } from "@pob4agents/core";
 import {
   AUGMENT_ORB_FLOORS,
   CHAOS_ORB_FLOORS,
@@ -117,11 +118,12 @@ describe("PoE2 0.5.5+ Crafting Rules, Odds, PriceBook & #17 Sweetspot", () => {
         `Expected RemovedLeverError for ${name}`,
       );
     }
-    // An Object.prototype name is an unknown lever, not a crash.
-    for (const name of ["constructor", "__proto__", "toString"]) {
+    // An unknown lever, Object.prototype names included, is invalid input (exit 1), not a crash.
+    for (const name of ["constructor", "__proto__", "toString", "Orb of Nothing"]) {
       assert.throws(
         () => engine.resolveLever(name),
-        (err: unknown) => err instanceof Error && !(err instanceof TypeError),
+        (err: unknown) =>
+          err instanceof AppError && err.code === "POE2-INVALID-ARGS" && err.exitCode === 1,
         name,
       );
     }
