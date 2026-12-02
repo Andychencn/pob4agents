@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import path from "node:path";
 import type { SecurableMarketPricer, SecurablePriceQuote } from "@pob4agents/analyzer";
-import { AppError, EXIT_CODES, ownValue } from "@pob4agents/core";
+import { AppError, EXIT_CODES, echoArg, ownValue } from "@pob4agents/core";
 import { PriceBook } from "@pob4agents/craft";
 import {
   assertNoCookieCliArgs,
@@ -164,7 +164,7 @@ export function parseTrade2RealmFlag(raw: string | undefined): Trade2Realm {
   throw new AppError(
     "POE2-INVALID-ARGS",
     "InvalidArgs",
-    `Unsupported --realm '${raw ?? ""}' (expected intl|tw|cn).`,
+    `Unsupported --realm '${echoArg(raw ?? "")}' (expected intl|tw|cn).`,
     { exitCode: EXIT_CODES.INVALID_ARGS },
   );
 }
@@ -177,7 +177,7 @@ export function parseTrade2CurrencyFlag(raw: string | undefined): Trade2Currency
   throw new AppError(
     "POE2-INVALID-ARGS",
     "InvalidArgs",
-    `Unsupported --currency '${raw ?? ""}' (expected exalted|chaos|divine).`,
+    `Unsupported --currency '${echoArg(raw ?? "")}' (expected exalted|chaos|divine).`,
     { exitCode: EXIT_CODES.INVALID_ARGS },
   );
 }

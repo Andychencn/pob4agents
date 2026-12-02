@@ -9,6 +9,7 @@ import {
   type ChangelogPayload,
   compareSemver,
   EXIT_CODES,
+  echoArg,
   formatChangelogText,
   isTruthyEnv,
   normalizeChangelogLang,
@@ -221,7 +222,7 @@ export function parseChangelogArgs(args: readonly string[]): ParsedChangelogArgs
         throw new AppError(
           "POE2-INVALID-ARGS",
           "InvalidArgs",
-          `Unsupported --lang '${rawLang}'. Expected one of: zh-CN, zh-TW, en.`,
+          `Unsupported --lang '${echoArg(rawLang)}'. Expected one of: zh-CN, zh-TW, en.`,
           { exitCode: EXIT_CODES.INVALID_ARGS },
         );
       }
@@ -238,17 +239,22 @@ export function parseChangelogArgs(args: readonly string[]): ParsedChangelogArgs
         throw new AppError(
           "POE2-INVALID-ARGS",
           "InvalidArgs",
-          `Invalid --limit '${rawLimit}'. Expected a positive integer.`,
+          `Invalid --limit '${echoArg(rawLimit)}'. Expected a positive integer.`,
           { exitCode: EXIT_CODES.INVALID_ARGS },
         );
       }
       limit = Number.parseInt(trimmed, 10);
       continue;
     }
-    throw new AppError("POE2-INVALID-ARGS", "InvalidArgs", `Unknown changelog option: ${token}`, {
-      exitCode: EXIT_CODES.INVALID_ARGS,
-      hint: "Supported flags: --since <ver>, --lang <zh-CN|zh-TW|en>, --limit <n>, --announced-only, --mark-seen, --json",
-    });
+    throw new AppError(
+      "POE2-INVALID-ARGS",
+      "InvalidArgs",
+      `Unknown changelog option: ${echoArg(token)}`,
+      {
+        exitCode: EXIT_CODES.INVALID_ARGS,
+        hint: "Supported flags: --since <ver>, --lang <zh-CN|zh-TW|en>, --limit <n>, --announced-only, --mark-seen, --json",
+      },
+    );
   }
 
   return { since, lang, limit, announcedOnly, markSeen, json };

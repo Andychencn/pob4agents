@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { orchestrateBuyVsCraft } from "@pob4agents/analyzer";
-import { AppError, EXIT_CODES } from "@pob4agents/core";
+import { AppError, EXIT_CODES, echoArg } from "@pob4agents/core";
 import {
   CraftMdpSolver,
   computeMatchedTiersForState,
@@ -14,7 +14,7 @@ import {
 } from "@pob4agents/craft";
 import { TRADE2_LOCKED_STATUS } from "@pob4agents/schema";
 import { loadCraftEngine } from "../../../assets/data_loader.js";
-import { echoArg, parseFloatFlag, parseIntFlag, parseSubFlags } from "../../args.js";
+import { parseFloatFlag, parseIntFlag, parseSubFlags } from "../../args.js";
 import { resolveCliInput } from "../../clipboard.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../../types.js";

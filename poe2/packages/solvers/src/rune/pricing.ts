@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES, err, ok, ownValue, type Result } from "@pob4agents/core";
+import { AppError, EXIT_CODES, echoArg, err, ok, ownValue, type Result } from "@pob4agents/core";
 import { compareAscii, normalizeLookupKey, roundDecimals } from "../shared/guards.js";
 import type { EmotionEntry, InstillRecipe, RuneEntry, RuneInstillCatalog } from "./catalog.js";
 
@@ -109,7 +109,7 @@ export function normalizeEmotionName(
       new AppError(
         "POE2-INVALID-ARGS",
         "InvalidArgs",
-        `Emotion '${raw}' is a Time-Lost Jewel-only emotion (radiusJewel=true, Ancient prefix) and cannot be used for amulet instillation.`,
+        `Emotion '${echoArg(raw)}' is a Time-Lost Jewel-only emotion (radiusJewel=true, Ancient prefix) and cannot be used for amulet instillation.`,
         { exitCode: EXIT_CODES.INVALID_ARGS },
       ),
     );
@@ -130,9 +130,14 @@ export function normalizeEmotionName(
   }
   if (found === undefined) {
     return err(
-      new AppError("POE2-INVALID-ARGS", "InvalidArgs", `Unknown amulet Liquid Emotion: '${raw}'.`, {
-        exitCode: EXIT_CODES.INVALID_ARGS,
-      }),
+      new AppError(
+        "POE2-INVALID-ARGS",
+        "InvalidArgs",
+        `Unknown amulet Liquid Emotion: '${echoArg(raw)}'.`,
+        {
+          exitCode: EXIT_CODES.INVALID_ARGS,
+        },
+      ),
     );
   }
   return ok(found);

@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
-import { AppError, EXIT_CODES, POB2_ENV_KEYS } from "@pob4agents/core";
+import { AppError, EXIT_CODES, echoPath, POB2_ENV_KEYS } from "@pob4agents/core";
 import { CraftDataStore, ModPoolEngine, parseCraftingDataCatalog } from "@pob4agents/craft";
 import { findRepoTrade2MetaDir, readTrade2RealmDocs } from "@pob4agents/importers";
 import { locatePoe2Assets } from "@pob4agents/lua-bridge";
@@ -240,7 +240,7 @@ export function loadRelicPoolDoc(
     throw new AppError(
       "POE2-ASSET-NOT-FOUND",
       "AssetMissing",
-      `Relic pool file not found${filePath ? `: ${filePath}` : "."}`,
+      `Relic pool file not found${filePath ? `: ${echoPath(filePath)}` : "."}`,
       {
         exitCode: EXIT_CODES.INVALID_ARGS,
         hint: "Pass --pool <path-to-relic-pool.json> or ensure bundled 'assets/ssot/workloads/relic_pool_45.json' is present alongside pob2.",
@@ -279,7 +279,7 @@ export function parseJsonOrFile(rawOrPath: string, cwd: string): unknown {
     throw new AppError(
       "POE2-INVALID-ARGS",
       "InvalidArgs",
-      `JSON input file not found: ${resolved}`,
+      `JSON input file not found: ${echoPath(resolved)}`,
       {
         exitCode: EXIT_CODES.INVALID_ARGS,
       },

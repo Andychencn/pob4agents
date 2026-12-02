@@ -8,6 +8,7 @@ import {
   checkInlineInputGuard,
   countCodepoints,
   EXIT_CODES,
+  echoPath,
   shareCodeToXml,
   validateUrl,
 } from "@pob4agents/core";
@@ -271,9 +272,14 @@ export function validateClipboardPayload(raw: string): ValidatedClipboardPayload
 function readLocalFileStrict(filePath: string, cwd: string): { content: string; resolved: string } {
   const resolved = path.resolve(cwd, filePath);
   if (!fs.existsSync(resolved)) {
-    throw new AppError("POE2-INVALID-ARGS", "InvalidArgs", `Input file not found: ${resolved}`, {
-      exitCode: EXIT_CODES.INVALID_ARGS,
-    });
+    throw new AppError(
+      "POE2-INVALID-ARGS",
+      "InvalidArgs",
+      `Input file not found: ${echoPath(resolved)}`,
+      {
+        exitCode: EXIT_CODES.INVALID_ARGS,
+      },
+    );
   }
   return {
     content: fs.readFileSync(resolved, "utf8"),

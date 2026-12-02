@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES, POB2_ENV_KEYS } from "@pob4agents/core";
+import { AppError, EXIT_CODES, echoArg, POB2_ENV_KEYS } from "@pob4agents/core";
 import { normalizeSlotName } from "@pob4agents/lua-bridge";
 import type { GlobalCliFlags } from "./types.js";
 
@@ -14,17 +14,6 @@ export interface ParsedGlobalArgs {
   readonly flags: GlobalCliFlags;
   readonly command: string | undefined;
   readonly subArgs: readonly string[];
-}
-
-/** Longest argument an error message repeats; longer ones are named by size only. */
-const MAX_ECHOED_ARG_CHARS = 40;
-
-/**
- * `token` as an error message may show it. A long one may be a pasted build or item, which
- * the inline-input guard promises never to echo, so only its length is shown.
- */
-export function echoArg(token: string): string {
-  return token.length <= MAX_ECHOED_ARG_CHARS ? token : `<${token.length}-char argument>`;
 }
 
 function assertAllowedFlag(token: string): void {

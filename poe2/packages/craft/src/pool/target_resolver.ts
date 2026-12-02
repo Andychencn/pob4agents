@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { ownValue } from "@pob4agents/core";
+import { echoArg, ownValue } from "@pob4agents/core";
 /**
  * Lever alias resolution (with PoE1 & 0.4/0.5 removed lever guards),
  * roll-bound extraction, and fuzzy crafting target query matching.
@@ -130,7 +130,7 @@ export function resolveLeverEntry(
     }
   }
   if (entry === undefined) {
-    throw new Error(`Unknown PoE2 0.5.5 crafting lever: ${JSON.stringify(nameOrId)}`);
+    throw new Error(`Unknown PoE2 0.5.5 crafting lever: ${JSON.stringify(echoArg(nameOrId))}`);
   }
   if (!entry.isActiveDropInPatch && !allowLegacy) {
     const msg = ownValue(REMOVED_LEVER_MESSAGES, entry.leverId) ?? [
@@ -388,7 +388,7 @@ export function resolveTargetSpec(
       rawQuery,
       baseSlug,
       sugs,
-      `Target ${JSON.stringify(rawQuery)} on \`${baseSlug}\` requires ilvl >= ${minReq} (got ilvl=${ilvl}).`,
+      `Target ${JSON.stringify(echoArg(rawQuery))} on \`${baseSlug}\` requires ilvl >= ${minReq} (got ilvl=${ilvl}).`,
     );
   }
 

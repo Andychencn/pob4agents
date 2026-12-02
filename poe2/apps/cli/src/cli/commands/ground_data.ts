@@ -4,6 +4,7 @@ import path from "node:path";
 import {
   AppError,
   EXIT_CODES,
+  echoArg,
   evaluateFactCardAssertionValue,
   type FactCardProbeAssertion,
   type FactCardProbeOutcome,
@@ -24,7 +25,7 @@ import {
 import { detectLocalVersions, resolveEngineRoot } from "@pob4agents/updater";
 import { resolveEffectiveAssetsDir } from "../../assets/ssot_assets.js";
 import { callDaemon, isPidAlive, readDaemonState } from "../../daemon/index.js";
-import { echoArg, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../args.js";
+import { parseIntFlag, parseSubFlags, resolveTargetSlot } from "../args.js";
 import { emitCommandOutput } from "../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
 import { parseTrade2RealmFlag } from "./trade/helpers.js";
@@ -309,7 +310,7 @@ async function handleGroundCommand(ctx: CliCommandContext): Promise<number> {
   const enginePatchSuffix =
     res.activeEnginePatch !== null ? `, enginePatch=${res.activeEnginePatch}` : "";
   const lines = [
-    `### PoE2 ${res.patch} Mechanics Grounding (\`${res.query}\`, ${res.elapsedMs.toFixed(2)} ms, ${res.count} card(s)${enginePatchSuffix})`,
+    `### PoE2 ${res.patch} Mechanics Grounding (\`${echoArg(res.query)}\`, ${res.elapsedMs.toFixed(2)} ms, ${res.count} card(s)${enginePatchSuffix})`,
   ];
   for (const w of res.warnings) {
     lines.push(`> [WARN/${w.ruleId}] ${w.warning} (${w.sourceRef})`);
@@ -490,7 +491,7 @@ function handleDataGroup(ctx: CliCommandContext): number {
   });
 
   const lines = [
-    `### PoE2 Offline Data — \`${res.kind}\` (query=\`${res.query || "*"}\`, realm=${res.realm}, count=${res.count})`,
+    `### PoE2 Offline Data — \`${res.kind}\` (query=\`${echoArg(res.query) || "*"}\`, realm=${res.realm}, count=${res.count})`,
   ];
   for (const item of res.items.slice(0, 20)) {
     lines.push(...formatDataItemLines(res.kind, item));

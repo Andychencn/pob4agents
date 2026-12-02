@@ -3,6 +3,7 @@ import {
   AppError,
   type AppErrorOptions,
   EXIT_CODES,
+  echoArg,
   isRecord,
   redactSecrets,
   redactUrlCredentials,
@@ -121,7 +122,7 @@ export function createBootstrapPrecheckError(
   } = {},
 ): UpdateAppError {
   const safeDetail = redactSecrets(detail);
-  const safeProxy = context.proxy ? redactUrlCredentials(context.proxy) : undefined;
+  const safeProxy = context.proxy ? echoArg(redactUrlCredentials(context.proxy)) : undefined;
   const safeUrl = context.url ? redactUrlCredentials(context.url) : undefined;
   const hint =
     "Configure POB2_PROXY=<http(s)://host:port>, switch to POB2_SOURCE=gitcode or POB2_GITHUB_MIRROR=<mirror-prefix>, " +
@@ -134,8 +135,10 @@ export function createBootstrapPrecheckError(
     details: {
       ...(safeUrl !== undefined ? { url: safeUrl } : {}),
       ...(safeProxy !== undefined ? { proxy: safeProxy } : {}),
-      ...(context.source !== undefined ? { source: context.source } : {}),
-      ...(context.mirror !== undefined ? { mirror: redactUrlCredentials(context.mirror) } : {}),
+      ...(context.source !== undefined ? { source: echoArg(context.source) } : {}),
+      ...(context.mirror !== undefined
+        ? { mirror: echoArg(redactUrlCredentials(context.mirror)) }
+        : {}),
       ...(context.timeoutMs !== undefined ? { timeoutMs: context.timeoutMs } : {}),
       prohibition: BOOTSTRAP_NO_CUSTOM_SCRIPT_WARNING,
     },

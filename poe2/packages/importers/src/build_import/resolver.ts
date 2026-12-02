@@ -4,6 +4,7 @@ import path from "node:path";
 import {
   AppError,
   EXIT_CODES,
+  echoPath,
   err,
   MAX_SHARE_XML_BYTES,
   ok,
@@ -302,9 +303,14 @@ export async function resolvePoe2BuildSource(
   }
 
   if (looksLikeLocalFilePath(raw)) {
-    throw new AppError("POE2-IMPORT-ERROR", "ImportError", `Build file not found: ${raw}`, {
-      exitCode: EXIT_CODES.INVALID_ARGS,
-    });
+    throw new AppError(
+      "POE2-IMPORT-ERROR",
+      "ImportError",
+      `Build file not found: ${echoPath(raw)}`,
+      {
+        exitCode: EXIT_CODES.INVALID_ARGS,
+      },
+    );
   }
 
   const decoded = decodeBuildPayloadPure(raw, "inline_code");

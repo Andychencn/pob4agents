@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES, err, ok, type Result } from "@pob4agents/core";
+import { AppError, EXIT_CODES, echoArg, err, ok, type Result } from "@pob4agents/core";
 import type { Realm } from "../shared/guards.js";
 import { resolveSemanticIntent } from "../tablet/meta_resolver.js";
 import { parseStrategy } from "../tablet/plan.js";
@@ -158,7 +158,7 @@ export function compileWaystoneRegex(opts: CompileWaystoneOptions): Result<Regex
         new AppError(
           "POE2-INVALID-ARGS",
           "InvalidArgs",
-          `Unknown waystone brick key: ${clean}. Run 'pob2 regex waystone --list' to view supported keys and aliases.`,
+          `Unknown waystone brick key: ${echoArg(clean)}. Run 'pob2 regex waystone --list' to view supported keys and aliases.`,
           { exitCode: EXIT_CODES.INVALID_ARGS },
         ),
       );
@@ -183,7 +183,7 @@ export function compileWaystoneRegex(opts: CompileWaystoneOptions): Result<Regex
         new AppError(
           "POE2-INVALID-ARGS",
           "InvalidArgs",
-          `Unknown waystone brick key: ${clean}. Run 'pob2 regex waystone --list' to view supported keys and aliases.`,
+          `Unknown waystone brick key: ${echoArg(clean)}. Run 'pob2 regex waystone --list' to view supported keys and aliases.`,
           { exitCode: EXIT_CODES.INVALID_ARGS },
         ),
       );

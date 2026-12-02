@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import fs from "node:fs";
 import path from "node:path";
-import { ENGINE_SUBDIR, EXIT_CODES, readOptionalString, redactSecrets } from "@pob4agents/core";
+import {
+  ENGINE_SUBDIR,
+  EXIT_CODES,
+  echoPath,
+  readOptionalString,
+  redactSecrets,
+} from "@pob4agents/core";
 import { isValidEngineDir, resolveDataRoot, resolveGameDir } from "@pob4agents/lua-bridge";
 import {
   OK_STATES,
@@ -252,7 +258,7 @@ export function seedFromLocalDir(
   if (!options.skipValidation && !isValidEngineDir(src, options)) {
     throw new UpdateAppError(
       "POE2-UPDATE-ERROR",
-      `Offline PoE2 seed directory is invalid or incomplete: ${src}`,
+      `Offline PoE2 seed directory is invalid or incomplete: ${echoPath(src)}`,
       { exitCode: EXIT_CODES.INVALID_ARGS },
     );
   }

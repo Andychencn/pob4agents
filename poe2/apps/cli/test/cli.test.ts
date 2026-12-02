@@ -87,11 +87,56 @@ describe("@pob4agents/pob2-cli unified CLI kernel", () => {
         ["help", pasted, "--json"],
         ["item", "inspect", "--ilvl", pasted, "--json"],
         ["what-if", "skill", "--gem-group", "1", `--gem-enabled=${pasted}`, "--json"],
+        ["what-if", pasted, "--json"],
+        ["changelog", pasted, "--json"],
+        ["changelog", "--lang", pasted, "--json"],
+        ["changelog", "--limit", pasted, "--json"],
+        ["changelog", "--since", pasted, "--json"],
+        ["relic", "plan", "--currency", pasted, "--json"],
+        ["relic", "plan", "--shape", pasted, "--json"],
+        ["relic", "plan", "--pool", pasted, "--json"],
+        ["trade", "price", "--currency", pasted, "--json"],
+        ["trade", "shopping-list", "--focus", pasted, "--json"],
+        ["craft", "odds", "--base", "Sapphire Ring", "--want", "Life", "--realm", pasted, "--json"],
+        ["craft", "odds", "--base", pasted, "--want", "Life", "--json"],
+        ["craft", "odds", "--base", `Vaal Regalia ${pasted}`, "--want", "Life", "--json"],
+        ["craft", "odds", "--base", "Sapphire Ring", "--want", pasted, "--json"],
+        ["export", "--format", pasted, "--json"],
+        ["rune", "inspect", pasted, "--json"],
+        ["lang", pasted, "--json"],
+        ["summary", "--target", pasted, "--json"],
+        ["item", "inspect", "--slot", pasted, "--json"],
+        ["instill", "lookup", "--emotions", `${pasted},Ire,Guilt`, "--json"],
+        ["regex", "waystone", "--avoid", pasted, "--json"],
+        ["regex", "waystone", "--realm", pasted, "--json"],
+        ["tablet", "plan", "--strategy", pasted, "--json"],
+        ["tablet", "regex", "--strategy", "breach", "--preset", pasted, "--json"],
+        ["load", "--file", pasted, "--json"],
+        ["fix-gaps", "--build-summary", pasted, "--json"],
+        ["bootstrap", "--source", pasted, "--json"],
+        ["bootstrap", "--proxy", pasted, "--json"],
+        ["bootstrap", "--from-dir", pasted, "--json"],
+        ["version", "--fields", pasted, "--json"],
+        ["about", "--section", pasted, "--json"],
       ]) {
-        const res = await captureCli(argv, { env });
-        assert.equal(res.code, 1, argv[0]);
-        assert.doesNotMatch(res.stdout + res.stderr, /canary/i, argv[0]);
+        const res = await captureCli(argv, { env, cwd: runtimeDir });
+        assert.equal(res.code, 1, argv.slice(0, 3).join(" "));
+        assert.doesNotMatch(res.stdout + res.stderr, /canary/i, argv.slice(0, 3).join(" "));
       }
+      // Not exit 1, but the same promise: an internal error, a lever lookup, a no-match reply.
+      for (const [argv, code] of [
+        [["setup", "--workspace", pasted, "--json"], 5],
+        [["craft", "odds", "--base", "Sapphire Ring", "--want", "Life", "--lever", pasted], 5],
+        [["instill", "lookup", pasted, "--json"], 0],
+        [["data", "base", `Expert ${pasted}`], 0],
+      ] as const) {
+        const res = await captureCli(argv, { env, cwd: runtimeDir });
+        assert.equal(res.code, code, argv.slice(0, 3).join(" "));
+        assert.doesNotMatch(res.stdout + res.stderr, /canary/i, argv.slice(0, 3).join(" "));
+      }
+      // A short value is still repeated as given.
+      const shortFormat = await captureCli(["export", "--format", "yaml", "--json"], { env });
+      assert.match(shortFormat.stdout + shortFormat.stderr, /Unsupported --format 'yaml'/);
 
       const query = await captureCli(["rune", "inspect", "Iron", "Rune", "--json"], { env });
       assert.doesNotMatch(query.stdout + query.stderr, /positional/);

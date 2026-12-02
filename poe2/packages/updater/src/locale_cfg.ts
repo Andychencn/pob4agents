@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import fs from "node:fs";
 import path from "node:path";
-import { AppError, EXIT_CODES, ownValue } from "@pob4agents/core";
+import { AppError, EXIT_CODES, echoArg, ownValue } from "@pob4agents/core";
 import { resolveRuntimeDir } from "./constants.js";
 import { atomicWriteJson, ensureWritableDir, readJsonRecord } from "./json_io.js";
 
@@ -66,7 +66,7 @@ export function normalizeLang(val: string | null | undefined): SupportedLang {
     throw new AppError(
       "POE2-INVALID-ARGS",
       "InvalidArgs",
-      `Unsupported language '${val}'; valid choices: ${SUPPORTED_LANGS.join(", ")}`,
+      `Unsupported language '${echoArg(val)}'; valid choices: ${SUPPORTED_LANGS.join(", ")}`,
       { exitCode: EXIT_CODES.INVALID_ARGS },
     );
   }

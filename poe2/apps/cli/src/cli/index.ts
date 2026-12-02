@@ -6,6 +6,7 @@ import {
   AppError,
   createOutputValveTracker,
   EXIT_CODES,
+  echoArg,
   ownValue,
   redactSecrets,
 } from "@pob4agents/core";
@@ -13,7 +14,7 @@ import { isRunningAsSea, runLuaHostCli } from "@pob4agents/lua-bridge";
 import { resolveRuntimeDir } from "@pob4agents/updater";
 import { resolveSchemaErrorCode } from "../assets/ssot_assets.js";
 import { CLI_VERSION } from "../version.js";
-import { echoArg, parseGlobalArgs } from "./args.js";
+import { parseGlobalArgs } from "./args.js";
 import { consumeStartupChangelogNotice, shouldRunStartupChangelogNotice } from "./changelog.js";
 import { createDefaultCommandRegistry } from "./commands/index.js";
 import { emitCliError } from "./output.js";

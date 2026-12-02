@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES } from "@pob4agents/core";
+import { AppError, EXIT_CODES, echoArg } from "@pob4agents/core";
 import { BridgeClient, type BridgeClientOptions } from "./client.js";
 
 const SLOT_NAME_RE = /^[a-zA-Z0-9._-]{1,48}$/;
@@ -16,8 +16,8 @@ export function normalizeSlotName(slot?: string | null): string {
     throw new AppError(
       "POE2-INVALID-ARGS",
       "InvalidArgs",
-      `Invalid slot name '${slot}': must match ^[a-zA-Z0-9._-]{1,48}$ and not be '.' or '..'.`,
-      { exitCode: EXIT_CODES.INVALID_ARGS, details: { slot } },
+      `Invalid slot name '${echoArg(slot)}': must match ^[a-zA-Z0-9._-]{1,48}$ and not be '.' or '..'.`,
+      { exitCode: EXIT_CODES.INVALID_ARGS, details: { slot: echoArg(slot) } },
     );
   }
   return cleaned.toLowerCase();

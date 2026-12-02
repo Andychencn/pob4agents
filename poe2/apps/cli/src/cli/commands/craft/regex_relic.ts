@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { performance } from "node:perf_hooks";
-import { AppError, EXIT_CODES, foldHan, GAME_ID, ownValue, parseCsvTokens } from "@pob4agents/core";
+import {
+  AppError,
+  EXIT_CODES,
+  echoArg,
+  foldHan,
+  GAME_ID,
+  ownValue,
+  parseCsvTokens,
+} from "@pob4agents/core";
 import {
   buildRelicTradeQuery,
   compileStarterVendorRegex,
@@ -18,7 +26,7 @@ import {
   type WaystoneBricksDoc,
 } from "@pob4agents/solvers";
 import { loadRelicPoolDoc, loadWaystoneBricks } from "../../../assets/data_loader.js";
-import { echoArg, parseFloatFlag, parseIntFlag, parseSubFlags } from "../../args.js";
+import { parseFloatFlag, parseIntFlag, parseSubFlags } from "../../args.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../../types.js";
 import { parseTrade2CurrencyFlag, resolveDefaultLeagueForRealm } from "../trade/helpers.js";
@@ -154,7 +162,7 @@ function parseStarterCurrency(raw: string | undefined): StarterCurrency | undefi
   throw new AppError(
     "POE2-INVALID-ARGS",
     "InvalidArgs",
-    `Unsupported --currency '${raw}' (expected exalted|chaos|divine).`,
+    `Unsupported --currency '${echoArg(raw)}' (expected exalted|chaos|divine).`,
     { exitCode: EXIT_CODES.INVALID_ARGS },
   );
 }

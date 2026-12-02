@@ -2,6 +2,7 @@
 import {
   AppError,
   EXIT_CODES,
+  echoArg,
   GAME_ID,
   isRecord,
   isUnknownArray,
@@ -15,7 +16,7 @@ import { inspectTablet, parseRealm } from "@pob4agents/solvers";
 import { loadCraftEngine, loadTrade2MetaBundle } from "../../../assets/data_loader.js";
 import { resolveEffectiveAssetsDir } from "../../../assets/ssot_assets.js";
 import { callDaemon, readDaemonState } from "../../../daemon/index.js";
-import { echoArg, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
+import { parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
 import { resolveCliInput } from "../../clipboard.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../../types.js";
@@ -418,7 +419,7 @@ async function handleItemDb(ctx: CliCommandContext, args: readonly string[]): Pr
     warnings: catalogRes.warnings,
   };
   const lines = [
-    `### PoE2 Unique Catalog Search (query=\`${effectiveQuery || "*"}\`, realm=${realm}, matches=${catalogRes.count})`,
+    `### PoE2 Unique Catalog Search (query=\`${echoArg(effectiveQuery) || "*"}\`, realm=${realm}, matches=${catalogRes.count})`,
   ];
   for (const item of catalogRes.items.slice(0, 15)) {
     lines.push(`- ${readStringOr(item, "name", "?")} (${readStringOr(item, "baseType", "")})`);

@@ -4,6 +4,7 @@ import path from "node:path";
 import {
   AppError,
   EXIT_CODES,
+  echoArg,
   isRecord,
   readStringOr,
   shareCodeToXml,
@@ -177,7 +178,7 @@ async function handleExportCommand(ctx: CliCommandContext): Promise<number> {
     throw new AppError(
       "POE2-INVALID-ARGS",
       "InvalidArgs",
-      `Unsupported --format '${rawFmt}' for export (expected code|xml).`,
+      `Unsupported --format '${echoArg(rawFmt)}' for export (expected code|xml).`,
       { exitCode: EXIT_CODES.INVALID_ARGS },
     );
   }

@@ -5,6 +5,7 @@ import path from "node:path";
 import {
   AppError,
   EXIT_CODES,
+  echoPath,
   MAX_SHARE_XML_BYTES,
   POB2_ENV_KEYS,
   validateBuildXml,
@@ -289,7 +290,7 @@ export function importLocalPob2Build(
     throw new AppError(
       "POE2-IMPORT-ERROR",
       "ImportError",
-      `Local PoB2 build '${raw}' not found in desktop Builds directories.`,
+      `Local PoB2 build '${echoPath(raw)}' not found in desktop Builds directories.`,
       { exitCode: EXIT_CODES.INVALID_ARGS },
     );
   }

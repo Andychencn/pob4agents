@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { performance } from "node:perf_hooks";
-import { AppError, EXIT_CODES, ownValue } from "@pob4agents/core";
+import { AppError, EXIT_CODES, echoArg, ownValue } from "@pob4agents/core";
 import { lockSecurableQuery, priceSingleItem } from "@pob4agents/importers";
 import {
   type BuildStatsSnapshot,
@@ -18,7 +18,7 @@ import {
 } from "@pob4agents/solvers";
 import { loadTrade2MetaBundle, parseJsonOrFile } from "../../../assets/data_loader.js";
 import { callDaemon, isPidAlive, readDaemonState } from "../../../daemon/index.js";
-import { echoArg, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
+import { parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
 import { resolveCliInput } from "../../clipboard.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../../types.js";
@@ -41,7 +41,7 @@ function parseTabletPreset(raw: string | undefined): TabletRegexPreset {
   throw new AppError(
     "POE2-INVALID-ARGS",
     "InvalidArgs",
-    `Unsupported --preset '${raw}' (expected strategy|full_charge|safe_exclude).`,
+    `Unsupported --preset '${echoArg(raw)}' (expected strategy|full_charge|safe_exclude).`,
     { exitCode: EXIT_CODES.INVALID_ARGS },
   );
 }

@@ -16,6 +16,7 @@ export {
 export {
   AppError,
   type AppErrorOptions,
+  boundedErrorMessage,
   CrossGameError,
   EXIT_CODES,
   LegacyPatchError,
@@ -136,7 +137,14 @@ export {
   shareCodeToXml,
   xmlToShareCode,
 } from "./share_codec.js";
-export { escapeRegExp, normalizeLookupKey, normalizeZhPunct, roundDecimals } from "./text.js";
+export {
+  echoArg,
+  echoPath,
+  escapeRegExp,
+  normalizeLookupKey,
+  normalizeZhPunct,
+  roundDecimals,
+} from "./text.js";
 export type {
   BridgeHealth,
   BridgeRequest,

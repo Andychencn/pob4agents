@@ -4,7 +4,7 @@ import type { StaleBasePrefix, StaleBaseWarning } from "@pob4agents/schema";
 import { CrossGameError } from "../errors.js";
 import { ownValue } from "../guards.js";
 import { foldHan } from "../i18n/han_fold.js";
-import { escapeRegExp, isAscii } from "../text.js";
+import { echoArg, escapeRegExp, isAscii } from "../text.js";
 import { extractScannableItemParts } from "./matcher.js";
 
 const STALE_PREFIX_RE = /^(Expert|Advanced)\s+(.+)$/i;
@@ -34,10 +34,10 @@ export function detectStaleBase(rawBase: string | null | undefined): StaleBaseWa
     rawBase: trimmed,
     ...(canonicalBase.length > 0 ? { canonicalBase } : {}),
     patchRemoved: "0.2.0",
-    message: `Legacy PoE2 0.1 '${legacyPrefix}' base prefix in '${trimmed}' was removed in Patch 0.2.0+; base item stats and modifier tiers may no longer match live PoE2 0.5.5+ items.`,
+    message: `Legacy PoE2 0.1 '${legacyPrefix}' base prefix in '${echoArg(trimmed)}' was removed in Patch 0.2.0+; base item stats and modifier tiers may no longer match live PoE2 0.5.5+ items.`,
     remediation:
       canonicalBase.length > 0
-        ? `Re-copy the item from a live PoE2 0.5.5+ client or check the updated base tier (stripped name: '${canonicalBase}').`
+        ? `Re-copy the item from a live PoE2 0.5.5+ client or check the updated base tier (stripped name: '${echoArg(canonicalBase)}').`
         : "Re-copy the item from a live PoE2 0.5.5+ client.",
   };
 }
@@ -181,8 +181,8 @@ export function checkPoe1BaseHallucination(rawBase: string): void {
     throw new CrossGameError({
       game: "poe2",
       detectedGame: "poe1",
-      trigger: s,
-      error: `'${s}' is a PoE1-only base/item and does not exist in PoE2 0.5.5. ${detail}`,
+      trigger: echoArg(s),
+      error: `'${echoArg(s)}' is a PoE1-only base/item and does not exist in PoE2 0.5.5. ${detail}`,
       remediation:
         "Use a valid PoE2 0.5.5 base item (e.g. Vile Robe, Attuned Wand, Emerald, Breach Ring, Solar Amulet).",
       equivalentCommand: 'pob2 craft odds --base "Vile Robe" --want "T1 Energy Shield"',

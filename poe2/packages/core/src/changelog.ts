@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { AppError, EXIT_CODES } from "./errors.js";
+import { echoArg } from "./text.js";
 
 export const RELEASES_URL = "https://github.com/exilemoulei/pob4agents/releases";
 export const CHANGELOG_BEGIN_MARKER = "--- BEGIN USER RELEASE NOTES ---";
@@ -259,7 +260,7 @@ export function buildChangelogPayload(options: BuildChangelogPayloadOptions): Ch
       throw new AppError(
         "POE2-INVALID-ARGS",
         "InvalidArgs",
-        `'${options.since}' is not a valid release version like 0.1.0`,
+        `'${echoArg(options.since)}' is not a valid release version like 0.1.0`,
         { exitCode: EXIT_CODES.INVALID_ARGS },
       );
     }
@@ -273,7 +274,7 @@ export function buildChangelogPayload(options: BuildChangelogPayloadOptions): Ch
       throw new AppError(
         "POE2-INVALID-ARGS",
         "InvalidArgs",
-        `'${options.upTo}' is not a valid release version like 0.1.0`,
+        `'${echoArg(options.upTo)}' is not a valid release version like 0.1.0`,
         { exitCode: EXIT_CODES.INVALID_ARGS },
       );
     }

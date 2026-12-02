@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import fs from "node:fs";
 import path from "node:path";
-import { AppError, EXIT_CODES, GAME_ID } from "@pob4agents/core";
+import { AppError, EXIT_CODES, echoArg, GAME_ID } from "@pob4agents/core";
 import { extractXmlImportSummaryAndStats, scanLocalPob2Builds } from "@pob4agents/importers";
 import { resolveEngineRoot } from "@pob4agents/updater";
 import {
@@ -27,7 +27,7 @@ function parseImportFormat(raw: string | undefined): ImportOutputFormat {
   throw new AppError(
     "POE2-INVALID-ARGS",
     "InvalidArgs",
-    `Unsupported --format '${raw}' for import (expected xml|code|summary).`,
+    `Unsupported --format '${echoArg(raw)}' for import (expected xml|code|summary).`,
     { exitCode: EXIT_CODES.INVALID_ARGS },
   );
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import fs from "node:fs";
 import path from "node:path";
+import { boundedErrorMessage, echoPath } from "@pob4agents/core";
 import {
   createRuntimeDirPermissionError,
   EngineBusyError,
@@ -176,9 +177,12 @@ export async function withEngineUpdateLock<T>(
     if (isPermissionError(err)) {
       throw createRuntimeDirPermissionError(eng, err);
     }
-    throw new EngineLockError(`Cannot write to PoB2 engine folder ${eng}: ${String(err)}`, {
-      cause: err,
-    });
+    throw new EngineLockError(
+      `Cannot write to PoB2 engine folder ${echoPath(eng)}: ${boundedErrorMessage(err)}`,
+      {
+        cause: err,
+      },
+    );
   }
 
   const lockPath = path.join(eng, LOCK_FILENAME);

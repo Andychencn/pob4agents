@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES, err, ok, ownValue, type Result } from "@pob4agents/core";
+import { AppError, EXIT_CODES, echoArg, err, ok, ownValue, type Result } from "@pob4agents/core";
 import { encodeTrade2SearchUrl, makeSecurableStatus, type Realm } from "../shared/guards.js";
 import {
   RELIC_R10_DISCLOSURE,
@@ -79,7 +79,7 @@ export function parseRelicShapeKey(
     new AppError(
       "POE2-INVALID-ARGS",
       "InvalidArgs",
-      `Unsupported Sekhema relic shape '${raw}' (expected urn_1x2|seal_2x1|amphora_1x3|tapestry_3x1|coffer_2x2|incense_1x4|censer_4x1).`,
+      `Unsupported Sekhema relic shape '${echoArg(raw)}' (expected urn_1x2|seal_2x1|amphora_1x3|tapestry_3x1|coffer_2x2|incense_1x4|censer_4x1).`,
       { exitCode: EXIT_CODES.INVALID_ARGS },
     ),
   );

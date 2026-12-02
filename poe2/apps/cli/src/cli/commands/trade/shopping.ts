@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import path from "node:path";
-import { AppError, EXIT_CODES, isRecord, readOptionalNumber, readStringOr } from "@pob4agents/core";
+import {
+  AppError,
+  EXIT_CODES,
+  echoArg,
+  isRecord,
+  readOptionalNumber,
+  readStringOr,
+} from "@pob4agents/core";
 import {
   type AppraiseReportResult,
   buildAppraiseReport,
@@ -44,7 +51,7 @@ function parseFocusMode(raw: string | undefined): TradeFocusMode {
   throw new AppError(
     "POE2-INVALID-ARGS",
     "InvalidArgs",
-    `Unsupported --focus '${raw ?? ""}' (expected dps|balanced|ehp).`,
+    `Unsupported --focus '${echoArg(raw ?? "")}' (expected dps|balanced|ehp).`,
     { exitCode: EXIT_CODES.INVALID_ARGS },
   );
 }

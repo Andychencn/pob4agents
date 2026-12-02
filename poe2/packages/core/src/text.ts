@@ -39,3 +39,28 @@ export function roundDecimals(value: number, decimals: number): number {
   const factor = 10 ** decimals;
   return Math.round(value * factor) / factor;
 }
+
+/** Longest argument an error message repeats; longer ones are named by size only. */
+const MAX_ECHOED_ARG_CHARS = 40;
+
+/**
+ * `token` as an error message may show it. A long one may be a pasted build or item, which
+ * the inline-input guard promises never to echo, so only its length is shown.
+ */
+export function echoArg(token: string): string {
+  return token.length <= MAX_ECHOED_ARG_CHARS ? token : `<${token.length}-char argument>`;
+}
+
+/** Longest path an error message repeats: the classic Windows MAX_PATH, past which a real path is rare. */
+const MAX_ECHOED_PATH_CHARS = 260;
+
+/**
+ * `filePath` as an error message may show it. Real paths often pass echoArg's bound, so they
+ * get MAX_PATH instead; a pasted build or item given where a path goes is longer or spans lines,
+ * and is named by size only.
+ */
+export function echoPath(filePath: string): string {
+  return filePath.length <= MAX_ECHOED_PATH_CHARS && !/[\r\n]/.test(filePath)
+    ? filePath
+    : `<${filePath.length}-char path>`;
+}

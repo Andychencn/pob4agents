@@ -3,6 +3,7 @@ import {
   AppError,
   CLI_NAME,
   EXIT_CODES,
+  echoArg,
   formatChangelogText,
   GAME_ID,
   GAME_NAME,
@@ -16,7 +17,7 @@ import { locatePoe2Assets } from "@pob4agents/lua-bridge";
 import { getActiveLang, SUPPORTED_LANGS, setActiveLang } from "@pob4agents/updater";
 import { assertPackagedAssetsHealth, resolveEffectiveAssetsDir } from "../../assets/ssot_assets.js";
 import { callDaemon, isPidAlive, readDaemonState } from "../../daemon/index.js";
-import { echoArg, parseSubFlags } from "../args.js";
+import { parseSubFlags } from "../args.js";
 import { executeChangelogCommand } from "../changelog.js";
 import { emitCommandOutput, emitPlainText } from "../output.js";
 import { handleSetupCommand } from "../setup.js";

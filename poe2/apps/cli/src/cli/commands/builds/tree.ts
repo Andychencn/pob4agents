@@ -2,6 +2,7 @@
 import {
   AppError,
   EXIT_CODES,
+  echoArg,
   GAME_ID,
   isRecord,
   parseCsvTokens,
@@ -22,13 +23,7 @@ import {
 } from "@pob4agents/solvers";
 import { parseJsonOrFile } from "../../../assets/data_loader.js";
 import { callDaemon } from "../../../daemon/index.js";
-import {
-  echoArg,
-  parseFloatFlag,
-  parseIntFlag,
-  parseSubFlags,
-  resolveTargetSlot,
-} from "../../args.js";
+import { parseFloatFlag, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../../types.js";
 import {
@@ -46,7 +41,7 @@ function parseIntCsv(raw: string | undefined, flagName: string): number[] {
       throw new AppError(
         "POE2-INVALID-ARGS",
         "InvalidArgs",
-        `Option '${flagName}' expects comma-separated node IDs (invalid token '${tok}').`,
+        `Option '${flagName}' expects comma-separated node IDs (invalid token '${echoArg(tok)}').`,
         { exitCode: EXIT_CODES.INVALID_ARGS },
       );
     }

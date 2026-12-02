@@ -9,6 +9,7 @@ import {
   GAME_ID,
   SCHEMA_VERSION,
 } from "@pob4agents/schema";
+import { echoPath } from "./text.js";
 
 export const EXIT_CODES = {
   OK: 0,
@@ -205,11 +206,26 @@ export class LegacyPatchError extends AppError {
   }
 }
 
+/**
+ * The message of `err`. A Node system error (ENAMETOOLONG, ENOENT...) repeats its path, which
+ * may be a pasted build passed where a path goes, so each one is bounded by echoPath.
+ */
+export function boundedErrorMessage(err: unknown): string {
+  let message = err instanceof Error ? err.message : String(err);
+  for (const key of ["path", "dest"] as const) {
+    const value: unknown = err instanceof Error ? Reflect.get(err, key) : undefined;
+    if (typeof value === "string" && value.length > 0) {
+      message = message.replaceAll(value, echoPath(value));
+    }
+  }
+  return message;
+}
+
 export function toAppError(err: unknown): AppError {
   if (err instanceof AppError) {
     return err;
   }
-  const message = err instanceof Error ? err.message : String(err);
+  const message = boundedErrorMessage(err);
   return new AppError("POE2-INTERNAL-ERROR", "InternalError", message, {
     exitCode: EXIT_CODES.INTERNAL,
     cause: err,

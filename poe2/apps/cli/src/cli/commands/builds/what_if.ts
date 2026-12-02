@@ -3,6 +3,7 @@ import { makeNoOpError, parseConfigValue } from "@pob4agents/analyzer";
 import {
   AppError,
   EXIT_CODES,
+  echoArg,
   isRecord,
   normalizePoe2EquipmentSlot,
   ownValue,
@@ -10,7 +11,7 @@ import {
 import { parseJsonOrFile } from "../../../assets/data_loader.js";
 import { resolveSchemaErrorCode } from "../../../assets/ssot_assets.js";
 import { callDaemon } from "../../../daemon/index.js";
-import { echoArg, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
+import { parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
 import { resolveCliInput } from "../../clipboard.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../../types.js";
@@ -438,7 +439,7 @@ async function handleWhatIfGroup(ctx: CliCommandContext): Promise<number> {
               {
                 exitCode: EXIT_CODES.INVALID_ARGS,
                 hint: "Use 'pob2 what-if <tree|equip|skill|config|apply> ...'.",
-                equivalentCommand: `pob2 what-if ${suggestedDomain} ${ctx.subArgs.join(" ")}`,
+                equivalentCommand: `pob2 what-if ${suggestedDomain} ${ctx.subArgs.map(echoArg).join(" ")}`,
                 ruleId: "POE2_CLI_WHATIF_DOMAIN_SUBCOMMAND",
               },
             );
@@ -450,7 +451,7 @@ async function handleWhatIfGroup(ctx: CliCommandContext): Promise<number> {
         "InvalidArgs",
         sub === undefined
           ? "Missing what-if subcommand. Expected one of: equip, tree, skill, config, apply."
-          : `Unknown what-if subcommand '${sub}'. Expected one of: equip, tree, skill, config, apply.`,
+          : `Unknown what-if subcommand '${echoArg(sub)}'. Expected one of: equip, tree, skill, config, apply.`,
         {
           exitCode: EXIT_CODES.INVALID_ARGS,
           hint: "Use 'pob2 what-if <tree|equip|skill|config|apply> ...'.",

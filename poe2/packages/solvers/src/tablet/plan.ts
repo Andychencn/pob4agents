@@ -2,6 +2,7 @@
 import {
   AppError,
   EXIT_CODES,
+  echoArg,
   err,
   ok,
   ownValue,
@@ -90,7 +91,7 @@ export function parseStrategy(raw: string): Result<TabletStrategy> {
     return ok(low);
   }
   return err(
-    new AppError("POE2-INVALID-ARGS", "InvalidArgs", `Unsupported strategy: ${raw}`, {
+    new AppError("POE2-INVALID-ARGS", "InvalidArgs", `Unsupported strategy: ${echoArg(raw)}`, {
       exitCode: EXIT_CODES.INVALID_ARGS,
     }),
   );
@@ -114,7 +115,7 @@ export function parseBudget(raw: string): Result<TabletBudget> {
     new AppError(
       "POE2-INVALID-ARGS",
       "InvalidArgs",
-      `Unsupported budget: ${raw} (expected starter|mid|endgame)`,
+      `Unsupported budget: ${echoArg(raw)} (expected starter|mid|endgame)`,
       { exitCode: EXIT_CODES.INVALID_ARGS },
     ),
   );

@@ -2,6 +2,7 @@
 import {
   AppError,
   EXIT_CODES,
+  echoArg,
   foldHan,
   GAME_ID,
   isRecord,
@@ -23,13 +24,7 @@ import {
 } from "@pob4agents/solvers";
 import { loadRuneInstillCatalog } from "../../../assets/data_loader.js";
 import { callDaemon, readDaemonState } from "../../../daemon/index.js";
-import {
-  echoArg,
-  parseFloatFlag,
-  parseIntFlag,
-  parseSubFlags,
-  resolveTargetSlot,
-} from "../../args.js";
+import { parseFloatFlag, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../../types.js";
 import { isNoBuildError } from "../live_build.js";
@@ -201,7 +196,7 @@ function handleRuneInspect(ctx: CliCommandContext, args: readonly string[]): num
     throw new AppError(
       "POE2-INVALID-ARGS",
       "InvalidArgs",
-      `Unknown PoE2 rune/soul core/idol: '${name}'.`,
+      `Unknown PoE2 rune/soul core/idol: '${echoArg(name)}'.`,
       { exitCode: EXIT_CODES.INVALID_ARGS },
     );
   }
@@ -392,7 +387,7 @@ function handleInstillLookup(ctx: CliCommandContext, args: readonly string[]): n
       warnings.push(`[no-match] ${reason}`);
     }
   } else if (matches.length === 0) {
-    reason = `No PoE2 0.5.5 amulet instillation matched '${query}'.`;
+    reason = `No PoE2 0.5.5 amulet instillation matched '${echoArg(query)}'.`;
     warnings.push(`[no-match] ${reason}`);
   }
 

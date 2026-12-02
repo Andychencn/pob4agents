@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { AppError, CrossGameError, EXIT_CODES } from "../errors.js";
 import { getValidPoe2ClassNames } from "../game_profile.js";
+import { echoArg } from "../text.js";
 
 const XML_NOTES_STRIP_RE = /<Notes\b[^>]*>[\s\S]*?<\/Notes>/gi;
 const XML_ROOT_TAG_RE = /<\s*(PathOfBuilding2?)\b/;
@@ -552,10 +553,10 @@ export function normalizePoe2EquipmentSlot(
     throw new AppError(
       "POE2-INVALID-SLOT",
       "InvalidSlot",
-      `[POE2-INVALID-SLOT] Invalid PoE2 equipment slot '${raw}' for '${command}'. Valid slots: ${VALID_POE2_EQUIPMENT_SLOTS.join(", ")}.`,
+      `[POE2-INVALID-SLOT] Invalid PoE2 equipment slot '${echoArg(raw)}' for '${command}'. Valid slots: ${VALID_POE2_EQUIPMENT_SLOTS.join(", ")}.`,
       {
         exitCode: EXIT_CODES.INVALID_ARGS,
-        details: { slot: raw, validSlots: VALID_POE2_EQUIPMENT_SLOTS },
+        details: { slot: echoArg(raw), validSlots: VALID_POE2_EQUIPMENT_SLOTS },
       },
     );
   }

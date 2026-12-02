@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { AppError, EXIT_CODES } from "./errors.js";
+import { echoArg } from "./text.js";
 
 const FORBIDDEN_SEGMENTS: ReadonlySet<string> = new Set(["__proto__", "constructor", "prototype"]);
 const DEFAULT_ENVELOPE_KEYS: readonly string[] = ["ok", "game"] as const;
@@ -67,8 +68,11 @@ function extractPathValue(
     throw new AppError(
       "POE2-INVALID-FIELD",
       "InvalidField",
-      `[POE2-INVALID-FIELD] Forbidden field segment '${head}' in '${fullPath}'.`,
-      { exitCode: EXIT_CODES.INVALID_ARGS, details: { field: fullPath, segment: head } },
+      `[POE2-INVALID-FIELD] Forbidden field segment '${echoArg(head)}' in '${echoArg(fullPath)}'.`,
+      {
+        exitCode: EXIT_CODES.INVALID_ARGS,
+        details: { field: echoArg(fullPath), segment: echoArg(head) },
+      },
     );
   }
   const tail = segments.slice(1);
@@ -82,10 +86,10 @@ function extractPathValue(
       throw new AppError(
         "POE2-INVALID-FIELD",
         "InvalidField",
-        `[POE2-INVALID-FIELD] Unknown field '${fullPath}' (segment '${head}' not found${loc}). Valid keys: ${validText}.`,
+        `[POE2-INVALID-FIELD] Unknown field '${echoArg(fullPath)}' (segment '${echoArg(head)}' not found${loc}). Valid keys: ${validText}.`,
         {
           exitCode: EXIT_CODES.INVALID_ARGS,
-          details: { field: fullPath, segment: head, validKeys },
+          details: { field: echoArg(fullPath), segment: echoArg(head), validKeys },
         },
       );
     }
@@ -119,10 +123,10 @@ function extractPathValue(
       throw new AppError(
         "POE2-INVALID-FIELD",
         "InvalidField",
-        `[POE2-INVALID-FIELD] Unknown field '${fullPath}' on list items under '${prefix}'. Valid item keys: ${validText}.`,
+        `[POE2-INVALID-FIELD] Unknown field '${echoArg(fullPath)}' on list items under '${prefix}'. Valid item keys: ${validText}.`,
         {
           exitCode: EXIT_CODES.INVALID_ARGS,
-          details: { field: fullPath, segment: head, validKeys: sampleKeys },
+          details: { field: echoArg(fullPath), segment: echoArg(head), validKeys: sampleKeys },
         },
       );
     }
@@ -132,8 +136,8 @@ function extractPathValue(
   throw new AppError(
     "POE2-INVALID-FIELD",
     "InvalidField",
-    `[POE2-INVALID-FIELD] Cannot traverse '${fullPath}' through non-object value at '${prefix}'.`,
-    { exitCode: EXIT_CODES.INVALID_ARGS, details: { field: fullPath, prefix } },
+    `[POE2-INVALID-FIELD] Cannot traverse '${echoArg(fullPath)}' through non-object value at '${prefix}'.`,
+    { exitCode: EXIT_CODES.INVALID_ARGS, details: { field: echoArg(fullPath), prefix } },
   );
 }
 
@@ -221,7 +225,7 @@ function applySections(
   const badSections: string[] = [];
   for (const s of sections) {
     if (!validLookup.has(s.toLowerCase())) {
-      badSections.push(s);
+      badSections.push(echoArg(s));
     }
   }
   if (badSections.length > 0) {
