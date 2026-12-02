@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import path from "node:path";
 import { AppError, CrossGameError, EXIT_CODES, GAME_ID, POB2_ENV_KEYS } from "@pob4agents/core";
-import { applyPostLoadFixups } from "@pob4agents/importers";
 import {
   type BridgeClient,
   BridgePool,
@@ -20,7 +19,12 @@ import { resolveEffectiveAssetsDir, resolveSchemaErrorCode } from "../cli/ssot_a
 import { CpuWorkerPool } from "../workers/cpu_pool.js";
 import { registerAnalysisRpcHandlers } from "./handlers_analysis.js";
 import { registerRebalanceRuneRpcHandlers } from "./handlers_rebalance_rune.js";
-import { augmentPostLoadFixups, buildLoadFixupExtras, mergeUniqueWarnings } from "./load_fixups.js";
+import {
+  augmentPostLoadFixups,
+  buildLoadFixupExtras,
+  mergeUniqueWarnings,
+  runBridgeLoadWithFixups,
+} from "./load_fixups.js";
 import {
   removeDaemonStateIfOwned,
   resolveDaemonIdleSec,
@@ -375,26 +379,16 @@ export class DaemonManager implements DaemonRpcHost {
     let notes = extractNotesFromXmlFallback(resolved.xml);
     let fixupWarnings: readonly string[] = [];
     let loadExtras: Record<string, unknown> = {};
+    let effectiveCode = resolved.code;
 
     if (this.bridgePool !== null) {
       await this.bridgePool.runOnSlot(target, async (client) => {
-        const impRes = await client.call("import_code", { code: resolved.code, mode: "replace" });
-        const fixups = await applyPostLoadFixups({
-          call: (m, p) => client.call(m, p ?? {}),
-          caps: client.getCaps(),
-        });
-        notes = fixups.notes;
-        buildInfo = await client.call("get_build_info", {});
-        const aug = await augmentPostLoadFixups({
-          resolvedXml: resolved.xml,
-          ascendClassName: readOptionalString(buildInfo, "ascendClassName") ?? "",
-          existingWarnings: fixups.warnings,
-          existingFixups: fixups.fixups,
-          callBridge: (m, p) => client.call(m, p ?? {}),
-        });
-        fixupWarnings = aug.fixupWarnings;
-        loadExtras = buildLoadFixupExtras(aug, impRes);
-        client.recordLoadedBuild(resolved.code, buildInfo);
+        const res = await runBridgeLoadWithFixups(client, resolved.code, resolved.xml);
+        effectiveCode = res.effectiveCode;
+        buildInfo = res.buildInfo;
+        notes = res.notes;
+        fixupWarnings = res.fixupWarnings;
+        loadExtras = res.loadExtras;
       });
     } else {
       const aug = await augmentPostLoadFixups({
@@ -408,7 +402,7 @@ export class DaemonManager implements DaemonRpcHost {
     }
 
     this.pushUndoSnapshot(rec);
-    rec.committedCode = resolved.code;
+    rec.committedCode = effectiveCode;
     rec.sourceLabel = sourceLabel;
     rec.buildInfo = buildInfo;
     rec.rev += 1;

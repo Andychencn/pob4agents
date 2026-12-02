@@ -534,9 +534,12 @@ export function registerAnalysisRpcHandlers(host: DaemonRpcHost): void {
     return { ok: true, game: GAME_ID, ...extractNotesFromXmlFallback(xml) };
   });
 
-  host.registerRpcHandler("summary", async (params) =>
-    runAnalyzerOnSlot(host, readStr(params, "target"), (worker) => buildSummary(worker)),
-  );
+  host.registerRpcHandler("summary", async (params) => {
+    const target = normalizeSlotName(readStr(params, "target"));
+    const rec = host.requireLoadedSlot(target);
+    const res = await runAnalyzerOnSlot(host, target, (worker) => buildSummary(worker));
+    return { ...res, rev: rec.rev };
+  });
 
   host.registerRpcHandler("audit", async (params) =>
     runAnalyzerOnSlot(host, readStr(params, "target"), (worker) =>

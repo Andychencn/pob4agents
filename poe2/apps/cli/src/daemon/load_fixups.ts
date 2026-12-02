@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { applyPostLoadFixups, type CleanBuildNotes } from "@pob4agents/importers";
+
 const TREE_BLOCK_RE = /<\s*Tree\b([^>]*)>([\s\S]*?)<\s*\/\s*Tree\s*>/i;
 const ACTIVE_SPEC_RE = /\bactiveSpec\s*=\s*["'](\d+)["']/i;
 const SPEC_TAG_RE = /<\s*Spec\b([^>]*)(?:\/>|>)/gi;
@@ -304,12 +306,16 @@ export function mergeUniqueWarnings(...lists: ReadonlyArray<readonly string[]>):
   return out;
 }
 
+function isUnknownArray(value: unknown): value is readonly unknown[] {
+  return Array.isArray(value);
+}
+
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  return typeof value === "object" && value !== null && !isUnknownArray(value);
 }
 
 function readNumArray(raw: unknown): number[] | null {
-  if (!Array.isArray(raw)) {
+  if (!isUnknownArray(raw)) {
     return null;
   }
   const out: number[] = [];
@@ -402,10 +408,10 @@ export function buildLoadFixupExtras(
     out.droppedNodeIds = augmented.treeDisconnected.droppedNodeIds;
   }
   if (isPlainRecord(importResult)) {
-    if (Array.isArray(importResult.droppedItems) && importResult.droppedItems.length > 0) {
+    if (isUnknownArray(importResult.droppedItems) && importResult.droppedItems.length > 0) {
       out.droppedItems = importResult.droppedItems;
     }
-    if (Array.isArray(importResult.engineWarnings) && importResult.engineWarnings.length > 0) {
+    if (isUnknownArray(importResult.engineWarnings) && importResult.engineWarnings.length > 0) {
       out.engineWarnings = importResult.engineWarnings;
     }
     if (typeof importResult.mainOutputShield === "string" && importResult.mainOutputShield) {
@@ -416,4 +422,83 @@ export function buildLoadFixupExtras(
     out.postLoadFixups = augmented.postLoadFixups;
   }
   return out;
+}
+
+/**
+ * Re-export the post-fixup build code from Lua whenever post-load fixups ran
+ * (e.g. `#2536` mainSocketGroup calibration, `#2401` off-set aura disable, or
+ * non-Shaman `Bonded:` line stripping) so `lastGoodCode` and `undoStack` preserve
+ * the calibrated baseline rather than reverting to pre-fixup XML on `undo`.
+ */
+export async function exportPostFixupCode(
+  fallbackCode: string,
+  augmented: AugmentPostLoadFixupsResult,
+  callBridge: (
+    method: string,
+    params?: Record<string, unknown>,
+  ) => Promise<Record<string, unknown>>,
+): Promise<string> {
+  if (augmented.postLoadFixups.length === 0) {
+    return fallbackCode;
+  }
+  const exported = await callBridge("export_code", {}).catch(() => null);
+  if (
+    isPlainRecord(exported) &&
+    typeof exported.code === "string" &&
+    exported.code.trim().length > 0
+  ) {
+    return exported.code;
+  }
+  return fallbackCode;
+}
+
+export interface BridgeLoadClient {
+  call(method: string, params?: Record<string, unknown>): Promise<Record<string, unknown>>;
+  getCaps(): Readonly<Record<string, unknown>>;
+  recordLoadedBuild(code: string, buildInfo?: Record<string, unknown>): void;
+}
+
+export interface BridgeLoadWithFixupsResult {
+  readonly effectiveCode: string;
+  readonly buildInfo: Record<string, unknown>;
+  readonly notes: CleanBuildNotes;
+  readonly fixupWarnings: readonly string[];
+  readonly loadExtras: Record<string, unknown>;
+}
+
+/**
+ * Import a PoB2 build into a live bridge client, run post-load fixups, re-export the
+ * post-fixup calibrated share code when fixups mutated Lua state, and record it on the client.
+ */
+export async function runBridgeLoadWithFixups(
+  client: BridgeLoadClient,
+  resolvedCode: string,
+  resolvedXml: string,
+): Promise<BridgeLoadWithFixupsResult> {
+  const impRes = await client.call("import_code", { code: resolvedCode, mode: "replace" });
+  const fixups = await applyPostLoadFixups({
+    call: (m, p) => client.call(m, p ?? {}),
+    caps: client.getCaps(),
+  });
+  const buildInfo = await client.call("get_build_info", {});
+  const ascendRaw = buildInfo.ascendClassName;
+  const aug = await augmentPostLoadFixups({
+    resolvedXml,
+    ascendClassName: typeof ascendRaw === "string" ? ascendRaw : "",
+    existingWarnings: fixups.warnings,
+    existingFixups: fixups.fixups,
+    callBridge: (m, p) => client.call(m, p ?? {}),
+  });
+  const loadExtras = buildLoadFixupExtras(aug, impRes);
+  const effectiveCode = await exportPostFixupCode(resolvedCode, aug, (m, p) =>
+    client.call(m, p ?? {}),
+  );
+  client.recordLoadedBuild(effectiveCode, buildInfo);
+  return {
+    effectiveCode,
+    buildInfo,
+    notes: fixups.notes,
+    fixupWarnings: aug.fixupWarnings,
+    loadExtras,
+  };
 }

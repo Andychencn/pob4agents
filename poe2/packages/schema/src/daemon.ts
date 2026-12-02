@@ -81,6 +81,7 @@ export type LoadOutput = z.infer<typeof LoadOutputSchema>;
 export const SummaryOutputSchema = z.object({
   ok: z.literal(true),
   game: GameIdSchema,
+  rev: z.number().int().nonnegative().optional(),
   build: BuildInfoSchema,
   primaryDpsKey: z.string().min(1),
   primaryDps: z.number().finite(),
