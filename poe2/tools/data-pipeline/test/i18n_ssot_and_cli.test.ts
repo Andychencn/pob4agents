@@ -161,10 +161,7 @@ describe("Duplicate stat_id string[], english_verbatim, P0/P1/P2 tiering, and wa
 
 describe("Deterministic mtime:0 SSOT emission, <=1.50 MiB budget, safety guards, and unified CLI", () => {
   it("emits byte-reproducible mtime:0 SSOT .json.gz + data_manifest.json into --out-dir and rejects oracle SSOT overwrite", () => {
-    assert.throws(
-      () => assertSafeOutDir(path.join("poe2", "oracle", "src", "pob2_cli", "data")),
-      /Refusing to write/,
-    );
+    assert.throws(() => assertSafeOutDir(path.join("poe2", "assets", "data")), /Refusing to write/);
 
     const g1 = deterministicGzip({ b: 2, a: 1 });
     const g2 = deterministicGzip({ a: 1, b: 2 });

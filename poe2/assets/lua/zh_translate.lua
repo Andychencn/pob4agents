@@ -56,7 +56,9 @@ end
 local function get_han_fold()
 	if han_fold ~= nil then return han_fold or nil end
 	han_fold = false
+	-- han_fold.py sits beside lua/ in a wheel, and in the oracle package in a checkout (poe2/assets/lua).
 	local han_src = zj.read_file_bytes(SELF_DIR .. "/../han_fold.py")
+		or zj.read_file_bytes(SELF_DIR .. "/../../oracle/src/pob2_cli/han_fold.py")
 	local trad = han_src and py_tuple_text(han_src, "_TRAD")
 	local simp = han_src and py_tuple_text(han_src, "_SIMP")
 	if not trad or not simp then return nil end

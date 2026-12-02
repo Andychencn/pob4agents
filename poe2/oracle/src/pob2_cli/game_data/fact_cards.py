@@ -12,6 +12,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from ..game_profile import bundled_asset_path
 from ..guardrails import (
     GuardrailScope,
     check_input,
@@ -19,7 +20,7 @@ from ..guardrails import (
     warning_context,
 )
 
-_DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "mechanics_facts.json"
+_DATA_PATH = bundled_asset_path("data", "mechanics_facts.json")
 
 # Every fact card MUST cite a verifiable source (PoB2 .lua / RePoE / PoE2DB / Patch Notes / EE2).
 _PROVENANCE_PATTERN = re.compile(

@@ -22,6 +22,7 @@ from ..game_profile import (
     ENV_ENGINE_CMD,
     ENV_LEGACY_DIR,
     ENV_LUAJIT,
+    bundled_asset_path,
     detect_checkout_pkg_root,
     env_str,
     resolve_cache_dir,
@@ -57,12 +58,7 @@ def get_posix_platform_tag() -> str:
 
 
 def get_bundled_headless_runner_path() -> Path:
-    meipass = getattr(sys, "_MEIPASS", None)
-    if meipass:
-        cand = Path(meipass) / "pob2_cli" / "lua" / "headless_runner.lua"
-        if cand.is_file():
-            return cand
-    return Path(__file__).resolve().parents[1] / "lua" / "headless_runner.lua"
+    return bundled_asset_path("lua", "headless_runner.lua")
 
 
 def resolve_game_dir(engine_dir: Path) -> Path:

@@ -305,7 +305,7 @@ export function scanWorkspaceTrees(repoRoot: string): {
           file: relPosixPath,
           line: 1,
           message: "Duplicate '.lua' files are forbidden inside packages/, apps/, and tools/.",
-          fix: "Keep Lua bridge scripts in oracle/src/pob2_cli/lua/ (transition SSOT).",
+          fix: "Keep Lua bridge scripts in assets/lua/.",
         });
       }
 
@@ -316,7 +316,7 @@ export function scanWorkspaceTrees(repoRoot: string): {
           file: relPosixPath,
           line: 1,
           message: bundleReason,
-          fix: "Resolve PoE2 static data from oracle/src/pob2_cli/data/ (or workspace-root skill/ for skills).",
+          fix: "Resolve PoE2 static data from assets/data/ (or workspace-root skill/ for skills).",
         });
       }
 

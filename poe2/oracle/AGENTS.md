@@ -12,6 +12,7 @@ python poe2/oracle/scripts/check.py --typecheck         # basedpyright/pyright
 python poe2/oracle/scripts/check.py                     # fast gate + isolated offline pytest
 POB2_OFFLINE=1 python -m pytest poe2/oracle/tests -q    # what PR CI runs
 pyinstaller --noconfirm --clean poe2/oracle/packaging/pob2.spec   # dist/pob2
+python -m build poe2/oracle && python poe2/oracle/packaging/check_dists.py --dir poe2/oracle/dist   # wheel + sdist carry poe2/assets (setup.py copies them)
 ```
 
 ## CLI Contract (`D1=A`)

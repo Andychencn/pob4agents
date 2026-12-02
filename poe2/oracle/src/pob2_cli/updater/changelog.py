@@ -10,7 +10,6 @@ from __future__ import annotations
 import logging
 import os
 import re
-import sys
 import threading
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -18,7 +17,7 @@ from pathlib import Path
 from typing import TypedDict
 
 from .. import __version__
-from ..game_profile import ENV_NO_CHANGELOG_NOTICE, resolve_runtime_dir
+from ..game_profile import ENV_NO_CHANGELOG_NOTICE, bundled_asset_path, resolve_runtime_dir
 from ..locale_cfg import current_lang, normalize_lang
 
 _LOG = logging.getLogger(__name__)
@@ -201,12 +200,7 @@ def parse_changelog(markdown: str) -> list[ChangelogEntry]:
 
 def bundled_changelog_path() -> Path:
     """Locate bundled ``CHANGELOG.md`` across PyInstaller ``_MEIPASS``, wheel, and source tree."""
-    meipass: object = getattr(sys, "_MEIPASS", None)
-    if isinstance(meipass, str) and meipass:
-        cand = Path(meipass) / "pob2_cli" / "data" / "CHANGELOG.md"
-        if cand.is_file():
-            return cand
-    return Path(__file__).resolve().parents[1] / "data" / "CHANGELOG.md"
+    return bundled_asset_path("data", "CHANGELOG.md")
 
 
 def load_changelog(path: Path | None = None) -> list[ChangelogEntry]:

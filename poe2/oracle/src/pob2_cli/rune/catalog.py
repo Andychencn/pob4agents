@@ -10,9 +10,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from ..game_profile import bundled_asset_path
 from ..han_fold import fold_han
 
-_CATALOG_GZ_PATH = Path(__file__).resolve().parent.parent / "data" / "rune_instill_catalog.json.gz"
+_CATALOG_GZ_PATH = bundled_asset_path("data", "rune_instill_catalog.json.gz")
 
 
 @dataclass(frozen=True, slots=True)

@@ -126,6 +126,7 @@ __all__ = [
     "POE2_CLASS_NAME_TO_ID",
     "TOKEN_HEADER",
     "XML_ROOT_TAG",
+    "bundled_asset_path",
     "default_slot",
     "detect_checkout_pkg_root",
     "discover_latest_tree_version",
@@ -180,6 +181,29 @@ def detect_checkout_pkg_root() -> Path | None:
     except OSError:
         return None
     return None
+
+
+def bundled_asset_path(*parts: str) -> Path:
+    """Return the path of a bundled PoE2 runtime asset, e.g. ``("data", "CHANGELOG.md")`` or ``("lua",)``.
+
+    Roots, first hit wins: the PyInstaller bundle (``sys._MEIPASS/pob2_cli``), the checkout's one
+    tracked copy (``poe2/assets``), then the installed package (a wheel or an unpacked sdist carries
+    ``pob2_cli/{lua,data}``). No environment override: an installed ``pob2`` never runs the Lua of
+    another build.
+    """
+    roots: list[Path] = []
+    meipass: object = getattr(sys, "_MEIPASS", None)
+    if isinstance(meipass, str) and meipass:
+        roots.append(Path(meipass) / "pob2_cli")
+    checkout = detect_checkout_pkg_root()
+    if checkout is not None:
+        roots.append(checkout.parent / "assets")
+    roots.append(Path(__file__).resolve().parent)
+    for root in roots:
+        cand = root.joinpath(*parts)
+        if cand.exists():
+            return cand
+    return roots[-1].joinpath(*parts)
 
 
 def has_runtime_data(path: Path) -> bool:

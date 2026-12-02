@@ -20,7 +20,7 @@ from pob2_cli.rune.socket_rules import (
 )
 
 _HAS_CJK = re.compile(r"[\u4e00-\u9fff]")
-_LUA_DIR = Path(__file__).resolve().parents[1] / "src" / "pob2_cli" / "lua"
+_LUA_DIR = Path(__file__).resolve().parents[2] / "assets" / "lua"
 
 
 def test_wegame_05_tag_preservation_and_12_parity_entries() -> None:

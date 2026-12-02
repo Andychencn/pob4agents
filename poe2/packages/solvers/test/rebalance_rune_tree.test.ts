@@ -43,7 +43,7 @@ import {
 function findRepoRoot(): string {
   let dir = path.dirname(fileURLToPath(import.meta.url));
   for (let i = 0; i < 8; i += 1) {
-    if (fs.existsSync(path.join(dir, "oracle", "src", "pob2_cli", "data"))) {
+    if (fs.existsSync(path.join(dir, "assets", "data"))) {
       return dir;
     }
     dir = path.dirname(dir);
@@ -52,14 +52,7 @@ function findRepoRoot(): string {
 }
 
 function loadRealCatalog(): RuneInstillCatalog {
-  const gzPath = path.join(
-    findRepoRoot(),
-    "oracle",
-    "src",
-    "pob2_cli",
-    "data",
-    "rune_instill_catalog.json.gz",
-  );
+  const gzPath = path.join(findRepoRoot(), "assets", "data", "rune_instill_catalog.json.gz");
   const rawJson = zlib.gunzipSync(fs.readFileSync(gzPath)).toString("utf8");
   const parsed = parseRuneInstillCatalog(JSON.parse(rawJson));
   if (!parsed.ok) {

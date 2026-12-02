@@ -12,6 +12,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from ..game_profile import bundled_asset_path
 from ..han_fold import fold_han
 from .en_bases import (
     EN_BASE_PREFIXES_LOW,
@@ -23,7 +24,7 @@ from .en_bases import (
     load_en_base_whitelist,
 )
 
-_DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+_DATA_DIR = bundled_asset_path("data")
 _RICH_LINK_RE = re.compile(r"\[[^\]|]+\|([^\]]+)\]|\[([^\]]+)\]")
 _NUM_OR_RANGE_RE = re.compile(
     r"[+-]?\(\s*[+-]?\d+(?:\.\d+)?\s*-\s*[+-]?\d+(?:\.\d+)?\s*\)|[+-]?\d+(?:\.\d+)?"

@@ -11,6 +11,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from ..game_profile import bundled_asset_path
 from ..han_fold import fold_han
 from .base_catalog import (
     SPECIAL_BASE_SPECS,
@@ -33,7 +34,7 @@ from .slug_compiler import (
 from .zh_lookup import load_craft_l10n
 
 EXPECTED_GAME_PATCH = "0.5.5"
-_DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+_DATA_DIR = bundled_asset_path("data")
 
 
 def _slot_limits_for_slug(slug: str) -> tuple[int, int]:

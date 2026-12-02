@@ -41,11 +41,11 @@ def _sample_markdown() -> str:
 
 def test_bundled_changelog_byte_identical_and_valid() -> None:
     root_cl = _POB2_ROOT / "CHANGELOG.md"
-    data_cl = _POB2_ROOT / "src" / "pob2_cli" / "data" / "CHANGELOG.md"
+    data_cl = _POB2_ROOT.parent / "assets" / "data" / "CHANGELOG.md"
     assert root_cl.is_file(), "pob2_cli/CHANGELOG.md must exist"
-    assert data_cl.is_file(), "pob2_cli/src/pob2_cli/data/CHANGELOG.md must exist"
+    assert data_cl.is_file(), "poe2/assets/data/CHANGELOG.md must exist"
     assert root_cl.read_bytes() == data_cl.read_bytes(), (
-        "pob2_cli/CHANGELOG.md and src/pob2_cli/data/CHANGELOG.md must be byte-identical"
+        "poe2/oracle/CHANGELOG.md and poe2/assets/data/CHANGELOG.md must be byte-identical"
     )
     bundled = cl.bundled_changelog_path()
     assert bundled.is_file(), f"bundled_changelog_path() must resolve to an existing file: {bundled}"

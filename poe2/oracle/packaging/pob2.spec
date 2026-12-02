@@ -82,8 +82,13 @@ _SUBPACKAGES = (
     "pob2_cli.updater",
 )
 
-_LUA_DIR = os.path.join(src_dir, "pob2_cli", "lua")
-_DATA_DIR = os.path.join(src_dir, "pob2_cli", "data")
+# The one tracked copy (poe2/assets); the bundle keeps them at pob2_cli/{lua,data}, like the wheel.
+_ASSETS_DIR = os.path.abspath(os.path.join(spec_dir, "..", "..", "assets"))
+_LUA_DIR = os.path.join(_ASSETS_DIR, "lua")
+_DATA_DIR = os.path.join(_ASSETS_DIR, "data")
+for _name, _dir in [(n, _LUA_DIR) for n in _LUA_ASSETS] + [(n, _DATA_DIR) for n in _DATA_ASSETS]:
+    if not os.path.isfile(os.path.join(_dir, _name)):
+        raise SystemExit(f"pob2.spec: missing {os.path.join(_dir, _name)}")
 # GPL text and attribution ship next to the binary; a build without them must not happen.
 _LEGAL = [os.path.abspath(os.path.join(spec_dir, "..", name)) for name in ("LICENSE", "ATTRIBUTION.md")]
 for _legal in _LEGAL:

@@ -423,6 +423,8 @@ def _check_layers_and_intra(
 
 def run_arch_lint(pob2_root: Path) -> tuple[list[str], dict[str, object]]:
     pkg_root = pob2_root / "src" / "pob2_cli"
+    # The PoE2 runtime assets sit beside the oracle (poe2/assets), shared with the TypeScript track.
+    assets_root = pob2_root.parent / "assets"
     py_files = sorted(pkg_root.rglob("*.py")) if pkg_root.is_dir() else []
     violations: list[str] = check_ghost_layer_map(pkg_root, LAYER_MAP)
     edges: dict[str, set[str]] = {}
@@ -447,10 +449,10 @@ def run_arch_lint(pob2_root: Path) -> tuple[list[str], dict[str, object]]:
         violations.extend(_check_blocked_rpc(tree, rp))
 
     extra = 0
-    lua_dir = pkg_root / "lua"
+    lua_dir = assets_root / "lua"
     if lua_dir.is_dir():
         for fp in sorted(lua_dir.glob("*.lua")):
-            _check_size(fp, fp.relative_to(pkg_root).as_posix(), violations, extremes)
+            _check_size(fp, f"../assets/lua/{fp.name}", violations, extremes)
             extra += 1
     for sub in ("scripts", "packaging"):
         d = pob2_root / sub
@@ -462,6 +464,10 @@ def run_arch_lint(pob2_root: Path) -> tuple[list[str], dict[str, object]]:
                 tree = _check_py_file(fp, disp, violations, extremes)
                 violations.extend(_check_cross_pkg(tree, disp))
                 extra += 1
+    setup_py = pob2_root / "setup.py"
+    if setup_py.is_file():
+        _check_py_file(setup_py, "setup.py", violations, extremes)
+        extra += 1
     tests_dir = pob2_root / "tests"
     if tests_dir.is_dir():
         for fp in sorted(tests_dir.rglob("*.py")):
@@ -495,9 +501,9 @@ def run_arch_lint(pob2_root: Path) -> tuple[list[str], dict[str, object]]:
                     )
 
     violations.extend(
-        check_spec_sync(pob2_root, pkg_root, extremes, check_size_fn=_check_size, check_cross_pkg_fn=_check_cross_pkg)
+        check_spec_sync(pob2_root, pkg_root, assets_root, extremes, check_size_fn=_check_size, check_cross_pkg_fn=_check_cross_pkg)
     )
-    violations.extend(check_policy_and_leaks(pob2_root))
+    violations.extend(check_policy_and_leaks(pob2_root, assets_root))
     ratchet_violations, ratchet_totals = check_static_ratchet(pob2_root, parsed_trees)
     violations.extend(ratchet_violations)
     return violations, {

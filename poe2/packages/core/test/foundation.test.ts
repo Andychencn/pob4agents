@@ -314,7 +314,7 @@ return {
 
     const here = path.dirname(fileURLToPath(import.meta.url));
     const repoRoot = path.resolve(here, "../../../..");
-    const factsPath = path.join(repoRoot, "oracle/src/pob2_cli/data/mechanics_facts.json");
+    const factsPath = path.join(repoRoot, "assets/data/mechanics_facts.json");
     const factsJson = fs.readFileSync(factsPath, "utf8");
     const allCards = parseFactCards(factsJson);
     assert.ok(allCards.length >= 50, `expected >= 50 SSOT fact cards, got ${allCards.length}`);

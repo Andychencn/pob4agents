@@ -12,9 +12,10 @@ from pathlib import Path
 from typing import Any
 
 from ..errors import CrossGameHallucinationError
+from ..game_profile import bundled_asset_path
 from ..han_fold import fold_han
 
-_DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+_DATA_DIR = bundled_asset_path("data")
 _HAS_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
 _NON_ALNUM_RE = re.compile(r"[^a-z0-9]+")
 

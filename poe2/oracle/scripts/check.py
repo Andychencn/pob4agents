@@ -83,8 +83,8 @@ def _utf8_env() -> dict[str, str]:
 def run_ruff(pob2_root: Path) -> tuple[bool, str]:
     targets = [
         str(pob2_root / sub)
-        for sub in ("src", "scripts", "packaging", "tests")
-        if (pob2_root / sub).is_dir()
+        for sub in ("src", "scripts", "packaging", "tests", "setup.py")
+        if (pob2_root / sub).exists()
     ]
     ruff_exe = shutil.which("ruff")
     cmd = [
@@ -220,6 +220,8 @@ def run_self_test(pob2_root: Path) -> int:
         for sub in ("src", "packaging", "scripts", "tests"):
             if (pob2_root / sub).is_dir():
                 _copy_tree_filtered(pob2_root / sub, staged / sub)
+        if (pob2_root.parent / "assets").is_dir():
+            _copy_tree_filtered(pob2_root.parent / "assets", tmp_root / "assets")
         for root_file in ("pyproject.toml", "AGENTS.md", "ATTRIBUTION.md"):
             src_f = pob2_root / root_file
             if src_f.is_file():

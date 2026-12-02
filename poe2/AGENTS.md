@@ -6,7 +6,8 @@
 
 | Path | What |
 | --- | --- |
-| `oracle/` | Python `pob2_cli`; `src/pob2_cli/{lua,data}/` is the PoE2 asset SSOT both tracks read; `ATTRIBUTION.md` is the PoE2 attribution that every distribution ships |
+| `assets/` | `lua/` and `data/`: the PoE2 runtime assets both tracks read, the one tracked copy |
+| `oracle/` | Python `pob2_cli`; `setup.py` copies `assets/` into its wheel and sdist; `ATTRIBUTION.md` is the PoE2 attribution that every distribution ships |
 | `README.md`, `README_EN.md` | User docs: install, skill, first commands, license; change them with the install flow or a command they name |
 | `skill/` | The PoE2 agent skill (`SKILL.md`, `references/`), single source for every copy shipped |
 | `packages/` | 8 `@pob4agents/*` libraries, L0 -> L2 (see TypeScript rules) |
@@ -30,11 +31,11 @@ pnpm --filter @pob4agents/craft test                   # one package
 pnpm --filter @pob4agents/pob2-cli run build:sea       # single-file binary in apps/cli/dist/sea/
 ```
 
-The oracle's gate is in [oracle/AGENTS.md](oracle/AGENTS.md). A change to `oracle/src/pob2_cli/{lua,data}/` or to behaviour covered by `CONTRACT.md` runs both tracks' gates and `parity:all`.
+The oracle's gate is in [oracle/AGENTS.md](oracle/AGENTS.md). A change to `assets/` or to behaviour covered by `CONTRACT.md` runs both tracks' gates and `parity:all`.
 
 ## Shared rules (both tracks)
 
-- **Asset SSOT.** Runtime Lua and static data exist only under `oracle/src/pob2_cli/{lua,data}/`. TS finds them through `locatePoe2Assets()` (`POB2_ASSETS_DIR` or checkout discovery), and the SEA bundles them. Never copy or symlink `.lua` files, data bundles or `SKILL.md` into `packages/`, `apps/` or `tools/` (test fixtures excepted).
+- **Asset SSOT.** Runtime Lua and static data exist only under `assets/{lua,data}/`. The oracle finds them through `bundled_asset_path()` (`game_profile.py`), and its wheel, sdist and PyInstaller bundle carry them as `pob2_cli/{lua,data}`. TS finds them through `locatePoe2Assets()` (`POB2_ASSETS_DIR` or checkout discovery), and the SEA bundles them. Never copy or symlink `.lua` files, data bundles or `SKILL.md` into `packages/`, `apps/` or `tools/` (test fixtures excepted).
 - **Namespace.** Never import `pob_cli` or read `POB_*`. Use `POB2_*` env vars (`POB2_RUNTIME_DIR`, `POB2_ENGINE_DIR`, `POB2_DATA_DIR`, `POB2_ASSETS_DIR`, `POB2_LANG`, `POB2_SLOT`, `POB2_OFFLINE`, `POB2_PROXY`, `POB2_GITHUB_MIRROR`, `POB2_SOURCE`), `X-PoB2-Token`, the `pob4agents2` app dir, and `"game": "poe2"` in JSON.
 - **Parity.** A behaviour change on either side updates `tools/golden-parity/CONTRACT.md`. Where TS deliberately tightens the oracle's behaviour, the contract records it (section 7); the oracle is not changed to match.
 - **Skill.** `skill/` is the only copy. The SEA bundles the files listed in `apps/cli/sea-assets.json`, and the TS CLI's `pob2 setup` installs them into `.claude/skills/pob2`, `.agents/skills/pob2` and `.dsh/skills/pob2` (workspace, home, or both with `--all`); arch-lint fails a stale or incomplete list.

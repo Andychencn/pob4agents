@@ -597,13 +597,13 @@ def test_cli_compare_same_slot_exits_1_without_daemon(
     assert "--ref-target" in same_slot_error("compare", "main")
 
 
-# --- 5. packaging/: 4-file suite, poe2-v* tags, Scoop bucket/pob2.json, archives ---------------
+# --- 5. packaging/: 5-file suite, poe2-v* tags, Scoop bucket/pob2.json, archives ---------------
 
 
-def test_packaging_four_file_suite_and_posix_runtime_pins() -> None:
+def test_packaging_five_file_suite_and_posix_runtime_pins() -> None:
     pkg_dir = _POB2_ROOT / "packaging"
     files = sorted(p.name for p in pkg_dir.iterdir() if p.is_file())
-    assert files == ["build_posix_runtime.sh", "pob2.spec", "pyinstaller_entry.py", "release_tools.py"]
+    assert files == ["build_posix_runtime.sh", "check_dists.py", "pob2.spec", "pyinstaller_entry.py", "release_tools.py"]
 
     sh_raw = (pkg_dir / "build_posix_runtime.sh").read_bytes()
     assert b"\r\n" not in sh_raw, "build_posix_runtime.sh must keep LF line endings"

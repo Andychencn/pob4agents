@@ -23,6 +23,7 @@ from ..game_data.tree_runtime import (
     load_jewel_slots_from_tree,
     load_quest_keys_from_lua,
 )
+from ..game_profile import bundled_asset_path
 from ..han_fold import fold_han
 
 # Exact 31-row PassiveJewelSlots mapping from PoE2/TreeData/0_5/tree.lua jewelSlots[row + 1].
@@ -549,7 +550,7 @@ BUNDLED_COMMON_UNIQUES: dict[str, str] = {
     "智行之手": "Hand of Wisdom and Action",
 }
 
-_DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+_DATA_DIR = bundled_asset_path("data")
 _BUNDLED_GZ_PATH = _DATA_DIR / "wegame_runes_gems.json.gz"
 _BUNDLED_CRAFT_L10N_PATH = _DATA_DIR / "poe2_craft_l10n.json.gz"
 

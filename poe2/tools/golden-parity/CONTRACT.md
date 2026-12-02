@@ -9,7 +9,7 @@ This document is the single source of truth shared between the **Python Oracle (
 | Variable | Purpose | Default / Security Rule |
 |---|---|---|
 | `POB2_ENGINE_DIR` | Engine root containing `PoE2/lua51.dll` and `Data/bridge/bridge.lua` | `%LOCALAPPDATA%/pob4agents2/engine` |
-| `POB2_ASSETS_DIR` | Directory containing PoE2 SSOT `lua/` and `data/` assets | `<repo>/oracle/src/pob2_cli` |
+| `POB2_ASSETS_DIR` | Directory containing PoE2 SSOT `lua/` and `data/` assets | `<repo>/assets` |
 | `POB2_DATA_DIR` | Engine `Data/` directory (same meaning as the Python oracle); never the asset data directory | `<POB2_ENGINE_DIR>/Data` |
 | `POB2_RUNTIME_DIR` | Daemon state/log directory | `<repo>/.runtime/<track>` or `%LOCALAPPDATA%/pob4agents2` |
 | `POB2_META_FIXTURE_DIR` | Offline Trade2 meta directory (`{intl,tw,cn}_{leagues,items,stats}.json`) | `<repo>/tools/data-pipeline/fixtures/trade2_meta` |

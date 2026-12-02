@@ -49,6 +49,10 @@ pob2 = "pob2_cli.cli:main"
 [tool.setuptools.dynamic]
 version = { attr = "pob2_cli.__version__" }
 
+[tool.uv]
+# setup.py copies poe2/assets into the wheel; rebuild a non-editable install when an asset changes.
+cache-keys = [{ file = "pyproject.toml" }, { file = "setup.py" }, { file = "../assets/**" }]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

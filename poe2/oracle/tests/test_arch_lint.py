@@ -21,8 +21,10 @@ def _make_minimal_pkg(tmp_path: Path) -> Path:
     """Construct a valid synthetic ``pob2_cli`` tree matching ``LAYER_MAP`` and ``pob2.spec``."""
     root = tmp_path / "pob2_cli"
     pkg = root / "src" / "pob2_cli"
-    (pkg / "lua").mkdir(parents=True)
-    (pkg / "data").mkdir(parents=True)
+    assets = tmp_path / "assets"
+    (assets / "lua").mkdir(parents=True)
+    (assets / "data").mkdir(parents=True)
+    pkg.mkdir(parents=True)
     (root / "packaging").mkdir(parents=True)
     (root / "pyproject.toml").write_text(
         '[project]\nname = "pob4agents2"\nlicense = { text = "GPL-3.0-only" }\n'
@@ -45,8 +47,8 @@ def _make_minimal_pkg(tmp_path: Path) -> Path:
             if unit.startswith("cli"):
                 cli_mods.append(f"pob2_cli.{unit}")
 
-    (pkg / "lua" / "headless_runner.lua").write_text("-- stub\n", encoding="utf-8")
-    (pkg / "data" / "mechanics_facts.json").write_text("[]\n", encoding="utf-8")
+    (assets / "lua" / "headless_runner.lua").write_text("-- stub\n", encoding="utf-8")
+    (assets / "data" / "mechanics_facts.json").write_text("[]\n", encoding="utf-8")
     (root / "packaging" / "pyinstaller_entry.py").write_text(
         "from pob2_cli.cli import main\nif __name__ == '__main__':\n    main()\n",
         encoding="utf-8",
@@ -152,8 +154,8 @@ def test_arch_lint_catches_ghost_layer_map_intra_pkg_cycle_and_spec_sync(tmp_pat
     (pkg / "craft" / "beta.py").write_text("from .alpha import A\nB = A\n", encoding="utf-8")
 
     # 2. Unlisted lua & data assets drifting from packaging/pob2.spec
-    (pkg / "lua" / "unlisted_probe.lua").write_text("-- drift\n", encoding="utf-8")
-    (pkg / "data" / "unlisted_table.json").write_text("{}\n", encoding="utf-8")
+    (tmp_path / "assets" / "lua" / "unlisted_probe.lua").write_text("-- drift\n", encoding="utf-8")
+    (tmp_path / "assets" / "data" / "unlisted_table.json").write_text("{}\n", encoding="utf-8")
 
     # 3. Ghost LAYER_MAP unit (delete one module from synthetic tree)
     (pkg / "han_fold.py").unlink()

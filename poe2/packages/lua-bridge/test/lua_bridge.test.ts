@@ -20,7 +20,7 @@ describe("@pob4agents/lua-bridge", () => {
     assert.equal(fs.existsSync(assets.headlessRunnerPath), true);
     assert.equal(fs.existsSync(assets.mechanicsFactsPath), true);
     assert.equal(fs.existsSync(assets.weightsPath), true);
-    assert.match(toPosixPath(assets.assetsRoot), /oracle\/src\/pob2_cli$/);
+    assert.match(toPosixPath(assets.assetsRoot), /poe2\/assets$/);
   });
 
   it("supports POB2_ASSETS_DIR override and fails cleanly on missing assets", () => {

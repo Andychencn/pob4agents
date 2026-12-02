@@ -5,7 +5,7 @@
 > [!IMPORTANT]
 > **先看三条不可跨越的边界**：
 > 1. `p4a2dev` 是 PoE2 TypeScript Monorepo 集成分支，Phase 2 正式切换前不动 `main`。
-> 2. PoE2 运行时 Lua 与静态数据只有一份物理真源：`poe2/oracle/src/pob2_cli/{lua,data}/`（禁止复制、禁止建 symlink）。
+> 2. PoE2 运行时 Lua 与静态数据只有一份物理真源：`poe2/assets/{lua,data}/`（禁止复制、禁止建 symlink）。
 > 3. 任何 `GPL-3.0-only` 代码（PoE2 Python 与 TS）**严禁**回拷到 `poe1/cli/`（PoE1，`GPL-3.0-or-later`）。
 
 ---
@@ -51,8 +51,8 @@ pnpm lint && pnpm arch-lint && pnpm typecheck && pnpm test
 .
 ├── poe1/                           # PoE1 (GPL-3.0-or-later)，与 PoE2 零耦合
 └── poe2/                           # PoE2 (GPL-3.0-only)；pnpm 工作区根
+    ├── assets/{lua,data}           # 运行时资产单一真源 (Asset SSOT)，两条实现共用
     ├── oracle/                     # PoE2 Python Oracle
-    │   └── src/pob2_cli/{lua,data} # Phase 0/1 资产单一真源 (Asset SSOT)
     ├── skill/                      # PoE2 Agent Skill 真源
     ├── packages/                   # 8 个 @pob4agents/* 内部包 (L0 -> L2)
     │   ├── schema/                 # L0 · Pure Isomorphic
@@ -146,15 +146,15 @@ flowchart TD
 Phase 0 与 Phase 1 期间，PoE2 的运行时 Lua 脚本与静态数据统一存放在：
 
 ```text
-poe2/oracle/src/pob2_cli/lua/    # headless_runner.lua 等桥接脚本
-poe2/oracle/src/pob2_cli/data/   # mechanics_facts.json, modsview_weights.json.gz 等
+poe2/assets/lua/    # headless_runner.lua 等桥接脚本
+poe2/assets/data/   # mechanics_facts.json, modsview_weights.json.gz 等
 ```
 
 TS 侧严禁手写相对路径硬拼，统一调用 `@pob4agents/lua-bridge` 导出的 `locatePoe2Assets()`，解析优先级如下：
 
 1. **显式调用参数**：`options.assetsDir` 或成对传入 `options.luaDir` + `options.dataDir`。
 2. **环境变量**：`POB2_ASSETS_DIR`（包含 `lua/` 与 `data/` 子目录）。`POB2_DATA_DIR` 与 Python 版一致，指引擎 `Data/` 目录，不参与资产定位。
-3. **仓库自动发现**：从 `startDir` / 模块所在目录向上查找 `poe2/oracle/src/pob2_cli/lua/headless_runner.lua`。
+3. **仓库自动发现**：从 `startDir` / 模块所在目录向上查找 `poe2/assets/lua/headless_runner.lua`。
 
 > [!WARNING]
 > - **禁止 symlink**：Windows 非管理员环境与打包链路对符号链接脆弱，`tools/arch-lint` 直接拒绝任何 symlink。

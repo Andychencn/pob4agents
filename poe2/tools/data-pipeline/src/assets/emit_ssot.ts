@@ -78,10 +78,7 @@ export function deterministicGzip(payload: unknown): {
 
 export function assertSafeOutDir(outDir: string): void {
   const normalized = path.resolve(outDir).replaceAll("\\", "/").toLowerCase();
-  if (
-    normalized.endsWith("/oracle/src/pob2_cli/data") ||
-    normalized.includes("/oracle/src/pob2_cli/data/")
-  ) {
+  if (normalized.endsWith("/poe2/assets/data") || normalized.includes("/poe2/assets/data/")) {
     throw new Error(
       `Refusing to write data-pipeline outputs into frozen oracle SSOT directory '${outDir}'. Pass an isolated --out-dir instead.`,
     );

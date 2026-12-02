@@ -9,7 +9,7 @@ All paths below are relative to the repository root (`<repo>`).
 ## S1 · Real Production Craft MDP Solver (`CraftMdpBench`) {#s1-craft-mdp}
 
 ### S1.1 Inputs
-- Weights bundle (SSOT): `<repo>/oracle/src/pob2_cli/data/modsview_weights.json.gz` (5.71 MiB uncompressed, 81 item classes, 23,641 mods, patch `0.5.5`).
+- Weights bundle (SSOT): `<repo>/assets/data/modsview_weights.json.gz` (5.71 MiB uncompressed, 81 item classes, 23,641 mods, patch `0.5.5`).
 - Benchmark cases & price table: `<repo>/tools/golden-parity/fixtures/workloads/craft_cases.json` (`wand_3t`, `wand_4t`, `ring_5t`).
 
 ### S1.2 Compact 8-Field `MdpState` Bit-Packing (`uint32`)

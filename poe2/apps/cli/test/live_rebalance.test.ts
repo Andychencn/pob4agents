@@ -14,10 +14,7 @@ import {
 import { runLiveFixGaps } from "../src/daemon/handlers/live_rebalance.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const CATALOG_PATH = path.resolve(
-  HERE,
-  "../../../../oracle/src/pob2_cli/data/rune_instill_catalog.json.gz",
-);
+const CATALOG_PATH = path.resolve(HERE, "../../../../assets/data/rune_instill_catalog.json.gz");
 
 function loadRealCatalog(): RuneInstillCatalog {
   const raw: unknown = JSON.parse(zlib.gunzipSync(fs.readFileSync(CATALOG_PATH)).toString("utf8"));

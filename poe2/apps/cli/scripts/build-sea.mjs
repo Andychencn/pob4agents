@@ -54,14 +54,14 @@ function copyFilteredDir(srcDir, destDir, predicate, recursive = false) {
 function stageSsotRuntimeAssets(ssotCfg) {
   fs.mkdirSync(SEA_SSOT_DIST, { recursive: true });
 
-  // 1. Lua scripts: oracle/src/pob2_cli/lua/*.lua -> dist/sea/assets/ssot/lua/
-  const luaRel = typeof ssotCfg.lua === "string" ? ssotCfg.lua : "oracle/src/pob2_cli/lua";
+  // 1. Lua scripts: assets/lua/*.lua -> dist/sea/assets/ssot/lua/
+  const luaRel = typeof ssotCfg.lua === "string" ? ssotCfg.lua : "assets/lua";
   const luaSrc = path.join(REPO_ROOT, ...luaRel.split("/"));
   const luaDest = path.join(SEA_SSOT_DIST, "lua");
   const luaFiles = copyFilteredDir(luaSrc, luaDest, (name) => name.toLowerCase().endsWith(".lua"));
 
-  // 2. Data files: oracle/src/pob2_cli/data/*.{json,json.gz} + CHANGELOG.md -> dist/sea/assets/ssot/data/
-  const dataRel = typeof ssotCfg.data === "string" ? ssotCfg.data : "oracle/src/pob2_cli/data";
+  // 2. Data files: assets/data/*.{json,json.gz} + CHANGELOG.md -> dist/sea/assets/ssot/data/
+  const dataRel = typeof ssotCfg.data === "string" ? ssotCfg.data : "assets/data";
   const dataSrc = path.join(REPO_ROOT, ...dataRel.split("/"));
   const dataDest = path.join(SEA_SSOT_DIST, "data");
   const dataFiles = copyFilteredDir(dataSrc, dataDest, (name) => {
@@ -192,7 +192,7 @@ function stageSeaAssets() {
   }
 
   // Stage and register SSOT CHANGELOG.md if present
-  const changelogSrc = path.join(REPO_ROOT, "oracle", "src", "pob2_cli", "data", "CHANGELOG.md");
+  const changelogSrc = path.join(REPO_ROOT, "assets", "data", "CHANGELOG.md");
   if (fs.existsSync(changelogSrc)) {
     const stagedChangelog = path.join(SEA_ASSETS_DIST, "CHANGELOG.md");
     fs.copyFileSync(changelogSrc, stagedChangelog);

@@ -92,6 +92,7 @@ def _extract_spec_tuples(spec_tree: ast.Module) -> dict[str, set[str]]:
 def check_spec_sync(
     pob2_root: Path,
     pkg_root: Path,
+    assets_root: Path,
     extremes: dict[str, tuple[int, str]],
     *,
     check_size_fn: Callable[..., str],
@@ -111,9 +112,9 @@ def check_spec_sync(
     if 'collect_submodules("pob2_cli")' not in spec_text and "collect_submodules('pob2_cli')" not in spec_text:
         bad.append(_fail("spec-sync", "packaging/pob2.spec", 1, "Missing collect_submodules('pob2_cli') in hiddenimports", "Include collect_submodules('pob2_cli') in pob2.spec."))
 
-    lua_dir = pkg_root / "lua"
+    lua_dir = assets_root / "lua"
     actual_lua = {f.name for f in lua_dir.glob("*.lua")} if lua_dir.is_dir() else set()
-    data_dir = pkg_root / "data"
+    data_dir = assets_root / "data"
     actual_data = (
         {f.name for f in data_dir.iterdir() if f.is_file() and f.name.endswith((".json", ".json.gz", ".lua.gz", ".md"))}
         if data_dir.is_dir()
@@ -168,7 +169,7 @@ def check_spec_sync(
     return bad
 
 
-def check_policy_and_leaks(pob2_root: Path) -> list[str]:
+def check_policy_and_leaks(pob2_root: Path, assets_root: Path | None = None) -> list[str]:
     bad: list[str] = []
     pp = pob2_root / "pyproject.toml"
     if not pp.is_file():
@@ -187,13 +188,15 @@ def check_policy_and_leaks(pob2_root: Path) -> list[str]:
             if pkg in FORBIDDEN_RUNTIME_DEPS:
                 bad.append(_fail("pkg-policy", "pyproject.toml", 1, f"Forbidden runtime dep `{dep}`", "Restrict deps to click, httpx[socks], tabulate."))
 
-    for fp in sorted(pob2_root.rglob("*")):
+    # The shared assets (poe2/assets) ship in every build, so they get the same leak scan.
+    scan_roots = [(pob2_root, "")]
+    if assets_root is not None and assets_root.is_dir():
+        scan_roots.append((assets_root, "../assets/"))
+    for fp, disp in ((f, prefix + f.relative_to(root).as_posix()) for root, prefix in scan_roots for f in sorted(root.rglob("*"))):
         if not fp.is_file():
             continue
-        rel = fp.relative_to(pob2_root)
-        if any(p in SKIP_COPY_DIRS or p.endswith(".egg-info") for p in rel.parts):
+        if any(p in SKIP_COPY_DIRS or p.endswith(".egg-info") for p in Path(disp).parts):
             continue
-        disp = rel.as_posix()
         if fp.name in _FORBIDDEN_FILES or fp.name.endswith("_PLAN.md"):
             bad.append(_fail("local-path-leak", disp, 1, f"Forbidden internal doc `{fp.name}`", "Remove bot working notes from git."))
             continue

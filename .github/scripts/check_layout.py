@@ -73,6 +73,8 @@ PRODUCT_FILES = {
         "pnpm-lock.yaml",
         "LICENSE",
         "oracle/pyproject.toml",
+        "oracle/setup.py",
+        "assets/lua/headless_runner.lua",
         "oracle/LICENSE",
         "oracle/ATTRIBUTION.md",
     ),
@@ -371,6 +373,13 @@ def self_test() -> int:
         for product, required in PRODUCT_FILES.items()
         for rel in required
         if rel.endswith("LICENSE")
+    }
+    # Required code files carry their product's SPDX line, as the real ones do.
+    base |= {
+        f"{product}/{rel}": ("-- " if rel.endswith(".lua") else "# ") + f"SPDX-License-Identifier: {LICENSE_ID[product]}\n"
+        for product, required in PRODUCT_FILES.items()
+        for rel in required
+        if rel.endswith((".py", ".lua"))
     }
     base |= {
         "LICENSE": gpl,
