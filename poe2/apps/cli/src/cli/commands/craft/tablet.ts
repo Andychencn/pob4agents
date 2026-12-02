@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { performance } from "node:perf_hooks";
-import { AppError, EXIT_CODES } from "@pob4agents/core";
+import { AppError, EXIT_CODES, ownValue } from "@pob4agents/core";
 import { lockSecurableQuery, priceSingleItem } from "@pob4agents/importers";
 import {
   type BuildStatsSnapshot,
@@ -193,7 +193,7 @@ async function handleTabletPlan(ctx: CliCommandContext, args: readonly string[])
 
   const canonUnique = canonicalUniqueName(uniqueName);
   const rawCanonBase =
-    (canonUnique !== null ? TABLET_UNIQUE_BASE_MAP[canonUnique] : undefined) ??
+    (canonUnique !== null ? ownValue(TABLET_UNIQUE_BASE_MAP, canonUnique) : undefined) ??
     STRATEGY_BASES[stratRes.value][0] ??
     null;
   const canonicalBase =

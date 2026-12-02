@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { ownValue } from "@pob4agents/core";
 export type Ground10RiskLevel = "HIGH" | "MEDIUM" | "LOW";
 export type Ground10Surface = "S1" | "S2" | "S3";
 export type GroundVerificationStatus = "verified_0_5_5" | "needs_review_1_0" | "verified_1_0";
@@ -344,7 +345,7 @@ export function getGround10RiskMeta(
     readonly hook?: GroundRiskOverrideHook | undefined;
   } = {},
 ): Ground10RiskMeta | null {
-  const raw = RAW_RISK_1_0_TABLE[slug];
+  const raw = ownValue(RAW_RISK_1_0_TABLE, slug);
   let meta: Ground10RiskMeta | null = null;
   if (raw !== undefined) {
     const [risk, surfaces, driftReason, dayOneCheck] = raw;

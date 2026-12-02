@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { ownValue } from "@pob4agents/core";
 import { goldRespecCostForLevel } from "../rune/catalog.js";
 import { DEFAULT_CATALYST_PRICES_EX, type PriceLookup } from "../rune/pricing.js";
 import { normLookupKey, roundDecimals } from "../shared/guards.js";
@@ -319,7 +320,7 @@ export function solveCatalystUpgrades(
           }
           const unitPrice =
             priceBook?.pricesByKey[normLookupKey(catName)] ??
-            DEFAULT_CATALYST_PRICES_EX[catName] ??
+            ownValue(DEFAULT_CATALYST_PRICES_EX, catName) ??
             8.0;
           const cost = Math.max(1.0, unitPrice * 10.0);
           if (totalEx + cost > maxTotalEx) {

@@ -259,6 +259,9 @@ describe("@pob4agents/updater Releases, Mirrors, Bootstrap, Incremental SHA-1 & 
       setActiveLang("tw", tmpRt, {});
       assert.deepEqual(getActiveLang(tmpRt, {}), { lang: "zh-TW", source: "config" });
       assert.equal(currentLang(tmpRt, { POB2_LANG: "en" }), "en");
+      // An Object.prototype name is not a language alias.
+      assert.throws(() => setActiveLang("constructor", tmpRt, {}), /Unsupported language/);
+      assert.equal(getActiveLang(tmpRt, {}).lang, "zh-TW");
     } finally {
       fs.rmSync(tmpRt, { recursive: true, force: true });
     }

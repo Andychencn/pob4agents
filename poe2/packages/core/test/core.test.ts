@@ -11,6 +11,7 @@ import {
   LegacyPatchError,
   mapResult,
   ok,
+  ownValue,
   parseCsvTokens,
   projectFields,
   projectPayload,
@@ -168,6 +169,16 @@ describe("@pob4agents/core", () => {
     }
     for (const off of [undefined, "", "0", "false", "no", "off", "2"]) {
       assert.equal(isTruthyEnv(off), false, String(off));
+    }
+  });
+});
+
+describe("ownValue", () => {
+  it("reads own keys only", () => {
+    const table: Readonly<Record<string, number>> = { a: 1 };
+    assert.equal(ownValue(table, "a"), 1);
+    for (const key of ["constructor", "__proto__", "toString", "b"]) {
+      assert.equal(ownValue(table, key), undefined, key);
     }
   });
 });

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { ownValue } from "@pob4agents/core";
 import { normalizeCanonicalKey } from "../shared/guards.js";
 
 export const MIN_TRUSTED_VOLUME_DIV = 0.08;
@@ -122,17 +123,19 @@ export function resolveCxCanonicalKey(
   rawId: string,
   extraMetaMap?: Readonly<Record<string, string>> | undefined,
 ): string {
-  const direct = extraMetaMap?.[rawId] ?? CX_METADATA_TO_CANONICAL_KEY[rawId];
+  const direct =
+    (extraMetaMap !== undefined ? ownValue(extraMetaMap, rawId) : undefined) ??
+    ownValue(CX_METADATA_TO_CANONICAL_KEY, rawId);
   if (direct !== undefined) {
     return direct;
   }
   const tail = rawId.includes("/") ? (rawId.split("/").pop() ?? rawId) : rawId;
   const norm = normalizeCanonicalKey(tail);
-  return SLUG_ALIASES[norm] ?? norm;
+  return ownValue(SLUG_ALIASES, norm) ?? norm;
 }
 
 export function thinFloorForKey(key: string): number | null {
-  const direct = THIN_BOOK_FLOORS[key];
+  const direct = ownValue(THIN_BOOK_FLOORS, key);
   if (direct !== undefined) {
     return direct;
   }

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
+
 import fs from "node:fs";
 import path from "node:path";
+import { ownValue } from "@pob4agents/core";
 import { resolveGameDir } from "../engine_command.js";
 import {
   extractLuaTableBody,
@@ -86,7 +88,7 @@ export interface TreeLuaLocation {
 }
 
 function matchStrField(block: string, field: keyof typeof FIELD_STR_RE): string {
-  const pat = FIELD_STR_RE[field];
+  const pat = ownValue(FIELD_STR_RE, field);
   if (!pat) {
     return "";
   }

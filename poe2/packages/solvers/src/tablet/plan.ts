@@ -4,6 +4,7 @@ import {
   EXIT_CODES,
   err,
   ok,
+  ownValue,
   type Result,
   readOptionalBoolean,
   readOptionalNumber,
@@ -395,7 +396,7 @@ function buildCanonicalBaseList(
     }
   }
   if (canonUnique !== null) {
-    const mappedBase = TABLET_UNIQUE_BASE_MAP[canonUnique];
+    const mappedBase = ownValue(TABLET_UNIQUE_BASE_MAP, canonUnique);
     if (mappedBase !== undefined) {
       out[0] = mappedBase;
     }

@@ -53,3 +53,11 @@ export function readBooleanOr(obj: Fields, key: string, fallback = false): boole
   const val = obj[key];
   return typeof val === "boolean" ? val : fallback;
 }
+
+/**
+ * `table[key]` only if `key` is the table's own property, so text such as
+ * "constructor" or "__proto__" never reaches `Object.prototype`.
+ */
+export function ownValue<T>(table: Readonly<Record<string, T>>, key: string): T | undefined {
+  return Object.hasOwn(table, key) ? table[key] : undefined;
+}

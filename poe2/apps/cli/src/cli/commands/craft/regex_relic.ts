@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { performance } from "node:perf_hooks";
-import { AppError, EXIT_CODES, foldHan, GAME_ID, parseCsvTokens } from "@pob4agents/core";
+import { AppError, EXIT_CODES, foldHan, GAME_ID, ownValue, parseCsvTokens } from "@pob4agents/core";
 import {
   buildRelicTradeQuery,
   compileStarterVendorRegex,
@@ -61,7 +61,7 @@ function readEntryAliases(entry: WaystoneBrickEntry): readonly string[] {
       }
     }
   }
-  for (const fallback of WAYSTONE_BRICK_ALIAS_FALLBACKS[entry.key] ?? []) {
+  for (const fallback of ownValue(WAYSTONE_BRICK_ALIAS_FALLBACKS, entry.key) ?? []) {
     out.add(fallback);
   }
   return [...out];

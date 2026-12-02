@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { isRecord, readBooleanOr, readStringOr } from "@pob4agents/core";
+import { isRecord, ownValue, readBooleanOr, readStringOr } from "@pob4agents/core";
 
 import {
   RESISTANCE_POLICY,
@@ -522,7 +522,7 @@ export function auditDirtyConfigAttribution(
       continue;
     }
 
-    const inflationDesc = CONDITIONAL_INFLATION_VARS[varName];
+    const inflationDesc = ownValue(CONDITIONAL_INFLATION_VARS, varName);
     if (inflationDesc !== undefined && val === true && !seen.has(`infl:${varName}`)) {
       seen.add(`infl:${varName}`);
       dirtyEntries.push({

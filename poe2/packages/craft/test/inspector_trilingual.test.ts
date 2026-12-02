@@ -374,6 +374,10 @@ describe("Trilingual ItemDocument & Inspector (#12, #34-B1..B6)", () => {
     for (const poe1 of ["Viridian Jewel", "Vaal Regalia", "Mageblood"]) {
       assert.throws(() => engine.resolveBase(poe1), CrossGameBaseError);
     }
+    // An Object.prototype name is an unknown base, not a PoE1 or special one.
+    for (const name of ["constructor", "__proto__", "toString"]) {
+      assert.throws(() => engine.resolveBase(name), UnknownBaseError, name);
+    }
 
     assert.throws(
       () => engine.resolveBase("NotARealPoe2Base9999"),

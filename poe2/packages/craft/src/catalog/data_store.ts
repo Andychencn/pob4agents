@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { foldHan, hasCjk } from "@pob4agents/core";
+import { foldHan, hasCjk, ownValue } from "@pob4agents/core";
 
 /**
  * Pure isomorphic CraftDataStore: lazy per-slug ModsView compilation, lever registry,
@@ -257,7 +257,7 @@ export class CraftDataStore {
       }
     }
     const low = stripped.toLowerCase();
-    const spec = SPECIAL_BASE_SPECS[low];
+    const spec = ownValue(SPECIAL_BASE_SPECS, low);
     if (spec !== undefined) {
       return {
         base: this.makeBaseEntry(spec.name, spec.slug, {
@@ -327,7 +327,7 @@ export class CraftDataStore {
     }
 
     const folded = foldHan(orig);
-    const alias = ZH_BASE_ALIASES[orig] ?? ZH_BASE_ALIASES[folded];
+    const alias = ownValue(ZH_BASE_ALIASES, orig) ?? ownValue(ZH_BASE_ALIASES, folded);
     if (alias !== undefined) {
       const exactAlias = this.l10n.lookupExactBase(alias);
       if (exactAlias !== null) {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { type BridgeTransport, GAME_ID, readStringOr } from "@pob4agents/core";
+import { type BridgeTransport, GAME_ID, ownValue, readStringOr } from "@pob4agents/core";
 import { attachVersionStamp, type VersionStampMeta } from "../version_stamp.js";
 import {
   type AnalyzerWorker,
@@ -118,7 +118,7 @@ function prefilterRadiusSockets(
   radiusTier: string,
   drafts: Stage1Draft[],
 ): void {
-  const radSpec = JEWEL_RADIUS_SIZES[radiusTier] ?? { outer: 1500, inner: 0 };
+  const radSpec = ownValue(JEWEL_RADIUS_SIZES, radiusTier) ?? { outer: 1500, inner: 0 };
   const radiusOpt = radiusTierToTradeOption(radiusTier);
 
   for (const sock of topology.jewelSockets) {

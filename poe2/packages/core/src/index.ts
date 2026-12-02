@@ -134,6 +134,7 @@ export {
 export {
   isRecord,
   isUnknownArray,
+  ownValue,
   readBooleanOr,
   readNonBlankString,
   readNumberOr,

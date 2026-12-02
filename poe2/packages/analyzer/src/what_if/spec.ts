@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES, isRecord, normalizePoe2EquipmentSlot } from "@pob4agents/core";
+import {
+  AppError,
+  EXIT_CODES,
+  isRecord,
+  normalizePoe2EquipmentSlot,
+  ownValue,
+} from "@pob4agents/core";
 
 import { makeNoOpError } from "../worker_adapter.js";
 
@@ -275,7 +281,7 @@ function mergeNestedDomains(raw: Readonly<Record<string, unknown>>): {
             );
           }
         } else if (ev !== undefined && ev !== null) {
-          const mapped = FLAT_KEY_MAP[ek];
+          const mapped = ownValue(FLAT_KEY_MAP, ek);
           if (mapped !== undefined) flat[mapped] = ev;
         }
       }
@@ -296,7 +302,7 @@ function mergeNestedDomains(raw: Readonly<Record<string, unknown>>): {
       const bad = Object.keys(v).filter((tk) => !TREE_KEYS.has(tk));
       if (bad.length > 0) rejectUnknownKeys("tree", bad);
       for (const [tk, tv] of Object.entries(v)) {
-        const mapped = FLAT_KEY_MAP[tk];
+        const mapped = ownValue(FLAT_KEY_MAP, tk);
         if (mapped !== undefined && tv !== undefined && tv !== null) flat[mapped] = tv;
       }
     } else if (k === "skill") {
@@ -320,11 +326,11 @@ function mergeNestedDomains(raw: Readonly<Record<string, unknown>>): {
         enabled: "gemEnabled",
       };
       for (const [sk, sv] of Object.entries(v)) {
-        const mapped = skillMap[sk] ?? FLAT_KEY_MAP[sk];
+        const mapped = ownValue(skillMap, sk) ?? ownValue(FLAT_KEY_MAP, sk);
         if (mapped !== undefined && sv !== undefined && sv !== null) flat[mapped] = sv;
       }
     } else {
-      const mapped = FLAT_KEY_MAP[k];
+      const mapped = ownValue(FLAT_KEY_MAP, k);
       if (mapped === undefined) rejectUnknownKeys("what-if", [k]);
       flat[mapped] = v;
     }

@@ -140,7 +140,7 @@ function parseRadiusTier(raw: string | undefined): keyof typeof JEWEL_RADIUS_SIZ
     return undefined;
   }
   const low = raw.trim().toLowerCase();
-  if (low in JEWEL_RADIUS_SIZES) {
+  if (Object.hasOwn(JEWEL_RADIUS_SIZES, low)) {
     return low;
   }
   return undefined;

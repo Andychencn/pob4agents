@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { isRecord } from "@pob4agents/core";
+import { isRecord, ownValue } from "@pob4agents/core";
 
 /**
  * Pure isomorphic anti-poisoning crafting price book, GGG CX / poe.ninja JSON parsers,
@@ -106,7 +106,7 @@ const CX_ID_TO_KEY: Readonly<Record<string, string>> = {
 };
 
 function thinFloorForKey(key: string): number | null {
-  const direct = THIN_BOOK_FLOORS[key];
+  const direct = ownValue(THIN_BOOK_FLOORS, key);
   if (direct !== undefined) return direct;
   if (key.endsWith("_alloy")) return 25.0;
   if (key.startsWith("perfect_essence_of_")) return 15.0;
@@ -198,7 +198,7 @@ export class PriceBook {
     if (currencyPricesEx !== undefined && currencyPricesEx !== null) {
       for (const [rawK, rawV] of Object.entries(currencyPricesEx)) {
         const nk = normKey(rawK);
-        const key = CX_ID_TO_KEY[nk] ?? nk;
+        const key = ownValue(CX_ID_TO_KEY, nk) ?? nk;
         if (!Number.isFinite(rawV) || rawV <= 0.0) {
           warns.push(`Ignored non-positive quote for ${JSON.stringify(rawK)} (${rawV})`);
           continue;
@@ -314,14 +314,14 @@ export function parseGggCxSnapshot(
 
     if (right === "exalted") {
       const nk = normKey(left);
-      const k = CX_ID_TO_KEY[nk] ?? nk;
+      const k = ownValue(CX_ID_TO_KEY, nk) ?? nk;
       const ratio = vRight / vLeft;
       pricesEx[k] = ratio;
       if (left === "divine") divPerEx = ratio;
       volumesDiv[k] = vRight / (divPerEx ?? DEFAULT_DIVINE_RATE_EX);
     } else if (left === "exalted") {
       const nk = normKey(right);
-      const k = CX_ID_TO_KEY[nk] ?? nk;
+      const k = ownValue(CX_ID_TO_KEY, nk) ?? nk;
       const ratio = vLeft / vRight;
       pricesEx[k] = ratio;
       if (right === "divine") divPerEx = ratio;
@@ -362,7 +362,7 @@ export function parsePoeNinjaExchangePayload(
     const exVal = primaryVal * exPerPrimary;
     const volPrimary = typeof row.volumePrimaryValue === "number" ? row.volumePrimaryValue : 0;
     const nk = normKey(row.id);
-    const key = CX_ID_TO_KEY[nk] ?? nk;
+    const key = ownValue(CX_ID_TO_KEY, nk) ?? nk;
     pricesEx[key] = exVal;
     volumesDiv[key] = volPrimary;
     const named = idToName.get(row.id);

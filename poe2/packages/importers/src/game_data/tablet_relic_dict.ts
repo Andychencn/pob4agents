@@ -3,6 +3,7 @@ import {
   checkPoe1BaseHallucination,
   detectStaleBase,
   foldHan,
+  ownValue,
   POE1_ONLY_BASES,
 } from "@pob4agents/core";
 import type { StaleBaseWarning, Trade2Realm } from "@pob4agents/schema";
@@ -437,6 +438,7 @@ export function auditBaseItemTraps(
   const staleBaseWarning = detectStaleBase(rawBase);
   const low = normalizeLookupKey(rawBase);
   const folded = foldHan(low);
-  const poe1TrapReason = POE1_ONLY_BASES[low] ?? POE1_ONLY_BASES[folded] ?? null;
+  const poe1TrapReason =
+    ownValue(POE1_ONLY_BASES, low) ?? ownValue(POE1_ONLY_BASES, folded) ?? null;
   return { rawBase, staleBaseWarning, poe1TrapReason };
 }

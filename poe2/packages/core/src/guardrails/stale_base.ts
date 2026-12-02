@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import type { StaleBasePrefix, StaleBaseWarning } from "@pob4agents/schema";
 import { CrossGameError } from "../errors.js";
+import { ownValue } from "../guards.js";
 import { foldHan } from "../i18n/han_fold.js";
 import { extractScannableItemParts } from "./matcher.js";
 
@@ -180,8 +181,7 @@ export function findPoe1OnlyBase(
       ? folded
       : (POE1_CJK_KEYS.find((k) => folded.includes(k)) ?? POE1_ASCII_RE.exec(low)?.[0] ?? null);
   }
-  const detail =
-    hitKey !== null && Object.hasOwn(POE1_ONLY_BASES, hitKey) ? POE1_ONLY_BASES[hitKey] : undefined;
+  const detail = hitKey !== null ? ownValue(POE1_ONLY_BASES, hitKey) : undefined;
   return detail === undefined ? null : { trigger: s, detail };
 }
 

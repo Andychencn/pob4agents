@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { ownValue } from "@pob4agents/core";
 import { encodeTrade2SearchUrl, makeSecurableStatus, type Realm } from "../shared/guards.js";
 import { canonicalUniqueName } from "./plan.js";
 import {
@@ -288,7 +289,8 @@ export function inspectTablet(opts: InspectTabletOptions): TabletInspectResult {
   let uniqueName: string | null = null;
   if (rarity === "Unique" && nameLines[0] !== undefined) {
     uniqueName = canonicalUniqueName(nameLines[0]);
-    const mappedBase = uniqueName !== null ? TABLET_UNIQUE_BASE_MAP[uniqueName] : undefined;
+    const mappedBase =
+      uniqueName !== null ? ownValue(TABLET_UNIQUE_BASE_MAP, uniqueName) : undefined;
     if (mappedBase !== undefined) {
       canonicalBase = mappedBase;
     }

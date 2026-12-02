@@ -7,6 +7,7 @@ import {
   EXIT_CODES,
   isRecord,
   isTruthyEnv,
+  ownValue,
   POB2_ENV_KEYS,
 } from "@pob4agents/core";
 import { ERROR_CODES, type ErrorCategory, type ErrorCode } from "@pob4agents/schema";
@@ -156,7 +157,7 @@ export function validateRpcMethod(method: string): void {
       },
     );
   }
-  const forbiddenReason = FORBIDDEN_RPC_METHODS[trimmed];
+  const forbiddenReason = ownValue(FORBIDDEN_RPC_METHODS, trimmed);
   if (forbiddenReason !== undefined) {
     throw new AppError("POE2-BRIDGE-ERROR", "BridgeError", forbiddenReason, {
       exitCode: EXIT_CODES.INVALID_ARGS,
