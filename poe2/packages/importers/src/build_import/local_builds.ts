@@ -6,6 +6,7 @@ import {
   AppError,
   EXIT_CODES,
   MAX_SHARE_XML_BYTES,
+  POB2_ENV_KEYS,
   validateBuildXml,
   xmlToShareCode,
 } from "@pob4agents/core";
@@ -75,7 +76,7 @@ export function discoverLocalPob2BuildDirs(
   const plat = options.platform ?? process.platform;
   const candidates: string[] = [];
 
-  const envDir = (env.POB2_BUILDS_DIR ?? "").trim();
+  const envDir = (env[POB2_ENV_KEYS.BUILDS_DIR] ?? "").trim();
   if (envDir.length > 0) {
     candidates.push(path.resolve(envDir));
   }

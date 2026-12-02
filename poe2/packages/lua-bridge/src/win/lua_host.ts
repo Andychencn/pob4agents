@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import fs from "node:fs";
 import path from "node:path";
-import { AppError, EXIT_CODES } from "@pob4agents/core";
+import { AppError, EXIT_CODES, POB2_ENV_KEYS } from "@pob4agents/core";
 import { toPosixPath } from "../paths.js";
 import { type KoffiApi, type KoffiLibrary, type KoffiNativeFn, loadKoffi } from "./koffi_loader.js";
 
@@ -250,7 +250,7 @@ export function runLuaHostCli(argv: readonly string[]): number {
   }
   const scriptArgs = positional.slice(1);
   if (!dllOverride) {
-    const envDll = process.env.POB2_LUA51_DLL?.trim();
+    const envDll = process.env[POB2_ENV_KEYS.LUA51_DLL]?.trim();
     if (envDll) {
       dllOverride = envDll;
     }

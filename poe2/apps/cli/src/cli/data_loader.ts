@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
-import { AppError, EXIT_CODES } from "@pob4agents/core";
+import { AppError, EXIT_CODES, POB2_ENV_KEYS } from "@pob4agents/core";
 import { CraftDataStore, ModPoolEngine, parseCraftingDataCatalog } from "@pob4agents/craft";
 import { findUpDir, locatePoe2Assets } from "@pob4agents/lua-bridge";
 import {
@@ -213,7 +213,7 @@ export function loadTrade2MetaBundle(
 
 export function loadWaystoneBricks(options: DataLoadOptions = {}): WaystoneBricksDoc {
   const env = options.env ?? process.env;
-  const explicit = options.bricksPath?.trim() || env.POB2_WAYSTONE_BRICKS_PATH?.trim();
+  const explicit = options.bricksPath?.trim() || env[POB2_ENV_KEYS.WAYSTONE_BRICKS_PATH]?.trim();
   let filePath: string | undefined;
   if (explicit !== undefined && explicit.length > 0) {
     filePath = path.resolve(options.cwd ?? process.cwd(), explicit);

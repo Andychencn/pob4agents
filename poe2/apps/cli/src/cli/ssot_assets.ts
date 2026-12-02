@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { AppError, EXIT_CODES } from "@pob4agents/core";
+import { AppError, EXIT_CODES, POB2_ENV_KEYS } from "@pob4agents/core";
 import { findUpDir, isRunningAsSea, locatePoe2Assets } from "@pob4agents/lua-bridge";
 import { ERROR_CODES, type ErrorCode } from "@pob4agents/schema";
 
@@ -278,7 +278,8 @@ function checkPackagedRootHealth(
   if (!isFile(relicPath)) {
     wbMissing.push("workloads/relic_pool_45.json");
   }
-  const explicitBricks = options.bricksPath?.trim() || env.POB2_WAYSTONE_BRICKS_PATH?.trim();
+  const explicitBricks =
+    options.bricksPath?.trim() || env[POB2_ENV_KEYS.WAYSTONE_BRICKS_PATH]?.trim();
   const bricksPath =
     explicitBricks !== undefined && explicitBricks.length > 0
       ? path.resolve(options.cwd ?? process.cwd(), explicitBricks)
@@ -368,7 +369,8 @@ export function checkPackagedAssetsHealth(
     }
   }
 
-  const explicitBricks = options.bricksPath?.trim() || env.POB2_WAYSTONE_BRICKS_PATH?.trim();
+  const explicitBricks =
+    options.bricksPath?.trim() || env[POB2_ENV_KEYS.WAYSTONE_BRICKS_PATH]?.trim();
   let bricksFile: string | null = null;
   if (explicitBricks !== undefined && explicitBricks.length > 0) {
     bricksFile = path.resolve(options.cwd ?? process.cwd(), explicitBricks);
