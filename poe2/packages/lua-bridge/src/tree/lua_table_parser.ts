@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { escapeRegExp } from "@pob4agents/core";
+
 const LUA_SCAN_RE = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|--[^\n]*|[{}]/g;
 const LUA_RETURN_RE = /\breturn\s*\{/;
 const KEYED_INT_RE = /\[\s*(\d+)\s*\]\s*=\s*(\d+)/g;
 const BARE_INT_RE = /\b(\d+)\b/g;
-
-function escapeRegExp(literal: string): string {
-  return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
 
 /**
  * Extract a direct child Lua table `key = { ... }` without descending into nested tables.

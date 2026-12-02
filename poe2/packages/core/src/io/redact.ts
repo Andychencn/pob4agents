@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { escapeRegExp } from "../text.js";
+
 const URL_USERINFO_SECRET_RE = /:\/\/[^/@\s]+@/g;
 const POESESSID_RE = /\b(POESESSID)=(?:"[^\r\n"]*"|'[^\r\n']*'|[^;\s"'<>},]+)/gi;
 const OTHER_COOKIE_SECRET_RE =
@@ -9,10 +11,6 @@ const COOKIE_PAIR_RE = /\b([A-Za-z0-9_.-]+)=(?:"[^\r\n"]*"|'[^\r\n']*'|[^;\s"'<>
 const AUTH_HEADER_RE =
   /(\b(?:Authorization|Proxy-Authorization|X-PoB2?-Token)["']?\s*[:=]\s*["']?)(?:(?:Bearer|Basic|Token)\s+)?[^\s,;"'<>}]+/gi;
 const BEARER_RE = /\bBearer\s+[^\s,;"'<>]+/gi;
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
 
 function redactCookiePairs(rawCookieBody: string): string {
   return rawCookieBody.replace(COOKIE_PAIR_RE, "$1=<REDACTED>");

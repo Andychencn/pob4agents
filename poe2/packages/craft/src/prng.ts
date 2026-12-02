@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+export { roundDecimals } from "@pob4agents/core";
 /**
  * Deterministic xorshift64* PRNG matching WORKLOAD_SPEC.md#S1.7 normative vectors bit-for-bit.
  * Pure isomorphic module (0 node:* imports, pure 32-bit unsigned arithmetic for V8 speed).
@@ -106,9 +107,4 @@ export function percentileSorted(sortedVals: ArrayLike<number>, q: number): numb
   const hiVal = sortedVals[hi] ?? loVal;
   const frac = pos - lo;
   return loVal * (1.0 - frac) + hiVal * frac;
-}
-
-export function roundDecimals(value: number, decimals: number): number {
-  const factor = 10 ** decimals;
-  return Math.round(value * factor) / factor;
 }

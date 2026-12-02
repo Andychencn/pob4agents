@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
+export { roundDecimals as roundTo } from "@pob4agents/core";
+
 import { isUnknownArray } from "@pob4agents/core";
 
 export { isRecord, isUnknownArray } from "@pob4agents/core";
@@ -30,11 +32,6 @@ export function normalizeCanonicalKey(text: string): string {
     .replaceAll("'", "")
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");
-}
-
-export function roundTo(value: number, decimals: number): number {
-  const factor = 10 ** decimals;
-  return Math.round(value * factor) / factor;
 }
 
 export function deepCloneJson(value: unknown): unknown {

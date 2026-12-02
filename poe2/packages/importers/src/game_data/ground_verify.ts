@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
+  escapeRegExp,
   evaluateFactCardAssertionValue,
   type FactCard,
   type FactCardProbeAssertion,
@@ -57,10 +58,6 @@ export function detectInstalledEnginePatch(engineDir?: string | undefined): stri
     return null;
   }
   return null;
-}
-
-function escapeRegExp(literal: string): string {
-  return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function extractLuaNumericConstant(source: string, key: string): number | null {

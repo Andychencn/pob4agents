@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { escapeRegExp } from "../text.js";
 export const GUARDRAIL_SCOPES = [
   "slot",
   "category",
@@ -92,10 +93,6 @@ const INFLUENCE_LINES: ReadonlySet<string> = new Set([
 ]);
 
 const WORD_EN_CACHE = new Map<string, RegExp>();
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
 
 export function stripPobColorCodes(text: string | null | undefined): string {
   if (text === undefined || text === null || text.length === 0) {

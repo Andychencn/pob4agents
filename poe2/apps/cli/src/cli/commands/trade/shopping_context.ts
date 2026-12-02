@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { isRecord, isUnknownArray, readOptionalNumber, readStringOr } from "@pob4agents/core";
+import {
+  isRecord,
+  isUnknownArray,
+  readOptionalNumber,
+  readStringOr,
+  roundDecimals,
+} from "@pob4agents/core";
 import type {
   GradDimEntry,
   LoadBearingResistDeficit,
@@ -22,10 +28,6 @@ function parseDamagePairsAvg(raw: string): number {
     m = re.exec(raw);
   }
   return total;
-}
-
-function round2(n: number): number {
-  return Math.round(n * 100) / 100;
 }
 
 export function parseItemDefencesFromMetaAndRaw(
@@ -84,10 +86,10 @@ export function parseItemDefencesFromMetaAndRaw(
   }
 
   if (aps > 0) {
-    if (pdps === undefined && physAvg > 0) pdps = round2(physAvg * aps);
-    if (edps === undefined && eleAvg > 0) edps = round2(eleAvg * aps);
+    if (pdps === undefined && physAvg > 0) pdps = roundDecimals(physAvg * aps, 2);
+    if (edps === undefined && eleAvg > 0) edps = roundDecimals(eleAvg * aps, 2);
     const totalAvg = physAvg + eleAvg + chaosAvg;
-    if (dps === undefined && totalAvg > 0) dps = round2(totalAvg * aps);
+    if (dps === undefined && totalAvg > 0) dps = roundDecimals(totalAvg * aps, 2);
   }
 
   if (

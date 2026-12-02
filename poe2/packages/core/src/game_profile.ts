@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
+
 import { GAME_ID } from "@pob4agents/schema";
+import { escapeRegExp } from "./text.js";
 
 export { GAME_ID };
 
@@ -92,10 +94,6 @@ const LUA_IS_JEWEL_SOCKET_RE = /(?:\[\s*"isJewelSocket"\s*\]|\bisJewelSocket)\s*
 const LUA_CLASS_START_RE = /(?:\[\s*"classStartIndex"\s*\]|\bclassStartIndex)\s*=/;
 const LUA_ASC_START_RE = /(?:\[\s*"isAscendancyStart"\s*\]|\bisAscendancyStart)\s*=\s*true\b/;
 const LUA_SKILL_ID_RE = /(?:\[\s*"skill"\s*\]|\bskill)\s*=\s*(\d+)/;
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
 
 export function stampGame<T extends Record<string, unknown>>(
   payload: T,

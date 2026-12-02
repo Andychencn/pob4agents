@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { readStringOr } from "@pob4agents/core";
+import { escapeRegExp, readStringOr } from "@pob4agents/core";
 import { getGameDataStore } from "@pob4agents/importers";
 import { loadQuestKeysFromLua, type QuestRewardKeys } from "@pob4agents/lua-bridge";
 import { readRecord } from "../worker_adapter.js";
@@ -73,10 +73,6 @@ export interface AuditQuestRewardsOptions {
 const CATALYST_JEWEL_GUARD =
   "Breach Catalysts apply to jewellery (Rings/Amulets) only; never recommend Breach Catalysts on normal jewels.";
 
-function escapeRegex(raw: string): string {
-  return raw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 function parseStructuredQuestSpec(meta: StructuredQuestRewardMetadata): CampaignQuestRewardSpec {
   const actLabel = (meta.description?.trim() || meta.act.trim() || "Campaign").trim();
   const area = meta.area.trim();
@@ -130,19 +126,19 @@ function parseStructuredQuestSpec(meta: StructuredQuestRewardMetadata): Campaign
 
   const statHintPatterns: RegExp[] = [];
   if (info.length > 0) {
-    statHintPatterns.push(new RegExp(escapeRegex(info), "i"));
+    statHintPatterns.push(new RegExp(escapeRegExp(info), "i"));
   }
   if (statText.length > 0) {
-    statHintPatterns.push(new RegExp(escapeRegex(statText), "i"));
+    statHintPatterns.push(new RegExp(escapeRegExp(statText), "i"));
   }
   for (const opt of options) {
     const firstLine = (opt.split(/\r?\n/)[0] ?? "").trim();
     if (firstLine.length > 0) {
-      statHintPatterns.push(new RegExp(escapeRegex(firstLine), "i"));
+      statHintPatterns.push(new RegExp(escapeRegExp(firstLine), "i"));
     }
   }
   if (statHintPatterns.length === 0) {
-    statHintPatterns.push(new RegExp(escapeRegex(key), "i"));
+    statHintPatterns.push(new RegExp(escapeRegExp(key), "i"));
   }
 
   const detailSuffix =
@@ -178,7 +174,7 @@ function classifyLegacyQuestKey(key: string, kind: "boolean" | "option"): Campai
     label: `${act}: ${key.replace(/^quest/, "")}`,
     kind,
     category,
-    statHintPatterns: [new RegExp(escapeRegex(key), "i")],
+    statHintPatterns: [new RegExp(escapeRegExp(key), "i")],
   };
 }
 

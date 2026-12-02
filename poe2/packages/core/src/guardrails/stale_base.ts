@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
+
 import type { StaleBasePrefix, StaleBaseWarning } from "@pob4agents/schema";
 import { CrossGameError } from "../errors.js";
 import { ownValue } from "../guards.js";
 import { foldHan } from "../i18n/han_fold.js";
+import { escapeRegExp } from "../text.js";
 import { extractScannableItemParts } from "./matcher.js";
 
 const STALE_PREFIX_RE = /^(Expert|Advanced)\s+(.+)$/i;
@@ -138,10 +140,6 @@ export const POE1_ONLY_BASES: Readonly<Record<string, string>> = {
   水银药剂: "PoE1 功能药剂（Quicksilver Flask），PoE2 仅保留血/蓝药与腰带咒符。",
   坚岩药剂: "PoE1 功能药剂（Granite Flask），PoE2 仅保留血/蓝药与腰带咒符。",
 };
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
 
 function isAscii(text: string): boolean {
   for (let i = 0; i < text.length; i += 1) {

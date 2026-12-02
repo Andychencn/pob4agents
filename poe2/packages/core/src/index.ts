@@ -208,6 +208,7 @@ export {
   shareCodeToXml,
   xmlToShareCode,
 } from "./share_codec.js";
+export { escapeRegExp, roundDecimals } from "./text.js";
 export type {
   BridgeHealth,
   BridgeRequest,

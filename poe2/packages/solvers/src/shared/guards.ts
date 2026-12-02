@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-export { isRecord, isUnknownArray } from "@pob4agents/core";
+export { isRecord, isUnknownArray, roundDecimals } from "@pob4agents/core";
 
 import { AppError, EXIT_CODES, err, isUnknownArray, ok, type Result } from "@pob4agents/core";
 import { TRADE2_REALM_HOSTS, type Trade2Realm } from "@pob4agents/schema";
@@ -73,11 +73,6 @@ export function compareStringArrays(a: readonly string[], b: readonly string[]):
     }
   }
   return a.length - b.length;
-}
-
-export function roundDecimals(value: number, decimals: number): number {
-  const factor = 10 ** decimals;
-  return Math.round(value * factor) / factor;
 }
 
 export function normLookupKey(raw: string): string {
