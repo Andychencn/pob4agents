@@ -58,7 +58,11 @@ function breakStaleLock(lockPath: string, staleSec: number): boolean {
       // A newer lock took its place.
     }
   }
-  fs.rmSync(trash, { force: true });
+  try {
+    fs.rmSync(trash, { force: true });
+  } catch {
+    // A scanner may hold it on Windows; a leftover trash file blocks nothing.
+  }
   return stale;
 }
 
@@ -75,9 +79,13 @@ export function tryAcquireFileLock(lockPath: string, staleSec: number): string |
       const fd = fs.openSync(lockPath, "wx", 0o600);
       try {
         fs.writeFileSync(fd, payload, "utf8");
-      } finally {
+      } catch (writeErr) {
         fs.closeSync(fd);
+        // An empty lock would block everyone until it went stale.
+        fs.rmSync(lockPath, { force: true });
+        throw writeErr;
       }
+      fs.closeSync(fd);
       return token;
     } catch (err) {
       if (!isRecord(err) || err.code !== "EEXIST") {
