@@ -149,6 +149,19 @@ export function validateProxyUrl(proxy: string): string {
   }
   const authority = schemeMatch[2] ?? "";
   const atIdx = authority.lastIndexOf("@");
+  if (atIdx >= 0) {
+    try {
+      // Node decodes the credentials when it builds the proxy agent; fail here instead.
+      decodeURIComponent(authority.slice(0, atIdx));
+    } catch {
+      throw new UpdateAppError(
+        "POE2-INVALID-ARGS",
+        `Invalid proxy URL '${safe}': the user name or password is not valid percent-encoding (write '%' as '%25').`,
+        { exitCode: EXIT_CODES.INVALID_ARGS },
+        "POE2-INVALID-ARGS",
+      );
+    }
+  }
   const hostPort = atIdx >= 0 ? authority.slice(atIdx + 1) : authority;
   const hpMatch = HOST_PORT_RE.exec(hostPort);
   if (hpMatch === null || !hpMatch[1]) {

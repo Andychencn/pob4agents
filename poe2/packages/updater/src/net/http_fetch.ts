@@ -99,6 +99,12 @@ function requestOnce(
   const mod = isHttps ? https : http;
   const method = init.method ?? "GET";
   return new Promise((resolve, reject) => {
+    // Rejects on abort in any socket state: a proxy can accept CONNECT and then stall the TLS
+    // handshake, which neither the tunnel timeout nor the request's signal handling ends.
+    const onAbort = (): void => {
+      req.destroy();
+      reject(signal.reason);
+    };
     const req = mod.request(
       url,
       {
@@ -128,6 +134,12 @@ function requestOnce(
       },
     );
     req.on("error", reject);
+    req.on("close", () => signal.removeEventListener("abort", onAbort));
+    if (signal.aborted) {
+      onAbort();
+      return;
+    }
+    signal.addEventListener("abort", onAbort, { once: true });
     req.end();
   });
 }

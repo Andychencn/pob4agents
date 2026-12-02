@@ -68,4 +68,30 @@ describe("@pob4agents/importers HTTP transport proxy", () => {
     );
     assert.deepEqual(proxy.seen, []);
   });
+
+  it("fails at the deadline when the proxy accepts CONNECT and then stalls", async () => {
+    const tunnels: import("node:stream").Duplex[] = [];
+    const stalling = http.createServer();
+    stalling.on("connect", (_req, socket) => {
+      tunnels.push(socket);
+      socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+    });
+    await new Promise<void>((resolve) => stalling.listen(0, "127.0.0.1", resolve));
+    const address = stalling.address();
+    assert.ok(address !== null && typeof address !== "string");
+    try {
+      const transport = createNodeHttpTransport(`http://127.0.0.1:${address.port}`, {});
+      const started = Date.now();
+      await assert.rejects(
+        transport({ url: "https://upstream.invalid/x", method: "GET", timeoutMs: 300 }),
+        /timed out after 300ms/,
+      );
+      assert.ok(Date.now() - started < 5_000);
+    } finally {
+      for (const socket of tunnels) {
+        socket.destroy();
+      }
+      await new Promise((resolve) => stalling.close(resolve));
+    }
+  });
 });

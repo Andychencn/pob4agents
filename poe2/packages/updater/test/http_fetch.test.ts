@@ -68,6 +68,19 @@ describe("@pob4agents/updater proxy-aware HTTP client", () => {
       assert.throws(() => resolveHttpFetcher({ proxy: bad, env: {} }), AppError);
     }
     assert.equal(validateProxyUrl("https://proxy.local:8443"), "https://proxy.local:8443");
+    // A raw '%' in the credentials would make Node's agent throw a URIError later.
+    assert.throws(
+      () => validateProxyUrl("http://u:p%ZZ@proxy.local:3128"),
+      (e: unknown) =>
+        e instanceof AppError &&
+        e.code === "POE2-INVALID-ARGS" &&
+        e.message.includes("'%25'") &&
+        !e.message.includes("p%ZZ"),
+    );
+    assert.equal(
+      validateProxyUrl("http://u%40x:p%25w@proxy.local:3128"),
+      "http://u%40x:p%25w@proxy.local:3128",
+    );
   });
 
   it("skips a shell-wide socks proxy that other tools set", () => {
