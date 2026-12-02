@@ -218,6 +218,21 @@ describe("@pob4agents/updater Releases, Mirrors, Bootstrap, Incremental SHA-1 & 
       assert.equal(rbSnap.state, STATE_DEGRADED_ROLLBACK);
       assert.equal(rbSnap.rolledBack, true);
       assert.equal(fs.readFileSync(path.join(engDir, "PoE2", "Launch.lua"), "utf8"), v2Launch);
+
+      // 4. A DNS error naming a host built from a pasted mirror is not repeated (#TG-TS1).
+      const host = `canary${"x".repeat(5_000)}`;
+      const dnsSnap = await checkAndApplyUpdates({
+        engineDir: engDir,
+        runtimeDir: rtDir,
+        fetcher: async () => {
+          throw new Error(`getaddrinfo ENOTFOUND ${host}`);
+        },
+        force: true,
+        platform: "win32",
+        env: {},
+      });
+      assert.doesNotMatch(JSON.stringify(dnsSnap), /canary/);
+      assert.match(dnsSnap.networkError ?? "", /ENOTFOUND <5006-char argument>/);
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }

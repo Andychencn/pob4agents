@@ -3,7 +3,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { redactSecrets } from "@pob4agents/core";
+import { boundLongTokens, redactSecrets } from "@pob4agents/core";
 import { isValidEngineDir } from "@pob4agents/lua-bridge";
 import {
   BOOTSTRAP_PRECHECK_TIMEOUT_MS,
@@ -386,7 +386,8 @@ export function makeSnapshotRecord(
   env: Readonly<NodeJS.ProcessEnv>,
   fields: Partial<UpdateStateSnapshot> = {},
 ): UpdateStateSnapshot {
-  const cleanErr = fields.networkError ? redactSecrets(fields.networkError) : null;
+  // A network error may name a host built from a pasted --mirror (#TG-TS1).
+  const cleanErr = fields.networkError ? boundLongTokens(redactSecrets(fields.networkError)) : null;
   const snapshot: UpdateStateSnapshot = {
     game: "poe2",
     state: stateName,

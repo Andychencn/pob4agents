@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
+  boundLongTokens,
   ENGINE_SUBDIR,
   EXIT_CODES,
   echoPath,
@@ -172,7 +173,7 @@ export function buildUserHint(
     return null;
   }
   const ver = options.localPobVersion || "unknown";
-  const safeErr = options.networkError ? redactSecrets(options.networkError) : "";
+  const safeErr = options.networkError ? boundLongTokens(redactSecrets(options.networkError)) : "";
   const errTail = safeErr.length > 0 ? ` (${safeErr})` : "";
   if (stateName === STATE_DEGRADED_NETWORK) {
     return (
