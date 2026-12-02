@@ -14,8 +14,6 @@ export type { RawTrade2RealmDocs, TabletBudget, TabletStrategy, TabletVerdict };
 export const TABLET_STRATEGIES: readonly TabletStrategy[] = TabletStrategySchema.options;
 export const TABLET_BUDGETS: readonly TabletBudget[] = TabletBudgetSchema.options;
 
-export type TabletRarity = "Normal" | "Magic" | "Rare" | "Unique";
-
 export const CANONICAL_TABLET_BASES: readonly string[] = [
   "Irradiated Tablet",
   "Breach Tablet",

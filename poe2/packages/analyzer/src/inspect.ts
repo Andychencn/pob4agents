@@ -81,16 +81,6 @@ export interface EquippedItemsResult extends VersionStampMeta {
   readonly raw?: string | null | undefined;
 }
 
-export interface SkillGroupWeaponSetBinding {
-  readonly index: number;
-  readonly label: string;
-  readonly enabled: boolean;
-  readonly set1: boolean;
-  readonly set2: boolean;
-  readonly gem1EnableGlobal1?: boolean | undefined;
-  readonly gem1EnableGlobal2?: boolean | undefined;
-}
-
 export interface SkillGroupsResult extends VersionStampMeta {
   readonly ok: true;
   readonly game: "poe2";
