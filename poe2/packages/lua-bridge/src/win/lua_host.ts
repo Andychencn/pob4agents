@@ -6,7 +6,6 @@ import { toPosixPath } from "../paths.js";
 import { type KoffiApi, type KoffiLibrary, type KoffiNativeFn, loadKoffi } from "./koffi_loader.js";
 
 export const LUA_GLOBALSINDEX = -10002;
-
 export const LUA_TTABLE = 5;
 
 const PRELOAD_SIBLING_DLLS: readonly string[] = [

@@ -9,9 +9,7 @@ export const GAME_NAME = "Path of Exile 2" as const;
 export const CLI_NAME = "pob2" as const;
 export const PACKAGE_NAME = "pob4agents2" as const;
 export const LICENSE_SPDX = "GPL-3.0-only" as const;
-
 export const ENGINE_SUBDIR = "PoE2" as const;
-
 export const APP_DIR_NAME = "pob4agents2" as const;
 
 export const TOKEN_HEADER = "X-PoB2-Token" as const;
