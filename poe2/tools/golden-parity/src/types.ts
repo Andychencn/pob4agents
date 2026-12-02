@@ -64,6 +64,7 @@ export type TighteningId =
   | "TG-TS7"
   | "TG-TS8"
   | "TG-TS9"
+  | "TG-TS10"
   | "34-B1"
   | "34-B2"
   | "34-B3"
@@ -72,7 +73,7 @@ export type TighteningId =
   | "34-B6";
 
 /**
- * Declares an intentional TS hardening contract (`#TG-TS1 ~ #TG-TS9`) or empirical bugfix
+ * Declares an intentional TS hardening contract (`#TG-TS1 ~ #TG-TS10`) or empirical bugfix
  * improvement (`#34-B1 ~ #34-B6`) where the TypeScript CLI intentionally diverges from the
  * frozen Python Oracle so parity validates the improved TS invariant without false regressions.
  */

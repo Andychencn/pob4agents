@@ -4,7 +4,7 @@ Golden contract & parity harness comparing the **Python Oracle (`oracle`)** agai
 
 ## Contents
 
-- `CONTRACT.md`: Normative CLI flags, JSON envelope, error codes, Gate 1 daemon, Gate 2 tablet, Gate 3 regex, `#TG-TS1 ~ #TG-TS9` tightening, and `#34-B1 ~ #34-B6` empirical pitfall contracts.
+- `CONTRACT.md`: Normative CLI flags, JSON envelope, error codes, Gate 1 daemon, Gate 2 tablet, Gate 3 regex, `#TG-TS1 ~ #TG-TS10` tightening, and `#34-B1 ~ #34-B6` empirical pitfall contracts.
 - `WORKLOAD_SPEC.md`: Deterministic S1 Craft MDP, S2 Sekhema Relic 2D Exact-Cover, S3B Heavy Daemon, and S4 Chaos/Drift validation specifications.
 - `fixtures/builds/`: Risky build summary & 3-realm Waystone brick mod pool.
 - `fixtures/tablets/`: EN/TW/CN Ctrl+C tablet fixtures and `manifest.json` expected assertions.
