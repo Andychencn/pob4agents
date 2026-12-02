@@ -7,7 +7,7 @@ import {
   searchSpecialJewelsLive,
 } from "@pob4agents/importers";
 import { TRADE2_LOCKED_STATUS, type Trade2Currency, type Trade2Realm } from "@pob4agents/schema";
-import { loadTrade2MetaBundle } from "../../data_loader.js";
+import { loadTrade2MetaBundle } from "../../../assets/data_loader.js";
 import type { CliCommandContext } from "../../types.js";
 import {
   collectRedactedTradeWarnings,

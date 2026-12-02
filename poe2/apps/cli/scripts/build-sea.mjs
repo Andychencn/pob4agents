@@ -11,7 +11,7 @@ import {
   REQUIRED_SSOT_LUA_FILES,
   REQUIRED_SSOT_TRADE2_META_FILES,
   REQUIRED_SSOT_WORKLOAD_BUILD_FILES,
-} from "../src/cli/ssot_required.ts";
+} from "../src/assets/ssot_required.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

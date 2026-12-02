@@ -16,10 +16,10 @@ import {
 } from "@pob4agents/importers";
 import { TRADE2_LOCKED_STATUS, type Trade2QueryBody } from "@pob4agents/schema";
 import { inspectTablet, parseRealm } from "@pob4agents/solvers";
+import { loadTrade2MetaBundle, parseJsonOrFile } from "../../../assets/data_loader.js";
 import { callDaemon, readDaemonState } from "../../../daemon/index.js";
 import { parseFloatFlag, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
 import { resolveCliInput } from "../../clipboard.js";
-import { loadTrade2MetaBundle, parseJsonOrFile } from "../../data_loader.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../../types.js";
 import { looksLikeTabletItemText } from "../craft/item.js";

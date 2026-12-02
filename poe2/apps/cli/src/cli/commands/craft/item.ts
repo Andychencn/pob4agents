@@ -12,12 +12,12 @@ import {
 import { inspectBasePool, inspectItemText } from "@pob4agents/craft";
 import { lockSecurableQuery, priceSingleItem, queryGameData } from "@pob4agents/importers";
 import { inspectTablet, parseRealm } from "@pob4agents/solvers";
+import { loadCraftEngine, loadTrade2MetaBundle } from "../../../assets/data_loader.js";
+import { resolveEffectiveAssetsDir } from "../../../assets/ssot_assets.js";
 import { callDaemon, readDaemonState } from "../../../daemon/index.js";
 import { parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
 import { resolveCliInput } from "../../clipboard.js";
-import { loadCraftEngine, loadTrade2MetaBundle } from "../../data_loader.js";
 import { emitCommandOutput } from "../../output.js";
-import { resolveEffectiveAssetsDir } from "../../ssot_assets.js";
 import type { CliCommandContext, CliCommandRegistry } from "../../types.js";
 import {
   collectRedactedTradeWarnings,

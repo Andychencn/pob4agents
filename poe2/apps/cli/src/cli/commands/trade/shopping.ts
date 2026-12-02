@@ -16,9 +16,9 @@ import {
   type ShoppingListResult,
   type TradeFocusMode,
 } from "@pob4agents/importers";
+import { loadRuneInstillCatalog, parseJsonOrFile } from "../../../assets/data_loader.js";
 import { callDaemon } from "../../../daemon/index.js";
 import { parseFloatFlag, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
-import { loadRuneInstillCatalog, parseJsonOrFile } from "../../data_loader.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext } from "../../types.js";
 import {

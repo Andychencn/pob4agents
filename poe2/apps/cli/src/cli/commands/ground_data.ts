@@ -22,10 +22,10 @@ import {
   verifyGroundFactCards,
 } from "@pob4agents/importers";
 import { detectLocalVersions, resolveEngineRoot } from "@pob4agents/updater";
+import { resolveEffectiveAssetsDir } from "../../assets/ssot_assets.js";
 import { callDaemon, isPidAlive, readDaemonState } from "../../daemon/index.js";
 import { parseIntFlag, parseSubFlags, resolveTargetSlot } from "../args.js";
 import { emitCommandOutput } from "../output.js";
-import { resolveEffectiveAssetsDir } from "../ssot_assets.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
 import { parseTrade2RealmFlag } from "./trade/helpers.js";
 

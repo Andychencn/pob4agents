@@ -16,10 +16,10 @@ import {
   TABLET_UNIQUE_BASE_MAP,
   type TabletRegexPreset,
 } from "@pob4agents/solvers";
+import { loadTrade2MetaBundle, parseJsonOrFile } from "../../../assets/data_loader.js";
 import { callDaemon, isPidAlive, readDaemonState } from "../../../daemon/index.js";
 import { parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
 import { resolveCliInput } from "../../clipboard.js";
-import { loadTrade2MetaBundle, parseJsonOrFile } from "../../data_loader.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../../types.js";
 import { loadOfflineBuildInput, parsePlayerStatsFromXml } from "../builds/rebalance_xml.js";

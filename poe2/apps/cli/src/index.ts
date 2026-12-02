@@ -1,4 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-only
+
+export {
+  type DataLoadOptions,
+  loadCraftEngine,
+  loadRelicPoolDoc,
+  loadRuneInstillCatalog,
+  loadTrade2MetaBundle,
+  loadWaystoneBricks,
+  parseJsonOrFile,
+  resolveTrade2MetaDir,
+} from "./assets/data_loader.js";
+export {
+  assertPackagedAssetsHealth,
+  checkPackagedAssetsHealth,
+  getPackagedSsotCandidateDirs,
+  type PackagedAssetsHealthReport,
+  resolveEffectiveAssetsDir,
+  resolvePackagedRelicPoolPath,
+  resolvePackagedSsotRoot,
+  resolvePackagedTrade2MetaDir,
+  resolvePackagedWaystoneBricksPath,
+  resolveSchemaErrorCode,
+  type SsotDiscoveryOptions,
+  type SsotGroupHealth,
+} from "./assets/ssot_assets.js";
 export {
   type FlagSchemaSpec,
   type ParsedGlobalArgs,
@@ -56,16 +81,6 @@ export {
   registerTreeCommands,
   registerWhatIfCommands,
 } from "./cli/commands/index.js";
-export {
-  type DataLoadOptions,
-  loadCraftEngine,
-  loadRelicPoolDoc,
-  loadRuneInstillCatalog,
-  loadTrade2MetaBundle,
-  loadWaystoneBricks,
-  parseJsonOrFile,
-  resolveTrade2MetaDir,
-} from "./cli/data_loader.js";
 export { CLI_VERSION, type CliIo, type CliRunOptions, runCli } from "./cli/index.js";
 export {
   type EmitOutputOptions,
@@ -74,7 +89,6 @@ export {
   emitPlainText,
   normalizeCliEnvelope,
   normalizeCliExitCode,
-  redactJsonValue,
 } from "./cli/output.js";
 export {
   type DeploySkillsOptions,
@@ -88,20 +102,6 @@ export {
   SKILL_ASSET_PREFIX,
   type SkillAssetEntry,
 } from "./cli/setup.js";
-export {
-  assertPackagedAssetsHealth,
-  checkPackagedAssetsHealth,
-  getPackagedSsotCandidateDirs,
-  type PackagedAssetsHealthReport,
-  resolveEffectiveAssetsDir,
-  resolvePackagedRelicPoolPath,
-  resolvePackagedSsotRoot,
-  resolvePackagedTrade2MetaDir,
-  resolvePackagedWaystoneBricksPath,
-  resolveSchemaErrorCode,
-  type SsotDiscoveryOptions,
-  type SsotGroupHealth,
-} from "./cli/ssot_assets.js";
 export type {
   CliCommandContext,
   CliCommandDef,

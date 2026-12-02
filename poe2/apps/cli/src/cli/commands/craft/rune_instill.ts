@@ -21,9 +21,9 @@ import {
   resolveRunePriceEx,
   searchInstills,
 } from "@pob4agents/solvers";
+import { loadRuneInstillCatalog } from "../../../assets/data_loader.js";
 import { callDaemon, readDaemonState } from "../../../daemon/index.js";
 import { parseFloatFlag, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
-import { loadRuneInstillCatalog } from "../../data_loader.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../../types.js";
 

@@ -29,7 +29,7 @@ import {
   spiritDeficit,
   statSnapshotFromPobStats,
 } from "@pob4agents/solvers";
-import { loadCraftEngine, loadRuneInstillCatalog } from "../../cli/data_loader.js";
+import { loadCraftEngine, loadRuneInstillCatalog } from "../../assets/data_loader.js";
 import type { DaemonRpcHost } from "../types.js";
 import { runLiveFixGaps } from "./live_rebalance.js";
 import { runKeepingRev, wrapBridgeClientAsAnalyzerWorker } from "./worker_bridge.js";

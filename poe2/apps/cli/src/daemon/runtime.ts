@@ -29,7 +29,7 @@ import {
   releaseFileLock,
   tryAcquireFileLock,
 } from "@pob4agents/updater";
-import { resolvePackagedSsotRoot, resolvePackagedTrade2MetaDir } from "../cli/ssot_assets.js";
+import { resolvePackagedSsotRoot, resolvePackagedTrade2MetaDir } from "../assets/ssot_assets.js";
 
 export function resolveDaemonStatePath(runtimeDir: string): string {
   return path.join(path.resolve(runtimeDir), DAEMON_STATE_FILENAME);

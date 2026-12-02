@@ -32,6 +32,7 @@ import {
   parseFactCards,
   parseJewelSocketsFromTreeLua,
   queryFactCards,
+  redactJsonValue,
   redactSecrets,
   redactUrlCredentials,
   selectLatestTreeVersion,
@@ -249,6 +250,17 @@ return {
     }
     const shortScrubbed = redactSecrets("leaked TOK and RED here", ["TOK", "RED"]);
     assert.equal(shortScrubbed, "leaked <REDACTED> and <REDACTED> here");
+
+    // Every string leaf of a JSON value, at any depth; other leaves untouched; deep nesting capped.
+    assert.deepEqual(
+      redactJsonValue({ a: ["Cookie: POESESSID=TOK_LEAF", 3, null], b: { c: true } }),
+      { a: ["Cookie: POESESSID=<REDACTED>", 3, null], b: { c: true } },
+    );
+    let deep: unknown = "x";
+    for (let i = 0; i < 40; i += 1) {
+      deep = [deep];
+    }
+    assert.ok(JSON.stringify(redactJsonValue(deep)).includes("[TRUNCATED]"));
   });
 
   it("enforces #TG-TS4 high-water text safety valve with codepoint safety and untouched --json", () => {

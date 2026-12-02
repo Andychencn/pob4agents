@@ -17,7 +17,7 @@ import {
 } from "@pob4agents/core";
 import { isRunningAsSea, locatePoe2Assets } from "@pob4agents/lua-bridge";
 import { getActiveLang, resolveRuntimeDir } from "@pob4agents/updater";
-import { resolveEffectiveAssetsDir, resolvePackagedSsotRoot } from "./ssot_assets.js";
+import { resolveEffectiveAssetsDir, resolvePackagedSsotRoot } from "../assets/ssot_assets.js";
 
 export const CHANGELOG_SEEN_FILENAME = "changelog_seen.txt";
 export const CHANGELOG_ASSET_FILENAME = "CHANGELOG.md";

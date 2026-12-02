@@ -5,9 +5,12 @@ import path from "node:path";
 import { getAsset, getAssetKeys, isSea } from "node:sea";
 import { AppError, EXIT_CODES, GAME_ID } from "@pob4agents/core";
 import { findUpDir, isRunningAsSea } from "@pob4agents/lua-bridge";
+import {
+  assertPackagedAssetsHealth,
+  type PackagedAssetsHealthReport,
+} from "../assets/ssot_assets.js";
 import { parseSubFlags } from "./args.js";
 import { emitCommandOutput } from "./output.js";
-import { assertPackagedAssetsHealth, type PackagedAssetsHealthReport } from "./ssot_assets.js";
 import type { CliCommandContext } from "./types.js";
 
 export const SKILL_ASSET_PREFIX = "skill/";

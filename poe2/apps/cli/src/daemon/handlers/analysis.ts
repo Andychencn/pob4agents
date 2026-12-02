@@ -42,7 +42,7 @@ import {
   type TreeNode,
   type WeaponSetCandidateNode,
 } from "@pob4agents/solvers";
-import { loadRuneInstillCatalog } from "../../cli/data_loader.js";
+import { loadRuneInstillCatalog } from "../../assets/data_loader.js";
 import type { DaemonRpcHost } from "../types.js";
 import {
   createDaemonBuildSourceResolver,

@@ -15,9 +15,9 @@ import {
   recommendForSlot,
 } from "@pob4agents/importers";
 import { TRADE2_LOCKED_STATUS, type Trade2QueryBody } from "@pob4agents/schema";
+import { parseJsonOrFile } from "../../../assets/data_loader.js";
 import { callDaemon, readDaemonState } from "../../../daemon/index.js";
 import { parseFloatFlag, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
-import { parseJsonOrFile } from "../../data_loader.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext } from "../../types.js";
 import {

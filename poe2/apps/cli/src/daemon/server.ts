@@ -6,6 +6,7 @@ import {
   EXIT_CODES,
   GAME_ID,
   isRecord,
+  redactJsonValue,
   redactSecrets,
   TOKEN_HEADER,
   toAppError,
@@ -15,7 +16,6 @@ import {
   DAEMON_PROTOCOL_VERSION,
   type DaemonStateFile,
 } from "@pob4agents/schema";
-import { redactJsonValue } from "../cli/output.js";
 import { CLI_VERSION } from "../version.js";
 import { DaemonManager } from "./manager.js";
 import {

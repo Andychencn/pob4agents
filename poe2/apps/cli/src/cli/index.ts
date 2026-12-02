@@ -11,12 +11,12 @@ import {
 } from "@pob4agents/core";
 import { isRunningAsSea, runLuaHostCli } from "@pob4agents/lua-bridge";
 import { resolveRuntimeDir } from "@pob4agents/updater";
+import { resolveSchemaErrorCode } from "../assets/ssot_assets.js";
 import { CLI_VERSION } from "../version.js";
 import { parseGlobalArgs } from "./args.js";
 import { consumeStartupChangelogNotice, shouldRunStartupChangelogNotice } from "./changelog.js";
 import { createDefaultCommandRegistry } from "./commands/index.js";
 import { emitCliError } from "./output.js";
-import { resolveSchemaErrorCode } from "./ssot_assets.js";
 import type { CliCommandContext, CliCommandRegistry, CliIo, CliRunOptions } from "./types.js";
 
 interface LegacyMigrationRule {

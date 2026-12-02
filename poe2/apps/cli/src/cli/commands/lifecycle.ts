@@ -9,6 +9,7 @@ import {
   resolveProxy,
   resolveReleaseSource,
 } from "@pob4agents/updater";
+import { assertPackagedAssetsHealth } from "../../assets/ssot_assets.js";
 import {
   callDaemon,
   getDaemonStatus,
@@ -18,7 +19,6 @@ import {
 } from "../../daemon/index.js";
 import { parseIntFlag, parseSubFlags } from "../args.js";
 import { emitCommandOutput } from "../output.js";
-import { assertPackagedAssetsHealth } from "../ssot_assets.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
 
 async function handleBootstrapCommand(ctx: CliCommandContext): Promise<number> {

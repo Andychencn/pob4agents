@@ -24,7 +24,7 @@ import {
   type Trade2QueryBody,
   type Trade2Realm,
 } from "@pob4agents/schema";
-import { loadTrade2MetaBundle } from "../../data_loader.js";
+import { loadTrade2MetaBundle } from "../../../assets/data_loader.js";
 import type { CliCommandContext } from "../../types.js";
 
 export interface CliTrade2Session {

@@ -17,8 +17,8 @@ import {
   type WaystoneBrickEntry,
   type WaystoneBricksDoc,
 } from "@pob4agents/solvers";
+import { loadRelicPoolDoc, loadWaystoneBricks } from "../../../assets/data_loader.js";
 import { parseFloatFlag, parseIntFlag, parseSubFlags } from "../../args.js";
-import { loadRelicPoolDoc, loadWaystoneBricks } from "../../data_loader.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../../types.js";
 import { parseTrade2CurrencyFlag, resolveDefaultLeagueForRealm } from "../trade/helpers.js";

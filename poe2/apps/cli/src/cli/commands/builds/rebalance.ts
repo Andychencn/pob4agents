@@ -10,9 +10,9 @@ import {
   solveSpiritPlan,
   spiritDeficit,
 } from "@pob4agents/solvers";
+import { loadRuneInstillCatalog, parseJsonOrFile } from "../../../assets/data_loader.js";
 import { callDaemon } from "../../../daemon/index.js";
 import { parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
-import { loadRuneInstillCatalog, parseJsonOrFile } from "../../data_loader.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../../types.js";
 import { extractOfflineFixGapsFromXml, loadOfflineBuildInput } from "./rebalance_xml.js";

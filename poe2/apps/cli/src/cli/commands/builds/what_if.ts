@@ -7,12 +7,12 @@ import {
   normalizePoe2EquipmentSlot,
   ownValue,
 } from "@pob4agents/core";
+import { parseJsonOrFile } from "../../../assets/data_loader.js";
+import { resolveSchemaErrorCode } from "../../../assets/ssot_assets.js";
 import { callDaemon } from "../../../daemon/index.js";
 import { parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
 import { resolveCliInput } from "../../clipboard.js";
-import { parseJsonOrFile } from "../../data_loader.js";
 import { emitCommandOutput } from "../../output.js";
-import { resolveSchemaErrorCode } from "../../ssot_assets.js";
 import type { CliCommandContext, CliCommandRegistry } from "../../types.js";
 
 const LEGACY_WHATIF_FLAG_DOMAIN: Readonly<Record<string, string>> = {

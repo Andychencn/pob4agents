@@ -17,7 +17,7 @@ import {
   normalizeSlotName,
 } from "@pob4agents/lua-bridge";
 import { getActiveLang, resolveEngineRoot } from "@pob4agents/updater";
-import { resolveEffectiveAssetsDir, resolveSchemaErrorCode } from "../cli/ssot_assets.js";
+import { resolveEffectiveAssetsDir, resolveSchemaErrorCode } from "../assets/ssot_assets.js";
 import { CpuWorkerPool } from "../workers/cpu_pool.js";
 import { registerAnalysisRpcHandlers } from "./handlers/analysis.js";
 import { handleBridgeRpc, registerEngineRpcHandlers } from "./handlers/engine.js";

@@ -14,12 +14,12 @@ import {
 } from "@pob4agents/core";
 import { locatePoe2Assets } from "@pob4agents/lua-bridge";
 import { getActiveLang, SUPPORTED_LANGS, setActiveLang } from "@pob4agents/updater";
+import { assertPackagedAssetsHealth, resolveEffectiveAssetsDir } from "../../assets/ssot_assets.js";
 import { callDaemon, isPidAlive, readDaemonState } from "../../daemon/index.js";
 import { parseSubFlags } from "../args.js";
 import { executeChangelogCommand } from "../changelog.js";
 import { emitCommandOutput, emitPlainText } from "../output.js";
 import { handleSetupCommand } from "../setup.js";
-import { assertPackagedAssetsHealth, resolveEffectiveAssetsDir } from "../ssot_assets.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
 
 function handleVersionCommand(ctx: CliCommandContext): number {

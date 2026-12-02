@@ -173,7 +173,7 @@ export {
   type TextOutputValveOptions,
   type TextOutputValveResult,
 } from "./io/output_valve.js";
-export { redactSecrets, redactUrlCredentials } from "./io/redact.js";
+export { redactJsonValue, redactSecrets, redactUrlCredentials } from "./io/redact.js";
 export {
   type ProjectFieldsOptions,
   type ProjectPayloadOptions,

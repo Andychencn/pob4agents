@@ -9,6 +9,7 @@ import {
   POE1_PRODUCT,
   poe1Redirect,
   projectPayload,
+  redactJsonValue,
   redactSecrets,
   renderProjectedMarkdown,
   toAppError,
@@ -19,30 +20,6 @@ import type { CliCommandContext } from "./types.js";
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/**
- * Recursively redact all string leaves in a JSON-compatible structure via `@pob4agents/core`
- * `redactSecrets` (crash-proof against malformed ports like `:notaport`).
- */
-export function redactJsonValue(value: unknown, depth = 0): unknown {
-  if (depth > 32) {
-    return "[TRUNCATED]";
-  }
-  if (typeof value === "string") {
-    return redactSecrets(value);
-  }
-  if (Array.isArray(value)) {
-    return value.map((item) => redactJsonValue(item, depth + 1));
-  }
-  if (isPlainRecord(value)) {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value)) {
-      out[k] = redactJsonValue(v, depth + 1);
-    }
-    return out;
-  }
-  return value;
 }
 
 export function normalizeCliEnvelope(
