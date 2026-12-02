@@ -161,6 +161,9 @@ describe("Workload S2 (#24) Sekhema 18-Cell 2D Relic Exact-Cover Solver", () => 
     if (parsedShort.ok) {
       assert.equal(parsedShort.value, "coffer_2x2");
     }
+    for (const name of ["constructor", "__proto__", "toString"]) {
+      assert.equal(parseRelicShapeKey(name).ok, false, name);
+    }
     const parsedFilter = parseRelicStatFilter("explicit.stat_999>=25");
     assert.deepEqual(parsedFilter, { id: "explicit.stat_999", min: 25 });
     const parsedRange = parseRelicStatFilter("explicit.stat_888:10..30");

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES, err, ok, type Result } from "@pob4agents/core";
+import { AppError, EXIT_CODES, err, ok, ownValue, type Result } from "@pob4agents/core";
 import { compareAscii, normLookupKey, roundDecimals } from "../shared/guards.js";
 import type { EmotionEntry, InstillRecipe, RuneEntry, RuneInstillCatalog } from "./catalog.js";
 
@@ -150,7 +150,7 @@ export function resolveEmotionPriceEx(
       }
     }
   }
-  const base = DEFAULT_EMOTION_PRICES_EX[emotion.short] ?? 5.0;
+  const base = ownValue(DEFAULT_EMOTION_PRICES_EX, emotion.short) ?? 5.0;
   return [Math.max(0.25, base), "baseline_positive"];
 }
 
@@ -164,7 +164,7 @@ export function resolveRunePriceEx(
       return [val, priceBook.sourceSummary];
     }
   }
-  const known = DEFAULT_RUNE_PRICES_EX[rune.name];
+  const known = ownValue(DEFAULT_RUNE_PRICES_EX, rune.name);
   if (known !== undefined) {
     return [known, "baseline_positive"];
   }

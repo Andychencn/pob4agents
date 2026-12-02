@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { ownValue } from "@pob4agents/core";
 import type { Realm } from "../shared/guards.js";
 import { runeCount } from "./compressor.js";
 import type { WaystoneBricksDoc } from "./types.js";
@@ -290,7 +291,7 @@ export function listWaystoneBricks(
     intl: b.intl,
     tw: b.tw,
     cn: b.cn,
-    aliases: [...(WAYSTONE_BRICK_ALIASES[b.key] ?? [])],
+    aliases: [...(ownValue(WAYSTONE_BRICK_ALIASES, b.key) ?? [])],
   }));
 
   return {

@@ -7,6 +7,7 @@ import {
   isRecord,
   isUnknownArray,
   normalizePoe2EquipmentSlot,
+  ownValue,
   readNumberOr,
   readStringOr,
 } from "@pob4agents/core";
@@ -247,7 +248,7 @@ async function handleRuneRank(ctx: CliCommandContext, args: readonly string[]): 
   let slotRaw = parsed.strings.get("--slot");
   if (slotRaw === undefined) {
     if (itemType.length > 0) {
-      slotRaw = UNIQUE_TYPE_TO_SLOT[itemType.toLowerCase()] ?? "Weapon 1";
+      slotRaw = ownValue(UNIQUE_TYPE_TO_SLOT, itemType.toLowerCase()) ?? "Weapon 1";
     } else {
       slotRaw = "Weapon 1";
     }

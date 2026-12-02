@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { ownValue } from "@pob4agents/core";
 import {
   normalizePunct,
   type SplitTagsResult,
@@ -432,7 +433,7 @@ const BUILTIN_PATTERNS: readonly StatPatternEntry[] = [
 
 function matchOnce(foldedKey: string): string | null {
   const norm = normalizePunct(foldedKey).trim();
-  const exact = FIXED_STAT_EXACT[norm];
+  const exact = ownValue(FIXED_STAT_EXACT, norm);
   if (exact !== undefined) {
     return exact;
   }

@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { readOptionalBoolean, readOptionalNumber, readOptionalString } from "@pob4agents/core";
+import {
+  ownValue,
+  readOptionalBoolean,
+  readOptionalNumber,
+  readOptionalString,
+} from "@pob4agents/core";
 import {
   DEFAULT_CHAOS_RATE_EX,
   DEFAULT_DIVINE_RATE_EX,
@@ -252,7 +257,7 @@ export function tradeListingToPob2ItemText(entry: unknown): string {
   for (const key of ["Charm Slots", "Spirit", "Armour", "Evasion Rating", "Energy Shield"]) {
     const val = props.get(key);
     if (val !== undefined) {
-      lines.push(`${PROPERTY_LINE_MAP[key] ?? key}: ${val}`);
+      lines.push(`${ownValue(PROPERTY_LINE_MAP, key) ?? key}: ${val}`);
     }
   }
   const ilvl = readOptionalNumber(item, "ilvl");
@@ -279,7 +284,7 @@ export function tradeListingToPob2ItemText(entry: unknown): string {
   for (const key of ["Radius", "Limited to"]) {
     const val = props.get(key);
     if (val !== undefined) {
-      lines.push(`${PROPERTY_LINE_MAP[key] ?? key}: ${val}`);
+      lines.push(`${ownValue(PROPERTY_LINE_MAP, key) ?? key}: ${val}`);
     }
   }
 

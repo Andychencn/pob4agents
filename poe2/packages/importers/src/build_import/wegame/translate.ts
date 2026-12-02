@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { foldHan, POE1_ZH_TO_POE2_ALIAS } from "@pob4agents/core";
+import { foldHan, ownValue, POE1_ZH_TO_POE2_ALIAS } from "@pob4agents/core";
 import {
   matchBuiltinStatPattern,
   splitLeadingModTags,
@@ -306,7 +306,7 @@ export class WeGameTranslator {
       this.gemsByKey.get(this.gemKey(normWeGameKey(cleaned), isSupport)) ??
       [];
     if (cands.length === 0) {
-      const alias = POE1_ZH_TO_POE2_ALIAS[normWeGameKey(cleaned)];
+      const alias = ownValue(POE1_ZH_TO_POE2_ALIAS, normWeGameKey(cleaned));
       if (alias !== undefined) {
         cands = this.gemsByKey.get(this.gemKey(alias[0], isSupport)) ?? [];
       }
@@ -419,7 +419,7 @@ export class WeGameTranslator {
         .trim()
         .replace(/(?:词缀|效果)$/, "")
         .trim();
-      const enCat = CATALYST_ZH_TO_EN[inner];
+      const enCat = ownValue(CATALYST_ZH_TO_EN, inner);
       if (enCat !== undefined) {
         return `Quality (${enCat} Modifiers): ${val}`;
       }

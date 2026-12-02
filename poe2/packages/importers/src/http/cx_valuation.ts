@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { readOptionalNumber, readOptionalString } from "@pob4agents/core";
+import { ownValue, readOptionalNumber, readOptionalString } from "@pob4agents/core";
 import { isRecord, isUnknownArray, roundTo } from "../shared/guards.js";
 import {
   ANCHOR_META_CHAOS,
@@ -286,7 +286,7 @@ function mergeSecondaryAndBaselines(
           continue;
         }
       }
-      const vol = feed.volumesDiv[rawKey] ?? feed.volumesDiv[key] ?? 0;
+      const vol = ownValue(feed.volumesDiv, rawKey) ?? ownValue(feed.volumesDiv, key) ?? 0;
       quotes.set(key, {
         key,
         exalted: roundTo(rawPrice, 4),

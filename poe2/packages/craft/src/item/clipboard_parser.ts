@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { foldHan, hasCjk } from "@pob4agents/core";
+import { foldHan, hasCjk, ownValue } from "@pob4agents/core";
 /**
  * Unified Trilingual (EN / TW / CN) PoE2 `ItemDocument` & Ctrl+C clipboard parser.
  * Supports equipment, jewels, flasks, charms, waystones, tablets, relics,
@@ -420,7 +420,10 @@ function tryConsumeMetaLine(
 
   if (kComp === "rarity" || kComp === "稀有度") {
     const vCompact = vStr.replace(/\s+/g, "");
-    meta.rarity = ZH_RARITY_MAP[vCompact.toLowerCase()] ?? ZH_RARITY_MAP[vCompact] ?? "RARE";
+    meta.rarity =
+      ownValue(ZH_RARITY_MAP, vCompact.toLowerCase()) ??
+      ownValue(ZH_RARITY_MAP, vCompact) ??
+      "RARE";
     return true;
   }
   if (

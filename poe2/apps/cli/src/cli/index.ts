@@ -2,7 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { AppError, createOutputValveTracker, EXIT_CODES, redactSecrets } from "@pob4agents/core";
+import {
+  AppError,
+  createOutputValveTracker,
+  EXIT_CODES,
+  ownValue,
+  redactSecrets,
+} from "@pob4agents/core";
 import { isRunningAsSea, runLuaHostCli } from "@pob4agents/lua-bridge";
 import { resolveRuntimeDir } from "@pob4agents/updater";
 import { CLI_VERSION } from "../version.js";
@@ -125,7 +131,7 @@ export async function runCli(
   try {
     const def = registry.get(effectiveCommand);
     if (def === undefined) {
-      const migration = LEGACY_TOP_LEVEL_MIGRATIONS[effectiveCommand.toLowerCase()];
+      const migration = ownValue(LEGACY_TOP_LEVEL_MIGRATIONS, effectiveCommand.toLowerCase());
       if (migration !== undefined) {
         throw new AppError(
           resolveSchemaErrorCode("POE2-CLI-MIGRATION", "POE2-INVALID-ARGS"),

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { foldHan } from "@pob4agents/core";
+import { foldHan, ownValue } from "@pob4agents/core";
 
 const BONDED_LINE_RE = /(?:^|\})Bonded:\s*/i;
 const RUNE_HDR_RE = /^Rune:\s*(.+)$/i;
@@ -159,7 +159,7 @@ export function partitionItemBondedLines(
   if (hasFoxIdolOnBodyArmour) {
     for (const r of idolRunes) {
       const key = foldHan(r.trim()).toLowerCase();
-      for (const bl of BODY_ARMOUR_IDOL_BONDED_LINES[key] ?? []) {
+      for (const bl of ownValue(BODY_ARMOUR_IDOL_BONDED_LINES, key) ?? []) {
         socketedIdolBondedSet.add(bl);
       }
     }

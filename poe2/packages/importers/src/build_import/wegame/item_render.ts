@@ -2,6 +2,7 @@
 import {
   AppError,
   EXIT_CODES,
+  ownValue,
   readOptionalBoolean,
   readOptionalNumber,
   readOptionalString,
@@ -237,7 +238,7 @@ function formatRequirementLines(item: Readonly<Record<string, unknown>>): string
     const name = cleanWeGameText(readOptionalString(req, "name") ?? "")
       .replace(/[:：]+$/, "")
       .trim();
-    const lbl = REQ_LABEL_MAP[name];
+    const lbl = ownValue(REQ_LABEL_MAP, name);
     const num = parseLeadingInt(firstNestedString(req.values));
     if (lbl !== undefined && num !== null) {
       lines.push(`${lbl}: ${num}`);

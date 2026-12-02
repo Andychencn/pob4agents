@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { ownValue } from "@pob4agents/core";
 /**
  * Lever alias resolution (with PoE1 & 0.4/0.5 removed lever guards),
  * roll-bound extraction, and fuzzy crafting target query matching.
@@ -92,13 +93,13 @@ export function resolveLeverEntry(
 ): LeverEntry {
   const raw = nameOrId.trim();
   const nk = normKey(raw);
-  let key = LEVER_ALIASES[raw] ?? LEVER_ALIASES[nk] ?? nk;
+  let key = ownValue(LEVER_ALIASES, raw) ?? ownValue(LEVER_ALIASES, nk) ?? nk;
   if (key.includes("homogenizing")) {
     key = key.replace("homogenizing", "homogenising");
   }
 
   if (!allowLegacy) {
-    const removed = REMOVED_LEVER_MESSAGES[key];
+    const removed = ownValue(REMOVED_LEVER_MESSAGES, key);
     if (removed !== undefined) {
       throw new RemovedLeverError(raw, removed[0], removed[1]);
     }
@@ -132,7 +133,7 @@ export function resolveLeverEntry(
     throw new Error(`Unknown PoE2 0.5.5 crafting lever: ${JSON.stringify(nameOrId)}`);
   }
   if (!entry.isActiveDropInPatch && !allowLegacy) {
-    const msg = REMOVED_LEVER_MESSAGES[entry.leverId] ?? [
+    const msg = ownValue(REMOVED_LEVER_MESSAGES, entry.leverId) ?? [
       `${JSON.stringify(entry.name)} 已在 PoE2 0.4/0.5 移除。`,
       "请改用 0.5.5 合法通货/预兆组合。",
     ];

@@ -117,6 +117,14 @@ describe("PoE2 0.5.5+ Crafting Rules, Odds, PriceBook & #17 Sweetspot", () => {
         `Expected RemovedLeverError for ${name}`,
       );
     }
+    // An Object.prototype name is an unknown lever, not a crash.
+    for (const name of ["constructor", "__proto__", "toString"]) {
+      assert.throws(
+        () => engine.resolveLever(name),
+        (err: unknown) => err instanceof Error && !(err instanceof TypeError),
+        name,
+      );
+    }
   });
 
   // =========================================================================

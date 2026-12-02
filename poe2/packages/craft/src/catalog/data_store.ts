@@ -238,7 +238,7 @@ export class CraftDataStore {
   }
 
   private resolveCanonicalOrSpecial(canon: string, slug: string): BaseItemEntry {
-    const spec = SPECIAL_BASE_SPECS[canon.toLowerCase()];
+    const spec = ownValue(SPECIAL_BASE_SPECS, canon.toLowerCase());
     if (spec !== undefined) {
       return this.makeBaseEntry(spec.name, spec.slug, {
         dropLevel: spec.dropLevel,

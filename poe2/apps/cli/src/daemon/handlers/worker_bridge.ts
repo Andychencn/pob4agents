@@ -10,6 +10,7 @@ import type {
 import {
   AppError,
   EXIT_CODES,
+  ownValue,
   shareCodeToXml,
   stripPobColorCodes,
   validateBuildXml,
@@ -51,7 +52,7 @@ export function parseBuildInfoFromXml(xml: string): BuildInfo {
   const level = Math.max(1, Math.min(100, Number.isFinite(parsedLevel) ? parsedLevel : 1));
   const className = ATTR_CLASS_NAME_RE.exec(buildAttrs)?.[1]?.trim() || "Unknown";
   const rawClassId = ATTR_CLASS_ID_RE.exec(buildAttrs)?.[1];
-  const mappedId = CLASS_NAME_TO_ID[className.toLowerCase()] ?? 0;
+  const mappedId = ownValue(CLASS_NAME_TO_ID, className.toLowerCase()) ?? 0;
   const parsedClassId = rawClassId !== undefined ? Number.parseInt(rawClassId, 10) : mappedId;
   const classId = Math.max(0, Number.isFinite(parsedClassId) ? parsedClassId : mappedId);
   const ascendClassName = ATTR_ASC_NAME_RE.exec(buildAttrs)?.[1]?.trim() ?? "";

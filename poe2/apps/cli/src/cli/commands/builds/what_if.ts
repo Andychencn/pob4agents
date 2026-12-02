@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { makeNoOpError, parseConfigValue } from "@pob4agents/analyzer";
-import { AppError, EXIT_CODES, isRecord, normalizePoe2EquipmentSlot } from "@pob4agents/core";
+import {
+  AppError,
+  EXIT_CODES,
+  isRecord,
+  normalizePoe2EquipmentSlot,
+  ownValue,
+} from "@pob4agents/core";
 import { callDaemon } from "../../../daemon/index.js";
 import { parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
 import { resolveCliInput } from "../../clipboard.js";
@@ -423,7 +429,7 @@ async function handleWhatIfGroup(ctx: CliCommandContext): Promise<number> {
           }
           const eqIdx = rawTok.indexOf("=");
           const flagName = (eqIdx >= 0 ? rawTok.slice(0, eqIdx) : rawTok).toLowerCase();
-          const suggestedDomain = LEGACY_WHATIF_FLAG_DOMAIN[flagName];
+          const suggestedDomain = ownValue(LEGACY_WHATIF_FLAG_DOMAIN, flagName);
           if (suggestedDomain !== undefined) {
             throw new AppError(
               resolveSchemaErrorCode("POE2-CLI-MIGRATION", "POE2-INVALID-ARGS"),

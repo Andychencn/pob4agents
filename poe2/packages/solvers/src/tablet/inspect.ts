@@ -276,7 +276,7 @@ export function inspectTablet(opts: InspectTabletOptions): TabletInspectResult {
     const mRar = /^(?:Rarity|稀有度|稀\s*有\s*度)\s*[:：]\s*(.+)$/i.exec(ln);
     if (mRar !== null && mRar[1] !== undefined) {
       const rawRar = mRar[1].trim();
-      rarity = RARITY_MAP[rawRar.toLowerCase()] ?? rawRar;
+      rarity = ownValue(RARITY_MAP, rawRar.toLowerCase()) ?? rawRar;
       continue;
     }
     if (/^(?:Item Class|物品種類|物品類別|物品类别)\s*[:：]/i.test(ln)) {

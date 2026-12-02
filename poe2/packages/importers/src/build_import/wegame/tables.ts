@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { foldHan } from "@pob4agents/core";
+import { foldHan, ownValue } from "@pob4agents/core";
 
 export interface ClassSpec {
   readonly className: string;
@@ -564,7 +564,7 @@ export function resolveClassSpecPure(
     return direct;
   }
   const folded = foldHan(cleaned);
-  const en = CLASS_ZH_TO_EN[folded] ?? CLASS_ZH_TO_EN[cleaned];
+  const en = ownValue(CLASS_ZH_TO_EN, folded) ?? ownValue(CLASS_ZH_TO_EN, cleaned);
   return en !== undefined ? (byKey.get(en.toLowerCase()) ?? null) : null;
 }
 
@@ -573,7 +573,7 @@ export function resolveJewelBaseFromMetadataId(rawId: string | null | undefined)
     return null;
   }
   const norm = rawId.trim().replaceAll("\\", "/").toLowerCase();
-  const direct = JEWEL_METADATA_ID_TO_BASE[norm];
+  const direct = ownValue(JEWEL_METADATA_ID_TO_BASE, norm);
   if (direct !== undefined) {
     return direct;
   }

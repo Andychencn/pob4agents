@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES, err, ok, type Result } from "@pob4agents/core";
+import { AppError, EXIT_CODES, err, ok, ownValue, type Result } from "@pob4agents/core";
 import { encodeTrade2SearchUrl, makeSecurableStatus, type Realm } from "../shared/guards.js";
 import {
   RELIC_R10_DISCLOSURE,
@@ -61,7 +61,7 @@ export function parseRelicShapeKey(
 ): Result<RelicShapeKey> {
   const trimmed = raw.trim();
   const low = trimmed.toLowerCase();
-  const alias = RELIC_SHAPE_ALIASES[low];
+  const alias = ownValue(RELIC_SHAPE_ALIASES, low);
   if (alias !== undefined) {
     return ok(alias);
   }

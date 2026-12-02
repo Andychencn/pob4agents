@@ -2,6 +2,7 @@
 import {
   AppError,
   EXIT_CODES,
+  ownValue,
   readOptionalBoolean,
   readOptionalNumber,
   readOptionalString,
@@ -68,7 +69,7 @@ function mapEquipmentSlot(item: Readonly<Record<string, unknown>>): string | nul
     }
     return null;
   }
-  return EQUIPMENT_SLOT_MAP[inv] ?? null;
+  return ownValue(EQUIPMENT_SLOT_MAP, inv) ?? null;
 }
 
 function parseJewelDataString(raw: string): Record<string, unknown>[] {

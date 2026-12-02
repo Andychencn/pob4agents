@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import path from "node:path";
 import type { SecurableMarketPricer, SecurablePriceQuote } from "@pob4agents/analyzer";
-import { AppError, EXIT_CODES } from "@pob4agents/core";
+import { AppError, EXIT_CODES, ownValue } from "@pob4agents/core";
 import { PriceBook } from "@pob4agents/craft";
 import {
   assertNoCookieCliArgs,
@@ -256,7 +256,7 @@ export function buildBasicSecurableQuery(options: {
   readonly name?: string | undefined;
 }): Trade2QueryBody {
   const category =
-    options.slot !== undefined ? SLOT_TO_CATEGORY[options.slot.toLowerCase()] : undefined;
+    options.slot !== undefined ? ownValue(SLOT_TO_CATEGORY, options.slot.toLowerCase()) : undefined;
   const queryObj: Record<string, unknown> = {
     status: { option: TRADE2_LOCKED_STATUS },
     stats: [],
