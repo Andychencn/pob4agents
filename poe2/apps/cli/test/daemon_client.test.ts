@@ -11,6 +11,8 @@ import { AppError } from "@pob4agents/core";
 import {
   CLI_VERSION,
   callDaemon,
+  getDaemonStatus,
+  hasRunningDaemon,
   readDaemonState,
   stopDaemon,
   writeDaemonState,
@@ -40,7 +42,9 @@ function listenRecordingDaemon(): Promise<{
         proc.kill();
       }
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ ok: true, result: { ok: true, game: "poe2", action } }));
+      res.end(
+        JSON.stringify({ ok: true, game: "poe2", result: { ok: true, game: "poe2", action } }),
+      );
     });
   });
   return new Promise((resolve) => {
@@ -123,7 +127,7 @@ describe("daemon client transport failures", () => {
     }
   });
 
-  it("stops a daemon from another CLI version instead of sending it the request", async () => {
+  it("replaces a daemon from another CLI version only when about to start one", async () => {
     for (const handshake of [
       {},
       { ...CURRENT, cli_version: "0.0.1" },
@@ -133,10 +137,17 @@ describe("daemon client transport failures", () => {
       const daemon = await listenRecordingDaemon();
       try {
         writeState(runtimeDir, daemon.port, handshake, daemon.pid);
+        // A caller that would not start a daemon leaves it alone.
         await assert.rejects(
           callDaemon("load", { source: "x" }, { runtimeDir, autoStart: false, timeoutMs: 5_000 }),
           (err: unknown) => err instanceof AppError && err.message.includes("not running"),
         );
+        const status = await getDaemonStatus({ runtimeDir, autoStart: false });
+        assert.equal(status.compatible, false);
+        assert.equal(status.cliVersion, Reflect.get(handshake, "cli_version"));
+        assert.deepEqual(daemon.actions, [], JSON.stringify(handshake));
+        // One that would start its own stops the old one first.
+        assert.equal(await hasRunningDaemon({ runtimeDir }), false);
         assert.deepEqual(daemon.actions, ["stop"], JSON.stringify(handshake));
         assert.equal(readDaemonState(runtimeDir), null);
       } finally {
@@ -199,6 +210,26 @@ describe("daemon client transport failures", () => {
       assert.equal(readDaemonState(runtimeDir), null);
     } finally {
       await dropping.close().catch(() => undefined);
+      fs.rmSync(runtimeDir, { recursive: true, force: true });
+    }
+  });
+
+  it("stop forgets a daemon whose port another server now answers", async () => {
+    const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-daemon-client-"));
+    const foreign = http.createServer((_req, res) => {
+      res.writeHead(405, { "content-type": "text/html" });
+      res.end("<html>Method Not Allowed</html>");
+    });
+    await new Promise<void>((resolve) => foreign.listen(0, "127.0.0.1", resolve));
+    const addr = foreign.address();
+    const port = addr !== null && typeof addr === "object" ? addr.port : 0;
+    try {
+      writeState(runtimeDir, port, CURRENT);
+      const result = await stopDaemon({ runtimeDir, timeoutMs: 5_000 });
+      assert.equal(result.staleCleaned, true);
+      assert.equal(readDaemonState(runtimeDir), null);
+    } finally {
+      await new Promise<void>((resolve) => foreign.close(() => resolve()));
       fs.rmSync(runtimeDir, { recursive: true, force: true });
     }
   });

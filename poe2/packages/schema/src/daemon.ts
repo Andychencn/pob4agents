@@ -69,6 +69,7 @@ export const DaemonStatusOutputSchema = z.object({
   engineDir: z.string().min(1).optional(),
   protocol: z.number().int().positive().optional(),
   cliVersion: z.string().min(1).optional(),
+  compatible: z.boolean().optional(),
   main: DaemonSlotStatusSchema.optional(),
   slots: z.record(z.string(), DaemonSlotStatusSchema).optional(),
 });

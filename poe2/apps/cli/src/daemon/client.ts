@@ -173,11 +173,18 @@ export async function hasRunningDaemon(options: DaemonClientOptions = {}): Promi
   const env = options.env ?? process.env;
   const platform = options.platform ?? process.platform;
   const runtimeDir = resolveRuntimeDir(options.runtimeDir, { env, platform });
-  return (await readUsableDaemonState(runtimeDir)) !== null;
+  return (await readUsableDaemonState(runtimeDir, true)) !== null;
 }
 
-/** The recorded daemon if it is alive and compatible; otherwise cleans up and returns null. */
-async function readUsableDaemonState(runtimeDir: string): Promise<DaemonStateFile | null> {
+/**
+ * The recorded daemon if it is alive and compatible, else null. A dead one is
+ * forgotten; a live one of another version is retired only when `retire` is
+ * set (a caller about to start its own), never by a look that starts nothing.
+ */
+async function readUsableDaemonState(
+  runtimeDir: string,
+  retire: boolean,
+): Promise<DaemonStateFile | null> {
   const state = readDaemonState(runtimeDir);
   if (state === null) {
     return null;
@@ -189,8 +196,17 @@ async function readUsableDaemonState(runtimeDir: string): Promise<DaemonStateFil
   if (isCompatibleDaemon(state)) {
     return state;
   }
-  await retireDaemon(runtimeDir, state);
+  if (retire) {
+    await retireDaemon(runtimeDir, state);
+  }
   return null;
+}
+
+function handshakeOf(state: DaemonStateFile): Record<string, unknown> {
+  return {
+    ...(state.protocol !== undefined ? { protocol: state.protocol } : {}),
+    ...(state.cli_version !== undefined ? { cliVersion: state.cli_version } : {}),
+  };
 }
 
 function unwrapRpcReply(reply: HttpRpcReply): Record<string, unknown> {
@@ -242,6 +258,14 @@ async function ensureDaemonStarted(
   const startupTimeoutMs = options.startupTimeoutMs ?? 20_000;
   try {
     if (lockToken !== null) {
+      // Another CLI may have started one between our look and the lock.
+      const current = readDaemonState(runtimeDir);
+      if (current !== null && isCompatibleDaemon(current)) {
+        const probed = await probeDaemon(current, 3_000);
+        if (probed !== null) {
+          return { state: current, statusResult: probed };
+        }
+      }
       clearDaemonBootError(runtimeDir);
       spawnHiddenDaemon({
         runtimeDir,
@@ -298,7 +322,7 @@ export async function callDaemon(
   const runtimeDir = resolveRuntimeDir(options.runtimeDir, { env, platform });
   const timeoutMs = options.timeoutMs ?? 60_000;
 
-  const existingState = await readUsableDaemonState(runtimeDir);
+  const existingState = await readUsableDaemonState(runtimeDir, options.autoStart !== false);
   if (existingState !== null) {
     try {
       const reply = await httpPostRpc(
@@ -393,7 +417,24 @@ export async function getDaemonStatus(
   const stateFile = resolveDaemonStatePath(runtimeDir);
   const engineDir = options.engineDir ?? resolveEngineRoot(runtimeDir, { env, platform });
 
-  const state = await readUsableDaemonState(runtimeDir);
+  const autoStart = options.autoStart !== false;
+  if (!autoStart) {
+    // Report a daemon of another version as it is; only a start replaces it.
+    const recorded = readDaemonState(runtimeDir);
+    if (recorded !== null && isPidAlive(recorded.pid) && !isCompatibleDaemon(recorded)) {
+      return {
+        ok: true,
+        game: GAME_ID,
+        pid: recorded.pid,
+        alive: true,
+        compatible: false,
+        stateFile,
+        engineDir: recorded.pob_dir,
+        ...handshakeOf(recorded),
+      };
+    }
+  }
+  const state = await readUsableDaemonState(runtimeDir, autoStart);
   if (state !== null) {
     const probed = await probeDaemon(state, options.timeoutMs ?? 5_000);
     if (probed !== null) {
@@ -402,9 +443,9 @@ export async function getDaemonStatus(
         ok: true,
         game: GAME_ID,
         alive: true,
+        compatible: true,
         stateFile,
-        protocol: DAEMON_PROTOCOL_VERSION,
-        cliVersion: CLI_VERSION,
+        ...handshakeOf(state),
       };
     }
     if (!isPidAlive(state.pid)) {
@@ -412,7 +453,7 @@ export async function getDaemonStatus(
     }
   }
 
-  if (options.autoStart === false) {
+  if (!autoStart) {
     return {
       ok: true,
       game: GAME_ID,
@@ -437,9 +478,9 @@ export async function getDaemonStatus(
     ok: true,
     game: GAME_ID,
     alive: true,
+    compatible: true,
     stateFile,
-    protocol: DAEMON_PROTOCOL_VERSION,
-    cliVersion: CLI_VERSION,
+    ...handshakeOf(started.state),
   };
 }
 
@@ -477,8 +518,9 @@ export async function stopDaemon(
       }
       return { ok: true, game: GAME_ID, stopped: true, pid: state.pid };
     }
-    if (reply.statusCode === 401 || reply.statusCode === 403 || reply.statusCode === 404) {
-      // Another server holds that port now: the recorded daemon is gone.
+    // Our daemon always answers with game "poe2", even with its token
+    // rejected (401/403); anything else means another server took the port.
+    if (reply.body.game !== GAME_ID || reply.statusCode === 401 || reply.statusCode === 403) {
       removeDaemonStateIfOwned(runtimeDir, state.pid);
       return { ok: true, game: GAME_ID, stopped: false, pid: null, staleCleaned: true };
     }
@@ -486,7 +528,10 @@ export async function stopDaemon(
       "POE2-DAEMON-ERROR",
       "DaemonError",
       `The PoB2 daemon (pid ${state.pid}) did not accept 'stop' (HTTP ${reply.statusCode}).`,
-      { exitCode: EXIT_CODES.ENGINE_UNAVAILABLE, hint: `End process ${state.pid} if it hangs.` },
+      {
+        exitCode: EXIT_CODES.ENGINE_UNAVAILABLE,
+        hint: "Run 'pob2 status' to check it, then retry.",
+      },
     );
   } catch (err) {
     if (err instanceof AppError) {

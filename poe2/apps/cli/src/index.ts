@@ -128,6 +128,7 @@ export {
   getDaemonStatus,
   guardForeignDaemonState,
   type HttpRpcReply,
+  hasRunningDaemon,
   httpPostRpc,
   isPidAlive,
   type RunningDaemonServer,
