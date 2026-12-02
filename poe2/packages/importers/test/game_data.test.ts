@@ -175,6 +175,13 @@ describe("@pob4agents/importers game_data, ground (<15ms), #40 data, #20 compani
 
     const staleRes = queryGameData("base", "Expert Hexer's Robe", { store });
     assert.ok(staleRes.staleBaseWarning !== undefined);
+
+    // An Object.prototype name is no base, not a match with an empty slug.
+    for (const name of ["constructor", "hasOwnProperty"]) {
+      const res = queryGameData("base", name, { store });
+      assert.equal(JSON.stringify(res).includes(`"matchedFrom":"${name}"`), false, name);
+      assert.equal(store.resolveBaseName(name), null, name);
+    }
   });
 
   it("parses Spectres.lua, QuestRewards.lua, and Uniques/*.lua purely with R-05 compliance", () => {

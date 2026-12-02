@@ -6,6 +6,7 @@ import {
   buildFactCardIndex,
   type FactCardIndex,
   foldHan,
+  ownValue,
   parseFactCards,
   readOptionalString,
 } from "@pob4agents/core";
@@ -474,13 +475,13 @@ export class GameDataStore {
       return null;
     }
     const l10n = this.getCraftL10n();
-    const directSlug = l10n.baseToSlug[trimmed];
+    const directSlug = ownValue(l10n.baseToSlug, trimmed);
     if (directSlug !== undefined) {
       return { canonicalEn: trimmed, slug: directSlug };
     }
-    const zhEn = l10n.zhToBase[trimmed] ?? l10n.zhToBase[foldHan(trimmed)];
+    const zhEn = ownValue(l10n.zhToBase, trimmed) ?? ownValue(l10n.zhToBase, foldHan(trimmed));
     if (zhEn !== undefined) {
-      return { canonicalEn: zhEn, slug: l10n.baseToSlug[zhEn] ?? "" };
+      return { canonicalEn: zhEn, slug: ownValue(l10n.baseToSlug, zhEn) ?? "" };
     }
     const norm = normalizeLookupKey(trimmed);
     for (const [enName, slug] of Object.entries(l10n.baseToSlug)) {

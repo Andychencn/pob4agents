@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, checkInputItemRaw, EXIT_CODES, readStringOr } from "@pob4agents/core";
+import { AppError, checkInputItemRaw, EXIT_CODES, ownValue, readStringOr } from "@pob4agents/core";
 import type { SnapshotWorker } from "@pob4agents/lua-bridge";
 import type { WhatIfOpResult } from "@pob4agents/schema";
 import { readInteger, readNumberArray, readRecord, readRecordArray } from "../worker_adapter.js";
@@ -407,12 +407,12 @@ export async function applyEquipAndTreeOps(
   }
 
   if (spec.attributeNode !== undefined) {
-    const attrIdx =
-      ATTR_MAP[
-        String(spec.attribute ?? "")
-          .trim()
-          .toLowerCase()
-      ];
+    const attrIdx = ownValue(
+      ATTR_MAP,
+      String(spec.attribute ?? "")
+        .trim()
+        .toLowerCase(),
+    );
     if (attrIdx === undefined) {
       throw new AppError(
         "POE2-INVALID-ARGS",

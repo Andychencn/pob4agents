@@ -16,6 +16,7 @@ import {
   scanLocalPob2Builds,
 } from "@pob4agents/importers";
 import {
+  classifyImportInput,
   convertWeGameBundleToPob2Xml,
   decodeBuildPayloadPure,
   decodeXmlEntities,
@@ -390,6 +391,12 @@ Fire Resistance is +30%`;
       extractActiveSpecNodeIds('<B><Tree activeSpec="1"><Spec nodes="4,2"/>'),
       [2, 4],
     );
+  });
+
+  it("treats an Object.prototype name as an unknown pob2:// site", () => {
+    for (const site of ["constructor", "__proto__", "toString"]) {
+      assert.equal(classifyImportInput(`pob2://${site}/abc`).kind, "unknown", site);
+    }
   });
 
   it("decodes XML character references and leaves impossible ones as written", () => {

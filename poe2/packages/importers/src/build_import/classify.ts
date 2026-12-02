@@ -3,6 +3,7 @@ import {
   AppError,
   EXIT_CODES,
   MAX_SHARE_XML_BYTES,
+  ownValue,
   shareCodeToXml,
   validateBuildXml,
   validateUrl,
@@ -112,7 +113,7 @@ export function parseShareUrl(rawUrl: string): {
   }
   const uriMatch = POB2_URI_PATTERN.exec(raw);
   if (uriMatch?.[1] !== undefined && uriMatch[2] !== undefined) {
-    const entry = URI_DOWNLOAD_TEMPLATES[uriMatch[1].toLowerCase()];
+    const entry = ownValue(URI_DOWNLOAD_TEMPLATES, uriMatch[1].toLowerCase());
     if (entry !== undefined) {
       const id = uriMatch[2].replace(/^\/+|\/+$/g, "");
       return {

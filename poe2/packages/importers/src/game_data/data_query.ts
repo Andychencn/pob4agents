@@ -5,6 +5,7 @@ import {
   detectStaleBase,
   EXIT_CODES,
   foldHan,
+  ownValue,
   searchPoe2ClassOrAscendancyI18n,
 } from "@pob4agents/core";
 import { loadClassSpecsFromTree, loadJewelSocketsFromTree } from "@pob4agents/lua-bridge";
@@ -160,12 +161,13 @@ function queryBases(
   }
 
   const l10n = store.getCraftL10n();
-  const zhResolved = l10n.zhToBase[rawQuery.trim()] ?? l10n.zhToBase[foldHan(rawQuery.trim())];
+  const zhResolved =
+    ownValue(l10n.zhToBase, rawQuery.trim()) ?? ownValue(l10n.zhToBase, foldHan(rawQuery.trim()));
   if (zhResolved !== undefined && !seen.has(zhResolved)) {
     seen.add(zhResolved);
     items.push({
       name: zhResolved,
-      slug: l10n.baseToSlug[zhResolved] ?? "",
+      slug: ownValue(l10n.baseToSlug, zhResolved) ?? "",
       matchedFrom: rawQuery.trim(),
     });
   }
