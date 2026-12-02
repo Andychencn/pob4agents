@@ -2,6 +2,7 @@
 import http from "node:http";
 import { AppError, EXIT_CODES, GAME_ID, TOKEN_HEADER } from "@pob4agents/core";
 import {
+  DAEMON_MAX_RPC_BODY_BYTES,
   DAEMON_PROTOCOL_VERSION,
   type DaemonStateFile,
   ErrorCategorySchema,
@@ -41,6 +42,19 @@ export function httpPostRpc(
 ): Promise<HttpRpcReply> {
   return new Promise<HttpRpcReply>((resolve, reject) => {
     const encoded = Buffer.from(JSON.stringify(payload), "utf8");
+    // The daemon drops a larger body unread; refusing it here keeps that from
+    // looking like a lost connection mid-action.
+    if (encoded.length > DAEMON_MAX_RPC_BODY_BYTES) {
+      reject(
+        new AppError(
+          "POE2-INPUT-TOO-LARGE",
+          "InvalidArgs",
+          `The '${String(payload.action)}' request is ${encoded.length} bytes; the PoB2 daemon accepts at most ${DAEMON_MAX_RPC_BODY_BYTES}.`,
+          { exitCode: EXIT_CODES.INVALID_ARGS },
+        ),
+      );
+      return;
+    }
     const req = http.request(
       {
         hostname: host,
@@ -340,6 +354,17 @@ function isConnectionRefused(err: unknown): boolean {
 
 function daemonTransportError(action: string, err: unknown): AppError {
   const detail = err instanceof Error ? err.message : String(err);
+  if (isConnectionRefused(err)) {
+    return new AppError(
+      "POE2-DAEMON-ERROR",
+      "DaemonError",
+      `The PoB2 daemon refused the connection for '${action}' (${detail}); it did not run it and may have exited.`,
+      {
+        exitCode: EXIT_CODES.ENGINE_UNAVAILABLE,
+        hint: "Check daemon_poe2.log in the runtime dir, then retry.",
+      },
+    );
+  }
   return new AppError(
     "POE2-DAEMON-ERROR",
     "DaemonError",
@@ -444,9 +469,26 @@ export async function stopDaemon(
       }
       return { ok: true, game: GAME_ID, stopped: true, pid: state.pid };
     }
-    removeDaemonStateIfOwned(runtimeDir, state.pid);
-    return { ok: true, game: GAME_ID, stopped: false, pid: null, staleCleaned: true };
-  } catch {
+    if (reply.statusCode === 401 || reply.statusCode === 403 || reply.statusCode === 404) {
+      // Another server holds that port now: the recorded daemon is gone.
+      removeDaemonStateIfOwned(runtimeDir, state.pid);
+      return { ok: true, game: GAME_ID, stopped: false, pid: null, staleCleaned: true };
+    }
+    throw new AppError(
+      "POE2-DAEMON-ERROR",
+      "DaemonError",
+      `The PoB2 daemon (pid ${state.pid}) did not accept 'stop' (HTTP ${reply.statusCode}).`,
+      { exitCode: EXIT_CODES.ENGINE_UNAVAILABLE, hint: `End process ${state.pid} if it hangs.` },
+    );
+  } catch (err) {
+    if (err instanceof AppError) {
+      throw err;
+    }
+    // Keep the record of a daemon that is alive but unreachable, or the next
+    // command would start a second one beside it.
+    if (!isConnectionRefused(err)) {
+      throw daemonTransportError("stop", err);
+    }
     removeDaemonStateIfOwned(runtimeDir, state.pid);
     return { ok: true, game: GAME_ID, stopped: false, pid: null, staleCleaned: true };
   }

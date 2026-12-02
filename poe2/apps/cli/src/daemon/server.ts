@@ -9,7 +9,11 @@ import {
   TOKEN_HEADER,
   toAppError,
 } from "@pob4agents/core";
-import { DAEMON_PROTOCOL_VERSION, type DaemonStateFile } from "@pob4agents/schema";
+import {
+  DAEMON_MAX_RPC_BODY_BYTES,
+  DAEMON_PROTOCOL_VERSION,
+  type DaemonStateFile,
+} from "@pob4agents/schema";
 import { redactJsonValue } from "../cli/output.js";
 import { CLI_VERSION } from "../version.js";
 import { DaemonManager } from "./manager.js";
@@ -27,7 +31,6 @@ import type { DaemonServerOptions, RunningDaemonServer } from "./types.js";
 
 const FOREIGN_TOKEN_HEADER = "x-pob-token";
 const TOKEN_HEADER_LOWER = TOKEN_HEADER.toLowerCase();
-const MAX_RPC_BODY_BYTES = 16 * 1024 * 1024;
 const MAX_JSON_DEPTH = 32;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -97,12 +100,12 @@ function readRequestBody(req: http.IncomingMessage): Promise<string> {
     req.on("data", (chunk: Buffer | string) => {
       const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, "utf8");
       total += buf.length;
-      if (total > MAX_RPC_BODY_BYTES) {
+      if (total > DAEMON_MAX_RPC_BODY_BYTES) {
         reject(
           new AppError(
             "POE2-INVALID-ARGS",
             "InvalidArgs",
-            `RPC request body exceeded ${MAX_RPC_BODY_BYTES} bytes.`,
+            `RPC request body exceeded ${DAEMON_MAX_RPC_BODY_BYTES} bytes.`,
             { exitCode: EXIT_CODES.INVALID_ARGS },
           ),
         );

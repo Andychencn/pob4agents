@@ -8,7 +8,13 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { AppError } from "@pob4agents/core";
-import { CLI_VERSION, callDaemon, readDaemonState, writeDaemonState } from "@pob4agents/pob2-cli";
+import {
+  CLI_VERSION,
+  callDaemon,
+  readDaemonState,
+  stopDaemon,
+  writeDaemonState,
+} from "@pob4agents/pob2-cli";
 import { DAEMON_PROTOCOL_VERSION } from "@pob4agents/schema";
 
 /** A daemon stand-in that records each RPC action; its process exits on `stop`. */
@@ -150,6 +156,49 @@ describe("daemon client transport failures", () => {
       assert.deepEqual(daemon.actions, ["load"]);
     } finally {
       await daemon.close();
+      fs.rmSync(runtimeDir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses an RPC body the daemon would drop, before sending it", async () => {
+    const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-daemon-client-"));
+    const daemon = await listenRecordingDaemon();
+    try {
+      writeState(runtimeDir, daemon.port, CURRENT, daemon.pid);
+      await assert.rejects(
+        callDaemon(
+          "load",
+          { source: "x".repeat(17 * 1024 * 1024) },
+          { runtimeDir, autoStart: false },
+        ),
+        (err: unknown) => err instanceof AppError && err.code === "POE2-INPUT-TOO-LARGE",
+      );
+      assert.deepEqual(daemon.actions, []);
+    } finally {
+      await daemon.close();
+      fs.rmSync(runtimeDir, { recursive: true, force: true });
+    }
+  });
+
+  it("stop keeps the record of a live daemon it cannot reach, and drops a refused one", async () => {
+    const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-daemon-client-"));
+    const dropping = await listenDroppingServer();
+    try {
+      writeState(runtimeDir, dropping.port, CURRENT);
+      await assert.rejects(
+        stopDaemon({ runtimeDir, timeoutMs: 5_000 }),
+        (err: unknown) => err instanceof AppError && err.code === "POE2-DAEMON-ERROR",
+      );
+      assert.notEqual(readDaemonState(runtimeDir), null);
+
+      const refusedPort = dropping.port;
+      await dropping.close();
+      writeState(runtimeDir, refusedPort, CURRENT);
+      const result = await stopDaemon({ runtimeDir, timeoutMs: 5_000 });
+      assert.equal(result.staleCleaned, true);
+      assert.equal(readDaemonState(runtimeDir), null);
+    } finally {
+      await dropping.close().catch(() => undefined);
       fs.rmSync(runtimeDir, { recursive: true, force: true });
     }
   });

@@ -9,6 +9,9 @@ import { GameIdSchema } from "./envelope.js";
  */
 export const DAEMON_PROTOCOL_VERSION = 1;
 
+/** Largest RPC request body the daemon reads; the client refuses larger ones up front. */
+export const DAEMON_MAX_RPC_BODY_BYTES = 16 * 1024 * 1024;
+
 export const DaemonStateFileSchema = z.object({
   game: GameIdSchema,
   pid: z.number().int().positive(),
