@@ -102,8 +102,12 @@ function Resolve-LatestTag([string]$ProxyUrl, [int]$TimeoutSec = $MetadataTimeou
 }
 
 # Release signing keys: base64 raw Ed25519 public keys matching RELEASE_PUBLIC_KEYS in
-# poe2/packages/updater/src/signature.ts.
-$ReleasePublicKeys = @("fvwea+k3NZ54EzRFCoMYgvZLy3XTkKGXxo2UPmsNZIM=")
+# poe2/packages/updater/src/net/signature.ts and install-poe2.sh. Order: the PoE2 release key
+# first, the transitional shared key second.
+$ReleasePublicKeys = @(
+    "l3DsmkCT6mnqf8EjFab6lZobva70LpYNbj7NVhXVKGI=",
+    "fvwea+k3NZ54EzRFCoMYgvZLy3XTkKGXxo2UPmsNZIM="
+)
 $TagPattern = '^poe2-v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?\z'
 
 # --- Ed25519 signature check (RFC 8032 section 5.1.7): verification only, plain PowerShell ---
@@ -265,14 +269,27 @@ if ($SelfTest) {
         @("fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025", "af82",
           "6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a")
     )
+    $pks = @(); $msgs = @(); $sigs = @()
     foreach ($v in $vectors) {
         $pk = ConvertFrom-Hex $v[0]; $msg = ConvertFrom-Hex $v[1]; $sig = ConvertFrom-Hex $v[2]
+        $pks += [Convert]::ToBase64String($pk); $msgs += , $msg; $sigs += [Convert]::ToBase64String($sig)
         if (-not (Test-Ed25519Signature $pk $msg $sig)) { throw "Ed25519 self-test: valid RFC 8032 signature rejected" }
         $changed = New-Object byte[] ($msg.Length + 1); [Array]::Copy($msg, $changed, $msg.Length)
         if (Test-Ed25519Signature $pk $changed $sig) { throw "Ed25519 self-test: changed message accepted" }
         $sig[63] = $sig[63] -bxor 1
         if (Test-Ed25519Signature $pk $msg $sig) { throw "Ed25519 self-test: changed signature accepted" }
     }
+    if ($ReleasePublicKeys.Count -ne 2 -or ($ReleasePublicKeys | Where-Object { ([Convert]::FromBase64String($_)).Length -ne 32 })) {
+        throw "Ed25519 self-test: expected two 32-byte release public keys"
+    }
+    # A key rotation: a signature from either listed key verifies, one from neither does not.
+    $savedKeys = $ReleasePublicKeys
+    try {
+        $ReleasePublicKeys = @($pks[0], $pks[1])
+        if (-not (Test-ReleaseSums $msgs[0] $sigs[0]) -or -not (Test-ReleaseSums $msgs[1] $sigs[1]) -or (Test-ReleaseSums $msgs[2] $sigs[2])) {
+            throw "Ed25519 self-test: multi-key rotation failed"
+        }
+    } finally { $ReleasePublicKeys = $savedKeys }
     if ((Apply-Mirror "https://github.com/a/b" "https://mirror.example///") -ne "https://mirror.example/https://github.com/a/b") { throw "Mirror self-test failed (github.com)" }
     if ((Apply-Mirror "https://raw.githubusercontent.com/a/b" "https://mirror.example/") -ne "https://mirror.example/https://raw.githubusercontent.com/a/b") { throw "Mirror self-test failed (raw)" }
     if ((Apply-Mirror "https://example.com/file.zip" "https://mirror.example") -ne "https://example.com/file.zip") { throw "Mirror self-test failed (non-GitHub)" }

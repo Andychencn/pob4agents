@@ -12,8 +12,12 @@ set -euo pipefail
 
 REPO="exilemoulei/pob4agents"
 # Release signing keys: base64 raw Ed25519 public keys, strictly matching RELEASE_PUBLIC_KEYS in
-# poe2/packages/updater/src/signature.ts.
-RELEASE_PUBLIC_KEYS=(fvwea+k3NZ54EzRFCoMYgvZLy3XTkKGXxo2UPmsNZIM=)
+# poe2/packages/updater/src/net/signature.ts and $ReleasePublicKeys in install-poe2.ps1.
+# Order: the PoE2 release key first, the transitional shared key second.
+RELEASE_PUBLIC_KEYS=(
+  l3DsmkCT6mnqf8EjFab6lZobva70LpYNbj7NVhXVKGI=
+  fvwea+k3NZ54EzRFCoMYgvZLy3XTkKGXxo2UPmsNZIM=
+)
 TAG_PATTERN='^poe2-v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
 
 say() { printf '[pob2-install] %s\n' "$*"; }
@@ -343,13 +347,35 @@ install_build() { # archive
   fi
 }
 
+# A signature from any listed key verifies, and one from no listed key does not, as during a
+# key rotation: list the first two RFC 8032 keys and check the third key's signature fails.
+backend_passes_multikey() { # backend
+  local d i ok=0
+  d="$(mktemp -d)"
+  for i in 0 1 2; do
+    # shellcheck disable=SC2059
+    printf "${RFC_MSGS[i]}" >"$d/m$i"
+    printf '%s\n' "${RFC_SIGS[i]}" >"$d/s$i"
+  done
+  (
+    RELEASE_PUBLIC_KEYS=("${RFC_KEYS[0]}" "${RFC_KEYS[1]}")
+    verify_sums_signature "$d/m0" "$d/s0" "$1" || exit 1
+    verify_sums_signature "$d/m1" "$d/s1" "$1" || exit 1
+    if verify_sums_signature "$d/m2" "$d/s2" "$1"; then exit 1; fi
+  ) || ok=1
+  rm -rf "$d"
+  return "$ok"
+}
+
 self_test() {
   local b found=0
+  [ "${#RELEASE_PUBLIC_KEYS[@]}" -eq 2 ] || die "Release key self-test: expected 2 keys in RELEASE_PUBLIC_KEYS."
   for b in openssl node; do
     if [ -n "${POB2_VERIFY_WITH:-}" ] && [ "$b" != "$POB2_VERIFY_WITH" ]; then continue; fi
     if [ "$b" = openssl ]; then
       if resolve_openssl_bin; then
-        say "openssl ($OPENSSL_BIN): RFC 8032 vectors pass"
+        backend_passes_multikey openssl || die "openssl: multi-key rotation self-test failed."
+        say "openssl ($OPENSSL_BIN): RFC 8032 vectors + multi-key rotation pass"
         found=1
       else
         say "openssl: not installed or lacks Ed25519 (-rawin)"
@@ -358,7 +384,8 @@ self_test() {
       if ! command -v node >/dev/null 2>&1; then
         say "node: not installed"
       elif backend_passes_rfc node; then
-        say "node: RFC 8032 vectors pass"
+        backend_passes_multikey node || die "node: multi-key rotation self-test failed."
+        say "node: RFC 8032 vectors + multi-key rotation pass"
         found=1
       else
         say "node: cannot verify Ed25519"

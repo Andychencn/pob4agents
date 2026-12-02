@@ -71,6 +71,7 @@ export {
 export {
   ed25519Verify,
   isSignatureVerificationError,
+  RELEASE_PUBLIC_KEYS,
   SIG_NAME,
   SignatureVerificationError,
   SUMS_NAME,

@@ -5,7 +5,10 @@ import path from "node:path";
 import { EXIT_CODES } from "@pob4agents/core";
 import { UpdateAppError } from "../errors.js";
 
+// The PoE2 release key first, then the transitional key shared with PoE1; install-poe2.sh and
+// install-poe2.ps1 list the same keys in the same order (a test checks).
 export const RELEASE_PUBLIC_KEYS: readonly string[] = [
+  "l3DsmkCT6mnqf8EjFab6lZobva70LpYNbj7NVhXVKGI=",
   "fvwea+k3NZ54EzRFCoMYgvZLy3XTkKGXxo2UPmsNZIM=",
 ] as const;
 
