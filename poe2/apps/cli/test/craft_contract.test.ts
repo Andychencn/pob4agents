@@ -25,10 +25,27 @@ import {
 import { captureCli } from "./support/cli.js";
 
 // Compile-time half of the contract: the schema type and craft's result type must accept
-// each other and have the same keys (so an optional field counts too), and `tsc` fails
-// when a field is added, removed or retyped on one side.
+// each other and have the same keys at every depth (so a nested optional field counts too),
+// and `tsc` fails when a field is added, removed or retyped on one side.
 type Mutual<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
-type Same<A, B> = Mutual<A, B> extends true ? Mutual<keyof A, keyof B> : false;
+type SameKeys<A, B> =
+  Mutual<keyof A, keyof B> extends true
+    ? false extends {
+        [K in keyof A & keyof B]-?: Same<NonNullable<A[K]>, NonNullable<B[K]>>;
+      }[keyof A & keyof B]
+      ? false
+      : true
+    : false;
+type Same<A, B> =
+  Mutual<A, B> extends true
+    ? [A] extends [readonly (infer EA)[]]
+      ? [B] extends [readonly (infer EB)[]]
+        ? Same<NonNullable<EA>, NonNullable<EB>>
+        : false
+      : [A] extends [object]
+        ? SameKeys<A, B>
+        : true
+    : false;
 const typesMatch: readonly true[] = [
   true satisfies Same<CraftPlan, CraftPlanDto>,
   true satisfies Same<ActionEval, CraftActionEval>,
@@ -36,6 +53,17 @@ const typesMatch: readonly true[] = [
   true satisfies Same<BasePoolInspectionReport, BasePoolInspection>,
   true satisfies Same<StaleBaseWarning, CraftStaleBaseWarning>,
 ];
+
+/**
+ * Runtime half: `schema` accepts `stdout` and has a field for every key at every depth. A
+ * non-strict Zod object drops keys it does not know, so any extra key makes the two differ.
+ */
+function parseExact<T>(schema: { parse(raw: unknown): T }, stdout: string): T {
+  const raw: unknown = JSON.parse(stdout);
+  const parsed = schema.parse(raw);
+  assert.deepEqual(parsed, raw);
+  return parsed;
+}
 
 describe("@pob4agents/pob2-cli craft --json contract", () => {
   it("plan, odds and inspect --base match their schemas", async () => {
@@ -52,14 +80,14 @@ describe("@pob4agents/pob2-cli craft --json contract", () => {
 
       const plain = await captureCli([...base, ...want], { env });
       assert.equal(plain.code, 0, plain.stdout + plain.stderr);
-      const parsed = CraftPlanOutputSchema.strict().parse(JSON.parse(plain.stdout));
+      const parsed = parseExact(CraftPlanOutputSchema, plain.stdout);
       assert.equal(parsed.baseType, "Sapphire Ring");
       assert.ok(parsed.policySteps.length > 0);
       assert.equal(parsed.buyVsCraft, null);
 
       const withBuy = await captureCli([...base, "--buy-price", "5", ...want], { env });
       assert.equal(withBuy.code, 0, withBuy.stdout + withBuy.stderr);
-      const parsedBuy = CraftPlanOutputSchema.strict().parse(JSON.parse(withBuy.stdout));
+      const parsedBuy = parseExact(CraftPlanOutputSchema, withBuy.stdout);
       assert.equal(parsedBuy.buyPriceEx, 5);
       assert.notEqual(parsedBuy.buyVsCraft, null);
 
@@ -78,7 +106,7 @@ describe("@pob4agents/pob2-cli craft --json contract", () => {
         { env },
       );
       assert.equal(odds.code, 0, odds.stdout + odds.stderr);
-      const parsedOdds = CraftOddsOutputSchema.strict().parse(JSON.parse(odds.stdout));
+      const parsedOdds = parseExact(CraftOddsOutputSchema, odds.stdout);
       assert.ok(parsedOdds.actions.length > 0);
       assert.ok(parsedOdds.matchedTiers.length > 0);
 
@@ -87,7 +115,7 @@ describe("@pob4agents/pob2-cli craft --json contract", () => {
         { env },
       );
       assert.equal(inspect.code, 0, inspect.stdout + inspect.stderr);
-      const parsedInspect = CraftInspectBaseOutputSchema.strict().parse(JSON.parse(inspect.stdout));
+      const parsedInspect = parseExact(CraftInspectBaseOutputSchema, inspect.stdout);
       assert.ok(parsedInspect.outcomesReport.outcomes.length > 0);
 
       const staleFile = path.join(runtimeDir, "stale.txt");
@@ -101,7 +129,10 @@ describe("@pob4agents/pob2-cli craft --json contract", () => {
       assert.ok(
         typeof staleJson === "object" && staleJson !== null && "staleBaseWarning" in staleJson,
       );
-      const warning = CraftStaleBaseWarningSchema.parse(staleJson.staleBaseWarning);
+      const warning = parseExact(
+        CraftStaleBaseWarningSchema,
+        JSON.stringify(staleJson.staleBaseWarning),
+      );
       assert.equal(warning.deprecatedPrefix, "Expert");
     } finally {
       fs.rmSync(runtimeDir, { recursive: true, force: true });

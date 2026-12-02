@@ -22,8 +22,8 @@ export const StaleBasePrefixSchema = z.enum(["Expert", "Advanced"]);
 export type StaleBasePrefix = z.infer<typeof StaleBasePrefixSchema>;
 
 /**
- * Structured `#34-B3` warning emitted by `@pob4agents/core` guardrails (`data query`) for
- * removed PoE2 0.1 `Expert` / `Advanced` item bases.
+ * Structured `#34-B3` warning that `@pob4agents/core`'s `detectStaleBase` returns for removed
+ * PoE2 0.1 `Expert` / `Advanced` item bases; `data base` shows only its `message`.
  */
 export const StaleBaseWarningSchema = z.object({
   kind: z.literal("stale-base"),
@@ -37,7 +37,7 @@ export const StaleBaseWarningSchema = z.object({
 });
 export type StaleBaseWarning = z.infer<typeof StaleBaseWarningSchema>;
 
-/** The same `#34-B3` warning as `@pob4agents/craft` emits it (`craft inspect|odds|plan`). */
+/** The same `#34-B3` warning as `@pob4agents/craft` emits it (`craft inspect`, `craft next`). */
 export const CraftStaleBaseWarningSchema = z.object({
   code: z.literal("STALE_BASE_PREFIX"),
   deprecatedPrefix: z.string(),
@@ -294,10 +294,10 @@ export const CraftOddsOutputSchema = z.object({
   cxSource: z.string(),
   matchedTiers: z.array(OutcomeTierDetailSchema).readonly(),
   actions: z.array(CraftActionEvalSchema).readonly(),
-  warnings: z.array(z.string()).readonly().optional(),
-  totalPoolWeight: z.number().optional(),
-  familyCount: z.number().int().optional(),
-  outcomes: z.array(OutcomeFamilyEntrySchema).readonly().optional(),
+  warnings: z.array(z.string()).readonly().exactOptional(),
+  totalPoolWeight: z.number().exactOptional(),
+  familyCount: z.number().int().exactOptional(),
+  outcomes: z.array(OutcomeFamilyEntrySchema).readonly().exactOptional(),
 });
 export type CraftOddsOutput = z.infer<typeof CraftOddsOutputSchema>;
 
