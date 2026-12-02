@@ -6,10 +6,11 @@ import {
 } from "@pob4agents/lua-bridge";
 import { extractActiveSpecNodeIds } from "./classify.js";
 import {
-  type EquippedItemRawTuple,
-  scanResOverrideLinesInItems,
-  stripBondedLinesFromItemRaw,
-} from "./res_override.js";
+  formatFoxIdolUnsimulatedWarning,
+  hasFoxIdolEnablerInRaw,
+  partitionItemBondedLines,
+} from "./fox_idol_bonded.js";
+import { type EquippedItemRawTuple, scanResOverrideLinesInItems } from "./res_override.js";
 
 const BUILD_TAG_RE = /<Build\b([^>]*)>/i;
 const TREE_ACTIVE_SPEC_RE = /<Tree\b[^>]*\bactiveSpec\s*=\s*["'](\d+)["']/i;
@@ -242,45 +243,66 @@ export function scanNonShamanBondedInXml(
   readonly affectedItems: readonly BondedAffectedItem[];
 } {
   const asc = (ascendClassNameOverride ?? parseBuildMetaFromXml(xmlText).ascendClassName).trim();
-  if (asc.toLowerCase() === "shaman" || !xmlText.includes("Bonded:")) {
+  if (
+    asc.toLowerCase() === "shaman" ||
+    (!xmlText.includes("Bonded:") &&
+      !xmlText.includes("Fox Idol") &&
+      !xmlText.includes("狐狸魔偶") &&
+      !hasFoxIdolEnablerInRaw(xmlText))
+  ) {
     return { fixups: [], warnings: [], affectedItems: [] };
   }
   const equipped = extractEquippedItemsFromXml(xmlText);
   const affected: BondedAffectedItem[] = [];
+  const fixups: Record<string, unknown>[] = [];
+  const warnings: string[] = [];
   for (const item of equipped) {
-    if (!item.rawText.includes("Bonded:")) {
+    if (
+      !item.rawText.includes("Bonded:") &&
+      !item.rawText.includes("Fox Idol") &&
+      !item.rawText.includes("狐狸魔偶") &&
+      !hasFoxIdolEnablerInRaw(item.rawText)
+    ) {
       continue;
     }
-    const { removed } = stripBondedLinesFromItemRaw(item.rawText);
-    if (removed.length === 0) {
+    const part = partitionItemBondedLines(item.slotName, item.rawText);
+    if (part.hasFoxIdolOnBodyArmour) {
+      fixups.push({
+        issue: "fox_idol_bonded_unsimulated",
+        kind: "pob2_unsimulated_fox_idol_bonded",
+        slot: item.slotName,
+        itemId: item.itemId,
+        ascendClassName: asc || "None",
+        idolRunes: part.idolRunes,
+        localIdolBondedLines: part.localIdolBondedLines,
+      });
+      warnings.push(
+        formatFoxIdolUnsimulatedWarning(asc, part.localIdolBondedLines.length, part.idolRunes),
+      );
+    }
+    if (part.inactiveBondedLines.length === 0) {
       continue;
     }
-    const hasRuneHeader = item.rawText.split(/\r?\n/).some((ln) => ln.trim().startsWith("Rune:"));
     affected.push({
       slot: item.slotName,
       itemId: item.itemId,
-      bondedLines: removed,
-      hasRuneHeader,
+      bondedLines: part.inactiveBondedLines,
+      hasRuneHeader: part.hasRuneHeader,
       stripped: false,
-      gatedByEngine: hasRuneHeader,
+      gatedByEngine: part.hasRuneHeader,
     });
   }
-  if (affected.length === 0) {
-    return { fixups: [], warnings: [], affectedItems: [] };
+  if (affected.length > 0) {
+    fixups.push({
+      issue: "non_shaman_bonded_runes",
+      kind: "inactive_bonded_rune_lines",
+      ascendClassName: asc || "None",
+      affectedItems: affected,
+      strippedSlots: [],
+    });
+    warnings.push(formatBondedNonShamanWarning(asc, affected.length, []));
   }
-  return {
-    fixups: [
-      {
-        issue: "non_shaman_bonded_runes",
-        kind: "inactive_bonded_rune_lines",
-        ascendClassName: asc || "None",
-        affectedItems: affected,
-        strippedSlots: [],
-      },
-    ],
-    warnings: [formatBondedNonShamanWarning(asc, affected.length, [])],
-    affectedItems: affected,
-  };
+  return { fixups, warnings, affectedItems: affected };
 }
 
 /**

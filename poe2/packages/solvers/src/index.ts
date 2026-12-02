@@ -18,13 +18,18 @@ export {
   parseAugmentStatVector,
 } from "./rebalance/rune_effects.js";
 export {
+  buildDeficitOptionsFromReservations,
   buildOfflineSpiritPackOptions,
   CAMPAIGN_SPIRIT_QUESTS,
+  type CurrentSpiritReservation,
   detectMissingCampaignSpiritQuests,
+  type ExcludedSpiritOption,
+  filterCompatibleSpiritOptions,
   isSpiritActiveGemName,
   OFFLINE_SPIRIT_BUFF_PRESETS,
   type SolveSpiritPlanInput,
   SPIRIT_ACTIVE_NAMES,
+  type SpiritCompatibilityContext,
   solveDeficitKnapsack,
   solveForwardSpiritKnapsack,
   solveSpiritPlan,

@@ -79,6 +79,8 @@ export {
   type AppraiseReportResult,
   buildAppraiseReport,
   buildShoppingList,
+  extractCleanUniqueName,
+  type PricedUniqueSlotEntry,
   type ShoppingConsumableRow,
   type ShoppingGemAlert,
   type ShoppingGemInput,

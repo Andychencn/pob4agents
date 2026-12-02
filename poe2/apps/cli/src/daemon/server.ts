@@ -345,15 +345,33 @@ export async function startDaemonServer(
 
 export async function runDaemonUntilStopped(options: DaemonServerOptions): Promise<void> {
   const running = await startDaemonServer(options);
+  const isBackground = options.disableGlobalIdle !== true;
   await new Promise<void>((resolve) => {
     const onSignal = (): void => {
       void running.stop().finally(resolve);
     };
+    const ignoreHangup = (): void => {
+      // Ignore parent console hangup/break signals in background detached daemon mode.
+    };
     process.once("SIGINT", onSignal);
     process.once("SIGTERM", onSignal);
+    if (isBackground) {
+      if (process.platform === "win32") {
+        process.on("SIGBREAK", ignoreHangup);
+      } else {
+        process.on("SIGHUP", ignoreHangup);
+      }
+    }
     running.httpServer.once("close", () => {
       process.off("SIGINT", onSignal);
       process.off("SIGTERM", onSignal);
+      if (isBackground) {
+        if (process.platform === "win32") {
+          process.off("SIGBREAK", ignoreHangup);
+        } else {
+          process.off("SIGHUP", ignoreHangup);
+        }
+      }
       resolve();
     });
   });

@@ -13,10 +13,14 @@ import {
 } from "../shared/guards.js";
 import { extractActiveSpecNodeIds } from "./classify.js";
 import {
+  formatFoxIdolUnsimulatedWarning,
+  hasFoxIdolEnablerInRaw,
+  partitionItemBondedLines,
+} from "./fox_idol_bonded.js";
+import {
   type EquippedItemRawTuple,
   type ResOverrideScanResult,
   scanResOverrideLinesInItems,
-  stripBondedLinesFromItemRaw,
 } from "./res_override.js";
 import {
   extractEquippedItemsFromXml,
@@ -363,18 +367,39 @@ async function detectAndSanitizeNonShamanBonded(
   const affected: Record<string, unknown>[] = [];
   const strippedSlots: string[] = [];
   for (const item of equipped) {
-    if (!item.rawText.includes("Bonded:")) {
+    if (
+      !item.rawText.includes("Bonded:") &&
+      !item.rawText.includes("Fox Idol") &&
+      !item.rawText.includes("狐狸魔偶") &&
+      !hasFoxIdolEnablerInRaw(item.rawText)
+    ) {
       continue;
     }
-    const { cleaned, removed } = stripBondedLinesFromItemRaw(item.rawText);
-    if (removed.length === 0) {
+    const part = partitionItemBondedLines(item.slotName, item.rawText);
+    if (part.hasFoxIdolOnBodyArmour) {
+      fixups.push({
+        issue: "fox_idol_bonded_unsimulated",
+        kind: "pob2_unsimulated_fox_idol_bonded",
+        slot: item.slotName,
+        itemId: item.itemId,
+        ascendClassName: asc || "None",
+        idolRunes: part.idolRunes,
+        localIdolBondedLines: part.localIdolBondedLines,
+      });
+      warnings.push(
+        formatFoxIdolUnsimulatedWarning(asc, part.localIdolBondedLines.length, part.idolRunes),
+      );
+    }
+    if (part.inactiveBondedLines.length === 0) {
       continue;
     }
-    const hasRuneHeader = item.rawText.split(/\r?\n/).some((ln) => ln.trim().startsWith("Rune:"));
     let sanitized = false;
-    if (autoFix && !hasRuneHeader) {
+    if (autoFix && !part.hasRuneHeader) {
       try {
-        await worker.call("add_item", { raw: cleaned, slotName: item.slotName });
+        await worker.call("add_item", {
+          raw: part.cleanedWithoutInactive,
+          slotName: item.slotName,
+        });
         sanitized = true;
         strippedSlots.push(item.slotName);
       } catch {
@@ -384,10 +409,10 @@ async function detectAndSanitizeNonShamanBonded(
     affected.push({
       slot: item.slotName,
       itemId: item.itemId,
-      bondedLines: removed,
-      hasRuneHeader,
+      bondedLines: part.inactiveBondedLines,
+      hasRuneHeader: part.hasRuneHeader,
       stripped: sanitized,
-      gatedByEngine: hasRuneHeader && !sanitized,
+      gatedByEngine: part.hasRuneHeader && !sanitized,
     });
   }
 

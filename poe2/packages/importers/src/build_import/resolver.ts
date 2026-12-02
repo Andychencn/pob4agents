@@ -16,6 +16,7 @@ import { createNetHttpClient, type NetHttpClient } from "../http/net_http.js";
 import {
   classifyImportInput,
   decodeBuildPayloadPure,
+  isPoeNinjaCharacterUrl,
   isWeGameShareUrl,
   looksLikeLocalFilePath,
   type ParsedImportSource,
@@ -44,6 +45,8 @@ export interface ResolvedBuildSource {
 
 export interface ResolveBuildSourceOptions extends UrlGuardOptions {
   readonly client?: NetHttpClient | undefined;
+  readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
+  readonly proxy?: string | undefined;
   readonly timeoutMs?: number | undefined;
   readonly engineDir?: string | undefined;
   readonly store?: GameDataStore | undefined;
@@ -66,7 +69,12 @@ async function fetchRemoteBuildText(
   if (options.textFetcher !== undefined) {
     return options.textFetcher(url, timeoutMs);
   }
-  const client = options.client ?? createNetHttpClient();
+  const client =
+    options.client ??
+    createNetHttpClient({
+      env: options.env,
+      proxy: options.proxy,
+    });
   const resp = await fetchPublicHttps(client, url, {
     allowLoopbackForTest: options.allowLoopbackForTest,
     resolveHost: options.resolveHost,
@@ -98,6 +106,71 @@ async function fetchRemoteBuildText(
   return resp.body.toString("utf8");
 }
 
+function resolveLocalFileBuildSource(
+  raw: string,
+  options: ResolveBuildSourceOptions,
+): ResolvedBuildSource {
+  const stat = fs.statSync(raw);
+  if (stat.isDirectory()) {
+    throw new AppError(
+      "POE2-IMPORT-ERROR",
+      "ImportError",
+      `Build file not found (path is a directory): ${path.basename(raw)}`,
+      { exitCode: EXIT_CODES.INVALID_ARGS },
+    );
+  }
+  if (stat.size > MAX_SHARE_XML_BYTES) {
+    throw new AppError(
+      "POE2-ZIP-BOMB",
+      "SecurityBlock",
+      `Build file '${path.basename(raw)}' exceeds ${Math.floor(MAX_SHARE_XML_BYTES / (1024 * 1024))} MiB limit.`,
+      { exitCode: EXIT_CODES.INVALID_ARGS },
+    );
+  }
+  const content = fs.readFileSync(raw, "utf8");
+  const fileName = path.basename(raw);
+  if (fileName.toLowerCase().endsWith(".json") || content.trimStart().startsWith("{")) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(content);
+    } catch (err) {
+      throw new AppError("POE2-IMPORT-ERROR", "ImportError", `Invalid JSON bundle '${fileName}'.`, {
+        exitCode: EXIT_CODES.INVALID_ARGS,
+        cause: err,
+      });
+    }
+    const convOpts = buildWeGameConvertOptionsFromEngine({
+      engineDir: options.engineDir,
+      store: options.store,
+    });
+    const res = convertWeGameBundleToPob2Xml(parsed, convOpts);
+    validateBuildXml(res.xml, { expectedGame: "poe2", sourceHint: fileName });
+    return {
+      xml: res.xml,
+      code: xmlToShareCode(res.xml),
+      sourceKind: "wegame_bundle",
+      sourceLabel: fileName,
+      warnings: res.warnings,
+      stats: res.stats,
+      summary: {
+        className: res.className,
+        ascendancyName: res.ascendancyName,
+        level: res.level,
+      },
+    };
+  }
+  const decoded = decodeBuildPayloadPure(content, fileName, fileName);
+  return {
+    xml: decoded.xml,
+    code: decoded.code,
+    sourceKind: "pob2_xml_file",
+    sourceLabel: fileName,
+    warnings: [],
+    stats: {},
+    summary: {},
+  };
+}
+
 /**
  * Multi-source PoE2 build resolver supporting:
  * - PoB2 share codes (zlib/gzip/raw base64url) & `<PathOfBuilding2>` XML (rejecting `<PathOfBuilding>` PoE1 XML!)
@@ -124,9 +197,14 @@ export async function resolvePoe2BuildSource(
   // 1. CN WeGame cookie-free 5-endpoint share link
   if (isWeGameShareUrl(raw)) {
     parseWeGameShareUrl(raw);
+    const wegameClient =
+      options.client ??
+      (options.env !== undefined || options.proxy !== undefined
+        ? createNetHttpClient({ env: options.env, proxy: options.proxy })
+        : undefined);
     const bundle = await fetchWeGameShare(raw, {
       timeoutMs: options.timeoutMs,
-      client: options.client,
+      client: wegameClient,
       poster: options.wegamePoster,
       apiBaseUrl: options.wegameApiBaseUrl,
       allowLoopbackForTest: options.allowLoopbackForTest,
@@ -151,6 +229,23 @@ export async function resolvePoe2BuildSource(
         level: res.level,
       },
     };
+  }
+
+  // 1.5 poe.ninja PoE2 character profile pages (client-rendered HTML shell, closed to 3rd-party PoB export)
+  if (isPoeNinjaCharacterUrl(raw)) {
+    throw new AppError(
+      "POE2-IMPORT-ERROR",
+      "ImportError",
+      "poe.ninja character profile pages (/poe2/builds/.../character/...) are client-rendered web pages closed to third-party PoB export clients (R-08: no anti-bot/HTML scraping). Open the page in a browser, export or copy its PoB2 share code, then pass a poe.ninja/poe2/pob/<id> link, pobb.in/<id> link, `--clipboard`, local Builds/*.xml file, or WeGame share URL to `pob2 load`.",
+      {
+        exitCode: EXIT_CODES.INVALID_ARGS,
+        hint: "Use `pob2 load --clipboard` after copying the PoB code from poe.ninja, or pass `https://poe.ninja/poe2/pob/<id>`, `https://pobb.in/<id>`, a local `Builds/*.xml`, or a WeGame share URL.",
+        details: {
+          reason: "poe_ninja_character_page_unsupported",
+          url: raw,
+        },
+      },
+    );
   }
 
   // 2. Supported remote share sites & generic public HTTPS URLs (anti-SSRF guarded)
@@ -187,70 +282,7 @@ export async function resolvePoe2BuildSource(
 
   // 3. Local file (XML or sanitized WeGame JSON bundle)
   if (!raw.startsWith("<") && raw.length < 260 && !raw.includes("\n") && fs.existsSync(raw)) {
-    const stat = fs.statSync(raw);
-    if (stat.isDirectory()) {
-      throw new AppError(
-        "POE2-IMPORT-ERROR",
-        "ImportError",
-        `Build file not found (path is a directory): ${path.basename(raw)}`,
-        { exitCode: EXIT_CODES.INVALID_ARGS },
-      );
-    }
-    if (stat.size > MAX_SHARE_XML_BYTES) {
-      throw new AppError(
-        "POE2-ZIP-BOMB",
-        "SecurityBlock",
-        `Build file '${path.basename(raw)}' exceeds ${Math.floor(MAX_SHARE_XML_BYTES / (1024 * 1024))} MiB limit.`,
-        { exitCode: EXIT_CODES.INVALID_ARGS },
-      );
-    }
-    const content = fs.readFileSync(raw, "utf8");
-    const fileName = path.basename(raw);
-    if (fileName.toLowerCase().endsWith(".json") || content.trimStart().startsWith("{")) {
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(content);
-      } catch (err) {
-        throw new AppError(
-          "POE2-IMPORT-ERROR",
-          "ImportError",
-          `Invalid JSON bundle '${fileName}'.`,
-          {
-            exitCode: EXIT_CODES.INVALID_ARGS,
-            cause: err,
-          },
-        );
-      }
-      const convOpts = buildWeGameConvertOptionsFromEngine({
-        engineDir: options.engineDir,
-        store: options.store,
-      });
-      const res = convertWeGameBundleToPob2Xml(parsed, convOpts);
-      validateBuildXml(res.xml, { expectedGame: "poe2", sourceHint: fileName });
-      return {
-        xml: res.xml,
-        code: xmlToShareCode(res.xml),
-        sourceKind: "wegame_bundle",
-        sourceLabel: fileName,
-        warnings: res.warnings,
-        stats: res.stats,
-        summary: {
-          className: res.className,
-          ascendancyName: res.ascendancyName,
-          level: res.level,
-        },
-      };
-    }
-    const decoded = decodeBuildPayloadPure(content, fileName, fileName);
-    return {
-      xml: decoded.xml,
-      code: decoded.code,
-      sourceKind: "pob2_xml_file",
-      sourceLabel: fileName,
-      warnings: [],
-      stats: {},
-      summary: {},
-    };
+    return resolveLocalFileBuildSource(raw, options);
   }
 
   // 4. Inline XML or PoB2 share code

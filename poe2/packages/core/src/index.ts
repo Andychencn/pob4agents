@@ -159,6 +159,12 @@ export {
   type TextOutputValveResult,
 } from "./output_valve.js";
 export {
+  POE2_CLASSES_AND_ASCENDANCIES_I18N,
+  type Poe2ClassI18nEntry,
+  searchPoe2ClassOrAscendancyI18n,
+  translatePoe2ClassOrAscendancy,
+} from "./poe2_classes_i18n.js";
+export {
   type ProjectFieldsOptions,
   type ProjectPayloadOptions,
   parseCsvTokens,

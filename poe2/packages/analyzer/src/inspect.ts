@@ -5,6 +5,7 @@ import {
   normalizePoe2EquipmentSlot,
   stripPobColorCodes,
 } from "@pob4agents/core";
+import { decodeXmlEntities } from "@pob4agents/importers";
 import {
   captureDigest,
   cleanPointsRecord,
@@ -350,7 +351,65 @@ export async function inspectEquippedItems(
           rawText = null;
         }
       }
+      if (rawText !== null && !readStringOr(first, "raw")) {
+        items = items.map((it) =>
+          readInteger(it, "id", 0) === firstId ? { ...it, raw: rawText } : it,
+        );
+      }
     }
+  } else if (options.includeRaw) {
+    const equippedIds = new Set<number>();
+    for (const s of slots) {
+      const id =
+        readInteger(s, "selItemId", 0) ||
+        readInteger(s, "selectedId", 0) ||
+        readInteger(s, "itemId", 0);
+      if (id > 0) {
+        equippedIds.add(id);
+      }
+    }
+    const rawById = new Map<number, string>();
+    try {
+      const xmlRes = await worker.call("save_xml", {});
+      const xmlStr = readStringOr(xmlRes, "xml");
+      if (xmlStr.includes("<Item")) {
+        const itemRe = /<\s*Item\b([^>]*)>([\s\S]*?)<\s*\/\s*Item\s*>/gi;
+        const idAttrRe = /\bid\s*=\s*["'](\d+)["']/i;
+        let m = itemRe.exec(xmlStr);
+        while (m !== null) {
+          const rawId = idAttrRe.exec(m[1] ?? "")?.[1];
+          const iid = rawId !== undefined ? Number.parseInt(rawId, 10) : 0;
+          if (iid > 0 && equippedIds.has(iid)) {
+            const body = decodeXmlEntities((m[2] ?? "").trim());
+            if (body.length > 0) {
+              rawById.set(iid, body);
+            }
+          }
+          m = itemRe.exec(xmlStr);
+        }
+      }
+    } catch {
+      // Fall back to per-item item_raw calls below.
+    }
+    const enriched: Record<string, unknown>[] = [];
+    for (const it of items) {
+      const iid = readInteger(it, "id", 0);
+      if (!equippedIds.has(iid) || readStringOr(it, "raw").length > 0) {
+        enriched.push(it);
+        continue;
+      }
+      let itemRaw = rawById.get(iid) ?? "";
+      if (itemRaw.length === 0 && iid > 0) {
+        try {
+          const rawRes = await worker.call("item_raw", { id: iid });
+          itemRaw = readStringOr(rawRes, "raw");
+        } catch {
+          itemRaw = "";
+        }
+      }
+      enriched.push(itemRaw.length > 0 ? { ...it, raw: itemRaw } : it);
+    }
+    items = enriched;
   }
 
   let info: Record<string, unknown> = {};

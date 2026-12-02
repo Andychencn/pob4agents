@@ -178,7 +178,7 @@ export interface MissingSpiritQuest {
 
 export interface SpiritKnapsackPlan {
   readonly stage: 4;
-  readonly mode: "rescue" | "pack";
+  readonly mode: "deficit" | "rescue" | "pack";
   readonly targetSpirit: number;
   readonly achievedSpirit: number;
   readonly remainingDeficit: number;

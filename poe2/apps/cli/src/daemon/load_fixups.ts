@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { applyPostLoadFixups, type CleanBuildNotes } from "@pob4agents/importers";
+import {
+  applyPostLoadFixups,
+  type CleanBuildNotes,
+  formatFoxIdolUnsimulatedWarning,
+  hasFoxIdolEnablerInRaw,
+  partitionItemBondedLines,
+} from "@pob4agents/importers";
 
 const TREE_BLOCK_RE = /<\s*Tree\b([^>]*)>([\s\S]*?)<\s*\/\s*Tree\s*>/i;
 const ACTIVE_SPEC_RE = /\bactiveSpec\s*=\s*["'](\d+)["']/i;
@@ -11,8 +17,6 @@ const ITEM_BLOCK_RE = /<\s*Item\b([^>]*)>([\s\S]*?)<\s*\/\s*Item\s*>/gi;
 const ATTR_NAME_RE = /\bname\s*=\s*["']([^"']*)["']/i;
 const ATTR_ITEM_ID_RE = /\bitemId\s*=\s*["'](\d+)["']/i;
 const ATTR_ID_RE = /\bid\s*=\s*["'](\d+)["']/i;
-const BONDED_LINE_RE = /(?:^|\})Bonded:\s*/i;
-const IMPLICITS_HDR_RE = /^Implicits:\s*(\d+)\s*$/i;
 
 export interface TreeDisconnectedFixup {
   readonly disconnectedNodesDropped: number;
@@ -26,6 +30,8 @@ export interface TreeDisconnectedFixup {
 export interface BondedNonShamanFixup {
   readonly warning: string;
   readonly fixup: Readonly<Record<string, unknown>>;
+  readonly extraWarnings?: readonly string[] | undefined;
+  readonly extraFixups?: readonly Readonly<Record<string, unknown>>[] | undefined;
 }
 
 function unescapeXmlEntities(raw: string): string {
@@ -131,50 +137,10 @@ export function computeTreeDisconnectedFixup(
   };
 }
 
-function stripBondedLinesFromRaw(raw: string): {
-  readonly cleaned: string;
-  readonly removed: readonly string[];
-} {
-  const lines = raw.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
-  const removed: string[] = [];
-  const outLines: string[] = [];
-  let implIdx: number | null = null;
-  let implCount: number | null = null;
-  let implRemoved = 0;
-  let seenAfterImpl = 0;
-
-  for (const ln of lines) {
-    const stripped = ln.trim();
-    const impMatch = IMPLICITS_HDR_RE.exec(stripped);
-    if (impMatch?.[1] !== undefined) {
-      implIdx = outLines.length;
-      implCount = Number.parseInt(impMatch[1], 10);
-      outLines.push(ln);
-      continue;
-    }
-    if (BONDED_LINE_RE.test(stripped)) {
-      removed.push(stripped);
-      if (implCount !== null && seenAfterImpl < implCount) {
-        implRemoved += 1;
-        seenAfterImpl += 1;
-      }
-      continue;
-    }
-    if (implCount !== null && seenAfterImpl < implCount && stripped.length > 0) {
-      seenAfterImpl += 1;
-    }
-    outLines.push(ln);
-  }
-
-  if (implIdx !== null && implCount !== null && implRemoved > 0) {
-    outLines[implIdx] = `Implicits: ${Math.max(0, implCount - implRemoved)}`;
-  }
-  return { cleaned: outLines.join("\n"), removed };
-}
-
 /**
  * Scan `<Items>` in XML (from `save_xml` after PoB2 rune expansion or input XML) for inactive
- * `Bonded:` rune modifiers on non-Shaman characters, matching Python `post_load_fixups.py`.
+ * `Bonded:` rune modifiers on non-Shaman characters, respecting the Body Armour `Fox Idol`
+ * local Idol Bonded exception.
  */
 export async function detectNonShamanBondedFromXml(
   xmlText: string,
@@ -186,7 +152,12 @@ export async function detectNonShamanBondedFromXml(
   if (asc.toLowerCase() === "shaman") {
     return null;
   }
-  if (!xmlText.includes("Bonded:")) {
+  if (
+    !xmlText.includes("Bonded:") &&
+    !xmlText.includes("Fox Idol") &&
+    !xmlText.includes("狐狸魔偶") &&
+    !hasFoxIdolEnablerInRaw(xmlText)
+  ) {
     return null;
   }
 
@@ -211,6 +182,8 @@ export async function detectNonShamanBondedFromXml(
 
   const affected: Record<string, unknown>[] = [];
   const strippedSlots: string[] = [];
+  const extraWarnings: string[] = [];
+  const extraFixups: Readonly<Record<string, unknown>>[] = [];
 
   ITEM_BLOCK_RE.lastIndex = 0;
   let itemMatch = ITEM_BLOCK_RE.exec(itemsBlock);
@@ -222,18 +195,37 @@ export async function detectNonShamanBondedFromXml(
     const body = unescapeXmlEntities((itemMatch[2] ?? "").trim());
     itemMatch = ITEM_BLOCK_RE.exec(itemsBlock);
 
-    if (slotName === undefined || !body.includes("Bonded:")) {
+    if (
+      slotName === undefined ||
+      (!body.includes("Bonded:") &&
+        !body.includes("Fox Idol") &&
+        !body.includes("狐狸魔偶") &&
+        !hasFoxIdolEnablerInRaw(body))
+    ) {
       continue;
     }
-    const { cleaned, removed } = stripBondedLinesFromRaw(body);
-    if (removed.length === 0) {
+    const part = partitionItemBondedLines(slotName, body);
+    if (part.hasFoxIdolOnBodyArmour) {
+      extraWarnings.push(
+        formatFoxIdolUnsimulatedWarning(asc, part.localIdolBondedLines.length, part.idolRunes),
+      );
+      extraFixups.push({
+        issue: "fox_idol_bonded_unsimulated",
+        kind: "pob2_unsimulated_fox_idol_bonded",
+        slot: slotName,
+        itemId,
+        ascendClassName: asc || "None",
+        idolRunes: part.idolRunes,
+        localIdolBondedLines: part.localIdolBondedLines,
+      });
+    }
+    if (part.inactiveBondedLines.length === 0) {
       continue;
     }
-    const hasRuneHeader = body.split(/\r?\n/).some((ln) => ln.trim().startsWith("Rune:"));
     let sanitized = false;
-    if (autoFix && !hasRuneHeader && callBridge !== undefined) {
+    if (autoFix && !part.hasRuneHeader && callBridge !== undefined) {
       try {
-        await callBridge("add_item", { raw: cleaned, slotName });
+        await callBridge("add_item", { raw: part.cleanedWithoutInactive, slotName });
         sanitized = true;
         strippedSlots.push(slotName);
       } catch {
@@ -243,14 +235,22 @@ export async function detectNonShamanBondedFromXml(
     affected.push({
       slot: slotName,
       itemId,
-      bondedLines: removed,
-      hasRuneHeader,
+      bondedLines: part.inactiveBondedLines,
+      hasRuneHeader: part.hasRuneHeader,
       stripped: sanitized,
-      gatedByEngine: hasRuneHeader && !sanitized,
+      gatedByEngine: part.hasRuneHeader && !sanitized,
     });
   }
 
   if (affected.length === 0) {
+    if (extraWarnings.length > 0 && extraFixups[0] !== undefined) {
+      return {
+        warning: extraWarnings[0] ?? "",
+        fixup: extraFixups[0],
+        extraWarnings: extraWarnings.slice(1),
+        extraFixups: extraFixups.slice(1),
+      };
+    }
     return null;
   }
 
@@ -272,6 +272,8 @@ export async function detectNonShamanBondedFromXml(
       affectedItems: affected,
       strippedSlots,
     },
+    ...(extraWarnings.length > 0 ? { extraWarnings } : {}),
+    ...(extraFixups.length > 0 ? { extraFixups } : {}),
   };
 }
 
@@ -280,6 +282,7 @@ export function mergeUniqueWarnings(...lists: ReadonlyArray<readonly string[]>):
   const seenExact = new Set<string>();
   let hasTreeDisconnected = false;
   let hasBondedNonShaman = false;
+  let hasFoxIdolUnsimulated = false;
 
   for (const list of lists) {
     for (const raw of list) {
@@ -298,6 +301,12 @@ export function mergeUniqueWarnings(...lists: ReadonlyArray<readonly string[]>):
           continue;
         }
         hasBondedNonShaman = true;
+      }
+      if (w.includes("[fox-idol-bonded-unsimulated]")) {
+        if (hasFoxIdolUnsimulated) {
+          continue;
+        }
+        hasFoxIdolUnsimulated = true;
       }
       seenExact.add(w);
       out.push(w);
@@ -368,7 +377,9 @@ export async function augmentPostLoadFixups(options: {
     }
   }
 
-  const hasBondedWarn = warnings.some((w) => w.includes("[bonded-non-shaman]"));
+  const hasBondedWarn =
+    warnings.some((w) => w.includes("[bonded-non-shaman]")) ||
+    warnings.some((w) => w.includes("[fox-idol-bonded-unsimulated]"));
   if (!hasBondedWarn) {
     let xmlForBonded = options.resolvedXml;
     if (options.callBridge !== undefined) {
@@ -386,6 +397,12 @@ export async function augmentPostLoadFixups(options: {
     if (bonded !== null) {
       warnings.push(bonded.warning);
       fixups.push(bonded.fixup);
+      if (bonded.extraWarnings !== undefined) {
+        warnings.push(...bonded.extraWarnings);
+      }
+      if (bonded.extraFixups !== undefined) {
+        fixups.push(...bonded.extraFixups);
+      }
     }
   }
 

@@ -304,7 +304,7 @@ async function handleSpiritCommand(ctx: CliCommandContext): Promise<number> {
   const parsed = parseSubFlags(
     ctx.subArgs,
     {
-      booleans: ["--apply"],
+      booleans: ["--apply", "--full-repack"],
       strings: ["--budget", "--build-summary", "--target", "--metric"],
     },
     "spirit",
@@ -313,6 +313,7 @@ async function handleSpiritCommand(ctx: CliCommandContext): Promise<number> {
   const budget = parseIntFlag(parsed.strings.get("--budget"), "--budget", { min: 1, max: 10_000 });
   const metric = parsed.strings.get("--metric") ?? "CombinedDPS";
   const applyFlag = parsed.booleans.get("--apply") === true;
+  const fullRepack = parsed.booleans.get("--full-repack") === true;
   const buildSummaryRaw = parsed.strings.get("--build-summary");
 
   if (budget !== undefined) {
@@ -375,14 +376,34 @@ async function handleSpiritCommand(ctx: CliCommandContext): Promise<number> {
   const target = resolveTargetSlot(parsed.strings.get("--target"), ctx.env);
   const res = await callDaemon(
     "spirit",
-    { target, metric, apply: applyFlag },
+    { target, metric, apply: applyFlag, full_repack: fullRepack },
     { runtimeDir: ctx.runtimeDir, env: ctx.env, platform: ctx.options.platform },
   );
   const mode = typeof res.mode === "string" ? res.mode : "pack";
   const targetSp = typeof res.targetSpirit === "number" ? res.targetSpirit : 0;
   const achievedSp = typeof res.achievedSpirit === "number" ? res.achievedSpirit : 0;
-  const md = `### PoE2 Spirit Knapsack (slot=\`${target}\`, mode=${mode}) | target=${targetSp} | achieved=${achievedSp}`;
-  return emitCommandOutput(ctx, res, md);
+  const spTot = typeof res.spiritTotal === "number" ? res.spiritTotal : 0;
+  const spRes = typeof res.spiritReserved === "number" ? res.spiritReserved : 0;
+  const spUnres = typeof res.spiritUnreserved === "number" ? res.spiritUnreserved : 0;
+  const lines = [
+    `### PoE2 Spirit Knapsack (slot=\`${target}\`, mode=${mode}) | pool=${spRes}/${spTot} (${spUnres} unreserved) | target=${targetSp} | achieved=${achievedSp}`,
+  ];
+  if (isUnknownArray(res.currentReservations) && res.currentReservations.length > 0) {
+    const names = res.currentReservations
+      .map((r) => (isRecord(r) && typeof r.name === "string" ? r.name : ""))
+      .filter((s) => s.length > 0);
+    if (names.length > 0) {
+      lines.push(`- Active Reservations (${names.length}): ${names.join(", ")}`);
+    }
+  }
+  if (isUnknownArray(res.selected)) {
+    for (const s of res.selected) {
+      if (isRecord(s) && typeof s.label === "string") {
+        lines.push(`- Recommended: ${s.label}`);
+      }
+    }
+  }
+  return emitCommandOutput(ctx, res, lines.join("\n"));
 }
 
 export function registerRebalanceCommands(registry: CliCommandRegistry): void {

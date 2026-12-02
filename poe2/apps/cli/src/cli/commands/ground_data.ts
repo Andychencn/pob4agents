@@ -339,6 +339,110 @@ async function handleGroundCommand(ctx: CliCommandContext): Promise<number> {
   return emitCommandOutput(ctx, { ...res }, lines.join("\n"));
 }
 
+function readStrArray(obj: Readonly<Record<string, unknown>>, key: string): string[] {
+  const raw = obj[key];
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  return raw.filter((v): v is string => typeof v === "string" && v.trim().length > 0);
+}
+
+function readNumOpt(obj: Readonly<Record<string, unknown>>, key: string): number | undefined {
+  const val = obj[key];
+  return typeof val === "number" && Number.isFinite(val) ? val : undefined;
+}
+
+function formatDataItemLines(
+  kind: DataQueryKind,
+  item: Readonly<Record<string, unknown>>,
+): string[] {
+  if (kind === "unique") {
+    const name = readStr(item, "name") || "Unique";
+    const baseType = readStr(item, "baseType");
+    const itemClass = readStr(item, "itemClass");
+    const local = readStr(item, "localizedName");
+    const header = `- **${name}**${local && local !== name ? ` (${local})` : ""}${baseType ? ` — ${baseType}` : ""}${itemClass ? ` [${itemClass}]` : ""}`;
+    const lines = [header];
+    const implicits = readStrArray(item, "implicits");
+    const impSet = new Set(implicits);
+    for (const imp of implicits) {
+      lines.push(`  - [implicit] ${imp}`);
+    }
+    for (const mod of readStrArray(item, "mods")) {
+      if (!impSet.has(mod)) {
+        lines.push(`  - ${mod}`);
+      }
+    }
+    return lines;
+  }
+
+  if (kind === "gem") {
+    const name = readStr(item, "name") || "Gem";
+    const zh = readStr(item, "zhCn") || readStr(item, "zhTw");
+    const kindLabel = item.isSupport === true ? "Support" : "Active";
+    const lines = [`- **${name}**${zh ? ` (${zh})` : ""} [${kindLabel}]`];
+    const tags = readStrArray(item, "tags");
+    if (tags.length > 0) {
+      lines.push(`  - Tags: ${tags.join(", ")}`);
+    }
+    const metaParts: string[] = [];
+    const maxLv = readNumOpt(item, "naturalMaxLevel");
+    if (maxLv !== undefined) metaParts.push(`Max Lv ${maxLv}`);
+    const reqLv = readNumOpt(item, "levelRequirement");
+    if (reqLv !== undefined && reqLv > 0) metaParts.push(`Req Lv ${reqLv}`);
+    const spiritCost = readNumOpt(item, "spiritCost");
+    if (spiritCost !== undefined && spiritCost > 0) metaParts.push(`Spirit ${spiritCost}`);
+    const manaCost = readNumOpt(item, "manaCost");
+    if (manaCost !== undefined && manaCost > 0) metaParts.push(`Mana ${manaCost}`);
+    const castTime = readNumOpt(item, "castTime");
+    if (castTime !== undefined && castTime > 0) metaParts.push(`Cast ${castTime}s`);
+    if (metaParts.length > 0) {
+      lines.push(`  - Meta: ${metaParts.join(" | ")}`);
+    }
+    const qualityStats = readStrArray(item, "qualityStats");
+    if (qualityStats.length > 0) {
+      lines.push(`  - Quality: ${qualityStats.join("; ")}`);
+    }
+    const desc = readStr(item, "description");
+    if (desc.length > 0) {
+      lines.push(`  - ${desc}`);
+    }
+    for (const st of readStrArray(item, "stats").slice(0, 8)) {
+      lines.push(`  - ${st}`);
+    }
+    return lines;
+  }
+
+  if (kind === "translate") {
+    const en = readStr(item, "en") || readStr(item, "name") || "term";
+    const domain = readStr(item, "kind") || readStr(item, "domain");
+    const targetVal =
+      readStr(item, "targetRealmValue") ||
+      readStr(item, "localized") ||
+      readStr(item, "cn") ||
+      readStr(item, "tw");
+    const cn = readStr(item, "cn");
+    const tw = readStr(item, "tw");
+    const detail = cn && tw && cn !== tw ? `${targetVal} (CN: ${cn} | TW: ${tw})` : targetVal || en;
+    return [`- ${en}${domain ? ` [${domain}]` : ""} — ${detail}`];
+  }
+
+  const label =
+    readStr(item, "name") ||
+    readStr(item, "en") ||
+    readStr(item, "modId") ||
+    readStr(item, "id") ||
+    readStr(item, "entryType") ||
+    "entry";
+  const extra =
+    readStr(item, "zhCn") ||
+    readStr(item, "localizedName") ||
+    readStr(item, "baseType") ||
+    readStr(item, "slug") ||
+    readStr(item, "text");
+  return [`- ${label}${extra ? ` — ${extra}` : ""}`];
+}
+
 function handleDataGroup(ctx: CliCommandContext): number {
   const rawKind = ctx.subArgs[0]?.trim().toLowerCase();
   if (rawKind === undefined || !isDataQueryKind(rawKind)) {
@@ -396,20 +500,7 @@ function handleDataGroup(ctx: CliCommandContext): number {
     `### PoE2 Offline Data — \`${res.kind}\` (query=\`${res.query || "*"}\`, realm=${res.realm}, count=${res.count})`,
   ];
   for (const item of res.items.slice(0, 20)) {
-    const label =
-      readStr(item, "name") ||
-      readStr(item, "en") ||
-      readStr(item, "modId") ||
-      readStr(item, "id") ||
-      readStr(item, "entryType") ||
-      "entry";
-    const extra =
-      readStr(item, "zhCn") ||
-      readStr(item, "localizedName") ||
-      readStr(item, "baseType") ||
-      readStr(item, "slug") ||
-      readStr(item, "text");
-    lines.push(`- ${label}${extra ? ` — ${extra}` : ""}`);
+    lines.push(...formatDataItemLines(res.kind, item));
   }
   if (res.r05Disclosure !== undefined) {
     lines.push(`- ${res.r05Disclosure}`);

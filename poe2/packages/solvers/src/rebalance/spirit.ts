@@ -351,8 +351,135 @@ export function detectMissingCampaignSpiritQuests(
   return out;
 }
 
+export interface SpiritCompatibilityContext {
+  readonly hasBloodMagic?: boolean | undefined;
+  readonly mana?: number | undefined;
+  readonly life?: number | undefined;
+  readonly energyShield?: number | undefined;
+  readonly isCI?: boolean | undefined;
+  readonly mainSkillIsAttack?: boolean | undefined;
+  readonly mainSkillIsSpell?: boolean | undefined;
+  readonly currentReservationNames?: readonly string[] | undefined;
+}
+
+export interface ExcludedSpiritOption {
+  readonly optionId: string;
+  readonly label: string;
+  readonly reason: string;
+}
+
+export interface CurrentSpiritReservation {
+  readonly groupIndex: number;
+  readonly label: string;
+  readonly name: string;
+  readonly isSupport: boolean;
+  readonly spiritCost: number;
+}
+
+function normalizeSpiritOptionBaseName(label: string): string {
+  return label
+    .replace(/\s*\(\d+\s*Spirit\)\s*$/i, "")
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * Filter Spirit pack candidates against live build pools, keystones, main skill tags,
+ * and already-active Spirit reservations.
+ */
+export function filterCompatibleSpiritOptions(
+  options: readonly SpiritOption[],
+  context: SpiritCompatibilityContext,
+): {
+  readonly compatible: readonly SpiritOption[];
+  readonly excluded: readonly ExcludedSpiritOption[];
+} {
+  const noMana =
+    context.hasBloodMagic === true || (context.mana !== undefined && context.mana <= 0);
+  const noEs = context.energyShield !== undefined && context.energyShield <= 0;
+  const nonSpellAttack = context.mainSkillIsAttack === true && context.mainSkillIsSpell !== true;
+  const activeNames = new Set(
+    (context.currentReservationNames ?? []).map((n) => n.trim().toLowerCase()).filter(Boolean),
+  );
+
+  const compatible: SpiritOption[] = [];
+  const excluded: ExcludedSpiritOption[] = [];
+
+  for (const opt of options) {
+    const baseName = normalizeSpiritOptionBaseName(opt.label);
+    if (activeNames.has(baseName)) {
+      excluded.push({
+        optionId: opt.optionId,
+        label: opt.label,
+        reason: "already_active_reservation",
+      });
+      continue;
+    }
+    if (opt.optionId === "buff_archmage" || baseName === "archmage") {
+      if (noMana) {
+        excluded.push({
+          optionId: opt.optionId,
+          label: opt.label,
+          reason: context.hasBloodMagic ? "incompatible_blood_magic" : "incompatible_zero_mana",
+        });
+        continue;
+      }
+      if (nonSpellAttack) {
+        excluded.push({
+          optionId: opt.optionId,
+          label: opt.label,
+          reason: "incompatible_non_spell_main_skill",
+        });
+        continue;
+      }
+    }
+    if (noMana && (baseName.startsWith("clarity") || baseName === "mana remnants")) {
+      excluded.push({
+        optionId: opt.optionId,
+        label: opt.label,
+        reason: context.hasBloodMagic ? "incompatible_blood_magic" : "incompatible_zero_mana",
+      });
+      continue;
+    }
+    if (noEs && (opt.optionId === "buff_grim_feast" || baseName === "grim feast")) {
+      excluded.push({
+        optionId: opt.optionId,
+        label: opt.label,
+        reason: "incompatible_zero_energy_shield",
+      });
+      continue;
+    }
+    compatible.push(opt);
+  }
+  return { compatible, excluded };
+}
+
+export function buildDeficitOptionsFromReservations(
+  reservations: readonly CurrentSpiritReservation[],
+): readonly SpiritOption[] {
+  const out: SpiritOption[] = [];
+  for (const res of reservations) {
+    if (res.spiritCost <= 0) {
+      continue;
+    }
+    const kind = res.isSupport ? "support_disable" : "aura_toggle";
+    out.push({
+      optionId: `cut_g${res.groupIndex}_${res.name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
+      choiceGroup: `cut_g${res.groupIndex}_${res.name.toLowerCase()}`,
+      kind,
+      label: `Disable ${res.name} (Group #${res.groupIndex}, frees ${res.spiritCost} Spirit)`,
+      spiritDelta: res.spiritCost,
+      deltaDps: 0,
+      deltaEhp: 0,
+      lossScore: res.isSupport ? 5.0 : 12.0,
+      valueScore: 0,
+    });
+  }
+  return out;
+}
+
 export interface SolveSpiritPlanInput {
-  readonly mode: "rescue" | "pack";
+  readonly mode: "deficit" | "rescue" | "pack";
   readonly targetSpirit: number;
   readonly options: readonly SpiritOption[];
   readonly configFlags?: Readonly<Record<string, boolean>> | undefined;
@@ -360,12 +487,12 @@ export interface SolveSpiritPlanInput {
 
 export function solveSpiritPlan(input: SolveSpiritPlanInput): SpiritKnapsackPlan {
   const missing = input.configFlags ? detectMissingCampaignSpiritQuests(input.configFlags) : [];
-  if (input.mode === "rescue") {
+  if (input.mode === "rescue" || input.mode === "deficit") {
     const target = Math.max(0, Math.floor(input.targetSpirit));
     if (target <= 0) {
       return {
         stage: 4,
-        mode: "rescue",
+        mode: input.mode,
         targetSpirit: 0,
         achievedSpirit: 0,
         remainingDeficit: 0,
@@ -379,7 +506,7 @@ export function solveSpiritPlan(input: SolveSpiritPlanInput): SpiritKnapsackPlan
     const res = solveDeficitKnapsack(input.options, target);
     return {
       stage: 4,
-      mode: "rescue",
+      mode: input.mode,
       targetSpirit: target,
       achievedSpirit: res.freedSpirit,
       remainingDeficit: Math.max(0, target - res.freedSpirit),

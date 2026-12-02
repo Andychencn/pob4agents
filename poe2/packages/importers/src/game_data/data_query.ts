@@ -5,10 +5,12 @@ import {
   detectStaleBase,
   EXIT_CODES,
   foldHan,
+  searchPoe2ClassOrAscendancyI18n,
 } from "@pob4agents/core";
 import { loadClassSpecsFromTree, loadJewelSocketsFromTree } from "@pob4agents/lua-bridge";
 import type { StaleBaseWarning, Trade2Realm } from "@pob4agents/schema";
 import { normalizeLookupKey } from "../shared/guards.js";
+import { formatQualityStatLabel } from "./gem_quality_parser.js";
 import {
   type GameDataStore,
   type GameDataStoreOptions,
@@ -68,6 +70,15 @@ function queryGems(
   needleFolded: string,
   limit: number,
 ): Record<string, unknown>[] {
+  const luaSrc = store.getGemLuaSource();
+  const gemLuaByName = new Map(luaSrc.gems.map((g) => [g.name.toLowerCase(), g]));
+  const gemLuaById = new Map(luaSrc.gems.map((g) => [g.gemId, g]));
+  const skillById = new Map(luaSrc.skills.map((s) => [s.skillId, s]));
+  const skillByName = new Map(luaSrc.skills.map((s) => [s.name.toLowerCase(), s]));
+  const spiritSupByName = new Map(
+    store.getRuneInstillData().spiritSupports.map((s) => [s.name.toLowerCase(), s.spiritCost]),
+  );
+
   const out: Record<string, unknown>[] = [];
   for (const gem of store.getGems()) {
     if (
@@ -76,7 +87,35 @@ function queryGems(
       matchesNeedle(gem.zhTw, needleLow, needleFolded) ||
       matchesNeedle(gem.skillId, needleLow, needleFolded)
     ) {
-      out.push({ ...gem });
+      const luaGem = gemLuaById.get(gem.gemId) ?? gemLuaByName.get(gem.name.toLowerCase());
+      const luaSkill =
+        skillById.get(luaGem?.grantedEffectId ?? gem.skillId) ??
+        skillById.get(gem.skillId) ??
+        skillByName.get(gem.name.toLowerCase());
+      const tags = [...new Set([...(luaGem?.tags ?? []), ...(luaSkill?.skillTypes ?? [])])];
+      const spiritCost = luaSkill?.spiritReservation ?? spiritSupByName.get(gem.name.toLowerCase());
+      const qualityStats = (luaSkill?.qualityStats ?? [])
+        .filter((q) => !q.isAltQuality)
+        .map((q) => formatQualityStatLabel(q.stat, q.valuePerQuality));
+      out.push({
+        ...gem,
+        ...(luaGem?.gemType ? { gemType: luaGem.gemType } : {}),
+        ...(luaGem?.naturalMaxLevel !== undefined
+          ? { naturalMaxLevel: luaGem.naturalMaxLevel }
+          : {}),
+        ...(tags.length > 0 ? { tags } : {}),
+        ...(spiritCost !== undefined ? { spiritCost } : {}),
+        ...(luaSkill?.manaCost !== undefined ? { manaCost: luaSkill.manaCost } : {}),
+        ...(luaSkill?.castTime !== undefined ? { castTime: luaSkill.castTime } : {}),
+        ...(luaSkill?.levelRequirement !== undefined
+          ? { levelRequirement: luaSkill.levelRequirement }
+          : {}),
+        ...(qualityStats.length > 0 ? { qualityStats } : {}),
+        ...(luaSkill?.description ? { description: luaSkill.description } : {}),
+        ...(luaSkill?.statLines !== undefined && luaSkill.statLines.length > 0
+          ? { stats: luaSkill.statLines }
+          : {}),
+      });
       if (out.length >= limit) {
         break;
       }
@@ -333,6 +372,23 @@ function queryTranslate(
   const missingTranslations: MissingTranslationEntry[] = [];
   const needleLow = normalizeLookupKey(rawQuery);
   const needleFolded = foldHan(needleLow);
+
+  for (const cls of searchPoe2ClassOrAscendancyI18n(rawQuery)) {
+    if (items.length >= limit) {
+      break;
+    }
+    const targetVal = realm === "cn" ? cls.cn : realm === "tw" ? cls.tw : cls.en;
+    items.push({
+      domain: cls.kind,
+      kind: cls.kind,
+      en: cls.en,
+      cn: cls.cn,
+      tw: cls.tw,
+      className: cls.className,
+      targetRealmValue: targetVal,
+      localized: targetVal,
+    });
+  }
 
   const tri = resolveTabletOrRelicBase(rawQuery);
   if (tri !== null) {

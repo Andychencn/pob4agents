@@ -117,7 +117,10 @@ async function runAnalyzerOnSlot<T extends object>(
   const rec = host.requireLoadedSlot(target);
   const pool = requireEngineAvailable(host);
   return pool.runOnSlot(target, async (client) => {
-    const worker = wrapBridgeClientAsAnalyzerWorker(client, rec, host.engineDir);
+    await host.ensureSlotRehydrated(target, client);
+    const worker = wrapBridgeClientAsAnalyzerWorker(client, rec, host.engineDir, () =>
+      host.persistSlotsRecovery(),
+    );
     const result = await fn(worker);
     return Object.fromEntries(Object.entries(result));
   });
@@ -350,6 +353,7 @@ async function handleExportRpc(
   let xml = "";
   if (pool?.hasSlot(target)) {
     await pool.runOnSlot(target, async (client) => {
+      await host.ensureSlotRehydrated(target, client);
       if (client.hasLoadedBuild) {
         const codeRes = await client.call("export_code", {}).catch(() => ({}));
         code = readStr(codeRes, "code") ?? "";

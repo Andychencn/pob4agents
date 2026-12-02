@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import path from "node:path";
 import { AppError, EXIT_CODES } from "@pob4agents/core";
 import {
   type AppraiseReportResult,
   buildAppraiseReport,
   buildShoppingList,
+  extractCleanUniqueName,
+  fetchPoeNinjaUniquePrices,
   type GradDimEntry,
+  inferUniqueOverviewCategoryForSlot,
+  lookupUniquePriceEx,
   type ShoppingGemInput,
   type ShoppingItemInput,
   type ShoppingListInput,
@@ -17,6 +22,7 @@ import { loadRuneInstillCatalog, parseJsonOrFile } from "../data_loader.js";
 import { emitCommandOutput } from "../output.js";
 import type { CliCommandContext } from "../types.js";
 import {
+  isEffectiveOffline,
   parseTrade2CurrencyFlag,
   parseTrade2RealmFlag,
   resolveCliCxPriceBook,
@@ -140,9 +146,139 @@ function parseOfflineGems(rawList: unknown): ShoppingGemInput[] {
   return out;
 }
 
+async function enrichItemsWithL0UniquePrices(
+  ctx: CliCommandContext,
+  realm: ShoppingListInput["realm"],
+  league: string,
+  items: readonly ShoppingItemInput[],
+  priceBook: ShoppingListInput["priceBook"],
+): Promise<readonly ShoppingItemInput[]> {
+  if (realm !== "intl" || isEffectiveOffline(ctx)) {
+    return items;
+  }
+  const unpricedUniques = items.filter(
+    (it) => it.rarity === "Unique" && (it.cachedPriceEx === undefined || it.cachedPriceEx <= 0),
+  );
+  if (unpricedUniques.length === 0) {
+    return items;
+  }
+  const categories = unpricedUniques.map((it) => inferUniqueOverviewCategoryForSlot(it.slot));
+  const envCacheDir = ctx.env.POB2_CACHE_DIR?.trim();
+  const cacheDir =
+    envCacheDir !== undefined && envCacheDir.length > 0
+      ? envCacheDir
+      : path.join(ctx.runtimeDir, "cache");
+  const uniquePrices = await fetchPoeNinjaUniquePrices({
+    league,
+    categories,
+    cacheDir,
+    env: ctx.env,
+    offline: false,
+    timeoutMs: 5_000,
+    divineRateEx: priceBook?.divineRateEx,
+    chaosRateEx: priceBook?.chaosRateEx,
+  });
+  if (uniquePrices.size === 0) {
+    return items;
+  }
+  return items.map((it) => {
+    if (it.rarity !== "Unique" || (it.cachedPriceEx !== undefined && it.cachedPriceEx > 0)) {
+      return it;
+    }
+    const cleanName = extractCleanUniqueName(it);
+    const priceEx = lookupUniquePriceEx(uniquePrices, cleanName, it.baseType);
+    if (priceEx === undefined) {
+      return it;
+    }
+    return {
+      ...it,
+      name: cleanName,
+      cachedPriceEx: priceEx,
+      cachedPriceSource: "poe_ninja_l0" as const,
+    };
+  });
+}
+
+function collectDaemonShoppingItems(
+  itemsRes: Readonly<Record<string, unknown>>,
+  loadBearingBySlot: ReadonlyMap<string, ReturnType<typeof parseLoadBearingEntry>>,
+): ShoppingItemInput[] {
+  const byId = new Map<number, Record<string, unknown>>();
+  if (Array.isArray(itemsRes.items)) {
+    for (const it of itemsRes.items) {
+      if (!isRecord(it)) continue;
+      const id = readNum(it, "id");
+      if (id !== undefined) {
+        byId.set(Math.trunc(id), it);
+      }
+    }
+  }
+  const items: ShoppingItemInput[] = [];
+  if (Array.isArray(itemsRes.slots)) {
+    for (const sl of itemsRes.slots) {
+      if (!isRecord(sl)) continue;
+      const slotName = readStr(sl, "name", readStr(sl, "slot", "")).trim();
+      const selId =
+        readNum(sl, "selItemId") ?? readNum(sl, "selectedId") ?? readNum(sl, "itemId") ?? 0;
+      const meta = byId.get(Math.trunc(selId));
+      if (slotName.length === 0 || meta === undefined) continue;
+      const rawText = readStr(meta, "raw", "");
+      const baseType = readStr(meta, "baseName", "");
+      const rarity = normalizeItemRarity(readStr(meta, "rarity", "Rare"));
+      const rawName = readStr(meta, "name", baseType || slotName);
+      const title = readStr(meta, "title", "") || undefined;
+      const cleanName = extractCleanUniqueName({
+        name: rawName,
+        title,
+        baseType,
+        rarity,
+        rawText,
+      });
+      const currentEquipmentDefences = parseItemDefencesFromMetaAndRaw(meta, rawText);
+      const loadBearing = loadBearingBySlot.get(slotName.toLowerCase());
+      items.push({
+        slot: slotName,
+        name: cleanName,
+        ...(title !== undefined ? { title } : {}),
+        baseType,
+        rarity,
+        rawText,
+        levelReq: readNum(meta, "reqLevel"),
+        ...(currentEquipmentDefences !== undefined ? { currentEquipmentDefences } : {}),
+        ...(loadBearing !== undefined ? { loadBearing } : {}),
+      });
+    }
+  }
+  return items;
+}
+
+function collectDaemonShoppingGems(
+  skillsRes: Readonly<Record<string, unknown>>,
+): ShoppingGemInput[] {
+  const gems: ShoppingGemInput[] = [];
+  if (Array.isArray(skillsRes.groups)) {
+    for (const grp of skillsRes.groups) {
+      if (!isRecord(grp) || !Array.isArray(grp.gems)) continue;
+      for (const g of grp.gems) {
+        if (!isRecord(g)) continue;
+        const name = readStr(g, "name", readStr(g, "nameSpec", "")).trim();
+        if (name.length === 0) continue;
+        gems.push({
+          name,
+          isSupport: g.isSupport === true,
+          level: Math.max(1, Math.trunc(readNum(g, "level") ?? 1)),
+          quality: readNum(g, "quality"),
+        });
+      }
+    }
+  }
+  return gems;
+}
+
 async function resolveShoppingListInput(
   ctx: CliCommandContext,
   parsed: ReturnType<typeof parseSubFlags>,
+  options: { readonly enrichUniquePrices?: boolean | undefined } = {},
 ): Promise<ShoppingListInput> {
   const realm = parseTrade2RealmFlag(parsed.strings.get("--realm"));
   const league = resolveDefaultLeagueForRealm(
@@ -196,7 +332,15 @@ async function resolveShoppingListInput(
         },
       );
     }
-    const items = parseOfflineItems(doc.items);
+    const items = options.enrichUniquePrices
+      ? await enrichItemsWithL0UniquePrices(
+          ctx,
+          realm,
+          league,
+          parseOfflineItems(doc.items),
+          priceBook,
+        )
+      : parseOfflineItems(doc.items);
     const gems = parseOfflineGems(doc.gems);
     const gradients = parseGradientsMap(doc.gradients);
     return {
@@ -240,58 +384,8 @@ async function resolveShoppingListInput(
   ]);
 
   const loadBearingBySlot = extractLoadBearingBySlot(probeRes);
-  const byId = new Map<number, Record<string, unknown>>();
-  if (Array.isArray(itemsRes.items)) {
-    for (const it of itemsRes.items) {
-      if (!isRecord(it)) continue;
-      const id = readNum(it, "id");
-      if (id !== undefined) {
-        byId.set(Math.trunc(id), it);
-      }
-    }
-  }
-  const items: ShoppingItemInput[] = [];
-  if (Array.isArray(itemsRes.slots)) {
-    for (const sl of itemsRes.slots) {
-      if (!isRecord(sl)) continue;
-      const slotName = readStr(sl, "name", readStr(sl, "slot", "")).trim();
-      const selId =
-        readNum(sl, "selItemId") ?? readNum(sl, "selectedId") ?? readNum(sl, "itemId") ?? 0;
-      const meta = byId.get(Math.trunc(selId));
-      if (slotName.length === 0 || meta === undefined) continue;
-      const rawText = readStr(meta, "raw", "");
-      const currentEquipmentDefences = parseItemDefencesFromMetaAndRaw(meta, rawText);
-      const loadBearing = loadBearingBySlot.get(slotName.toLowerCase());
-      items.push({
-        slot: slotName,
-        name: readStr(meta, "name", readStr(meta, "baseName", slotName)),
-        baseType: readStr(meta, "baseName", ""),
-        rarity: normalizeItemRarity(readStr(meta, "rarity", "Rare")),
-        rawText,
-        levelReq: readNum(meta, "reqLevel"),
-        ...(currentEquipmentDefences !== undefined ? { currentEquipmentDefences } : {}),
-        ...(loadBearing !== undefined ? { loadBearing } : {}),
-      });
-    }
-  }
-
-  const gems: ShoppingGemInput[] = [];
-  if (Array.isArray(skillsRes.groups)) {
-    for (const grp of skillsRes.groups) {
-      if (!isRecord(grp) || !Array.isArray(grp.gems)) continue;
-      for (const g of grp.gems) {
-        if (!isRecord(g)) continue;
-        const name = readStr(g, "name", readStr(g, "nameSpec", "")).trim();
-        if (name.length === 0) continue;
-        gems.push({
-          name,
-          isSupport: g.isSupport === true,
-          level: Math.max(1, Math.trunc(readNum(g, "level") ?? 1)),
-          quality: readNum(g, "quality"),
-        });
-      }
-    }
-  }
+  const items = collectDaemonShoppingItems(itemsRes, loadBearingBySlot);
+  const gems = collectDaemonShoppingGems(skillsRes);
 
   const gradients = parseGradientsMap(isRecord(gradRes) ? gradRes.weights : {});
   const buildContext = extractDaemonBuildContext({
@@ -303,10 +397,14 @@ async function resolveShoppingListInput(
     gradRes,
     gradients,
   });
+  const finalItems = options.enrichUniquePrices
+    ? await enrichItemsWithL0UniquePrices(ctx, realm, league, items, priceBook)
+    : items;
+
   return {
     realm,
     league,
-    items,
+    items: finalItems,
     gems,
     gradients,
     buildContext,
@@ -344,7 +442,8 @@ function formatAppraiseMarkdown(res: AppraiseReportResult): string {
   const lines = [
     `### PoE2 L0 Build Appraisal (${res.realm} | ${res.league} | 0 Search API calls | ${res.displayCurrency})`,
     `- Consumables total: **${res.consumablesTotalEx} Ex** (${res.consumablesTotalDisplay} ${res.displayCurrency})`,
-    `- Known uniques total: **${res.uniquesKnownTotalEx} Ex** (${res.uniquesKnownTotalDisplay} ${res.displayCurrency}) | Unpriced uniques: ${res.unpricedUniqueSlots.length} | Rare slot links: ${res.rareSlotLinks.length}`,
+    `- Known uniques total: **${res.uniquesKnownTotalEx} Ex** (${res.uniquesKnownTotalDisplay} ${res.displayCurrency}) | Priced uniques: ${res.pricedUniqueSlots.length} | Unpriced uniques: ${res.unpricedUniqueSlots.length} | Rare slot links: ${res.rareSlotLinks.length}`,
+    `- Pricing note: ${res.uniquePricingNote}`,
   ];
   for (const w of res.warnings) {
     lines.push(`- [warning] ${w}`);
@@ -401,7 +500,7 @@ export async function handleTradeAppraise(
     },
     "trade appraise",
   );
-  const input = await resolveShoppingListInput(ctx, parsed);
+  const input = await resolveShoppingListInput(ctx, parsed, { enrichUniquePrices: true });
   const report = buildAppraiseReport(input);
   return emitCommandOutput(ctx, { ...report }, formatAppraiseMarkdown(report));
 }

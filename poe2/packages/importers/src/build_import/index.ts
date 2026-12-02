@@ -5,6 +5,7 @@ export {
   decodeBuildPayloadPure,
   extractActiveSpecNodeIds,
   type ImportSourceKind,
+  isPoeNinjaCharacterUrl,
   isWeGameShareUrl,
   looksLikeHtmlChallengePage,
   looksLikeLocalFilePath,
@@ -12,6 +13,18 @@ export {
   parseShareUrl,
   validateImportUrlGate,
 } from "./classify.js";
+export {
+  BODY_ARMOUR_IDOL_BONDED_LINES,
+  FOX_IDOL_ENABLER_PATTERNS,
+  formatFoxIdolUnsimulatedWarning,
+  hasFoxIdolEnablerInRaw,
+  isBodyArmourSlotName,
+  isFoxIdolName,
+  isIdolSocketableName,
+  normalizeBondedModText,
+  type PartitionedBodyArmourBonded,
+  partitionItemBondedLines,
+} from "./fox_idol_bonded.js";
 export {
   discoverLocalPob2BuildDirs,
   type ImportedLocalBuild,
@@ -128,3 +141,8 @@ export {
   type XmlEquippedItem,
   type XmlPostLoadAnalysisResult,
 } from "./xml_fixup_scan.js";
+export {
+  extractXmlImportSummaryAndStats,
+  type XmlImportSummary,
+  type XmlImportSummaryAndStats,
+} from "./xml_summary.js";

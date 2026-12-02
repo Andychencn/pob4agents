@@ -150,7 +150,49 @@ function dispatchHttpRequest(
   clientReq.end();
 }
 
-export function createNodeHttpTransport(proxyUrl: string | null = null): HttpTransport {
+export function shouldBypassProxy(
+  rawUrl: string,
+  env: Readonly<NodeJS.ProcessEnv> = process.env,
+): boolean {
+  if (isLoopbackUrl(rawUrl)) {
+    return true;
+  }
+  const noProxyRaw = (env.NO_PROXY ?? env.no_proxy ?? "").trim();
+  if (noProxyRaw.length === 0) {
+    return false;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+  const host = parsed.hostname.toLowerCase();
+  const port = parsed.port || (parsed.protocol === "https:" ? "443" : "80");
+  const hostPort = `${host}:${port}`;
+  for (const rawEntry of noProxyRaw.split(",")) {
+    const entry = rawEntry.trim().toLowerCase();
+    if (entry.length === 0) {
+      continue;
+    }
+    if (entry === "*") {
+      return true;
+    }
+    if (entry === host || entry === hostPort) {
+      return true;
+    }
+    const bare = entry.startsWith(".") ? entry.slice(1) : entry;
+    if (bare.length > 0 && (host === bare || host.endsWith(`.${bare}`))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function createNodeHttpTransport(
+  proxyUrl: string | null = null,
+  env: Readonly<NodeJS.ProcessEnv> = process.env,
+): HttpTransport {
   const parsedProxy = proxyUrl !== null ? new URL(proxyUrl) : null;
   return (req: HttpRequestSpec): Promise<HttpResponsePayload> =>
     new Promise((resolve, reject) => {
@@ -183,15 +225,22 @@ export function createNodeHttpTransport(proxyUrl: string | null = null): HttpTra
       const timeoutMs = req.timeoutMs ?? 15_000;
       const targetPort = parsed.port ? Number.parseInt(parsed.port, 10) : isHttps ? 443 : 80;
       const useProxy =
-        parsedProxy !== null && parsedProxy.protocol === "http:" && !isLoopbackUrl(req.url);
+        parsedProxy !== null &&
+        (parsedProxy.protocol === "http:" || parsedProxy.protocol === "https:") &&
+        !shouldBypassProxy(req.url, env);
 
       if (useProxy && parsedProxy !== null) {
-        const proxyPort = parsedProxy.port ? Number.parseInt(parsedProxy.port, 10) : 80;
+        const proxyIsHttps = parsedProxy.protocol === "https:";
+        const proxyPort = parsedProxy.port
+          ? Number.parseInt(parsedProxy.port, 10)
+          : proxyIsHttps
+            ? 443
+            : 80;
         const proxyAuth = buildProxyAuthHeader(parsedProxy);
         if (!isHttps) {
           dispatchHttpRequest(
             {
-              protocol: "http:",
+              protocol: parsedProxy.protocol,
               hostname: parsedProxy.hostname,
               port: proxyPort,
               path: req.url,
@@ -199,7 +248,7 @@ export function createNodeHttpTransport(proxyUrl: string | null = null): HttpTra
               headers: { ...headers, Host: parsed.host, ...proxyAuth },
               timeout: timeoutMs,
             },
-            false,
+            proxyIsHttps,
             bodyBuf,
             maxBytes,
             timeoutMs,
@@ -208,7 +257,8 @@ export function createNodeHttpTransport(proxyUrl: string | null = null): HttpTra
           );
           return;
         }
-        const connectReq = http.request({
+        const connectMod = proxyIsHttps ? https : http;
+        const connectReq = connectMod.request({
           hostname: parsedProxy.hostname,
           port: proxyPort,
           method: "CONNECT",
@@ -348,7 +398,7 @@ export class NetHttpClient {
     this.proxy = rawProxy !== null ? validateProxyUrl(rawProxy) : null;
     this.cacheDir = options.cacheDir ?? resolveCacheDir(undefined, env);
     this.defaultTimeoutMs = options.defaultTimeoutMs ?? 15_000;
-    this.transport = options.transport ?? createNodeHttpTransport(this.proxy);
+    this.transport = options.transport ?? createNodeHttpTransport(this.proxy, env);
     const proxySecretTokens: string[] = [];
     if (this.proxy !== null) {
       try {
