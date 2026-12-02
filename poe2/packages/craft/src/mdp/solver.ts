@@ -41,6 +41,7 @@ import {
   createFreshMdpState,
   encodeMdpState,
   type MdpState,
+  resolveBuiltInLever,
   stateToMdpKey,
 } from "./cache.js";
 
@@ -71,9 +72,9 @@ export class CraftMdpSolver {
     leverName: string,
     omens: readonly string[] = [],
   ): number | null {
-    const lv = this.engine.resolveLever(leverName);
+    const lv = resolveBuiltInLever(this.engine, leverName);
     if (pb.isExcluded(lv)) return null;
-    const omEntries = omens.map((o) => this.engine.resolveLever(o));
+    const omEntries = omens.map((o) => resolveBuiltInLever(this.engine, o));
     if (omEntries.some((o) => pb.isExcluded(o))) return null;
     try {
       return pb.actionCost(lv, omEntries);

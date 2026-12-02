@@ -4,6 +4,7 @@
  * Pure isomorphic module (0 node:* imports).
  */
 
+import { AppError } from "@pob4agents/core";
 import type { ModPoolEngine } from "../pool/engine.js";
 import { exactThreeChoiceUnveilProb, filterPoolWithFamilyExemption } from "../pool/outcomes.js";
 import type { PriceBook } from "../price_book.js";
@@ -209,6 +210,23 @@ export function normMdpDist(
   return out;
 }
 
+/**
+ * A lever the solver names itself. Missing from the data it is a fault in the data (an
+ * internal error), not the user's typo that resolveLever reports as invalid input.
+ */
+export function resolveBuiltInLever(engine: ModPoolEngine, name: string): LeverEntry {
+  try {
+    return engine.resolveLever(name);
+  } catch (err) {
+    if (err instanceof AppError && err.code === "POE2-INVALID-ARGS") {
+      throw new Error(`Built-in crafting lever missing from the craft data: ${name}`, {
+        cause: err,
+      });
+    }
+    throw err;
+  }
+}
+
 export class PoolStatsCache {
   readonly engine: ModPoolEngine;
   readonly base: BaseItemEntry;
@@ -337,14 +355,14 @@ export class PoolStatsCache {
     if (this.leverCostCache.has(key)) {
       return this.leverCostCache.get(key) ?? null;
     }
-    const lv = this.engine.resolveLever(leverName);
+    const lv = resolveBuiltInLever(this.engine, leverName);
     if (this.priceBook.isExcluded(lv)) {
       this.leverCostCache.set(key, null);
       return null;
     }
     const omEntries: LeverEntry[] = [];
     for (const o of omens) {
-      const oe = this.engine.resolveLever(o);
+      const oe = resolveBuiltInLever(this.engine, o);
       if (this.priceBook.isExcluded(oe)) {
         this.leverCostCache.set(key, null);
         return null;
