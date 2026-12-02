@@ -26,13 +26,14 @@ import {
   redactUpdaterSecrets,
   UpdateAppError,
 } from "./errors.js";
+import { resolveHttpFetcher } from "./http_fetch.js";
 import {
   buildManifestFileUrl,
   type ManifestFileEntry,
   type PobManifest,
   verifyPobSha1,
 } from "./manifest.js";
-import { channelJsonUrl, defaultHttpFetch, type HttpFetcher } from "./releases.js";
+import { channelJsonUrl, type HttpFetcher } from "./releases.js";
 import { buildUserHint, saveUpdateState, type UpdateStateSnapshot } from "./state.js";
 
 export interface EngineProbeResult {
@@ -129,7 +130,11 @@ export async function runBootstrapPrecheck(
     (effSource === "gitcode"
       ? channelJsonUrl({ source: effSource, mirror: effMirror, env })
       : rewriteGithubUrl(POB2_MANIFEST_URL, effMirror, env));
-  const fetcher = options.fetcher ?? defaultHttpFetch;
+  const fetcher = resolveHttpFetcher({
+    fetcher: options.fetcher,
+    proxy: effProxy,
+    env,
+  });
   const started = Date.now();
 
   try {

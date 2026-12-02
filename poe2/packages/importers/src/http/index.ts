@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
+
+export { isLoopbackUrl, shouldBypassProxy } from "@pob4agents/updater";
 export {
   buildGggCxHourUrl,
   computeClosedHourTs,
@@ -33,12 +35,10 @@ export {
   type HttpRequestSpec,
   type HttpResponsePayload,
   type HttpTransport,
-  isLoopbackUrl,
   isOfflineEnv,
   isTransientHttpStatus,
   NetHttpClient,
   type NetHttpClientOptions,
-  shouldBypassProxy,
   writeFileAtomic,
 } from "./net_http.js";
 export {

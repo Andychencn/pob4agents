@@ -18,16 +18,12 @@ import {
 } from "./constants.js";
 import { recoverIdleEngine, STAGING_DIRNAME, withEngineUpdateLock } from "./engine_lock.js";
 import { EngineGateError, EngineLockError, UpdateAppError } from "./errors.js";
+import { resolveHttpFetcher } from "./http_fetch.js";
 import { ensureWritableDir, type WritableDirFsOps } from "./json_io.js";
 import { diffPobManifest, type PobManifest, parsePobManifest } from "./manifest.js";
 import { fetchPobToolsLatestInfo, stagePobToolsAssets } from "./pobtools_zip.js";
 import { ensurePosixPermissions } from "./posix_runtime.js";
-import {
-  decodeResponseText,
-  defaultHttpFetch,
-  type HttpFetcher,
-  verifyFetchedPayloadSignature,
-} from "./releases.js";
+import { decodeResponseText, type HttpFetcher, verifyFetchedPayloadSignature } from "./releases.js";
 import { isSignatureVerificationError, verifyLocalDirSignature } from "./signature.js";
 import {
   applyStagedFilesWithGate,
@@ -149,15 +145,16 @@ export async function bootstrapEngine(
     }
 
     // Online bootstrap: enforce mandatory <= 5s connectivity precheck BEFORE manifest download!
-    const fetcher = options.fetcher ?? defaultHttpFetch;
+    // The precheck validates the proxy first, so it fails as a precheck error.
     await runBootstrapPrecheck({
-      fetcher,
+      fetcher: options.fetcher,
       proxy: options.proxy,
       mirror: options.mirror,
       source: options.source,
       env,
       timeoutMs: options.precheckTimeoutMs ?? BOOTSTRAP_PRECHECK_TIMEOUT_MS,
     });
+    const fetcher = resolveHttpFetcher({ fetcher: options.fetcher, proxy: options.proxy, env });
 
     const effMirror = resolveMirror(options.mirror, env);
     const manifestUrl = rewriteGithubUrl(POB2_MANIFEST_URL, effMirror, env);
@@ -302,7 +299,7 @@ export async function checkAndApplyUpdates(
 
   const effMirror = resolveMirror(options.mirror, env);
   resolveReleaseSource(options.source, env);
-  const fetcher = options.fetcher ?? defaultHttpFetch;
+  const fetcher = resolveHttpFetcher({ fetcher: options.fetcher, proxy: options.proxy, env });
   const prevEtag = options.force ? null : (readString(prev, "pobManifestEtag") ?? null);
   const headers: Record<string, string> = prevEtag ? { "If-None-Match": prevEtag } : {};
   const manifestUrl = rewriteGithubUrl(POB2_MANIFEST_URL, effMirror, env);

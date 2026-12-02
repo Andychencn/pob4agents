@@ -8,9 +8,11 @@ import tls from "node:tls";
 import zlib from "node:zlib";
 import { AppError, EXIT_CODES, redactSecrets } from "@pob4agents/core";
 import {
+  isLoopbackUrl,
   redactProxyUrl,
   resolveCacheDir,
   resolveProxy,
+  shouldBypassProxy,
   USER_AGENT,
   validateProxyUrl,
 } from "@pob4agents/updater";
@@ -54,18 +56,6 @@ export interface CachedJsonResult<T = unknown> {
 export function isOfflineEnv(env: Readonly<NodeJS.ProcessEnv> = process.env): boolean {
   const raw = (env.POB2_OFFLINE ?? "").trim().toLowerCase();
   return raw === "1" || raw === "true" || raw === "yes";
-}
-
-export function isLoopbackUrl(rawUrl: string): boolean {
-  try {
-    const parsed = new URL(rawUrl);
-    return (
-      parsed.protocol === "http:" &&
-      (parsed.hostname === "127.0.0.1" || parsed.hostname === "::1" || parsed.hostname === "[::1]")
-    );
-  } catch {
-    return false;
-  }
 }
 
 function normalizeHeaders(raw: http.IncomingHttpHeaders): Readonly<Record<string, string>> {
@@ -148,45 +138,6 @@ function dispatchHttpRequest(
     clientReq.write(bodyBuf);
   }
   clientReq.end();
-}
-
-export function shouldBypassProxy(
-  rawUrl: string,
-  env: Readonly<NodeJS.ProcessEnv> = process.env,
-): boolean {
-  if (isLoopbackUrl(rawUrl)) {
-    return true;
-  }
-  const noProxyRaw = (env.NO_PROXY ?? env.no_proxy ?? "").trim();
-  if (noProxyRaw.length === 0) {
-    return false;
-  }
-  let parsed: URL;
-  try {
-    parsed = new URL(rawUrl);
-  } catch {
-    return false;
-  }
-  const host = parsed.hostname.toLowerCase();
-  const port = parsed.port || (parsed.protocol === "https:" ? "443" : "80");
-  const hostPort = `${host}:${port}`;
-  for (const rawEntry of noProxyRaw.split(",")) {
-    const entry = rawEntry.trim().toLowerCase();
-    if (entry.length === 0) {
-      continue;
-    }
-    if (entry === "*") {
-      return true;
-    }
-    if (entry === host || entry === hostPort) {
-      return true;
-    }
-    const bare = entry.startsWith(".") ? entry.slice(1) : entry;
-    if (bare.length > 0 && (host === bare || host.endsWith(`.${bare}`))) {
-      return true;
-    }
-  }
-  return false;
 }
 
 export function createNodeHttpTransport(

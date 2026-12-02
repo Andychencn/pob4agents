@@ -219,6 +219,12 @@ export {
   type UpdaterContractCode,
 } from "./errors.js";
 export {
+  createHttpFetcher,
+  isLoopbackUrl,
+  resolveHttpFetcher,
+  shouldBypassProxy,
+} from "./http_fetch.js";
+export {
   type AtomicWriteOptions,
   atomicWriteJson,
   atomicWriteText,
@@ -282,7 +288,6 @@ export {
   assetUrl,
   channelJsonUrl,
   decodeResponseText,
-  defaultHttpFetch,
   fetchSignedSums,
   type HttpFetcher,
   type HttpFetchInit,

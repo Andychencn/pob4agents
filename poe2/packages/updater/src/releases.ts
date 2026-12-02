@@ -8,8 +8,8 @@ import {
   POB2_GITCODE_DOWNLOAD_BASE,
   resolveReleaseSource,
   rewriteGithubUrl,
-  USER_AGENT,
 } from "./constants.js";
+import { resolveHttpFetcher } from "./http_fetch.js";
 import {
   extractHeaderSignature,
   parseSha256Sums,
@@ -41,36 +41,9 @@ export interface ReleaseFetchOptions {
   readonly mirror?: string | null | undefined;
   readonly source?: string | null | undefined;
   readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
+  readonly proxy?: string | null | undefined;
   readonly timeoutMs?: number | undefined;
   readonly publicKeys?: readonly string[] | undefined;
-}
-
-export async function defaultHttpFetch(
-  url: string,
-  init: HttpFetchInit = {},
-): Promise<HttpFetchResponse> {
-  const timeoutMs = init.timeoutMs ?? 8_000;
-  const headers: Record<string, string> = {
-    "User-Agent": USER_AGENT,
-    ...(init.headers ?? {}),
-  };
-  const resp = await fetch(url, {
-    method: init.method ?? "GET",
-    headers,
-    redirect: init.redirect ?? "follow",
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  const body = new Uint8Array(await resp.arrayBuffer());
-  const outHeaders: Record<string, string> = {};
-  resp.headers.forEach((value, key) => {
-    outHeaders[key.toLowerCase()] = value;
-  });
-  return {
-    status: resp.status,
-    url: resp.url || url,
-    headers: outHeaders,
-    body,
-  };
 }
 
 export function decodeResponseText(resp: HttpFetchResponse): string {
@@ -128,7 +101,7 @@ export function assetUrl(
  * (GitHub or GitCode; never `/releases/latest` so PoE1 releases remain isolated).
  */
 export async function latestReleaseTag(options: ReleaseFetchOptions = {}): Promise<string | null> {
-  const fetcher = options.fetcher ?? defaultHttpFetch;
+  const fetcher = resolveHttpFetcher(options);
   const url = channelJsonUrl({
     source: options.source,
     mirror: options.mirror,
@@ -161,7 +134,7 @@ export async function fetchSignedSums(
   tag: string,
   options: ReleaseFetchOptions = {},
 ): Promise<Record<string, string> | null> {
-  const fetcher = options.fetcher ?? defaultHttpFetch;
+  const fetcher = resolveHttpFetcher(options);
   const sumsUrl = assetUrl(tag, SUMS_NAME, options);
   const sigUrl = assetUrl(tag, SIG_NAME, options);
   const timeoutMs = options.timeoutMs ?? 8_000;
