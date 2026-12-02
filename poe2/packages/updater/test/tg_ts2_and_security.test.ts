@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
+
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { redactSecrets, redactUrlCredentials } from "@pob4agents/core";
 import { resolveSchemaErrorCode } from "@pob4agents/lua-bridge";
 import {
   BOOTSTRAP_NO_CUSTOM_SCRIPT_WARNING,
@@ -14,8 +16,6 @@ import {
   fetchSignedSums,
   type HttpFetcher,
   isPermissionError,
-  redactProxyUrl,
-  redactUpdaterSecrets,
   resolveMirror,
   runBootstrapPrecheck,
   UpdateAppError,
@@ -149,10 +149,10 @@ describe("@pob4agents/updater #TG-TS2 Guards (Permissions, 5s Precheck, Safe Pro
     const badOverflowPort = "https://bob:MyPass999@proxy.local:99999";
 
     // Must never throw TypeError from bare new URL()!
-    assert.equal(redactProxyUrl(badNotAPort), "http://***@proxy.local:notaport/v1");
-    assert.equal(redactProxyUrl(badOverflowPort), "https://***@proxy.local:99999");
+    assert.equal(redactUrlCredentials(badNotAPort), "http://***@proxy.local:notaport/v1");
+    assert.equal(redactUrlCredentials(badOverflowPort), "https://***@proxy.local:99999");
 
-    const scrubbed = redactUpdaterSecrets(
+    const scrubbed = redactSecrets(
       `proxy=${badNotAPort} cookie=POESESSID=abcdef1234567890 Authorization: Bearer tok_xyz`,
     );
     assert.equal(scrubbed.includes("TopSecret123"), false);
@@ -160,6 +160,13 @@ describe("@pob4agents/updater #TG-TS2 Guards (Permissions, 5s Precheck, Safe Pro
     assert.equal(scrubbed.includes("tok_xyz"), false);
     assert.match(scrubbed, /http:\/\/\*\*\*@proxy\.local:notaport/);
     assert.match(scrubbed, /POESESSID=<REDACTED>/);
+    const cnLeak = new UpdateAppError(
+      "POE2-UPDATE-ERROR",
+      "fetch failed: Cookie: uin=o123; p_skey=SkeySecret42 via https://u:pw@mirror.example",
+    );
+    assert.equal(cnLeak.message.includes("SkeySecret42"), false);
+    assert.equal(cnLeak.message.includes("o123"), false);
+    assert.equal(cnLeak.message.includes("u:pw"), false);
 
     for (const badProxy of [badNotAPort, badOverflowPort]) {
       assert.throws(

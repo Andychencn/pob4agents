@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
+
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { redactSecrets } from "@pob4agents/core";
 import { isValidEngineDir } from "@pob4agents/lua-bridge";
 import {
   BOOTSTRAP_PRECHECK_TIMEOUT_MS,
@@ -12,12 +14,7 @@ import {
   rewriteGithubUrl,
   validateProxyUrl,
 } from "../constants.js";
-import {
-  createBootstrapPrecheckError,
-  EngineLockError,
-  redactUpdaterSecrets,
-  UpdateAppError,
-} from "../errors.js";
+import { createBootstrapPrecheckError, EngineLockError, UpdateAppError } from "../errors.js";
 import { resolveHttpFetcher } from "../net/http_fetch.js";
 import { channelJsonUrl, type HttpFetcher } from "../net/releases.js";
 import {
@@ -389,7 +386,7 @@ export function makeSnapshotRecord(
   env: Readonly<NodeJS.ProcessEnv>,
   fields: Partial<UpdateStateSnapshot> = {},
 ): UpdateStateSnapshot {
-  const cleanErr = fields.networkError ? redactUpdaterSecrets(fields.networkError) : null;
+  const cleanErr = fields.networkError ? redactSecrets(fields.networkError) : null;
   const snapshot: UpdateStateSnapshot = {
     game: "poe2",
     state: stateName,

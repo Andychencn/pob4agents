@@ -238,8 +238,6 @@ export {
   EngineGateError,
   EngineLockError,
   isPermissionError,
-  redactProxyUrl,
-  redactUpdaterSecrets,
   UpdateAppError,
   type UpdaterContractCode,
 } from "./errors.js";

@@ -3,7 +3,13 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
-import { compareSemver, isRecord, parseSemverTuple, readOptionalString } from "@pob4agents/core";
+import {
+  compareSemver,
+  isRecord,
+  parseSemverTuple,
+  readOptionalString,
+  redactUrlCredentials,
+} from "@pob4agents/core";
 
 import {
   POBTOOLS_APP_ONLY_PREFIXES,
@@ -13,7 +19,7 @@ import {
   POBTOOLS_META_FILENAME,
   rewriteGithubUrl,
 } from "../constants.js";
-import { redactProxyUrl, UpdateAppError } from "../errors.js";
+import { UpdateAppError } from "../errors.js";
 import { decodeResponseText, type HttpFetcher } from "../net/releases.js";
 import { verifyPobToolsManifest } from "./trust.js";
 
@@ -324,7 +330,7 @@ function extractTagFromLocation(location: string): string {
   }
   throw new UpdateAppError(
     "POE2-UPDATE-ERROR",
-    `Could not extract safe PobTools-zh release tag from Location: '${redactProxyUrl(location)}'`,
+    `Could not extract safe PobTools-zh release tag from Location: '${redactUrlCredentials(location)}'`,
   );
 }
 

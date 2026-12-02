@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import fs from "node:fs";
 import path from "node:path";
-import { ENGINE_SUBDIR, EXIT_CODES, readOptionalString } from "@pob4agents/core";
+import { ENGINE_SUBDIR, EXIT_CODES, readOptionalString, redactSecrets } from "@pob4agents/core";
 import { isValidEngineDir, resolveDataRoot, resolveGameDir } from "@pob4agents/lua-bridge";
 import {
   OK_STATES,
@@ -14,7 +14,7 @@ import {
   STATE_DEGRADED_ROLLBACK,
   UPDATE_STATE_FILENAME,
 } from "../constants.js";
-import { redactUpdaterSecrets, UpdateAppError } from "../errors.js";
+import { UpdateAppError } from "../errors.js";
 import { atomicWriteJson, readJsonRecord } from "../json_io.js";
 import { ensurePosixPermissions } from "./posix_runtime.js";
 
@@ -166,7 +166,7 @@ export function buildUserHint(
     return null;
   }
   const ver = options.localPobVersion || "unknown";
-  const safeErr = options.networkError ? redactUpdaterSecrets(options.networkError) : "";
+  const safeErr = options.networkError ? redactSecrets(options.networkError) : "";
   const errTail = safeErr.length > 0 ? ` (${safeErr})` : "";
   if (stateName === STATE_DEGRADED_NETWORK) {
     return (

@@ -12,10 +12,10 @@ import {
   isTruthyEnv,
   readOptionalNumber,
   redactSecrets,
+  redactUrlCredentials,
 } from "@pob4agents/core";
 import {
   isLoopbackUrl,
-  redactProxyUrl,
   resolveCacheDir,
   resolveProxy,
   shouldBypassProxy,
@@ -227,7 +227,7 @@ export function createNodeHttpTransport(
             socket.destroy();
             reject(
               new Error(
-                `HTTP proxy CONNECT via ${redactProxyUrl(proxyUrl ?? "")} failed with status ${proxyRes.statusCode ?? 0}`,
+                `HTTP proxy CONNECT via ${redactUrlCredentials(proxyUrl ?? "")} failed with status ${proxyRes.statusCode ?? 0}`,
               ),
             );
             return;
