@@ -169,7 +169,7 @@ def stamp_game(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def detect_checkout_pkg_root() -> Path | None:
-    """Return ``<repo>/poe2/oracle`` when running from a source checkout, else None."""
+    """Return ``<repo>/poe2/deprecated/oracle`` when running from a source checkout, else None."""
     if getattr(sys, "frozen", False):
         return None
     try:
@@ -197,7 +197,8 @@ def bundled_asset_path(*parts: str) -> Path:
         roots.append(Path(meipass) / "pob2_cli")
     checkout = detect_checkout_pkg_root()
     if checkout is not None:
-        roots.append(checkout.parent / "assets")
+        # poe2/deprecated/oracle -> poe2/assets
+        roots.append(checkout.parent.parent / "assets")
     roots.append(Path(__file__).resolve().parent)
     for root in roots:
         cand = root.joinpath(*parts)

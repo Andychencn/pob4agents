@@ -15,7 +15,7 @@ import tarfile
 import zipfile
 from pathlib import Path
 
-ASSETS_DIR = Path(__file__).resolve().parent.parent.parent / "assets"
+ASSETS_DIR = Path(__file__).resolve().parents[3] / "assets"
 
 
 def _members(dist: Path) -> set[str]:

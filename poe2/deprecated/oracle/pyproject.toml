@@ -55,9 +55,9 @@ version = { attr = "pob2_cli.__version__" }
 cache-keys = [
   { file = "pyproject.toml" },
   { file = "setup.py" },
-  { file = "../assets/**" },
-  { dir = "../assets/lua" },
-  { dir = "../assets/data" },
+  { file = "../../assets/**" },
+  { dir = "../../assets/lua" },
+  { dir = "../../assets/data" },
 ]
 
 [tool.setuptools.packages.find]

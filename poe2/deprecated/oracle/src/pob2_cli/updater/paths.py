@@ -290,4 +290,6 @@ def detect_source_checkout_root() -> Path | None:
     pkg = detect_checkout_pkg_root()
     if pkg is None:
         return None
-    return pkg.parent.parent if pkg.parent.name == "poe2" else pkg.parent
+    # poe2/deprecated/oracle -> the repo root
+    poe2 = pkg.parent.parent
+    return poe2.parent if poe2.name == "poe2" else pkg.parent

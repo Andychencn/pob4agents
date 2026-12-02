@@ -32,6 +32,6 @@ node tools/golden-parity/dist/src/run_parity.js --suite oracle
 # Full suite + external trilingual GT fixtures directory
 node tools/golden-parity/dist/src/run_parity.js --suite all --gt-fixtures-dir <path-to-gt-fixtures>
 
-# Optional: re-record golden Oracle snapshots against an external archived Python checkout
-node tools/golden-parity/dist/src/run_parity.js --suite all --record-oracle --oracle-dir <path-to-archived-oracle>
+# Optional: re-record the golden oracle snapshots from the frozen Python oracle (absolute path)
+node tools/golden-parity/dist/src/run_parity.js --suite all --record-oracle --oracle-dir "$PWD/deprecated/oracle"
 ```

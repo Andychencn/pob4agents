@@ -17,7 +17,7 @@ from setuptools.command.build_py import build_py
 from setuptools.command.sdist import sdist
 from setuptools.errors import SetupError
 
-_CHECKOUT_ASSETS = Path(__file__).resolve().parent.parent / "assets"
+_CHECKOUT_ASSETS = Path(__file__).resolve().parents[2] / "assets"
 # Keep equal to [tool.setuptools.package-data] in pyproject.toml.
 _PATTERNS = {"lua": ("*.lua",), "data": ("*.json", "*.json.gz", "*.md")}
 _MARKER = Path("lua", "headless_runner.lua")
