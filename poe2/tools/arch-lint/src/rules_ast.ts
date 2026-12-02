@@ -343,15 +343,44 @@ function checkImportRules(
   return violations;
 }
 
-function isProcessEnv(node: Node): boolean {
+/** `process` or `globalThis.process`. */
+function isProcessObject(node: Node): boolean {
+  if (node.type === "Identifier") {
+    return node.name === "process";
+  }
   return (
     (node.type === "MemberExpression" || node.type === "OptionalMemberExpression") &&
     !node.computed &&
     node.object.type === "Identifier" &&
-    node.object.name === "process" &&
+    node.object.name === "globalThis" &&
     node.property.type === "Identifier" &&
-    node.property.name === "env"
+    node.property.name === "process"
   );
+}
+
+/** `process.env`, `process["env"]`, `globalThis.process.env`, or `const { env } = process`. */
+function isProcessEnv(node: Node): boolean {
+  if (node.type === "VariableDeclarator") {
+    return (
+      node.init !== null &&
+      node.init !== undefined &&
+      isProcessObject(node.init) &&
+      node.id.type === "ObjectPattern" &&
+      node.id.properties.some(
+        (prop) =>
+          prop.type === "ObjectProperty" &&
+          ((prop.key.type === "Identifier" && prop.key.name === "env") ||
+            (prop.key.type === "StringLiteral" && prop.key.value === "env")),
+      )
+    );
+  }
+  if (node.type !== "MemberExpression" && node.type !== "OptionalMemberExpression") {
+    return false;
+  }
+  const isEnvKey = node.computed
+    ? node.property.type === "StringLiteral" && node.property.value === "env"
+    : node.property.type === "Identifier" && node.property.name === "env";
+  return isEnvKey && isProcessObject(node.object);
 }
 
 /** `process.env` as the fallback of an injectable env: a parameter default or `x ?? process.env`. */

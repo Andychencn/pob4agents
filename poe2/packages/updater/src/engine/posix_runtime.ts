@@ -168,7 +168,7 @@ export function checkPosixRuntimeHealth(
   }
 
   if (options.runSelfTest) {
-    const selfErr = selfTestPosixRuntime(path.join(eng, "bin"));
+    const selfErr = selfTestPosixRuntime(path.join(eng, "bin"), { env });
     if (selfErr !== null) {
       return {
         ok: false,

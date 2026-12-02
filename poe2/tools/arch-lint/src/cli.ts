@@ -70,7 +70,7 @@ function printHelp(): void {
       "  6. asset-ssot    No symlinks, .lua files, or duplicate PoE2 static data bundles",
       "  7. no-local-paths Zero hardcoded Windows/POSIX personal machine paths",
       "  8. skill-budget  skill/SKILL.md <=6500B CRLF / <=6250B LF, <=160L, <=220cp, desc<=420, top guardrails",
-      "  9. env-injection packages/*/src use process.env only as an injectable env default",
+      "  9. env-injection packages/* (non-test code) use process.env only as an injectable env default",
     ].join("\n"),
   );
 }

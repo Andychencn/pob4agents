@@ -12,7 +12,7 @@ Architecture gate for the PoB4Agents monorepo: workspace manifests plus a TypeSc
 6. **`asset-ssot`**: Zero symlinks, zero `.lua` files, and zero duplicate PoE2 static data bundles inside `packages/`, `apps/`, or `tools/`. Runtime Lua/data assets stay in `assets/{lua,data}/`.
 7. **`no-local-paths`**: Zero hardcoded Windows drive paths or POSIX user home paths inside `packages/`, `apps/`, or `tools/`.
 8. **`skill-budget`**: `skill/SKILL.md` size, line and description limits, with the guardrails at the top.
-9. **`env-injection`**: `packages/*/src` read `process.env` only as the default of an injectable env (`env = process.env` or `options.env ?? process.env`); the CLI and tests may read it directly.
+9. **`env-injection`**: non-test code under `packages/` reads `process.env` (or `globalThis.process.env`, `process["env"]`, `const { env } = process`) only as the default of an injectable env (`env = process.env` or `options.env ?? process.env`); the CLI and tests may read it directly.
 
 ## Usage
 
