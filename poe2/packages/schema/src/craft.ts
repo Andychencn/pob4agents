@@ -2,11 +2,28 @@
 import { z } from "zod";
 import { GameIdSchema } from "./envelope.js";
 
+// Craft output. These mirror the result types of `@pob4agents/craft`; the craft contract test
+// in apps/cli fails `tsc` when either side changes without the other.
+
+export const CraftItemCategorySchema = z.enum([
+  "equipment",
+  "jewel",
+  "flask",
+  "charm",
+  "waystone",
+  "tablet",
+  "relic",
+  "unknown",
+]);
+
+export const CraftItemRaritySchema = z.enum(["NORMAL", "MAGIC", "RARE", "UNIQUE"]);
+
 export const StaleBasePrefixSchema = z.enum(["Expert", "Advanced"]);
 export type StaleBasePrefix = z.infer<typeof StaleBasePrefixSchema>;
 
 /**
- * Structured `#34-B3` warning emitted for removed PoE2 0.1 `Expert` / `Advanced` item bases.
+ * Structured `#34-B3` warning emitted by `@pob4agents/core` guardrails (`data query`) for
+ * removed PoE2 0.1 `Expert` / `Advanced` item bases.
  */
 export const StaleBaseWarningSchema = z.object({
   kind: z.literal("stale-base"),
@@ -20,9 +37,51 @@ export const StaleBaseWarningSchema = z.object({
 });
 export type StaleBaseWarning = z.infer<typeof StaleBaseWarningSchema>;
 
-// Craft plan output. These mirror the result types of `@pob4agents/craft` (`CraftPlan`,
-// `PolicyStep`, `ActionEval`, `WhittlingReport`, `BuyVsCraftComparison`); a CLI test fails
-// when either side changes without the other.
+/** The same `#34-B3` warning as `@pob4agents/craft` emits it (`craft inspect|odds|plan`). */
+export const CraftStaleBaseWarningSchema = z.object({
+  code: z.literal("STALE_BASE_PREFIX"),
+  deprecatedPrefix: z.string(),
+  rawBase: z.string(),
+  resolvedBase: z.string(),
+  patchRemoved: z.literal("0.2.0"),
+  message: z.string(),
+});
+export type CraftStaleBaseWarning = z.infer<typeof CraftStaleBaseWarningSchema>;
+
+/** Tablets and relics: what the solver does not model. */
+export const CraftBoundaryDisclosureSchema = z.object({
+  code: z.enum(["TABLET_BOUNDARY", "RELIC_BOUNDARY"]),
+  itemCategory: z.enum(["tablet", "relic"]),
+  affixPoolSupported: z.literal(true),
+  chargesModeled: z.literal(false),
+  reforgeSynthesisModeled: z.literal(false),
+  undisclosedWeightsR10: z.literal(true),
+  message: z.string(),
+});
+export type CraftBoundaryDisclosure = z.infer<typeof CraftBoundaryDisclosureSchema>;
+
+export const CraftWarningCodeSchema = z.enum([
+  "STALE_BASE_PREFIX",
+  "UNMODELED_CHARGES_AND_SYNTHESIS",
+  "OUT_OF_RANGE",
+  "UNRECOGNIZED_MOD",
+  "NOT_IN_BASE_POOL",
+  "NO_AFFIX_LINES",
+  "FRACTURED_CRAFTED_LOCKED",
+  "CORRUPTED_OR_SANCTIFIED",
+  "POE1_METACRAFT",
+  "CRAFTED_SLOT_OVERFLOW",
+  "DESECRATED_SLOT_OVERFLOW",
+  "AFFIX_SLOT_OVERFLOW",
+]);
+
+export const CraftStructuredWarningSchema = z.object({
+  code: CraftWarningCodeSchema,
+  severity: z.enum(["info", "warning", "error"]),
+  message: z.string(),
+  details: z.record(z.string(), z.unknown()).readonly().exactOptional(),
+});
+export type CraftStructuredWarning = z.infer<typeof CraftStructuredWarningSchema>;
 
 export const WeightConfidenceSchema = z.enum([
   "exact_deterministic",
@@ -147,6 +206,100 @@ export const CraftPlanOutputSchema = CraftPlanSchema.extend({
   fracturedQuote: z.unknown().optional(),
 });
 export type CraftPlanOutput = z.infer<typeof CraftPlanOutputSchema>;
+
+const ValuePairSchema = z.tuple([z.number(), z.number()]).readonly();
+
+export const OutcomeTierDetailSchema = z.object({
+  modId: z.string(),
+  tier: z.string(),
+  displayTier: z.number(),
+  ilvlReq: z.number(),
+  valueRange: z.union([ValuePairSchema, z.array(ValuePairSchema).readonly()]).nullable(),
+  statText: z.string(),
+  weight: z.number(),
+  probability: z.number().min(0).max(1),
+});
+export type OutcomeTierDetail = z.infer<typeof OutcomeTierDetailSchema>;
+
+export const OutcomeFamilyEntrySchema = z.object({
+  familyId: z.string(),
+  modType: z.string(),
+  name: z.string(),
+  statPattern: z.string(),
+  slot: AffixSideSchema,
+  sourcePool: z.string(),
+  weight: z.number(),
+  probability: z.number().min(0).max(1),
+  tierCount: z.number().int(),
+  tierRange: z.string(),
+  reqLevelRange: ValuePairSchema,
+  exemptedBelowFloor: z.boolean(),
+  tiers: z.array(OutcomeTierDetailSchema).readonly(),
+  unveilHitProbability: z.number().exactOptional(),
+});
+export type OutcomeFamilyEntry = z.infer<typeof OutcomeFamilyEntrySchema>;
+
+/** `@pob4agents/craft` `NextStepOutcomesReport`: what one lever can roll next. */
+export const NextStepOutcomesReportSchema = z.object({
+  game: z.literal("poe2"),
+  patch: z.string(),
+  base: z.string(),
+  baseSlug: z.string(),
+  ilvl: z.number().int(),
+  rarity: CraftItemRaritySchema,
+  lever: z.string(),
+  omens: z.array(z.string()).readonly(),
+  minModLevelFloor: z.number(),
+  totalPoolWeight: z.number(),
+  familyCount: z.number().int(),
+  probabilitySum: z.number(),
+  weightConfidence: WeightConfidenceSchema,
+  outcomes: z.array(OutcomeFamilyEntrySchema).readonly(),
+});
+export type NextStepOutcomesReport = z.infer<typeof NextStepOutcomesReportSchema>;
+
+/** `@pob4agents/craft` `BasePoolInspectionReport`: `craft inspect --base` without an item. */
+export const BasePoolInspectionSchema = z.object({
+  game: z.literal("poe2"),
+  mode: z.literal("base_pool"),
+  patch: z.string(),
+  baseType: z.string(),
+  baseSlug: z.string(),
+  itemCategory: CraftItemCategorySchema,
+  ilvl: z.number().int(),
+  maxPrefixes: z.number().int(),
+  maxSuffixes: z.number().int(),
+  hasMeasuredWeights: z.boolean(),
+  staleBaseWarning: CraftStaleBaseWarningSchema.nullable(),
+  boundaryDisclosure: CraftBoundaryDisclosureSchema.nullable(),
+  warnings: z.array(z.string()).readonly(),
+  structuredWarnings: z.array(CraftStructuredWarningSchema).readonly(),
+  outcomesReport: NextStepOutcomesReportSchema,
+});
+export type BasePoolInspection = z.infer<typeof BasePoolInspectionSchema>;
+
+/** `pob2 craft inspect --base <Base> --json`. */
+export const CraftInspectBaseOutputSchema = BasePoolInspectionSchema.extend({
+  ok: z.literal(true),
+});
+
+/** `pob2 craft odds --json` without `--lever`: the next actions ranked for the targets. */
+export const CraftOddsOutputSchema = z.object({
+  ok: z.literal(true),
+  game: z.literal("poe2"),
+  patch: z.string(),
+  base: z.string(),
+  baseSlug: z.string(),
+  ilvl: z.number().int(),
+  cxSource: z.string(),
+  matchedTiers: z.array(OutcomeTierDetailSchema).readonly(),
+  actions: z.array(CraftActionEvalSchema).readonly(),
+  warnings: z.array(z.string()).readonly().optional(),
+  totalPoolWeight: z.number().optional(),
+  familyCount: z.number().int().optional(),
+  outcomes: z.array(OutcomeFamilyEntrySchema).readonly().optional(),
+});
+export type CraftOddsOutput = z.infer<typeof CraftOddsOutputSchema>;
 
 export const WhatIfMetricDeltaSchema = z.object({
   before: z.number().finite(),

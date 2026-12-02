@@ -215,7 +215,7 @@ TS 侧严禁手写相对路径硬拼，统一调用 `@pob4agents/lua-bridge` 导
 | :---: | :---: | :--- | :--- |
 | **`#34-B1`** | P1 | `@pob4agents/craft`, `golden-parity` | 简体中文剪贴板词缀必须抽取数值并匹配真实档位区间（`44% / 97% / 174%` 必须落不同 `displayTier`/`modId`，禁止一律塌缩到 T1）。 |
 | **`#34-B2`** | P1 | `@pob4agents/core`, `@pob4agents/craft` | 剪贴板归一化前置剥离腾讯国服与台服局部修饰前缀（`该装备的` / `此物品的` / `此装备的` / `該裝備的` / `此裝備的`），杜绝真文本落入 `Unresolved_0`。 |
-| **`#34-B3`** | P2 | `@pob4agents/core`, `@pob4agents/craft`, `@pob4agents/schema` | 历史 `0.1` 废弃基底前缀（`Expert` / `Advanced`，如 `Expert Hexer's Robe`）必须产出结构化 `stale-base` 告警（`POE2-STALE-BASE`），禁止静默映射 `baseSlug`。 |
+| **`#34-B3`** | P2 | `@pob4agents/core`, `@pob4agents/craft`, `@pob4agents/schema` | 历史 `0.1` 废弃基底前缀（`Expert` / `Advanced`，如 `Expert Hexer's Robe`）必须产出结构化 `stale-base` 告警（`data query` 为 `POE2-STALE-BASE`，`craft` 为 `STALE_BASE_PREFIX`），禁止静默映射 `baseSlug`。 |
 | **`#34-B4`** | P2 | `@pob4agents/lua-bridge`, `@pob4agents/analyzer`, `golden-parity` | `what-if config --level` 等 CoW 快照事务回滚后须零状态漂移（隔离 `Tribute` 类派生 stat）；若触发重导兜底须如实透传 `restoreFallback`。 |
 | **`#34-B5`** | P2 | `@pob4agents/craft`, `@pob4agents/solvers`, `@pob4agents/schema` | 在 `#25`/`#24` 正式实装前，碑牌/圣物显式声明未建模边界（支持词缀池解析、不编造充能/3 合 1 合成），且严禁把市集筛选写死 `uses >= 10` 漏掉 4 个单次满充暗金。 |
 | **`#34-B6`** | P1 | `@pob4agents/craft`, `@pob4agents/importers`, `data-pipeline` | 基底目录原生并入 8 类碑牌 + 圣物三服官译并按 `realm` 切换（INTL `Tablet` / TW `碑牌` / CN `石板`，如 `驱灵仪式石板` -> `Ritual Tablet`），杜绝误报 `POE2-UNKNOWN-BASE`。 |
