@@ -236,9 +236,11 @@ export function classifyImportInput(rawInput: string): ParsedImportSource {
   return { kind: "unknown", normalized: trimmed };
 }
 
+const XML_COMMENT_RE = /<!--[\s\S]*?-->/g;
 const TREE_BLOCK_RE = /<Tree\b([^>]*)>([\s\S]*?)<\/Tree\s*>/i;
+const EMPTY_TREE_RE = /<Tree\b[^>]*\/>/i;
 const SPEC_ATTRS_RE = /<Spec\b([^>]*)>/gi;
-const ACTIVE_SPEC_ATTR_RE = /\bactiveSpec\s*=\s*["'](\d+)["']/i;
+const ACTIVE_SPEC_ATTR_RE = /\bactiveSpec\s*=\s*["']\s*(\d+)\s*["']/i;
 const NODES_ATTR_RE = /\bnodes\s*=\s*["']([^"']*)["']/i;
 const FIRST_SPEC_NODES_RE = /<Spec\b[^>]*\bnodes\s*=\s*["']([^"']*)["']/i;
 
@@ -247,14 +249,16 @@ const FIRST_SPEC_NODES_RE = /<Spec\b[^>]*\bnodes\s*=\s*["']([^"']*)["']/i;
  * in the tree (the first when out of range), as PoB and the oracle pick it.
  */
 export function findActiveSpecAttrs(xmlText: string): string | undefined {
-  const tree = TREE_BLOCK_RE.exec(xmlText);
+  const xml = xmlText.replace(XML_COMMENT_RE, "");
+  const tree = TREE_BLOCK_RE.exec(xml);
   if (tree === null) {
-    return undefined;
+    // `<Tree/>` has no specs; undefined means there is no complete <Tree> at all.
+    return EMPTY_TREE_RE.test(xml) ? "" : undefined;
   }
   const specs = [...(tree[2] ?? "").matchAll(SPEC_ATTRS_RE)].map((m) => m[1] ?? "");
   const rawActive = ACTIVE_SPEC_ATTR_RE.exec(tree[1] ?? "")?.[1];
   const activeIdx = rawActive !== undefined ? Number.parseInt(rawActive, 10) : 1;
-  return activeIdx >= 1 && activeIdx <= specs.length ? specs[activeIdx - 1] : specs[0];
+  return (activeIdx >= 1 && activeIdx <= specs.length ? specs[activeIdx - 1] : specs[0]) ?? "";
 }
 
 /** Sorted passive node ids of the active spec. */
@@ -263,7 +267,8 @@ export function extractActiveSpecNodeIds(xmlText: string): number[] {
     return [];
   }
   const activeAttrs = findActiveSpecAttrs(xmlText);
-  // Without a well-formed <Tree>, the oracle falls back to the first spec with nodes.
+  // No complete <Tree> (missing, or cut off as in a truncated file): take the
+  // first spec with nodes, as the oracle does when the XML does not parse.
   const chosen =
     activeAttrs !== undefined
       ? (NODES_ATTR_RE.exec(activeAttrs)?.[1] ?? "")

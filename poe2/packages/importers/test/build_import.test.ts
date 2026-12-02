@@ -374,5 +374,19 @@ Fire Resistance is +30%`;
     // The active spec being empty never borrows another spec's nodes.
     assert.deepEqual(extractActiveSpecNodeIds(xml("1")), []);
     assert.deepEqual(extractActiveSpecNodeIds(xml("9")), []);
+    assert.deepEqual(extractActiveSpecNodeIds(xml(" 3 ")), [5]);
+    // A commented-out spec inside the tree does not count towards activeSpec.
+    const commented = xml("2").replace("<Spec title", '<!-- <Spec nodes="7"/> --><Spec title');
+    assert.deepEqual(extractActiveSpecNodeIds(commented), [10, 20, 30]);
+    // An empty tree has no active nodes, even with a spec elsewhere.
+    assert.deepEqual(
+      extractActiveSpecNodeIds('<B><Tree activeSpec="1"/><Spec nodes="1"/></B>'),
+      [],
+    );
+    // A file cut off inside the tree still yields the first spec's nodes.
+    assert.deepEqual(
+      extractActiveSpecNodeIds('<B><Tree activeSpec="1"><Spec nodes="4,2"/>'),
+      [2, 4],
+    );
   });
 });
