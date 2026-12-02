@@ -26,6 +26,31 @@ function matchingBraceEnd(text: string, braceStart: number): number {
 }
 
 /**
+ * A table entry's own fields with every nested table emptied (`k={...}` becomes `k={}`), so a
+ * key inside `connections`, `options` or `stats` never shadows the entry's key of the same name.
+ */
+export function luaTopLevelFields(block: string): string {
+  const scan = new RegExp(LUA_SCAN_RE.source, "g");
+  let out = "";
+  let depth = 0;
+  let copyFrom = 0;
+  for (let m = scan.exec(block); m !== null; m = scan.exec(block)) {
+    if (m[0] === "{") {
+      if (depth === 0) {
+        out += block.slice(copyFrom, m.index + 1);
+      }
+      depth += 1;
+    } else if (m[0] === "}" && depth > 0) {
+      depth -= 1;
+      if (depth === 0) {
+        copyFrom = m.index;
+      }
+    }
+  }
+  return depth === 0 ? out + block.slice(copyFrom) : out;
+}
+
+/**
  * Call `visit` for each `[id] = { ... }` entry of a Lua table body (such as tree.lua `nodes`),
  * with the text inside the entry's braces. Stops at the first entry that does not close.
  */

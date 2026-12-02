@@ -7,6 +7,7 @@ import { resolveGameDir } from "../engine_command.js";
 import {
   extractLuaTableBody,
   forEachLuaIdBlock,
+  luaTopLevelFields,
   parseLuaIntTable,
   splitTopLevelLuaEntries,
 } from "./lua_table_parser.js";
@@ -119,10 +120,11 @@ function scanLuaNodeEntries(
   jewelSlotNodeIds: ReadonlySet<number>,
 ): Map<number, TreeNodeMeta> {
   const out = new Map<number, TreeNodeMeta>();
-  forEachLuaIdBlock(nodesBody, (nodeId, block) => {
+  forEachLuaIdBlock(nodesBody, (nodeId, entry) => {
+    const block = luaTopLevelFields(entry);
     const name = matchStrField(block, "name");
     const ascendancyName = matchStrField(block, "ascendancyName");
-    const classesStartBody = extractLuaTableBody(block, "classesStart");
+    const classesStartBody = extractLuaTableBody(entry, "classesStart");
     const hasClassesStart = classesStartBody !== null && classesStartBody.trim().length > 0;
     const isClassStart = hasClassesStart || LUA_CLASS_START_RE.test(block);
     const isAscendancyStart = LUA_ASC_START_RE.test(block);

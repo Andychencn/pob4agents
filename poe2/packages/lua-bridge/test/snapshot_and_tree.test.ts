@@ -14,6 +14,7 @@ import {
   loadJewelSocketsFromTree,
   loadQuestKeysFromLua,
   loadTreeNodeCatalog,
+  luaTopLevelFields,
   parseGoldRespecPricesFromLua,
   parseTreeGraphFromLua,
   parseTreeNodesFromLua,
@@ -417,5 +418,20 @@ ${jewelLines}
       ],
     );
     assert.deepEqual(graph.classStartByName.get("witch"), [1]);
+  });
+
+  it("reads a node's own fields, never a nested table's", () => {
+    const entry = [
+      'name="A {b}", orbit=2,',
+      "connections={ [1]={ id=7, orbit=9 } },",
+      "options={ Alt={ isAscendancyStart=true, name='x}' } }, -- {",
+      "isNotable=true",
+    ].join("\n");
+    const own = luaTopLevelFields(entry);
+    assert.match(own, /name="A \{b\}"/);
+    assert.match(own, /connections=\{\}/);
+    assert.match(own, /options=\{\}/);
+    assert.match(own, /isNotable=true/);
+    assert.doesNotMatch(own, /orbit=9|isAscendancyStart/);
   });
 });

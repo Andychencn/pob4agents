@@ -108,6 +108,8 @@ export {
 } from "./tree/graph.js";
 export {
   extractLuaTableBody,
+  forEachLuaIdBlock,
+  luaTopLevelFields,
   parseLuaIntTable,
   splitTopLevelLuaEntries,
 } from "./tree/lua_table_parser.js";

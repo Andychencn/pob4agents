@@ -5,6 +5,8 @@ import { readBooleanOr, readStringOr } from "@pob4agents/core";
 import {
   extractLuaTableBody,
   findTreeLua,
+  forEachLuaIdBlock,
+  luaTopLevelFields,
   parseJewelSlotsFromLua,
   parseLuaIntTable,
 } from "@pob4agents/lua-bridge";
@@ -54,7 +56,6 @@ export const JEWEL_RADIUS_SIZES: Readonly<
   ring_massive: { outer: 2200, inner: 1400 },
 } as const;
 
-const LUA_ENTRY_RE = /\[\s*(\d+)\s*\]\s*=\s*\{/g;
 const NUM_FIELD = (field: string): RegExp =>
   new RegExp(`(?:\\[\\s*"${field}"\\s*\\]|\\b${field}\\b)\\s*=\\s*(-?\\d+(?:\\.\\d+)?)`);
 const STR_FIELD = (field: string): RegExp =>
@@ -76,58 +77,13 @@ const RE_IS_ASC_START = BOOL_TRUE("isAscendancyStart");
 const RE_IS_ONLY_IMAGE = BOOL_TRUE("isOnlyImage");
 const RE_CLASS_START = NUM_FIELD("classStartIndex");
 
-function scanIndexedLuaBlocks(
-  body: string,
-): Array<{ readonly id: number; readonly block: string }> {
-  const out: Array<{ readonly id: number; readonly block: string }> = [];
-  let pos = 0;
-  const len = body.length;
-
-  while (pos < len) {
-    LUA_ENTRY_RE.lastIndex = pos;
-    const match = LUA_ENTRY_RE.exec(body);
-    if (match === null || match[1] === undefined) {
-      break;
-    }
-    const id = Number.parseInt(match[1], 10);
-    const braceStart = match.index + match[0].length - 1;
-    let depth = 0;
-    let inStr = false;
-    let escaped = false;
-    let endIdx = -1;
-
-    for (let i = braceStart; i < len; i += 1) {
-      const ch = body[i];
-      if (inStr) {
-        if (escaped) escaped = false;
-        else if (ch === "\\") escaped = true;
-        else if (ch === '"') inStr = false;
-        continue;
-      }
-      if (ch === '"') inStr = true;
-      else if (ch === "{") depth += 1;
-      else if (ch === "}") {
-        depth -= 1;
-        if (depth === 0) {
-          endIdx = i;
-          break;
-        }
-      }
-    }
-    if (endIdx < 0) break;
-    out.push({ id, block: body.slice(braceStart + 1, endIdx) });
-    pos = endIdx + 1;
-  }
-  return out;
-}
-
 function extractGroupCoords(
   treeLuaText: string,
 ): Map<number, { readonly x: number; readonly y: number }> {
   const groupsBody = extractLuaTableBody(treeLuaText, "groups", { topLevelReturn: true });
   const coords = new Map<number, { readonly x: number; readonly y: number }>();
   if (groupsBody === null) return coords;
-  for (const { id, block } of scanIndexedLuaBlocks(groupsBody)) {
+  forEachLuaIdBlock(groupsBody, (id, block) => {
     const xm = RE_X.exec(block);
     const ym = RE_Y.exec(block);
     if (xm?.[1] !== undefined && ym?.[1] !== undefined) {
@@ -136,7 +92,7 @@ function extractGroupCoords(
         y: Number.parseFloat(ym[1]),
       });
     }
-  }
+  });
   return coords;
 }
 
@@ -180,35 +136,6 @@ function parseConnectionIds(block: string): number[] {
 }
 
 /**
- * The node's own fields with every nested table emptied, so a key inside
- * `connections`, `options` or `stats` (such as a connection's `orbit`) never
- * shadows the node's key of the same name.
- */
-function topLevelFields(block: string): string {
-  let out = "";
-  let depth = 0;
-  let inStr = false;
-  let escaped = false;
-  for (const ch of block) {
-    if (inStr) {
-      if (escaped) escaped = false;
-      else if (ch === "\\") escaped = true;
-      else if (ch === '"') inStr = false;
-    } else if (ch === '"') {
-      inStr = true;
-    } else if (ch === "{") {
-      depth += 1;
-      if (depth === 1) out += ch;
-      continue;
-    } else if (ch === "}") {
-      depth -= 1;
-    }
-    if (depth === 0) out += ch;
-  }
-  return out;
-}
-
-/**
  * 100% dynamic runtime parser for `TreeData/<ver>/tree.lua` — ZERO hardcoded socket IDs,
  * coordinates, or socket counts! Survives PoE2 1.0 passive tree expansions cleanly.
  */
@@ -229,10 +156,10 @@ export function parseTreeTopologyFromLua(
   const classStartNodeIds: number[] = [];
 
   if (nodesBody !== null) {
-    for (const { id: nodeId, block: fullBlock } of scanIndexedLuaBlocks(nodesBody)) {
-      const block = topLevelFields(fullBlock);
+    forEachLuaIdBlock(nodesBody, (nodeId, fullBlock) => {
+      const block = luaTopLevelFields(fullBlock);
       // Mastery art: PoB never links or allocates these.
-      if (RE_IS_ONLY_IMAGE.test(block)) continue;
+      if (RE_IS_ONLY_IMAGE.test(block)) return;
       const name = RE_NAME.exec(block)?.[1]?.trim() ?? "";
       const ascName = RE_ASC_NAME.exec(block)?.[1]?.trim() ?? "";
       const isAscendancy = ascName.length > 0;
@@ -289,7 +216,7 @@ export function parseTreeTopologyFromLua(
       if (isJewelSocket) jewelSockets.push(node);
       if (isKeystone) keystones.push(node);
       if (isClassStart) classStartNodeIds.push(nodeId);
-    }
+    });
   }
 
   // tree.lua lists most edges on one end only; the solvers expect both. Like

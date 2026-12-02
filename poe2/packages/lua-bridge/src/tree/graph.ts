@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import fs from "node:fs";
-import { extractLuaTableBody, forEachLuaIdBlock } from "./lua_table_parser.js";
+import { extractLuaTableBody, forEachLuaIdBlock, luaTopLevelFields } from "./lua_table_parser.js";
 import { findTreeLua, parseClassSpecsFromLua } from "./runtime.js";
 
 const LUA_CONN_ID_RE = /(?:\[\s*"id"\s*\]|\bid\b)\s*=\s*(\d+)/g;
@@ -147,12 +147,13 @@ export function parseTreeGraphFromLua(treeLuaText: string): TreeGraphData {
 
   const edges: Array<readonly [number, number]> = [];
   const onlyImageIds = new Set<number>();
-  forEachLuaIdBlock(nodesBody, (nodeId, block) => {
+  forEachLuaIdBlock(nodesBody, (nodeId, entry) => {
+    const block = luaTopLevelFields(entry);
     validNodeIds.add(nodeId);
     if (LUA_ONLY_IMAGE_RE.test(block)) {
       onlyImageIds.add(nodeId);
     }
-    for (const neighbor of extractNodeNeighbors(block)) {
+    for (const neighbor of extractNodeNeighbors(entry)) {
       edges.push([nodeId, neighbor]);
     }
 
@@ -171,7 +172,7 @@ export function parseTreeGraphFromLua(treeLuaText: string): TreeGraphData {
       }
     }
 
-    const classesStartBody = extractLuaTableBody(block, "classesStart");
+    const classesStartBody = extractLuaTableBody(entry, "classesStart");
     if (classesStartBody !== null) {
       LUA_QUOTED_STR_RE.lastIndex = 0;
       let cm = LUA_QUOTED_STR_RE.exec(classesStartBody);
