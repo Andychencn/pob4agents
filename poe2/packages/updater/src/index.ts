@@ -2,6 +2,7 @@
 export {
   BOOTSTRAP_PRECHECK_TIMEOUT_MS,
   OK_STATES,
+  PACKAGE_VERSION,
   POB2_CHANNEL_JSON_URL,
   POB2_GITCODE_CHANNEL_JSON_URL,
   POB2_GITCODE_DOWNLOAD_BASE,
@@ -34,6 +35,9 @@ export { verifyPobSha1 } from "./engine/manifest.js";
 export {
   checkPosixRuntimeHealth,
   POSIX_RUNTIME_STAMP,
+  type PosixRuntimeHealth,
+  resolveBundledPosixRuntimeDir,
+  runtimeAssetName,
   runtimePin,
 } from "./engine/posix_runtime.js";
 
@@ -54,7 +58,16 @@ export {
   resolveHttpFetcher,
   shouldBypassProxy,
 } from "./net/http_fetch.js";
-export { assetUrl, fetchSignedSums, type HttpFetcher, latestReleaseTag } from "./net/releases.js";
+export {
+  assetUrl,
+  fetchSignedSums,
+  type HttpFetcher,
+  latestReleaseTag,
+  RELEASE_PLATFORMS,
+  type ReleasePlatformTag,
+  seaArchiveAliasName,
+  seaArchiveName,
+} from "./net/releases.js";
 export {
   ed25519Verify,
   isSignatureVerificationError,
@@ -64,5 +77,6 @@ export {
   verifyLocalDirSignature,
   verifySums,
 } from "./net/signature.js";
+
 export { verifyPobToolsManifest, verifyPobToolsSignature } from "./zh_pack/trust.js";
 export { extractZipSafely, fetchPobToolsLatestInfo } from "./zh_pack/zip.js";

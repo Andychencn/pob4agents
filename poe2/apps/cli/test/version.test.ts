@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { CLI_VERSION } from "@pob4agents/pob2-cli";
+import { PACKAGE_VERSION } from "@pob4agents/updater";
 
 // dist/test/ -> apps/cli/
 const CLI_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -18,10 +19,7 @@ describe("CLI version", () => {
       typeof pkg === "object" && pkg !== null ? Reflect.get(pkg, "version") : undefined,
       CLI_VERSION,
     );
-    const init = fs.readFileSync(
-      path.join(CLI_ROOT, "..", "..", "oracle", "src", "pob2_cli", "__init__.py"),
-      "utf8",
-    );
-    assert.equal(/^__version__ = "([^"]+)"$/m.exec(init)?.[1], CLI_VERSION);
+    // release-poe2.yml refuses a tag unless these three agree.
+    assert.equal(PACKAGE_VERSION, CLI_VERSION);
   });
 });

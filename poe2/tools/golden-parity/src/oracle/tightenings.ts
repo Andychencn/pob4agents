@@ -10,7 +10,15 @@ import {
   type ParityPaths,
   type ParityTarget,
 } from "../types.js";
+import type { OracleSnapshotKey } from "./snapshots.js";
 import { runCommandAsync } from "./targets.js";
+
+export type OracleResultProvider = (
+  key: OracleSnapshotKey,
+  label: string,
+  args: readonly string[],
+  timeoutMs?: number,
+) => Promise<CommandRunResult>;
 
 function readFirstPrefix(
   json: unknown,
@@ -32,13 +40,15 @@ function readFirstPrefix(
 
 async function runBoth(
   paths: ParityPaths,
-  oracle: ParityTarget,
+  getOracle: OracleResultProvider,
   candidate: ParityTarget,
+  key: OracleSnapshotKey,
+  label: string,
   args: readonly string[],
   timeoutMs = 30_000,
 ): Promise<{ readonly oracleRes: CommandRunResult; readonly candRes: CommandRunResult }> {
   const [oracleRes, candRes] = await Promise.all([
-    runCommandAsync(oracle.buildCommand(args), { cwd: paths.repoRoot, env: oracle.env, timeoutMs }),
+    getOracle(key, label, args, timeoutMs),
     runCommandAsync(candidate.buildCommand(args), {
       cwd: paths.repoRoot,
       env: candidate.env,
@@ -50,7 +60,7 @@ async function runBoth(
 
 async function runTgTs1InlineTightening(
   paths: ParityPaths,
-  oracle: ParityTarget,
+  getOracle: OracleResultProvider,
   candidate: ParityTarget,
 ): Promise<ParityCheckRecord | null> {
   const chaosDoc: unknown = JSON.parse(fs.readFileSync(paths.chaosPayloadsPath, "utf8"));
@@ -62,7 +72,14 @@ async function runTgTs1InlineTightening(
   if (inlineInput.length <= 4096) {
     return null;
   }
-  const res = await runBoth(paths, oracle, candidate, ["craft", "inspect", inlineInput, "--json"]);
+  const res = await runBoth(
+    paths,
+    getOracle,
+    candidate,
+    "oracle.tightening_tg_ts1_inline_guard",
+    "craft inspect <C23.inlineInput> --json",
+    ["craft", "inspect", inlineInput, "--json"],
+  );
   const cmp = compareCommandResults(res.oracleRes, res.candRes, {
     intentionalTightening: {
       ...INTENTIONAL_TIGHTENING_RULES.TG_TS1_INLINE_INPUT_GUARD,
@@ -82,7 +99,7 @@ async function runTgTs1InlineTightening(
 
 async function runEmpirical34Improvements(
   paths: ParityPaths,
-  oracle: ParityTarget,
+  getOracle: OracleResultProvider,
   candidate: ParityTarget,
   tmpDir: string,
 ): Promise<ParityCheckRecord[]> {
@@ -101,20 +118,22 @@ async function runEmpirical34Improvements(
     "稀 有 度: 稀有\n测试弓\nWarmonger Bow\n--------\n物品等级: 82\n--------\n物理伤害提高 174%\n",
     "utf8",
   );
-  const b1Low = await runBoth(paths, oracle, candidate, [
-    "craft",
-    "inspect",
-    "--file",
-    cn44,
-    "--json",
-  ]);
-  const b1High = await runBoth(paths, oracle, candidate, [
-    "craft",
-    "inspect",
-    "--file",
-    cn174,
-    "--json",
-  ]);
+  const b1Low = await runBoth(
+    paths,
+    getOracle,
+    candidate,
+    "oracle.improvement_34_b1_low",
+    "craft inspect --file <cn44> --json",
+    ["craft", "inspect", "--file", cn44, "--json"],
+  );
+  const b1High = await runBoth(
+    paths,
+    getOracle,
+    candidate,
+    "oracle.improvement_34_b1_high",
+    "craft inspect --file <cn174> --json",
+    ["craft", "inspect", "--file", cn174, "--json"],
+  );
   const cmpB1 = compareCommandResults(b1Low.oracleRes, b1Low.candRes, {
     intentionalTightening: {
       ...INTENTIONAL_TIGHTENING_RULES.EMPIRICAL_34_B1_CN_NUMERIC_TIERS,
@@ -150,13 +169,14 @@ async function runEmpirical34Improvements(
     "稀 有 度: 稀有\n测试弓\nWarmonger Bow\n--------\n物品等级: 82\n--------\n该装备的物理伤害提高 145%\n",
     "utf8",
   );
-  const b2 = await runBoth(paths, oracle, candidate, [
-    "craft",
-    "inspect",
-    "--file",
-    b2File,
-    "--json",
-  ]);
+  const b2 = await runBoth(
+    paths,
+    getOracle,
+    candidate,
+    "oracle.improvement_34_b2",
+    "craft inspect --file <cn_tencent_prefix> --json",
+    ["craft", "inspect", "--file", b2File, "--json"],
+  );
   const cmpB2 = compareCommandResults(b2.oracleRes, b2.candRes, {
     intentionalTightening: {
       ...INTENTIONAL_TIGHTENING_RULES.EMPIRICAL_34_B2_CN_TENCENT_PREFIX,
@@ -186,13 +206,14 @@ async function runEmpirical34Improvements(
     "物 品 类 别: 碑牌\n稀 有 度: 稀有\nRitual Tablet\n驱灵仪式石板\n--------\n物品等级: 82\n--------\n地图包含 2 个额外的稀有宝箱\n",
     "utf8",
   );
-  const b6 = await runBoth(paths, oracle, candidate, [
-    "craft",
-    "inspect",
-    "--file",
-    b6File,
-    "--json",
-  ]);
+  const b6 = await runBoth(
+    paths,
+    getOracle,
+    candidate,
+    "oracle.improvement_34_b6",
+    "craft inspect --file <cn_ritual_tablet> --json",
+    ["craft", "inspect", "--file", b6File, "--json"],
+  );
   const cmpB6 = compareCommandResults(b6.oracleRes, b6.candRes, {
     intentionalTightening: {
       ...INTENTIONAL_TIGHTENING_RULES.EMPIRICAL_34_B6_OFFICIAL_TABLET_BASES,
@@ -223,13 +244,14 @@ async function runEmpirical34Improvements(
     "Rarity: RARE\nDoom Shell\nExpert Hexer's Robe\n--------\nItem Level: 82\n--------\n120% increased Energy Shield\n+90 to maximum Life\n",
     "utf8",
   );
-  const b3 = await runBoth(paths, oracle, candidate, [
-    "craft",
-    "inspect",
-    "--file",
-    b3File,
-    "--json",
-  ]);
+  const b3 = await runBoth(
+    paths,
+    getOracle,
+    candidate,
+    "oracle.improvement_34_b3",
+    "craft inspect --file <expert_hexer_robe> --json",
+    ["craft", "inspect", "--file", b3File, "--json"],
+  );
   const cmpB3 = compareCommandResults(b3.oracleRes, b3.candRes, {
     intentionalTightening: {
       ...INTENTIONAL_TIGHTENING_RULES.EMPIRICAL_34_B3_STALE_BASE_WARNING,
@@ -256,15 +278,15 @@ async function runEmpirical34Improvements(
 
 export async function runTighteningAndEmpiricalDiffs(
   paths: ParityPaths,
-  oracle: ParityTarget,
+  getOracle: OracleResultProvider,
   candidate: ParityTarget,
   tmpDir: string,
 ): Promise<ParityCheckRecord[]> {
   const checks: ParityCheckRecord[] = [];
-  const tg1 = await runTgTs1InlineTightening(paths, oracle, candidate);
+  const tg1 = await runTgTs1InlineTightening(paths, getOracle, candidate);
   if (tg1 !== null) {
     checks.push(tg1);
   }
-  checks.push(...(await runEmpirical34Improvements(paths, oracle, candidate, tmpDir)));
+  checks.push(...(await runEmpirical34Improvements(paths, getOracle, candidate, tmpDir)));
   return checks;
 }

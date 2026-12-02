@@ -1,8 +1,8 @@
 # PoE2 Deep-Workload Parity Specification (S1, S2, S3B, S4)
 
-This document is the normative, bit-for-bit deterministic specification shared between the **Python Oracle (`oracle`)** and the **TypeScript CLI (`apps/cli` / `packages/{craft,solvers,schema}`)**. Both runtimes MUST implement the exact algorithms, tie-breaks, PRNG, and error paths below to produce identical golden outputs.
+This document is the normative, bit-for-bit deterministic specification for the **TypeScript CLI (`apps/cli` / `packages/{craft,solvers,schema}`)**, preserving exact algorithmic parity with the retired Phase 1 Python golden baseline. All algorithms, tie-breaks, PRNG, and error paths below MUST produce identical golden outputs.
 
-All paths below are relative to the repository root (`<repo>`).
+All paths below are relative to the `poe2/` workspace root (`<repo>`).
 
 ---
 

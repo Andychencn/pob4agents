@@ -22,6 +22,18 @@ export {
 export { runGtFixturesVerification } from "./gt_fixtures_runner.js";
 export { runOracleParity } from "./oracle/parity.js";
 export {
+  createSnapshotEntryFromResult,
+  getOracleSnapshotResult,
+  loadOracleSnapshots,
+  missingOracleSnapshotKeys,
+  type OracleSnapshotEntry,
+  type OracleSnapshotKey,
+  type OracleSnapshotsFile,
+  REQUIRED_ORACLE_SNAPSHOT_KEYS,
+  snapshotEntryToRunResult,
+  writeOracleSnapshots,
+} from "./oracle/snapshots.js";
+export {
   buildTargetEnv,
   createTempWorkDir,
   discoverEngineDir,
@@ -32,6 +44,7 @@ export {
   removeDirSafe,
   resolveCandidateTarget,
   resolveGtFixturesDir,
+  resolveLiveExternalOracleTarget,
   resolveOracleTarget,
   resolveParityPaths,
   runCommandAsync,

@@ -15,7 +15,7 @@ import {
   parseChangelogLang,
   parseSemverTuple,
 } from "@pob4agents/core";
-import { isRunningAsSea, locatePoe2Assets } from "@pob4agents/lua-bridge";
+import { isRunningAsSea, locatePoe2Assets, resolveRealExecPath } from "@pob4agents/lua-bridge";
 import { getActiveLang, resolveRuntimeDir } from "@pob4agents/updater";
 import { resolveEffectiveAssetsDir, resolvePackagedSsotRoot } from "../assets/ssot_assets.js";
 
@@ -128,7 +128,7 @@ function readSeaChangelogIfPresent(): string | null {
       }
     }
     return readFileIfPresent(
-      path.join(path.dirname(process.execPath), "assets", CHANGELOG_ASSET_FILENAME),
+      path.join(path.dirname(resolveRealExecPath()), "assets", CHANGELOG_ASSET_FILENAME),
     );
   }
   return null;

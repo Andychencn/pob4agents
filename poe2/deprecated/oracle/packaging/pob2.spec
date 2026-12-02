@@ -1,5 +1,5 @@
-# -*- mode: python ; coding: utf-8 -*-
 # SPDX-License-Identifier: GPL-3.0-only
+# -*- mode: python ; coding: utf-8 -*-
 """PyInstaller --onedir spec for standalone ``pob2`` on Windows, macOS, and Linux.
 
 Bundles ``pob2_cli/lua/*.lua``, ``pob2_cli/data/*.{json,json.gz,md}``, ``LICENSE``, ``ATTRIBUTION.md``, and all

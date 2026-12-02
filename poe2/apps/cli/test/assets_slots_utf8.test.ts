@@ -266,7 +266,8 @@ function createStage3MockFactory(runtimeDir: string): {
 
 describe("Stage 3 P0 Packaged SSOT Assets Discovery & Health", () => {
   it("resolves sibling <execDir>/assets/ssot first and fails fast when corrupted", async () => {
-    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-ssot-test-"));
+    // Real path: the locator resolves the executable through symlinks, and macOS tmpdir is one.
+    const tmpRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pob2-ssot-test-")));
     try {
       const fakeExe = path.join(tmpRoot, "pob2.exe");
       const ssot = path.join(tmpRoot, "assets", "ssot");

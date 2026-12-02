@@ -1,6 +1,6 @@
 # PoE2 oracle (`pob2_cli`)
 
-The Python implementation of `pob2`: the CLI shipped today (`poe2-v*` releases, PyPI `pob4agents2`) and the frozen parity baseline the TypeScript workspace is measured against until the Phase 2 cutover. Licensed `GPL-3.0-only` (see `ATTRIBUTION.md`). Shared PoE2 rules (asset SSOT, namespace, parity, mechanics) are in [../AGENTS.md](../AGENTS.md); repo-wide rules in [../../AGENTS.md](../../AGENTS.md).
+**Deprecated and frozen.** This is the Python implementation of `pob2` that shipped until the Phase 2 cutover, kept at its last state as the baseline `tools/golden-parity/fixtures/oracle_snapshots.json` was recorded from. It is not shipped, built or run in CI, and its paths below predate the move from `poe2/oracle/`. Change it only to re-record those snapshots (`--record-oracle --oracle-dir poe2/deprecated/oracle`); the product is the TypeScript workspace, see [../../AGENTS.md](../../AGENTS.md). Licensed `GPL-3.0-only` (see `ATTRIBUTION.md`).
 
 ## Commands (from the repo root)
 

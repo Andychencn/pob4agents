@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { EMPTY_POBTOOLS_ZH_PACK, foldHanLite, type PobToolsZhPack } from "../common/pobtools_zh.js";
 import {
@@ -36,6 +37,7 @@ import {
   type TriRealmTabletRelicDict,
 } from "../schemas.js";
 import { isRecord, isUnknownArray } from "../types.js";
+import { syncAssetsManifestForDataDir } from "./assets_manifest.js";
 
 export function canonicalizeJson(value: unknown): unknown {
   if (isUnknownArray(value)) {
@@ -76,11 +78,34 @@ export function deterministicGzip(payload: unknown): {
   return { gzBuffer, uncompressedBytes: rawBuf.byteLength, sha256 };
 }
 
+export const DEFAULT_SSOT_DATA_REL_DIR = path.join("assets", "data");
+
+/** The deprecated Python oracle is frozen: nothing regenerates into it. */
+const FROZEN_ORACLE_DIR = "/deprecated/oracle";
+
+/** `<workspace>/assets/data`, the workspace being the nearest directory with `pnpm-workspace.yaml`. */
+export function resolveDefaultSsotDataDir(workspaceRoot?: string): string {
+  if (workspaceRoot !== undefined) {
+    return path.join(path.resolve(workspaceRoot), DEFAULT_SSOT_DATA_REL_DIR);
+  }
+  let cursor = path.dirname(fileURLToPath(import.meta.url));
+  for (;;) {
+    if (fs.existsSync(path.join(cursor, "pnpm-workspace.yaml"))) {
+      return path.join(cursor, DEFAULT_SSOT_DATA_REL_DIR);
+    }
+    const parent = path.dirname(cursor);
+    if (parent === cursor) {
+      throw new Error("No pnpm-workspace.yaml above the data pipeline; pass --out-dir instead.");
+    }
+    cursor = parent;
+  }
+}
+
 export function assertSafeOutDir(outDir: string): void {
   const normalized = path.resolve(outDir).replaceAll("\\", "/").toLowerCase();
-  if (normalized.endsWith("/poe2/assets/data") || normalized.includes("/poe2/assets/data/")) {
+  if (normalized.endsWith(FROZEN_ORACLE_DIR) || normalized.includes(`${FROZEN_ORACLE_DIR}/`)) {
     throw new Error(
-      `Refusing to write data-pipeline outputs into frozen oracle SSOT directory '${outDir}'. Pass an isolated --out-dir instead.`,
+      `Refusing to write data-pipeline outputs into the frozen deprecated oracle '${outDir}'. Target 'assets/data' or pass an explicit --out-dir instead.`,
     );
   }
 }
@@ -569,6 +594,11 @@ export function emitSsotBundle(
   fs.writeFileSync(tmpManifest, `${JSON.stringify(canonicalizeJson(manifest), null, 2)}\n`, "utf8");
   fs.renameSync(tmpManifest, manifestPath);
   writtenFiles.push(manifestPath);
+
+  const syncedAssetsManifest = syncAssetsManifestForDataDir(absOut);
+  if (syncedAssetsManifest !== null) {
+    writtenFiles.push(syncedAssetsManifest.manifestPath);
+  }
 
   return { manifest, writtenFiles };
 }

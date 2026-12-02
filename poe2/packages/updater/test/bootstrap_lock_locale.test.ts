@@ -27,12 +27,17 @@ import {
   POBTOOLS_DOWNLOAD_BASE,
   POBTOOLS_LATEST_URL,
   POSIX_RUNTIME_STAMP,
+  RELEASE_PLATFORMS,
   recoverIdleEngine,
+  resolveBundledPosixRuntimeDir,
   rewriteGithubUrl,
+  runtimeAssetName,
   runtimePin,
   STATE_DEGRADED_ROLLBACK,
   STATE_UP_TO_DATE,
   STATE_UPDATED,
+  seaArchiveAliasName,
+  seaArchiveName,
   setActiveLang,
   UpdateAppError,
   verifyPobSha1,
@@ -89,6 +94,24 @@ describe("@pob4agents/updater Releases, Mirrors, Bootstrap, Incremental SHA-1 & 
     assert.equal(
       rewriteGithubUrl(POB2_CHANNEL_JSON_URL, undefined, env),
       `https://gh-proxy.example/${POB2_CHANNEL_JSON_URL}`,
+    );
+
+    // 5-platform pure-SEA archive naming contract matches release-poe2.yml & installers
+    assert.deepEqual(
+      RELEASE_PLATFORMS.map((p) => seaArchiveName("poe2-v0.2.0", p)),
+      [
+        "pob4agents2-0.2.0-windows-x64.zip",
+        "pob4agents2-0.2.0-macos-arm64.tar.gz",
+        "pob4agents2-0.2.0-macos-x64.tar.gz",
+        "pob4agents2-0.2.0-linux-x64.tar.gz",
+        "pob4agents2-0.2.0-linux-arm64.tar.gz",
+      ],
+    );
+    assert.equal(seaArchiveAliasName("windows-x64"), "pob4agents2-windows-x64.zip");
+    assert.equal(seaArchiveAliasName("linux-arm64"), "pob4agents2-linux-arm64.tar.gz");
+    assert.equal(
+      runtimeAssetName("poe2-v0.2.0", "macos-arm64"),
+      "pob4agents2-runtime-0.2.0-macos-arm64.tar.gz",
     );
   });
 
@@ -246,6 +269,27 @@ describe("@pob4agents/updater Releases, Mirrors, Bootstrap, Incremental SHA-1 & 
       assert.equal(health.ok, true);
       assert.equal(health.current, true);
       assert.match(health.pin, /2460b3ff93a1c955de3d62cfc825de7d68dc272e/);
+
+      // Bundled POSIX SEA runtime fallback (<execDir>/runtime/bin/{luajit,lua-utf8.so,runtime.stamp})
+      const seaBin = path.join(tmpRoot, "sea-bundle", "pob2");
+      const bundledRtBin = path.join(tmpRoot, "sea-bundle", "runtime", "bin");
+      fs.mkdirSync(bundledRtBin, { recursive: true });
+      fs.writeFileSync(path.join(bundledRtBin, "luajit"), "ELF", "utf8");
+      fs.writeFileSync(path.join(bundledRtBin, "lua-utf8.so"), "SO", "utf8");
+      fs.writeFileSync(path.join(bundledRtBin, "runtime.stamp"), `${runtimePin()}\n`, "utf8");
+      const emptyEng = path.join(tmpRoot, "empty-engine");
+      fs.mkdirSync(emptyEng, { recursive: true });
+      assert.equal(
+        resolveBundledPosixRuntimeDir(seaBin),
+        path.join(tmpRoot, "sea-bundle", "runtime"),
+      );
+      const bundledHealth = checkPosixRuntimeHealth(emptyEng, {
+        platform: "linux",
+        env: {},
+        execPath: seaBin,
+      });
+      assert.equal(bundledHealth.ok, true);
+      assert.equal(bundledHealth.current, true);
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }

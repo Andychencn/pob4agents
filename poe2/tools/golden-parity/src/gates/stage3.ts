@@ -183,8 +183,8 @@ export async function runStage3SetupCheck(
       detail:
         failures.length === 0
           ? stage3CliDetected
-            ? "verified pob2 setup --all (4 paths) AND default workspace-only (2 paths, HOME/USERPROFILE untouched)"
-            : "verified pob2 setup deployed skill/SKILL.md to all 4 paths (pre-Stage-3 CLI)"
+            ? "verified pob2 setup --all (6 paths) AND default workspace-only (3 paths, HOME/USERPROFILE untouched)"
+            : "verified pob2 setup deployed skill/SKILL.md to all 6 paths (pre-Stage-3 CLI)"
           : failures.join(" | "),
       diffs: [],
     },

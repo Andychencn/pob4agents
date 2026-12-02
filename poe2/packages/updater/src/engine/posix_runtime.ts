@@ -2,6 +2,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { resolveRealExecPath } from "@pob4agents/lua-bridge";
 import { POSIX_LUAJIT_COMMIT, POSIX_LUAUTF8_TAG } from "../constants.js";
 import { releasePlatformTag } from "../net/releases.js";
 
@@ -38,11 +39,43 @@ function isRuntimeOverridden(platform: NodeJS.Platform, env: Readonly<NodeJS.Pro
   );
 }
 
+export function resolveBundledPosixRuntimeDir(execPath: string = process.execPath): string | null {
+  const execDir = path.dirname(resolveRealExecPath(execPath));
+  const candidates = [path.join(execDir, "runtime"), path.resolve(execDir, "..", "runtime")];
+  for (const cand of candidates) {
+    const allPresent = POSIX_RUNTIME_FILES.every((rel) => {
+      const full = path.join(cand, rel);
+      return fs.existsSync(full) && fs.statSync(full).isFile();
+    });
+    if (allPresent) {
+      return cand;
+    }
+  }
+  return null;
+}
+
+function hasRuntimeFiles(rootDir: string): boolean {
+  return POSIX_RUNTIME_FILES.every((rel) => {
+    const full = path.join(rootDir, rel);
+    return fs.existsSync(full) && fs.statSync(full).isFile();
+  });
+}
+
+function isRuntimeStampCurrent(rootDir: string): boolean {
+  const stampPath = path.join(rootDir, POSIX_RUNTIME_STAMP);
+  try {
+    return fs.readFileSync(stampPath, "utf8").trim() === runtimePin();
+  } catch {
+    return false;
+  }
+}
+
 export function posixRuntimeIsCurrent(
   engineDir: string,
   options: {
     readonly platform?: NodeJS.Platform | undefined;
     readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
+    readonly execPath?: string | undefined;
   } = {},
 ): boolean {
   const plat = options.platform ?? process.platform;
@@ -51,18 +84,14 @@ export function posixRuntimeIsCurrent(
     return true;
   }
   const eng = path.resolve(engineDir);
-  for (const rel of POSIX_RUNTIME_FILES) {
-    const full = path.join(eng, rel);
-    if (!fs.existsSync(full) || !fs.statSync(full).isFile()) {
-      return false;
-    }
+  if (hasRuntimeFiles(eng)) {
+    return isRuntimeStampCurrent(eng);
   }
-  const stampPath = path.join(eng, POSIX_RUNTIME_STAMP);
-  try {
-    return fs.readFileSync(stampPath, "utf8").trim() === runtimePin();
-  } catch {
-    return false;
+  const bundled = resolveBundledPosixRuntimeDir(options.execPath);
+  if (bundled !== null) {
+    return isRuntimeStampCurrent(bundled);
   }
+  return false;
 }
 
 /**
@@ -129,6 +158,7 @@ export function checkPosixRuntimeHealth(
   options: {
     readonly platform?: NodeJS.Platform | undefined;
     readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
+    readonly execPath?: string | undefined;
     readonly runSelfTest?: boolean | undefined;
   } = {},
 ): PosixRuntimeHealth {
@@ -147,15 +177,21 @@ export function checkPosixRuntimeHealth(
   }
 
   const eng = path.resolve(engineDir);
+  const bundled = hasRuntimeFiles(eng) ? null : resolveBundledPosixRuntimeDir(options.execPath);
+  const activeRoot = bundled ?? eng;
   const missingFiles: string[] = [];
   for (const rel of POSIX_RUNTIME_FILES) {
-    const full = path.join(eng, rel);
+    const full = path.join(activeRoot, rel);
     if (!fs.existsSync(full) || !fs.statSync(full).isFile()) {
       missingFiles.push(rel);
     }
   }
-  const healedPermissions = ensurePosixPermissions(eng, plat);
-  const current = posixRuntimeIsCurrent(eng, { platform: plat, env });
+  const healedPermissions = ensurePosixPermissions(activeRoot, plat);
+  const current = posixRuntimeIsCurrent(eng, {
+    platform: plat,
+    env,
+    execPath: options.execPath,
+  });
 
   if (missingFiles.length > 0) {
     return {
@@ -168,7 +204,7 @@ export function checkPosixRuntimeHealth(
   }
 
   if (options.runSelfTest) {
-    const selfErr = selfTestPosixRuntime(path.join(eng, "bin"), { env });
+    const selfErr = selfTestPosixRuntime(path.join(activeRoot, "bin"), { env });
     if (selfErr !== null) {
       return {
         ok: false,

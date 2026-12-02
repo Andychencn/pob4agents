@@ -14,7 +14,7 @@ const ASSET = path.resolve(
 );
 
 describe("han fold table", () => {
-  it("equals poe2/assets/data/han_fold.json, which the oracle and the Lua side read", () => {
+  it("equals poe2/assets/data/han_fold.json, which the Lua side reads", () => {
     const raw: unknown = JSON.parse(fs.readFileSync(ASSET, "utf8"));
     assert.ok(typeof raw === "object" && raw !== null);
     const entries: unknown = Reflect.get(raw, "entries");

@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { resolveDefaultSsotDataDir } from "./assets/emit_ssot.js";
 import { DepthGuardError, PayloadSizeError } from "./guards.js";
 import {
   type PipelineProfile,
@@ -96,6 +97,11 @@ function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
       writeGz = true;
     } else if (arg === "--emit-ssot") {
       emitSsot = true;
+    } else if (arg === "--write-ssot") {
+      emitSsot = true;
+      if (outDir === undefined) {
+        outDir = resolveDefaultSsotDataDir();
+      }
     } else if (arg === "--offline") {
       offline = true;
     } else if (arg === "--accept-drift") {
@@ -253,7 +259,7 @@ export function runRegenerateCli(argv: readonly string[]): number {
         "  --meta-dir <dir> --lua-dir <dir> --pob2-dir <dir> --zh-dir <dir>",
         "  --modsview <file> --overrides <file> --facts <file> --ee2-dir <dir>",
         "  --baseline-fp <file> --out-dir <dir> --patch <ver>",
-        "  --accept-drift --reason <text> [--write-gz] [--emit-ssot] [--json]",
+        "  --accept-drift --reason <text> [--write-gz] [--emit-ssot] [--write-ssot (default: poe2/assets/data)] [--json]",
       ].join("\n"),
     );
     return 0;

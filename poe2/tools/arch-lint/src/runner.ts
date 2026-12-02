@@ -5,8 +5,10 @@ import { checkCodeFileAst } from "./rules_ast.js";
 import { FolderGraph } from "./rules_folders.js";
 import {
   checkNoLocalPaths,
+  checkNoRetiredOraclePaths,
   checkSkillMdBudget,
   scanWorkspaceTrees,
+  verifyAssetsSsot,
   verifySeaSkillBundling,
 } from "./rules_fs.js";
 import { checkWorkspaceManifests, discoverWorkspaces } from "./rules_manifest.js";
@@ -62,6 +64,7 @@ export function runArchLint(rootDir: string): ArchLintReport {
 
   const { files, violations: treeViolations } = scanWorkspaceTrees(resolvedRoot);
   violations.push(...treeViolations);
+  violations.push(...verifyAssetsSsot(resolvedRoot));
   violations.push(...verifySeaSkillBundling(resolvedRoot));
   violations.push(...checkSkillMdBudget(resolvedRoot));
 
@@ -75,6 +78,7 @@ export function runArchLint(rootDir: string): ArchLintReport {
 
     if (file.isText) {
       violations.push(...checkNoLocalPaths(file.relPosixPath, text));
+      violations.push(...checkNoRetiredOraclePaths(file.relPosixPath, text));
     }
 
     if (file.isCode) {

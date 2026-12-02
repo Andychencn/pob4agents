@@ -1,6 +1,6 @@
-# PoE2 Frozen CLI & JSON Schema Contract (Python Oracle vs TypeScript CLI)
+# PoE2 Frozen CLI & JSON Schema Contract (Phase 2 TypeScript CLI & Golden Oracle Snapshots)
 
-This document is the single source of truth shared between the **Python Oracle (`oracle`)** and the **TypeScript CLI (`apps/cli`)**. Every command, flag, environment variable, error code, JSON envelope, and algorithm invariant below is normative.
+This document is the normative contract for the **TypeScript CLI (`apps/cli`)**, verified against committed **Golden Oracle Snapshots (`tools/golden-parity/fixtures/oracle_snapshots.json`)** captured from the retired Phase 1 Python baseline. Every command, flag, environment variable, error code, JSON envelope, and algorithm invariant below is normative.
 
 ---
 
@@ -9,8 +9,8 @@ This document is the single source of truth shared between the **Python Oracle (
 | Variable | Purpose | Default / Security Rule |
 |---|---|---|
 | `POB2_ENGINE_DIR` | Engine root containing `PoE2/lua51.dll` and `Data/bridge/bridge.lua` | `%LOCALAPPDATA%/pob4agents2/engine` |
-| `POB2_ASSETS_DIR` | Directory containing PoE2 SSOT `lua/` and `data/` assets | `<repo>/assets` |
-| `POB2_DATA_DIR` | Engine `Data/` directory (same meaning as the Python oracle); never the asset data directory | `<POB2_ENGINE_DIR>/Data` |
+| `POB2_ASSETS_DIR` | Sole env override for directory containing PoE2 SSOT `lua/` and `data/` assets | `<execDir>/assets/ssot` (SEA) or `<repo>/assets` (dev checkout) |
+| `POB2_DATA_DIR` | Engine `Data/` directory (same meaning in every released `pob2`); never the asset data directory | `<POB2_ENGINE_DIR>/Data` |
 | `POB2_RUNTIME_DIR` | Daemon state/log directory | `<repo>/.runtime/<track>` or `%LOCALAPPDATA%/pob4agents2` |
 | `POB2_META_FIXTURE_DIR` | Offline Trade2 meta directory (`{intl,tw,cn}_{leagues,items,stats}.json`) | `<repo>/tools/data-pipeline/fixtures/trade2_meta` |
 | `POB2_POESESSID` | Optional **temporary & removable** INTL/TW Trade2 session cookie for weighted search/pricing (`pob2 trade recommend`, L1 pricing) until an official GGG replacement is approved | Sent **ONLY** to `https://www.pathofexile.com` (`intl`) or `https://pathofexile.tw` (`tw`). **NEVER** accepted via CLI argv, **NEVER** logged/printed/returned in JSON, and purged from `process.env` immediately after read |
@@ -213,17 +213,17 @@ regex waystone (--avoid <b1,b2,...> | --list) [--min-quant N] [--min-pack N] [--
 
 ---
 
-## 6. Parity Harness Targets (Python Oracle vs TypeScript CLI)
+## 6. Parity Harness Targets (Phase 2 Python-Free Golden Parity)
 
-- **Python Oracle**: `oracle` (`uv run --project oracle pob2` or `.venv/Scripts/pob2.exe`)
+- **Golden Oracle Snapshots**: committed deterministic outputs at `tools/golden-parity/fixtures/oracle_snapshots.json` (captured from the retired Phase 1 Python implementation). Re-recording requires explicitly passing `--record-oracle --oracle-dir <runnable oracle>` (or `POB2_EXTERNAL_ORACLE_DIR`), such as the frozen `poe2/deprecated/oracle/`; normal runs require **zero** Python runtime.
 - **TypeScript Candidate**: `apps/cli` (`node apps/cli/dist/src/cli/index.js` or packaged SEA binary)
-- Both tracks are verified against `tools/golden-parity/fixtures/tablets/manifest.json`, `tools/data-pipeline/fixtures/trade2_meta/drifted_1_0/`, `tools/golden-parity/fixtures/builds/sample_summary_risky.json`, `tools/golden-parity/fixtures/builds/waystone_bricks.json`, and `tools/golden-parity/fixtures/workloads/chaos_payloads.json`.
+- Verified against `tools/golden-parity/fixtures/oracle_snapshots.json`, `tools/golden-parity/fixtures/tablets/manifest.json`, `tools/data-pipeline/fixtures/trade2_meta/drifted_1_0/`, `tools/golden-parity/fixtures/builds/sample_summary_risky.json`, `tools/golden-parity/fixtures/builds/waystone_bricks.json`, and `tools/golden-parity/fixtures/workloads/chaos_payloads.json`.
 
 ---
 
-## 7. Intentional Tightening vs Frozen Python Oracle (`#TG-TS1 ~ #TG-TS10`)
+## 7. Intentional Tightening vs the Frozen Python Oracle (`#TG-TS1 ~ #TG-TS10`)
 
-The Python Oracle (`oracle`) is frozen for stability during Phase 1. The TypeScript track intentionally tightens these behaviors (`#TG-TS1 ~ #TG-TS10`) to prevent agent context blowups, Windows argv overflow (`WinError 206`), silent no-op regressions and malformed-URL redaction crashes, to keep PoE1 refusals from naming PoE1 commands, and to install only third-party engine files their publisher signed. Parity checks against these cases MUST supply an `IntentionalTighteningRule` in `tools/golden-parity` (`CompareOptions.intentionalTightening`) so intentional TS `exit 1` rejections pass parity instead of triggering false `exit_code_mismatch` failures.
+The Python oracle was frozen during Phase 1, its outputs were recorded into `tools/golden-parity/fixtures/oracle_snapshots.json`, and Phase 2 retired it to `poe2/deprecated/oracle/` (not shipped or run). The TypeScript track intentionally tightens these behaviors (`#TG-TS1 ~ #TG-TS10`) to prevent agent context blowups, Windows argv overflow (`WinError 206`), silent no-op regressions and malformed-URL redaction crashes, to keep PoE1 refusals from naming PoE1 commands, and to install only third-party engine files their publisher signed. Parity checks against these cases MUST supply an `IntentionalTighteningRule` in `tools/golden-parity` (`CompareOptions.intentionalTightening`) so intentional TS `exit 1` rejections pass parity instead of triggering false `exit_code_mismatch` failures.
 
 | ID | Scope | Intentional Tightening vs Frozen Python Oracle | Normative TS Contract |
 |---|---|---|---|

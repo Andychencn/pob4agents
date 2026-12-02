@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { AppError, EXIT_CODES, readOptionalBoolean, readOptionalString } from "@pob4agents/core";
-import { findUpDir } from "@pob4agents/lua-bridge";
+import { findUpDir, resolveRealExecPath } from "@pob4agents/lua-bridge";
 import type { RawTrade2RealmDocs, Trade2Realm } from "@pob4agents/schema";
 import { resolveCacheDir } from "@pob4agents/updater";
 import { createNetHttpClient, isOfflineEnv, type NetHttpClient } from "../http/net_http.js";
@@ -61,7 +61,7 @@ export function findPackagedTrade2MetaDir(options: Trade2MetaDirOptions = {}): s
   if (assetsDir !== undefined && assetsDir.length > 0) {
     candidates.push(path.join(path.resolve(assetsDir), "trade2_meta"));
   }
-  const execDir = path.dirname(path.resolve(options.execPath ?? process.execPath));
+  const execDir = path.dirname(resolveRealExecPath(options.execPath));
   candidates.push(
     path.join(execDir, "assets", "ssot", "trade2_meta"),
     path.resolve(execDir, "..", "assets", "ssot", "trade2_meta"),

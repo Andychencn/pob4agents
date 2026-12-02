@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { AppError, EXIT_CODES } from "@pob4agents/core";
-import { findUpDir, isRunningAsSea } from "@pob4agents/lua-bridge";
+import { findUpDir, isRunningAsSea, resolveRealExecPath } from "@pob4agents/lua-bridge";
 import {
   type WorkerCraftResult,
   type WorkerInitData,
@@ -40,7 +40,7 @@ export function resolveCpuWorkerSpec(overrideScriptPath?: string | undefined): C
     return { scriptPath: path.resolve(overrideScriptPath), execArgv: [] };
   }
 
-  const execDir = path.dirname(process.execPath);
+  const execDir = path.dirname(resolveRealExecPath());
   if (isRunningAsSea()) {
     const seaSibling = path.join(execDir, "cpu_worker.cjs");
     if (fs.existsSync(seaSibling)) {

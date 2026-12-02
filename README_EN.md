@@ -15,12 +15,13 @@ This repository ships two physically isolated headless Path of Building CLIs tha
 | Track | PoE1 (`pob`) | PoE2 (`pob2`, `0.5.5+`) |
 | :--- | :--- | :--- |
 | **CLI Command** | `pob` | `pob2` |
+| **Distribution** | `poe1/cli/` (Python: standalone + PyPI `pob4agents` + Scoop) | `poe2/` (pure TypeScript 5-platform standalone SEA + Scoop + [GitCode mirror](https://gitcode.com/exilemoulei/pob4agents); no Python/Node needed; PyPI `pob4agents2` discontinued) |
 | **Install Scripts** | [`install.ps1`](install.ps1) / [`install.sh`](install.sh) | [`install-poe2.ps1`](install-poe2.ps1) / [`install-poe2.sh`](install-poe2.sh) |
 | **Windows Scoop** | `scoop install pob` ([`bucket/pob.json`](bucket/pob.json)) | `scoop install pob2` ([`bucket/pob2.json`](bucket/pob2.json)) |
-| **Agent Skill** | [`poe1/cli/src/pob_cli/skill/SKILL.md`](poe1/cli/src/pob_cli/skill/SKILL.md) (`pob-poe1`) | [`poe2/skill/SKILL.md`](poe2/skill/SKILL.md) (`pob-poe2`) |
+| **Agent Skill** | [`poe1/cli/src/pob_cli/skill/SKILL.md`](poe1/cli/src/pob_cli/skill/SKILL.md) (`pob-poe1`) | [`poe2/skill/SKILL.md`](poe2/skill/SKILL.md) (`pob-poe2`, bundled inside `pob2` and deployed via `pob2 setup --global`) |
 | **Highlights** | Global/TW/CN trade search & budget planner, fast Timeless Jewel seed hunt, T16/T17 map regex, stat weights & multi-variant comparison | Passwordless CN WeGame share-link import, `pob2 craft` crafting odds & MDP routes, amulet instillation & rune/soul-core Pareto ranking, resistance cap+overcap fixing & Spirit knapsack |
 
-> **PoE2 (`pob2`) Quick Start**: On Windows run `irm https://raw.githubusercontent.com/exilemoulei/pob4agents/main/install-poe2.ps1 | iex` (macOS/Linux: `curl -fsSL https://raw.githubusercontent.com/exilemoulei/pob4agents/main/install-poe2.sh | bash`), run `pob2 bootstrap` to initialize the headless PoB2 engine, and install [`poe2/skill`](poe2/skill) into your agent's skills directory.
+> **PoE2 (`pob2`) Quick Start**: On Windows run `irm https://raw.githubusercontent.com/exilemoulei/pob4agents/main/install-poe2.ps1 | iex` (macOS/Linux: `curl -fsSL https://raw.githubusercontent.com/exilemoulei/pob4agents/main/install-poe2.sh | bash`; for CN direct downloads set `POB2_SOURCE=gitcode` via the official [GitCode mirror](https://gitcode.com/exilemoulei/pob4agents)), then run `pob2 bootstrap` to initialize the headless PoB2 engine and `pob2 setup --global` to install the bundled Skill. See [`poe2/README_EN.md`](poe2/README_EN.md) for details.
 
 ---
 
@@ -104,7 +105,7 @@ Paste it directly to your agent and ask it to save it to your local `POESESSID` 
   - [**@restartgr**](https://github.com/restartgr) ([PR #2](https://github.com/exilemoulei/pob4agents/pull/2), [PR #4](https://github.com/exilemoulei/pob4agents/pull/4), [PR #6](https://github.com/exilemoulei/pob4agents/pull/6)): PoB inflation audit, `--keep` condition retention, restore verification, exit codes, and bilingual doc polish.
   - [**@Capoouo**](https://github.com/Capoouo) ([PR #3](https://github.com/exilemoulei/pob4agents/pull/3), [PR #30](https://github.com/exilemoulei/pob4agents/pull/30)): Timeless Jewel seed search, candidate prefiltering, and audit / Traditional Chinese input fixes.
   - [**@luyahan**](https://github.com/luyahan) ([PR #31](https://github.com/exilemoulei/pob4agents/pull/31)): shared helper module deduplication and refactoring.
-- **Contributing**: please read [CONTRIBUTING.md](CONTRIBUTING.md) first; for the PoE2 TypeScript monorepo (`p4a2dev`), see [poe2/docs/ts-contributor-guide.md](poe2/docs/ts-contributor-guide.md).
+- **Contributing**: please read [CONTRIBUTING.md](CONTRIBUTING.md) first; for the PoE2 pure TypeScript monorepo (`poe2/`), see [poe2/docs/ts-contributor-guide.md](poe2/docs/ts-contributor-guide.md).
 - **License**: **GNU General Public License v3.0 (GPL-3.0)** — see [LICENSE](LICENSE).
 
 ---

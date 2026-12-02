@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 export {
+  type AssetsManifestFileEntry,
+  type SyncAssetsManifestResult,
+  syncAssetsManifestForDataDir,
+} from "./assets/assets_manifest.js";
+export {
   type CompileModsviewResult,
   compileModsviewWeights,
   computeModsviewLadderKey,
@@ -14,9 +19,11 @@ export {
   type CrossAssetInvariantReport,
   canonicalizeJson,
   compileSsotArtifacts,
+  DEFAULT_SSOT_DATA_REL_DIR,
   deterministicGzip,
   type EmitSsotResult,
   emitSsotBundle,
+  resolveDefaultSsotDataDir,
   verifyCrossAssetInvariants,
   writeGzipAtomic,
 } from "./assets/emit_ssot.js";

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import fs from "node:fs";
 import path from "node:path";
+import { syncAssetsManifestForDataDir } from "./assets/assets_manifest.js";
 import {
   compileModsviewWeights,
   loadMechanicsFacts,
@@ -548,6 +549,7 @@ export function runRegeneratePipeline(options: RegenerateOptions): RegenerateRes
         };
         const { gzBuffer } = deterministicGzip(bundlePayload);
         fs.writeFileSync(path.join(absOut, "poe2_pipeline_bundle.json.gz"), gzBuffer);
+        syncAssetsManifestForDataDir(absOut);
       }
     }
   }

@@ -7,6 +7,13 @@ import { runGatesVerification } from "./gates/runner.js";
 import { runGtFixturesVerification } from "./gt_fixtures_runner.js";
 import { runOracleParity } from "./oracle/parity.js";
 import {
+  createSnapshotEntryFromResult,
+  getOracleSnapshotResult,
+  loadOracleSnapshots,
+  missingOracleSnapshotKeys,
+  writeOracleSnapshots,
+} from "./oracle/snapshots.js";
+import {
   discoverRepoRoot,
   resolveCandidateTarget,
   resolveGtFixturesDir,
@@ -177,52 +184,70 @@ export function verifyGoldenFixtures(paths: ParityPaths): ParityCheckRecord[] {
     });
   }
 
-  // 4. SSOT weights + Trade2 meta fixture directory presence
+  // 4. SSOT weights + Trade2 meta fixture directory + committed golden Oracle snapshots presence
   const weightsOk = fs.existsSync(paths.weightsGzPath);
   const metaOk =
     fs.existsSync(path.join(paths.metaFixtureDir, "intl_stats.json")) &&
     fs.existsSync(path.join(paths.driftedMetaDir, "intl_stats.json"));
+  const snapshotsDoc = loadOracleSnapshots(paths.oracleSnapshotsPath);
+  const missingSnapshots = missingOracleSnapshotKeys(snapshotsDoc);
+  const snapshotsOk = snapshotsDoc !== null && missingSnapshots.length === 0;
   checks.push({
     name: "fixtures.ssot_and_meta_links",
-    passed: weightsOk && metaOk,
+    passed: weightsOk && metaOk && snapshotsOk,
     skipped: false,
-    detail: `weightsGz=${weightsOk}, trade2Meta=${metaOk}`,
+    detail: `weightsGz=${weightsOk}, trade2Meta=${metaOk}, oracleSnapshots=${snapshotsOk}${missingSnapshots.length > 0 ? ` (missing=${missingSnapshots.length})` : ""}`,
     diffs: [],
   });
 
   return checks;
 }
 
-export function runSmokeParity(paths: ParityPaths): {
+export function runSmokeParity(
+  paths: ParityPaths,
+  options: ParityRunOptions = {},
+): {
   oracleReady: boolean;
   candidateReady: boolean;
   checks: ParityCheckRecord[];
 } {
-  const oracle = resolveOracleTarget(paths);
+  const recordMode = options.recordOracle === true;
+  const oracle = resolveOracleTarget(paths, {
+    recordOracle: recordMode,
+    oracleDir: options.oracleDir,
+  });
   const candidate = resolveCandidateTarget(paths);
   const checks: ParityCheckRecord[] = [];
 
   if (!oracle.ready || !candidate.ready) {
     checks.push({
       name: "smoke.cli_help_and_version",
-      passed: true,
-      skipped: true,
-      detail: `Skipped live CLI smoke (oracleReady=${oracle.ready}, candidateReady=${candidate.ready})`,
+      passed: false,
+      skipped: false,
+      detail: `Smoke parity unavailable (oracleReady=${oracle.ready}, candidateReady=${candidate.ready})`,
       diffs: [],
     });
     return { oracleReady: oracle.ready, candidateReady: candidate.ready, checks };
   }
 
-  const oracleHelp = runCommandSync(oracle.buildCommand(["--help"]), {
-    cwd: paths.repoRoot,
-    env: oracle.env,
-    timeoutMs: 30_000,
-  });
+  const existingSnapshots = loadOracleSnapshots(paths.oracleSnapshotsPath);
+  const recordedEntries = { ...(existingSnapshots?.entries ?? {}) };
+
+  const oracleHelp = recordMode
+    ? runCommandSync(oracle.buildCommand(["--help"]), {
+        cwd: paths.repoRoot,
+        env: oracle.env,
+        timeoutMs: 30_000,
+      })
+    : getOracleSnapshotResult(existingSnapshots, "smoke.cli_help");
   const candHelp = runCommandSync(candidate.buildCommand(["--help"]), {
     cwd: paths.repoRoot,
     env: candidate.env,
     timeoutMs: 30_000,
   });
+  if (recordMode) {
+    recordedEntries["smoke.cli_help"] = createSnapshotEntryFromResult("--help", oracleHelp);
+  }
   const helpOk =
     oracleHelp.exitCode === 0 &&
     candHelp.exitCode === 0 &&
@@ -236,16 +261,27 @@ export function runSmokeParity(paths: ParityPaths): {
     diffs: [],
   });
 
-  const oracleVer = runCommandSync(oracle.buildCommand(["--version"]), {
-    cwd: paths.repoRoot,
-    env: oracle.env,
-    timeoutMs: 30_000,
-  });
+  const oracleVer = recordMode
+    ? runCommandSync(oracle.buildCommand(["--version"]), {
+        cwd: paths.repoRoot,
+        env: oracle.env,
+        timeoutMs: 30_000,
+      })
+    : getOracleSnapshotResult(existingSnapshots, "smoke.cli_version");
   const candVer = runCommandSync(candidate.buildCommand(["--version"]), {
     cwd: paths.repoRoot,
     env: candidate.env,
     timeoutMs: 30_000,
   });
+  if (recordMode) {
+    recordedEntries["smoke.cli_version"] = createSnapshotEntryFromResult("--version", oracleVer);
+    writeOracleSnapshots(paths.oracleSnapshotsPath, {
+      schemaVersion: 1,
+      source: "frozen-python-oracle-phase1",
+      recordedAt: new Date().toISOString().slice(0, 10),
+      entries: recordedEntries,
+    });
+  }
   const verOk =
     oracleVer.exitCode === 0 &&
     candVer.exitCode === 0 &&
@@ -271,9 +307,12 @@ export async function runParitySuite(
       ? { repoRoot: repoRootOrOptions }
       : (repoRootOrOptions ?? {});
   const repoRoot = options.repoRoot ?? discoverRepoRoot();
-  const paths = resolveParityPaths(repoRoot);
+  const paths = resolveParityPaths(repoRoot, options.oracleDir);
   const checks: ParityCheckRecord[] = [];
-  let oracleReady = resolveOracleTarget(paths).ready;
+  let oracleReady = resolveOracleTarget(paths, {
+    recordOracle: options.recordOracle,
+    oracleDir: options.oracleDir,
+  }).ready;
   let candidateReady = resolveCandidateTarget(paths).ready;
   let gtSummary: GtConsistencySummary | undefined;
 
@@ -281,7 +320,7 @@ export async function runParitySuite(
     checks.push(...verifyGoldenFixtures(paths));
   }
   if (suite === "smoke" || suite === "all") {
-    const smoke = runSmokeParity(paths);
+    const smoke = runSmokeParity(paths, options);
     oracleReady = smoke.oracleReady;
     candidateReady = smoke.candidateReady;
     checks.push(...smoke.checks);
@@ -292,7 +331,7 @@ export async function runParitySuite(
     checks.push(...gates.checks);
   }
   if (suite === "oracle" || suite === "all") {
-    const oracleRes = await runOracleParity(paths);
+    const oracleRes = await runOracleParity(paths, options);
     oracleReady = oracleRes.oracleReady;
     candidateReady = oracleRes.candidateReady;
     checks.push(...oracleRes.checks);
@@ -338,6 +377,8 @@ interface ParityCliArgs {
   readonly root: string;
   readonly gtFixturesDir?: string | undefined;
   readonly engineDir?: string | undefined;
+  readonly recordOracle: boolean;
+  readonly oracleDir?: string | undefined;
   readonly json: boolean;
   readonly help: boolean;
 }
@@ -368,6 +409,8 @@ function parseArgs(argv: readonly string[]): ParityCliArgs {
   let root = discoverRepoRoot();
   let gtFixturesDir: string | undefined;
   let engineDir: string | undefined;
+  let recordOracle = false;
+  let oracleDir: string | undefined;
   let json = false;
   let help = false;
 
@@ -380,6 +423,8 @@ function parseArgs(argv: readonly string[]): ParityCliArgs {
       help = true;
     } else if (arg === "--json") {
       json = true;
+    } else if (arg === "--record-oracle") {
+      recordOracle = true;
     } else if (arg === "--suite" || arg.startsWith("--suite=")) {
       const { val, step } = readOptionValue(argv, i, "--suite");
       if (!isParitySuiteName(val) || !VALID_SUITES.has(val)) {
@@ -401,12 +446,16 @@ function parseArgs(argv: readonly string[]): ParityCliArgs {
       const { val, step } = readOptionValue(argv, i, "--engine-dir");
       engineDir = path.resolve(val);
       i += step;
+    } else if (arg === "--oracle-dir" || arg.startsWith("--oracle-dir=")) {
+      const { val, step } = readOptionValue(argv, i, "--oracle-dir");
+      oracleDir = path.resolve(val);
+      i += step;
     } else {
       throw new Error(`Unknown argument: ${arg}`);
     }
   }
 
-  return { suite, root, gtFixturesDir, engineDir, json, help };
+  return { suite, root, gtFixturesDir, engineDir, recordOracle, oracleDir, json, help };
 }
 
 export async function runParityCli(argv: readonly string[]): Promise<number> {
@@ -421,7 +470,7 @@ export async function runParityCli(argv: readonly string[]): Promise<number> {
 
   if (args.help) {
     console.log(
-      "Usage: golden-parity [--suite fixtures|smoke|gates|oracle|gt|all] [--root <dir>] [--gt-fixtures-dir <dir>] [--engine-dir <dir>] [--json] [--help]",
+      "Usage: golden-parity [--suite fixtures|smoke|gates|oracle|gt|all] [--root <dir>] [--gt-fixtures-dir <dir>] [--engine-dir <dir>] [--record-oracle --oracle-dir <dir>] [--json] [--help]",
     );
     return 0;
   }
@@ -430,6 +479,8 @@ export async function runParityCli(argv: readonly string[]): Promise<number> {
     repoRoot: args.root,
     gtFixturesDir: args.gtFixturesDir,
     engineDir: args.engineDir,
+    recordOracle: args.recordOracle,
+    oracleDir: args.oracleDir,
   });
   if (args.json) {
     console.log(JSON.stringify(report, null, 2));

@@ -21,6 +21,7 @@ export interface CommandRunResult {
 export interface ParityPaths {
   readonly repoRoot: string;
   readonly pythonOracleDir: string;
+  readonly oracleSnapshotsPath: string;
   readonly tsCandidateDir: string;
   readonly poe2AssetsDir: string;
   readonly poe2LuaDir: string;
@@ -225,6 +226,8 @@ export interface ParityRunOptions {
   readonly engineDir?: string | undefined;
   readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
   readonly concurrency?: number | undefined;
+  readonly recordOracle?: boolean | undefined;
+  readonly oracleDir?: string | undefined;
 }
 
 export type RegisteredCommandsMap = ReadonlyMap<string, ReadonlySet<string>>;

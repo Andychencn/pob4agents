@@ -34,7 +34,7 @@ export {
   validatePoe2XmlRoot,
   validateRpcMethod,
 } from "./guards.js";
-export { findUpDir, isRunningAsSea, toPosixPath } from "./paths.js";
+export { findUpDir, isRunningAsSea, resolveRealExecPath, toPosixPath } from "./paths.js";
 export {
   BuildTransaction,
   captureDigest,
