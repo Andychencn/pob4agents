@@ -4,18 +4,18 @@ import { escapeRegExp } from "./text.js";
 // `\\[\s\S]` so an escaped newline (valid Lua) stays inside its string.
 const LUA_SCAN_RE = /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|--[^\n]*|[{}]/g;
 const LUA_RETURN_RE = /\breturn\s*\{/;
+const KEYED_INT_RE = /\[\s*(\d+)\s*\]\s*=\s*(\d+)/g;
+const BARE_INT_RE = /\b(\d+)\b/g;
+const LUA_ID_ENTRY_RE = /\[\s*(\d+)\s*\]\s*=\s*\{/g;
 
 /** A fresh global scanner over Lua text yielding strings, `--` comments, `{` and `}` as tokens. */
 export function luaTokenScanner(): RegExp {
   return new RegExp(LUA_SCAN_RE.source, "g");
 }
-const KEYED_INT_RE = /\[\s*(\d+)\s*\]\s*=\s*(\d+)/g;
-const BARE_INT_RE = /\b(\d+)\b/g;
-const LUA_ID_ENTRY_RE = /\[\s*(\d+)\s*\]\s*=\s*\{/g;
 
 /** Index of the `}` closing the table opened at `braceStart`, skipping strings and comments. */
 export function matchingBraceEnd(text: string, braceStart: number): number {
-  const scan = new RegExp(LUA_SCAN_RE.source, "g");
+  const scan = luaTokenScanner();
   scan.lastIndex = braceStart;
   let depth = 0;
   for (let m = scan.exec(text); m !== null; m = scan.exec(text)) {
@@ -36,7 +36,7 @@ export function matchingBraceEnd(text: string, braceStart: number): number {
  * key inside `connections`, `options` or `stats` never shadows the entry's key of the same name.
  */
 export function luaTopLevelFields(block: string): string {
-  const scan = new RegExp(LUA_SCAN_RE.source, "g");
+  const scan = luaTokenScanner();
   let out = "";
   let depth = 0;
   let copyFrom = 0;
@@ -85,7 +85,7 @@ export function forEachLuaIdBlock(
 /**
  * Extract a direct child Lua table `key = { ... }` without descending into nested tables.
  * When `topLevelReturn` is true, enters the outer `return { ... }` first so only depth-1
- * keys (e.g. top-level `nodes`, `classes`, `jewelSlots`) match — NEVER `groups[N].nodes`.
+ * keys (e.g. top-level `nodes`, `classes`, `jewelSlots`) match, never `groups[N].nodes`.
  */
 export function extractLuaTableBody(
   text: string,

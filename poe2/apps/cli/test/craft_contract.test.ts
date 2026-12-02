@@ -26,7 +26,9 @@ import { captureCli } from "./support/cli.js";
 
 // Compile-time half of the contract: the schema type and craft's result type must accept
 // each other and have the same keys at every depth (so a nested optional field counts too),
-// and `tsc` fails when a field is added, removed or retyped on one side.
+// and `tsc` fails when a field is added, removed or retyped on one side. Limit: inside a union
+// of objects (or of a primitive and an object) or a tuple, only the outer type is compared;
+// none of the compared types has one, so add union handling before one appears.
 type Mutual<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 type SameKeys<A, B> =
   Mutual<keyof A, keyof B> extends true
