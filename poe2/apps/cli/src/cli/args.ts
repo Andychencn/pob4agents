@@ -168,6 +168,11 @@ export interface FlagSchemaSpec {
   readonly strings?: readonly string[];
   readonly multiples?: readonly string[];
   readonly aliases?: Readonly<Record<string, string>>;
+  /**
+   * How many positional arguments the command reads (`Infinity` for a free-text query).
+   * Extras fail instead of being silently ignored; the default is none.
+   */
+  readonly positionals?: number;
 }
 
 export interface ParsedSubFlags {
@@ -253,6 +258,23 @@ export function parseSubFlags(
       {
         exitCode: EXIT_CODES.INVALID_ARGS,
         hint: `Run 'pob2 help ${commandLabel}' to see supported flags.`,
+      },
+    );
+  }
+
+  const maxPositionals = spec.positionals ?? 0;
+  if (positionals.length > maxPositionals) {
+    const allowed =
+      maxPositionals === 0
+        ? "takes no positional arguments"
+        : `takes at most ${maxPositionals} positional argument${maxPositionals === 1 ? "" : "s"}`;
+    throw new AppError(
+      "POE2-INVALID-ARGS",
+      "InvalidArgs",
+      `'${commandLabel}' ${allowed}; got: ${positionals.join(" ")}`,
+      {
+        exitCode: EXIT_CODES.INVALID_ARGS,
+        hint: `Run 'pob2 help ${commandLabel}' to see its usage; values go after their flag.`,
       },
     );
   }

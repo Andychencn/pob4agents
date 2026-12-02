@@ -191,6 +191,7 @@ async function handleGroundCommand(ctx: CliCommandContext): Promise<number> {
   const parsed = parseSubFlags(
     ctx.subArgs,
     {
+      positionals: Number.POSITIVE_INFINITY,
       booleans: ["--verify"],
       strings: ["--category", "--limit", "--patch", "--engine-dir", "--target", "--slot"],
     },
@@ -450,6 +451,7 @@ function handleDataGroup(ctx: CliCommandContext): number {
   const parsed = parseSubFlags(
     ctx.subArgs.slice(1),
     {
+      positionals: Number.POSITIVE_INFINITY,
       booleans: ["--tameable"],
       strings: ["--realm", "--limit", "--max-spirit", "--engine-dir", "--spectres-lua"],
     },

@@ -296,6 +296,7 @@ async function handleTradePrice(ctx: CliCommandContext, args: readonly string[])
   const parsed = parseSubFlags(
     args,
     {
+      positionals: 1,
       booleans: ["--clipboard"],
       strings: [
         "--text",

@@ -138,6 +138,7 @@ async function handleItemInspect(ctx: CliCommandContext, args: readonly string[]
   const parsed = parseSubFlags(
     args,
     {
+      positionals: 1,
       booleans: ["--clipboard", "--ablate", "--no-implicits", "--price"],
       strings: [
         "--slot",
@@ -295,6 +296,7 @@ async function handleItemDb(ctx: CliCommandContext, args: readonly string[]): Pr
   const parsed = parseSubFlags(
     args,
     {
+      positionals: Number.POSITIVE_INFINITY,
       booleans: ["--no-sanctified", "--offline-catalog"],
       strings: [
         "--slot",

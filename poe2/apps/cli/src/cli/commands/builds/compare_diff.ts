@@ -79,19 +79,12 @@ async function handleCompareCommand(ctx: CliCommandContext): Promise<number> {
   const parsed = parseSubFlags(
     ctx.subArgs,
     {
+      positionals: 2,
       booleans: ["--clipboard"],
       strings: ["--target", "--slot", "--ref-target", "--file"],
     },
     "compare",
   );
-  if (parsed.positionals.length > 2) {
-    throw new AppError(
-      "POE2-INVALID-ARGS",
-      "InvalidArgs",
-      `compare accepts at most two positional arguments (got ${parsed.positionals.length}).`,
-      { exitCode: EXIT_CODES.INVALID_ARGS },
-    );
-  }
 
   let mainSlot = resolveTargetSlot(
     parsed.strings.get("--target") ?? parsed.strings.get("--slot"),
@@ -147,20 +140,9 @@ async function handleCompareCommand(ctx: CliCommandContext): Promise<number> {
 async function handleDiffCommand(ctx: CliCommandContext): Promise<number> {
   const parsed = parseSubFlags(
     ctx.subArgs,
-    {
-      booleans: ["--clipboard"],
-      strings: ["--target", "--slot", "--file"],
-    },
+    { positionals: 1, booleans: ["--clipboard"], strings: ["--target", "--slot", "--file"] },
     "diff",
   );
-  if (parsed.positionals.length > 1) {
-    throw new AppError(
-      "POE2-INVALID-ARGS",
-      "InvalidArgs",
-      `diff accepts at most one <other-source> argument (got ${parsed.positionals.length}).`,
-      { exitCode: EXIT_CODES.INVALID_ARGS },
-    );
-  }
 
   const target = resolveTargetSlot(
     parsed.strings.get("--target") ?? parsed.strings.get("--slot"),

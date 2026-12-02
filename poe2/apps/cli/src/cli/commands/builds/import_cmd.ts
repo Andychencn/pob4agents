@@ -54,6 +54,7 @@ async function handleImportCommand(ctx: CliCommandContext): Promise<number> {
   const parsed = parseSubFlags(
     ctx.subArgs,
     {
+      positionals: 1,
       booleans: ["--clipboard", "--list-local", "--load"],
       strings: [
         "--builds-dir",
@@ -79,15 +80,6 @@ async function handleImportCommand(ctx: CliCommandContext): Promise<number> {
       platform: ctx.options.platform,
     });
     return emitCommandOutput(ctx, { ...scan }, formatLocalListMarkdown(scan));
-  }
-
-  if (parsed.positionals.length > 1) {
-    throw new AppError(
-      "POE2-INVALID-ARGS",
-      "InvalidArgs",
-      `import accepts at most one positional <source> argument (got ${parsed.positionals.length}).`,
-      { exitCode: EXIT_CODES.INVALID_ARGS },
-    );
   }
 
   const useClipboard = parsed.booleans.get("--clipboard") === true;

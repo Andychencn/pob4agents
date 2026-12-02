@@ -287,14 +287,6 @@ export function handleSetupCommand(ctx: CliCommandContext): number {
     },
     "setup",
   );
-  if (parsed.positionals.length > 0) {
-    throw new AppError(
-      "POE2-INVALID-ARGS",
-      "InvalidArgs",
-      `Unexpected positional argument(s) for 'setup': ${parsed.positionals.join(" ")}`,
-      { exitCode: EXIT_CODES.INVALID_ARGS },
-    );
-  }
 
   const assetsHealth = assertPackagedAssetsHealth({
     assetsDir: ctx.options.assetsDir,

@@ -40,6 +40,7 @@ function handleCraftInspect(ctx: CliCommandContext, args: readonly string[]): nu
   const parsed = parseSubFlags(
     args,
     {
+      positionals: 1,
       booleans: ["--clipboard"],
       strings: ["--text", "--file", "--base", "--ilvl", "--lever"],
       multiples: ["--omen"],
@@ -390,6 +391,7 @@ async function handleCraftNext(ctx: CliCommandContext, args: readonly string[]):
   const parsed = parseSubFlags(
     args,
     {
+      positionals: 1,
       booleans: ["--protect-existing", "--clipboard", "--compare-market"],
       strings: [
         "--text",

@@ -24,6 +24,35 @@ describe("@pob4agents/pob2-cli unified CLI kernel", () => {
     assert.throws(() => registry.register(first), /registered twice/);
   });
 
+  it("refuses positional arguments a command does not read instead of dropping them", async () => {
+    const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-cli-positional-"));
+    try {
+      const env = {
+        POB2_RUNTIME_DIR: runtimeDir,
+        POB2_OFFLINE: "1",
+        POB2_NO_CHANGELOG_NOTICE: "1",
+      };
+      const stray = await captureCli(
+        ["craft", "plan", "--base", "Sapphire", "Ring", "--want", "Cold Resistance", "--json"],
+        { env },
+      );
+      assert.equal(stray.code, 1, stray.stdout + stray.stderr);
+      assert.match(
+        stray.stdout + stray.stderr,
+        /'craft plan' takes no positional arguments; got: Ring/,
+      );
+
+      const tooMany = await captureCli(["lang", "zh-CN", "en", "--json"], { env });
+      assert.equal(tooMany.code, 1, tooMany.stdout + tooMany.stderr);
+      assert.match(tooMany.stdout + tooMany.stderr, /takes at most 1 positional argument;/);
+
+      const query = await captureCli(["rune", "inspect", "Iron", "Rune", "--json"], { env });
+      assert.doesNotMatch(query.stdout + query.stderr, /positional/);
+    } finally {
+      fs.rmSync(runtimeDir, { recursive: true, force: true });
+    }
+  });
+
   it("prints help, help --brief, version, about (GPL-3.0-only & poe2brain), and lang", async () => {
     const tmpRuntime = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-cli-core-"));
     try {

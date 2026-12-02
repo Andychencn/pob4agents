@@ -35,10 +35,7 @@ function handleVersionCommand(ctx: CliCommandContext): number {
 function handleHelpCommand(ctx: CliCommandContext): number {
   const parsed = parseSubFlags(
     ctx.subArgs,
-    {
-      booleans: ["--brief"],
-      aliases: { "-b": "--brief" },
-    },
+    { positionals: Number.POSITIVE_INFINITY, booleans: ["--brief"], aliases: { "-b": "--brief" } },
     "help",
   );
   const brief = parsed.booleans.get("--brief") === true;
@@ -119,15 +116,7 @@ function handleAboutCommand(ctx: CliCommandContext): number {
 }
 
 async function handleLangCommand(ctx: CliCommandContext): Promise<number> {
-  const parsed = parseSubFlags(ctx.subArgs, {}, "lang");
-  if (parsed.positionals.length > 1) {
-    throw new AppError(
-      "POE2-INVALID-ARGS",
-      "InvalidArgs",
-      `Expected at most one language argument (zh-CN|zh-TW|en), got ${parsed.positionals.length}.`,
-      { exitCode: EXIT_CODES.INVALID_ARGS },
-    );
-  }
+  const parsed = parseSubFlags(ctx.subArgs, { positionals: 1 }, "lang");
   const value = parsed.positionals[0];
   if (value === undefined) {
     const active = getActiveLang(ctx.runtimeDir, ctx.env);

@@ -234,6 +234,7 @@ async function handleTabletInspect(
   const parsed = parseSubFlags(
     args,
     {
+      positionals: 1,
       booleans: ["--price", "--clipboard"],
       strings: ["--text", "--file", "--realm", "--meta-dir"],
     },

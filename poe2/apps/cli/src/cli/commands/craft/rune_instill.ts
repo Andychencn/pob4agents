@@ -124,7 +124,11 @@ async function tryLiveDaemonRpc(
 }
 
 function handleRuneList(ctx: CliCommandContext, args: readonly string[]): number {
-  const parsed = parseSubFlags(args, { strings: ["--kind", "--search", "--limit"] }, "rune list");
+  const parsed = parseSubFlags(
+    args,
+    { positionals: Number.POSITIVE_INFINITY, strings: ["--kind", "--search", "--limit"] },
+    "rune list",
+  );
   const catalog = loadRuneInstillCatalog({
     assetsDir: ctx.options.assetsDir,
     cwd: ctx.cwd,
@@ -184,7 +188,7 @@ function handleRuneList(ctx: CliCommandContext, args: readonly string[]): number
 }
 
 function handleRuneInspect(ctx: CliCommandContext, args: readonly string[]): number {
-  const parsed = parseSubFlags(args, {}, "rune inspect");
+  const parsed = parseSubFlags(args, { positionals: Number.POSITIVE_INFINITY }, "rune inspect");
   const name = parsed.positionals.join(" ").trim();
   if (name.length === 0) {
     throw new AppError("POE2-INVALID-ARGS", "InvalidArgs", "rune inspect requires <name>.", {
@@ -342,7 +346,11 @@ async function handleRuneRank(ctx: CliCommandContext, args: readonly string[]): 
 }
 
 function handleInstillLookup(ctx: CliCommandContext, args: readonly string[]): number {
-  const parsed = parseSubFlags(args, { strings: ["--emotions", "--limit"] }, "instill lookup");
+  const parsed = parseSubFlags(
+    args,
+    { positionals: Number.POSITIVE_INFINITY, strings: ["--emotions", "--limit"] },
+    "instill lookup",
+  );
   const catalog = loadRuneInstillCatalog({
     assetsDir: ctx.options.assetsDir,
     cwd: ctx.cwd,
@@ -420,7 +428,7 @@ function handleInstillLookup(ctx: CliCommandContext, args: readonly string[]): n
 }
 
 function handleInstillBridge(ctx: CliCommandContext, args: readonly string[]): number {
-  const parsed = parseSubFlags(args, {}, "instill bridge");
+  const parsed = parseSubFlags(args, { positionals: Number.POSITIVE_INFINITY }, "instill bridge");
   const emotion = parsed.positionals.join(" ").trim();
   if (emotion.length === 0) {
     throw new AppError("POE2-INVALID-ARGS", "InvalidArgs", "instill bridge requires <emotion>.", {

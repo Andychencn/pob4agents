@@ -89,19 +89,12 @@ async function handleLoadCommand(ctx: CliCommandContext): Promise<number> {
   const parsed = parseSubFlags(
     ctx.subArgs,
     {
+      positionals: 1,
       booleans: ["--clipboard"],
       strings: ["--target", "--slot", "--file", "--builds-dir"],
     },
     "load",
   );
-  if (parsed.positionals.length > 1) {
-    throw new AppError(
-      "POE2-INVALID-ARGS",
-      "InvalidArgs",
-      `load accepts at most one positional <source> argument (got ${parsed.positionals.length}).`,
-      { exitCode: EXIT_CODES.INVALID_ARGS },
-    );
-  }
 
   const useClipboard = parsed.booleans.get("--clipboard") === true;
   const fileFlag = parsed.strings.get("--file");
@@ -178,14 +171,6 @@ async function handleExportCommand(ctx: CliCommandContext): Promise<number> {
     },
     "export",
   );
-  if (parsed.positionals.length > 0) {
-    throw new AppError(
-      "POE2-INVALID-ARGS",
-      "InvalidArgs",
-      `Unexpected positional argument(s) for 'export': ${parsed.positionals.join(" ")}`,
-      { exitCode: EXIT_CODES.INVALID_ARGS },
-    );
-  }
 
   const rawFmt = parsed.strings.get("--format")?.trim().toLowerCase();
   if (rawFmt !== undefined && rawFmt !== "code" && rawFmt !== "xml") {

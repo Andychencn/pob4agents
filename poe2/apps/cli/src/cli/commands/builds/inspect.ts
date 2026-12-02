@@ -2,8 +2,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
-  AppError,
-  EXIT_CODES,
   isRecord,
   isUnknownArray,
   normalizePoe2EquipmentSlot,
@@ -118,19 +116,12 @@ async function handleDiagnoseCommand(ctx: CliCommandContext): Promise<number> {
   const parsed = parseSubFlags(
     ctx.subArgs,
     {
+      positionals: 1,
       booleans: ["--clipboard", "--node-power"],
       strings: ["--target", "--slot", "--overcap", "--chaos-floor", "--file"],
     },
     "diagnose",
   );
-  if (parsed.positionals.length > 1) {
-    throw new AppError(
-      "POE2-INVALID-ARGS",
-      "InvalidArgs",
-      `diagnose accepts at most one optional <source> argument (got ${parsed.positionals.length}).`,
-      { exitCode: EXIT_CODES.INVALID_ARGS },
-    );
-  }
 
   const target = resolveTarget(parsed, ctx.env);
   const overcap = parseIntFlag(parsed.strings.get("--overcap"), "--overcap", {

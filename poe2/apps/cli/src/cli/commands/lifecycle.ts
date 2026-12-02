@@ -30,14 +30,6 @@ async function handleBootstrapCommand(ctx: CliCommandContext): Promise<number> {
     },
     "bootstrap",
   );
-  if (parsed.positionals.length > 0) {
-    throw new AppError(
-      "POE2-INVALID-ARGS",
-      "InvalidArgs",
-      `Unexpected positional argument(s) for 'bootstrap': ${parsed.positionals.join(" ")}`,
-      { exitCode: EXIT_CODES.INVALID_ARGS },
-    );
-  }
 
   const assetsHealth = assertPackagedAssetsHealth({
     assetsDir: ctx.options.assetsDir,
@@ -95,14 +87,6 @@ async function handleUpdateCommand(ctx: CliCommandContext): Promise<number> {
     },
     "update",
   );
-  if (parsed.positionals.length > 0) {
-    throw new AppError(
-      "POE2-INVALID-ARGS",
-      "InvalidArgs",
-      `Unexpected positional argument(s) for 'update': ${parsed.positionals.join(" ")}`,
-      { exitCode: EXIT_CODES.INVALID_ARGS },
-    );
-  }
 
   const engineDirRaw = parsed.strings.get("--engine-dir");
   const isOffline = ctx.flags.offline || isTruthyEnv(ctx.env.POB2_OFFLINE);
@@ -168,14 +152,6 @@ async function handleStatusCommand(ctx: CliCommandContext): Promise<number> {
     },
     "status",
   );
-  if (parsed.positionals.length > 0) {
-    throw new AppError(
-      "POE2-INVALID-ARGS",
-      "InvalidArgs",
-      `Unexpected positional argument(s) for 'status': ${parsed.positionals.join(" ")}`,
-      { exitCode: EXIT_CODES.INVALID_ARGS },
-    );
-  }
 
   const noStart = parsed.booleans.get("--no-start") === true;
   const rtOverride = parsed.strings.get("--runtime-dir");
@@ -216,14 +192,6 @@ async function handleStopCommand(ctx: CliCommandContext): Promise<number> {
     },
     "stop",
   );
-  if (parsed.positionals.length > 0) {
-    throw new AppError(
-      "POE2-INVALID-ARGS",
-      "InvalidArgs",
-      `Unexpected positional argument(s) for 'stop': ${parsed.positionals.join(" ")}`,
-      { exitCode: EXIT_CODES.INVALID_ARGS },
-    );
-  }
 
   const rtOverride = parsed.strings.get("--runtime-dir");
   const res = await stopDaemon({

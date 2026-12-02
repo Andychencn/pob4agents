@@ -335,9 +335,7 @@ async function handleTreePrune(ctx: CliCommandContext, args: readonly string[]):
 async function handleTreeSteiner(ctx: CliCommandContext, args: readonly string[]): Promise<number> {
   const parsed = parseSubFlags(
     args,
-    {
-      strings: ["--target", "--slot", "--targets", "--allocated", "--graph-file"],
-    },
+    { positionals: 1, strings: ["--target", "--slot", "--targets", "--allocated", "--graph-file"] },
     "tree steiner",
   );
   const targetNodeIds = parseIntCsv(
