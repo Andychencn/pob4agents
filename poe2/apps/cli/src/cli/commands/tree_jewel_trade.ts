@@ -154,6 +154,22 @@ export interface JewelRadarTradeAttachment {
   readonly warnings: readonly string[];
 }
 
+export function collectKnownTrade2StatIds(
+  ...idCollections: readonly Iterable<string>[]
+): Set<string> {
+  const ids = new Set<string>();
+  for (const collection of idCollections) {
+    for (const id of collection) {
+      ids.add(id);
+      const pipeIdx = id.indexOf("|");
+      if (pipeIdx > 0) {
+        ids.add(id.slice(0, pipeIdx));
+      }
+    }
+  }
+  return ids;
+}
+
 export async function runJewelRadarTradeSearch(
   ctx: CliCommandContext,
   radarRes: Readonly<Record<string, unknown>>,
@@ -169,13 +185,10 @@ export async function runJewelRadarTradeSearch(
       cwd: ctx.cwd,
       env: ctx.env,
     });
-    const ids = new Set<string>();
-    for (const id of bundle.targetMeta.explicitById.keys()) {
-      ids.add(id);
-    }
-    for (const id of bundle.intlMeta.explicitById.keys()) {
-      ids.add(id);
-    }
+    const ids = collectKnownTrade2StatIds(
+      bundle.targetMeta.explicitById.keys(),
+      bundle.intlMeta.explicitById.keys(),
+    );
     if (ids.size > 0) {
       knownStatIds = ids;
     }

@@ -6,8 +6,22 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import zlib from "node:zlib";
-import { computeClosedHourTs } from "@pob4agents/importers";
-import { type CliRunOptions, runCli } from "@pob4agents/pob2-cli";
+import { createOutputValveTracker } from "@pob4agents/core";
+import {
+  buildQueryFromSpecialJewelDescriptor,
+  computeClosedHourTs,
+  isKnownTrade2StatId,
+} from "@pob4agents/importers";
+import {
+  type CliCommandContext,
+  type CliRunOptions,
+  DefaultCommandRegistry,
+  runCli,
+} from "@pob4agents/pob2-cli";
+import {
+  collectKnownTrade2StatIds,
+  runJewelRadarTradeSearch,
+} from "../src/cli/commands/tree_jewel_trade.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -310,6 +324,132 @@ describe("Wave 4 CLI Polish — Live CX in craft odds/plan/next & Cookie Warning
       assert.match(nextCmpMd.stdout, /POB2_CN_POESESSID/);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("retains valid 0.5.5 jewel option variants on cropped trade2_meta while keeping 1.0 drift fallback", async () => {
+    const known = collectKnownTrade2StatIds(
+      ["explicit.stat_3642528642|4", "explicit.stat_2422708892|33369"],
+      ["explicit.stat_2954116742|1546"],
+    );
+    assert.equal(known.has("explicit.stat_3642528642|4"), true);
+    assert.equal(known.has("explicit.stat_3642528642"), true);
+    assert.equal(known.has("explicit.stat_2422708892"), true);
+    assert.equal(isKnownTrade2StatId("explicit.stat_3642528642|6", known), true);
+    assert.equal(isKnownTrade2StatId("explicit.stat_2422708892|46742", known), true);
+    assert.equal(isKnownTrade2StatId("explicit.stat_9999999999|6", known), false);
+    assert.equal(isKnownTrade2StatId("drifted_1_0", known), false);
+
+    const cmOk = buildQueryFromSpecialJewelDescriptor(
+      {
+        jewelFamily: "Controlled Metamorphosis",
+        uniqueName: "Controlled Metamorphosis",
+        baseType: "Diamond",
+        statDomain: "explicit",
+        statFilters: [{ id: "explicit.stat_3642528642|6" }],
+      },
+      { realm: "cn", league: "Standard", knownStatIds: known },
+    );
+    assert.equal(cmOk.fellBackToUniqueNameOnly, undefined);
+    assert.equal(cmOk.warnings, undefined);
+    assert.equal(cmOk.queryPayload.query.stats?.[0]?.filters[0]?.id, "explicit.stat_3642528642|6");
+
+    const drifted = buildQueryFromSpecialJewelDescriptor(
+      {
+        jewelFamily: "Controlled Metamorphosis",
+        uniqueName: "Controlled Metamorphosis",
+        baseType: "Diamond",
+        statDomain: "explicit",
+        statFilters: [{ id: "explicit.stat_9999999999|6" }],
+      },
+      { realm: "cn", league: "Standard", knownStatIds: known },
+    );
+    assert.equal(drifted.fellBackToUniqueNameOnly, true);
+    assert.ok(drifted.warnings?.some((w) => w.includes("[1.0-stat-drift]")));
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-jewel-drift-"));
+    try {
+      const ctx: CliCommandContext = {
+        command: "tree",
+        rawArgv: ["tree", "jewel-radar", "--trade", "--offline", "--json"],
+        subArgs: ["jewel-radar", "--trade"],
+        flags: {
+          json: true,
+          compact: false,
+          fields: undefined,
+          section: undefined,
+          outPath: undefined,
+          offline: true,
+          quiet: false,
+          help: false,
+          version: false,
+        },
+        version: "0.1.0-test",
+        io: {
+          stdout: () => {},
+          stderr: () => {},
+        },
+        options: {
+          cwd: process.cwd(),
+          env: { POB2_OFFLINE: "1", POB2_RUNTIME_DIR: tmpDir },
+          runtimeDir: tmpDir,
+        },
+        cwd: process.cwd(),
+        env: { POB2_OFFLINE: "1", POB2_RUNTIME_DIR: tmpDir },
+        runtimeDir: tmpDir,
+        outputValveTracker: createOutputValveTracker(),
+        registry: new DefaultCommandRegistry(),
+      };
+      const radarRes: Record<string, unknown> = {
+        tradeDescriptors: [
+          {
+            jewelFamily: "Controlled Metamorphosis",
+            uniqueName: "Controlled Metamorphosis",
+            baseType: "Diamond",
+            statFilters: [{ id: "explicit.stat_3642528642|6" }],
+          },
+          {
+            jewelFamily: "From Nothing",
+            uniqueName: "From Nothing",
+            baseType: "Diamond",
+            statFilters: [{ id: "explicit.stat_2422708892|46742" }],
+          },
+          {
+            jewelFamily: "Controlled Metamorphosis",
+            uniqueName: "Controlled Metamorphosis",
+            baseType: "Diamond",
+            statFilters: [{ id: "explicit.stat_9999999999|6" }],
+          },
+        ],
+      };
+      const att = await runJewelRadarTradeSearch(ctx, radarRes, {
+        realm: "cn",
+        league: "Standard",
+      });
+      assert.equal(att.report.results.length, 3);
+      const validCm = att.report.results[0];
+      const validFn = att.report.results[1];
+      const driftedRow = att.report.results[2];
+      assert.ok(validCm && validFn && driftedRow);
+      assert.equal(validCm.fellBackToUniqueNameOnly ?? false, false);
+      assert.equal(
+        validCm.warnings.some((w) => w.includes("[1.0-stat-drift]")),
+        false,
+        `Unexpected drift warning on valid Controlled Metamorphosis: ${JSON.stringify(validCm.warnings)}`,
+      );
+      assert.equal(validFn.fellBackToUniqueNameOnly ?? false, false);
+      assert.equal(
+        validFn.warnings.some((w) => w.includes("[1.0-stat-drift]")),
+        false,
+        `Unexpected drift warning on valid From Nothing: ${JSON.stringify(validFn.warnings)}`,
+      );
+      assert.equal(driftedRow.fellBackToUniqueNameOnly, true);
+      assert.ok(
+        driftedRow.warnings.some((w) => w.includes("[1.0-stat-drift]")),
+        `Expected [1.0-stat-drift] warning on drifted base stat_id, got: ${JSON.stringify(driftedRow.warnings)}`,
+      );
+    } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });

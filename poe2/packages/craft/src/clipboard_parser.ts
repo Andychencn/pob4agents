@@ -304,22 +304,36 @@ export function looksLikeStatLine(cleanLn: string): boolean {
   return STAT_LINE_RE.test(cleanLn) || /[\d%]/.test(cleanLn);
 }
 
+const CN_REALM_MARKERS: readonly string[] = [
+  "石板",
+  "物品类别",
+  "物品种类",
+  "物品等级",
+  "引路石",
+  "该装备",
+  "此装备",
+  "此物品的",
+  "地图",
+  "词缀",
+] as const;
+
 function detectRealmHint(rawText: string): CraftRealm {
   if (!hasCjk(rawText)) {
     return "intl";
   }
-  if (
-    rawText.includes("碑牌") ||
-    rawText.includes("護符") ||
-    rawText.includes("物品等級") ||
-    rawText.includes("物 品 類 別") ||
-    rawText.includes("換界石") ||
-    rawText.includes("傷害") ||
-    rawText.includes("裝備")
-  ) {
+  if (foldHan(rawText) !== rawText) {
     return "tw";
   }
-  return foldHan(rawText) !== rawText ? "tw" : "cn";
+  const compact = rawText.replace(/\s+/g, "");
+  for (const marker of CN_REALM_MARKERS) {
+    if (compact.includes(marker)) {
+      return "cn";
+    }
+  }
+  if (rawText.includes("碑牌")) {
+    return "tw";
+  }
+  return "cn";
 }
 
 /**

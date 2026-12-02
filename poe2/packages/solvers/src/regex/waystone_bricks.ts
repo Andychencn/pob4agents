@@ -25,6 +25,8 @@ export interface WaystoneBrickListResult {
 export const WAYSTONE_BRICK_ALIASES: Readonly<Record<string, readonly string[]>> = {
   no_regen: [
     "无法回复",
+    "无回复",
+    "不回复",
     "不回",
     "不能回复",
     "无法再生",

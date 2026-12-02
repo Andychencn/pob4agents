@@ -195,6 +195,8 @@ describe("Gate 3 (#26) Tri-Realm <=50-Rune Regex Compressor", () => {
     // Alias & case-insensitive resolution checks (CN/TW/EN + localized substring fallback).
     assert.equal(resolveWaystoneBrickKey("最大抗性", bricksDoc), "minus_max_res");
     assert.equal(resolveWaystoneBrickKey("无法回复", bricksDoc), "no_regen");
+    assert.equal(resolveWaystoneBrickKey("无回复", bricksDoc), "no_regen");
+    assert.equal(resolveWaystoneBrickKey("不回复", bricksDoc), "no_regen");
     assert.equal(resolveWaystoneBrickKey("不回", bricksDoc), "no_regen");
     assert.equal(resolveWaystoneBrickKey("不能回复", bricksDoc), "no_regen");
     assert.equal(resolveWaystoneBrickKey("回复率", bricksDoc), "less_recovery");
@@ -227,6 +229,21 @@ describe("Gate 3 (#26) Tri-Realm <=50-Rune Regex Compressor", () => {
       ]);
       assert.equal(cnRes.value.coveredTargets.length, 4);
       assert.equal(cnRes.value.omittedTargets.length, 0);
+    }
+
+    // Confirm "无回复" & "不回复" compile directly to no_regen with "!..." quote syntax preserved.
+    for (const alias of ["无回复", "不回复"] as const) {
+      const aliasRes = compileWaystoneRegex({
+        bricksDoc,
+        realm: "cn",
+        avoidKeys: [alias],
+      });
+      assert.equal(aliasRes.ok, true, `Expected '${alias}' to compile for cn realm`);
+      if (aliasRes.ok) {
+        assert.deepEqual(aliasRes.value.avoid, ["no_regen"]);
+        assert.ok(aliasRes.value.regex.startsWith('"!'));
+        assert.ok(aliasRes.value.charCount <= MAX_REGEX_CHARS);
+      }
     }
 
     // Every single brick in the expanded catalog must compile individually across all 3 realms!

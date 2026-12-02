@@ -199,7 +199,62 @@ describe("Trilingual ItemDocument & Inspector (#12, #34-B1..B6)", () => {
     assert.equal(rep.baseType, "Ritual Tablet");
     assert.equal(rep.baseSlug, "Ritual_Tablet");
     assert.equal(rep.itemCategory, "tablet");
+    assert.equal(rep.realmHint, "cn");
     assert.equal(rep.usesRemaining, 10);
+
+    // CN tablet clipboard with WeGame `物 品 类 别: 碑牌` header + Simplified base/mods -> realmHint "cn"
+    const cnWeGameRitualTablet = [
+      "物 品 类 别: 碑牌",
+      "稀 有 度: 稀有",
+      "Ritual Tablet",
+      "驱灵仪式石板",
+      "--------",
+      "物品等级: 82",
+      "--------",
+      "地图包含 2 个额外的稀有宝箱",
+      "地图包含精华的几率提高 85%",
+      "地图拥有 2 个额外的随机词缀",
+    ].join("\n");
+    const cnTabletRep = inspectItemText(cnWeGameRitualTablet, engine);
+    assert.equal(cnTabletRep.baseType, "Ritual Tablet");
+    assert.equal(cnTabletRep.itemCategory, "tablet");
+    assert.equal(cnTabletRep.realmHint, "cn");
+
+    // CN tablet clipboard with EN base name + Simplified headers/mods -> realmHint "cn"
+    const cnEnBaseTablet = cnWeGameRitualTablet.replace("驱灵仪式石板", "Ritual Tablet");
+    assert.equal(inspectItemText(cnEnBaseTablet, engine).realmHint, "cn");
+
+    // TW tablet clipboard with Traditional headers + `祭祀碑牌` -> realmHint "tw"
+    const twRitualTablet = [
+      "物 品 類 別: 碑牌",
+      "稀 有 度: 稀有",
+      "Ritual Tablet",
+      "祭祀碑牌",
+      "--------",
+      "物品等級: 82",
+      "--------",
+      "地圖內含有額外的2個稀有箱子",
+      "增加 85% 地圖內含有精髓的機率",
+      "地圖有2個額外詞綴",
+    ].join("\n");
+    const twTabletRep = inspectItemText(twRitualTablet, engine);
+    assert.equal(twTabletRep.baseType, "Ritual Tablet");
+    assert.equal(twTabletRep.itemCategory, "tablet");
+    assert.equal(twTabletRep.realmHint, "tw");
+
+    // Minimal TW tablet without Traditional-only chars (`祭祀碑牌`) still resolves "tw"
+    const minimalTwTablet = ["Item Class: Tablet", "Rarity: Normal", "祭祀碑牌"].join("\n");
+    assert.equal(inspectItemText(minimalTwTablet, engine).realmHint, "tw");
+
+    // English tablet resolves "intl"
+    const enRitualTablet = [
+      "Item Class: Tablet",
+      "Rarity: Rare",
+      "Ritual Tablet",
+      "--------",
+      "Item Level: 82",
+    ].join("\n");
+    assert.equal(inspectItemText(enRitualTablet, engine).realmHint, "intl");
   });
 
   it("#34-B6 resolves all 7 Sekhema Relics across INTL, TW, and CN + Waystone tiers", () => {
