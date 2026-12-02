@@ -16,6 +16,17 @@ export interface ParsedGlobalArgs {
   readonly subArgs: readonly string[];
 }
 
+/** Longest argument an error message repeats; longer ones are named by size only. */
+const MAX_ECHOED_ARG_CHARS = 40;
+
+/**
+ * `token` as an error message may show it. A long one may be a pasted build or item, which
+ * the inline-input guard promises never to echo, so only its length is shown.
+ */
+function echoArg(token: string): string {
+  return token.length <= MAX_ECHOED_ARG_CHARS ? token : `<${token.length}-char argument>`;
+}
+
 function assertAllowedFlag(token: string): void {
   const eqIdx = token.indexOf("=");
   const flagName = (eqIdx >= 0 ? token.slice(0, eqIdx) : token).toLowerCase();
@@ -254,7 +265,7 @@ export function parseSubFlags(
     throw new AppError(
       "POE2-INVALID-ARGS",
       "InvalidArgs",
-      `Unknown option '${rawKey}' for '${commandLabel}'.`,
+      `Unknown option '${echoArg(rawKey)}' for '${commandLabel}'.`,
       {
         exitCode: EXIT_CODES.INVALID_ARGS,
         hint: `Run 'pob2 help ${commandLabel}' to see supported flags.`,
@@ -271,7 +282,7 @@ export function parseSubFlags(
     throw new AppError(
       "POE2-INVALID-ARGS",
       "InvalidArgs",
-      `'${commandLabel}' ${allowed}; got: ${positionals.join(" ")}`,
+      `'${commandLabel}' ${allowed}; got: ${positionals.map(echoArg).join(" ")}`,
       {
         exitCode: EXIT_CODES.INVALID_ARGS,
         hint: `Run 'pob2 help ${commandLabel}' to see its usage; values go after their flag.`,

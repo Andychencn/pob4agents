@@ -46,6 +46,18 @@ describe("@pob4agents/pob2-cli unified CLI kernel", () => {
       assert.equal(tooMany.code, 1, tooMany.stdout + tooMany.stderr);
       assert.match(tooMany.stdout + tooMany.stderr, /takes at most 1 positional argument;/);
 
+      // A pasted build is never echoed back, whichever check rejects it first.
+      const pasted = `CANARY${"x".repeat(5_000)}`;
+      for (const argv of [
+        ["load", pasted, "extra", "--json"],
+        ["summary", pasted, "--json"],
+        ["craft", "inspect", "--json", `--${pasted}`],
+      ]) {
+        const res = await captureCli(argv, { env });
+        assert.equal(res.code, 1, argv[0]);
+        assert.doesNotMatch(res.stdout + res.stderr, /CANARY/, argv[0]);
+      }
+
       const query = await captureCli(["rune", "inspect", "Iron", "Rune", "--json"], { env });
       assert.doesNotMatch(query.stdout + query.stderr, /positional/);
     } finally {
