@@ -17,6 +17,7 @@ import { attachVersionStamp, type VersionStampMeta } from "../version_stamp.js";
 import {
   type AnalyzerWorker,
   ensureAnalyzerWorker,
+  fetchBuildInfoOrEmpty,
   pctDelta,
   readFiniteNumber,
   readInteger,
@@ -24,6 +25,7 @@ import {
   readRecordArray,
   resolveWorkerPobVersion,
   roundTo,
+  workerStampOptions,
 } from "../worker_adapter.js";
 
 // ============================================================================
@@ -72,12 +74,7 @@ export async function rankUniquesForBuild(
   }
 
   const res = await worker.call("rank_uniques_slot", rpcParams, 60_000);
-  let info: Record<string, unknown> = {};
-  try {
-    info = await worker.call("get_build_info", {});
-  } catch {
-    info = {};
-  }
+  const info = await fetchBuildInfoOrEmpty(worker);
 
   return attachVersionStamp(
     {
@@ -92,10 +89,7 @@ export async function rankUniquesForBuild(
       results: readRecordArray(res, "results"),
       elapsedMs: readFiniteNumber(res, "elapsedMs", 0),
     },
-    {
-      pob2Version: resolveWorkerPobVersion(worker),
-      treeVersion: readStringOr(info, "treeVersion") || undefined,
-    },
+    workerStampOptions(worker, info),
   );
 }
 

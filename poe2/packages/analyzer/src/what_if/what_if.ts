@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { type BridgeTransport, GAME_ID, isRecord, readStringOr } from "@pob4agents/core";
+import { type BridgeTransport, GAME_ID, isRecord } from "@pob4agents/core";
 import {
   DERIVED_CACHE_STAT_KEYS,
   type DigestDiff,
@@ -11,9 +11,10 @@ import { attachVersionStamp, type VersionStampMeta } from "../version_stamp.js";
 import {
   type AnalyzerWorker,
   ensureAnalyzerWorker,
+  fetchBuildInfoOrEmpty,
   makeNoOpError,
-  resolveWorkerPobVersion,
   roundTo,
+  workerStampOptions,
 } from "../worker_adapter.js";
 import { applySingleMutationSpec } from "./ops.js";
 import { normalizeWhatIfSpec, type WhatIfMutationSpec } from "./spec.js";
@@ -135,12 +136,7 @@ export async function runWhatIf(
     redoDepth = depths.redoDepth;
   }
 
-  let info: Record<string, unknown> = {};
-  try {
-    info = await worker.call("get_build_info", {});
-  } catch {
-    info = {};
-  }
+  const info = await fetchBuildInfoOrEmpty(worker);
 
   const ops = cowRes.detail.map((o) => o.op);
   const warnings: string[] = [];
@@ -170,10 +166,7 @@ export async function runWhatIf(
       ...(redoDepth !== undefined ? { redoDepth } : {}),
       ...(warnings.length > 0 ? { warnings } : {}),
     },
-    {
-      pob2Version: resolveWorkerPobVersion(worker),
-      treeVersion: readStringOr(info, "treeVersion") || undefined,
-    },
+    workerStampOptions(worker, info),
   );
 }
 

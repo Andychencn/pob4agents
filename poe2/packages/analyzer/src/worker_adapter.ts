@@ -6,6 +6,7 @@ import {
   parseNumericOrNull,
   type SnapshotWorker,
 } from "@pob4agents/lua-bridge";
+import type { BuildVersionStampOptions } from "./version_stamp.js";
 
 export interface SlotHistoryDepths {
   readonly undoDepth: number;
@@ -286,6 +287,30 @@ export function pctDelta(delta: number, base: number, decimals = 1): number {
     return Math.abs(delta) <= 1e-6 ? 0 : 100;
   }
   return roundTo((delta / Math.abs(base)) * 100, decimals);
+}
+
+/** `get_build_info`, or `{}` when the call fails, so a read command still answers. */
+export async function fetchBuildInfoOrEmpty(
+  worker: AnalyzerWorker,
+): Promise<Readonly<Record<string, unknown>>> {
+  try {
+    return await worker.call("get_build_info", {});
+  } catch {
+    return {};
+  }
+}
+
+/** Version-stamp options from the worker and the build info it reported. */
+export function workerStampOptions(
+  worker: AnalyzerWorker,
+  buildInfo: Readonly<Record<string, unknown>>,
+): BuildVersionStampOptions {
+  const treeVersion = buildInfo.treeVersion;
+  return {
+    pob2Version: resolveWorkerPobVersion(worker),
+    treeVersion:
+      typeof treeVersion === "string" && treeVersion.length > 0 ? treeVersion : undefined,
+  };
 }
 
 export function resolveWorkerPobVersion(worker: AnalyzerWorker): string | undefined {

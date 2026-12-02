@@ -19,6 +19,7 @@ import { attachVersionStamp, type VersionStampMeta } from "./version_stamp.js";
 import {
   type AnalyzerWorker,
   ensureAnalyzerWorker,
+  fetchBuildInfoOrEmpty,
   readFiniteNumber,
   readInteger,
   readNumberArray,
@@ -27,6 +28,7 @@ import {
   readRecordArray,
   readStringArray,
   resolveWorkerPobVersion,
+  workerStampOptions,
 } from "./worker_adapter.js";
 
 export type BuildSummaryPoints = BuildPoints & {
@@ -291,22 +293,14 @@ export async function extractBuildNotes(
 ): Promise<BuildNotesResult> {
   const worker = ensureAnalyzerWorker(workerOrTransport);
   const notes = await fetchCleanNotesData(worker);
-  let info: Record<string, unknown> = {};
-  try {
-    info = await worker.call("get_build_info", {});
-  } catch {
-    info = {};
-  }
+  const info = await fetchBuildInfoOrEmpty(worker);
   return attachVersionStamp(
     {
       ok: true as const,
       game: GAME_ID,
       ...notes,
     },
-    {
-      pob2Version: resolveWorkerPobVersion(worker),
-      treeVersion: readStringOr(info, "treeVersion") || undefined,
-    },
+    workerStampOptions(worker, info),
   );
 }
 
@@ -412,12 +406,7 @@ export async function inspectEquippedItems(
     items = enriched;
   }
 
-  let info: Record<string, unknown> = {};
-  try {
-    info = await worker.call("get_build_info", {});
-  } catch {
-    info = {};
-  }
+  const info = await fetchBuildInfoOrEmpty(worker);
 
   const rawSetId = res.activeItemSetId;
   const activeItemSetId =
@@ -433,10 +422,7 @@ export async function inspectEquippedItems(
       ...(canonSlot !== undefined ? { slot: canonSlot } : {}),
       ...(options.includeRaw ? { raw: rawText } : {}),
     },
-    {
-      pob2Version: resolveWorkerPobVersion(worker),
-      treeVersion: readStringOr(info, "treeVersion") || undefined,
-    },
+    workerStampOptions(worker, info),
   );
 }
 
@@ -451,12 +437,7 @@ export async function inspectSkillGroups(
   } catch {
     ws = {};
   }
-  let info: Record<string, unknown> = {};
-  try {
-    info = await worker.call("get_build_info", {});
-  } catch {
-    info = {};
-  }
+  const info = await fetchBuildInfoOrEmpty(worker);
 
   return attachVersionStamp(
     {
@@ -466,10 +447,7 @@ export async function inspectSkillGroups(
       groups: readRecordArray(res, "groups"),
       skillWeaponSets: readRecordArray(ws, "skillWeaponSets"),
     },
-    {
-      pob2Version: resolveWorkerPobVersion(worker),
-      treeVersion: readStringOr(info, "treeVersion") || undefined,
-    },
+    workerStampOptions(worker, info),
   );
 }
 
@@ -484,12 +462,7 @@ export async function inspectAllocatedTree(
   } catch {
     ws = {};
   }
-  let info: Record<string, unknown> = {};
-  try {
-    info = await worker.call("get_build_info", {});
-  } catch {
-    info = {};
-  }
+  const info = await fetchBuildInfoOrEmpty(worker);
 
   const allocatedNodes = readNumberArray(state, "allocatedNodes").map((n) => Math.trunc(n));
   return attachVersionStamp(
@@ -505,10 +478,7 @@ export async function inspectAllocatedTree(
       overrides: readRecord(state, "overrides"),
       weaponSetState: ws,
     },
-    {
-      pob2Version: resolveWorkerPobVersion(worker),
-      treeVersion: readStringOr(info, "treeVersion") || undefined,
-    },
+    workerStampOptions(worker, info),
   );
 }
 
@@ -517,12 +487,7 @@ export async function inspectBuildConfig(
 ): Promise<BuildConfigResult> {
   const worker = ensureAnalyzerWorker(workerOrTransport);
   const cfg = await worker.call("list_config", {});
-  let info: Record<string, unknown> = {};
-  try {
-    info = await worker.call("get_build_info", {});
-  } catch {
-    info = {};
-  }
+  const info = await fetchBuildInfoOrEmpty(worker);
 
   return attachVersionStamp(
     {
@@ -534,9 +499,6 @@ export async function inspectBuildConfig(
       customMods: readStringOr(cfg, "customMods"),
       raw: cfg,
     },
-    {
-      pob2Version: resolveWorkerPobVersion(worker),
-      treeVersion: readStringOr(info, "treeVersion") || undefined,
-    },
+    workerStampOptions(worker, info),
   );
 }
