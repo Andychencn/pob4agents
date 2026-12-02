@@ -345,7 +345,8 @@ export class NetHttpClient {
   constructor(options: NetHttpClientOptions = {}) {
     const env = options.env ?? process.env;
     this.offline = options.offline ?? isOfflineEnv(env);
-    const rawProxy = resolveProxy(options.proxy, env);
+    // An offline client never dials out, so a bad proxy setting must not stop it.
+    const rawProxy = this.offline ? null : resolveProxy(options.proxy, env);
     this.proxy = rawProxy !== null ? validateProxyUrl(rawProxy) : null;
     this.cacheDir = options.cacheDir ?? resolveCacheDir(undefined, env);
     this.defaultTimeoutMs = options.defaultTimeoutMs ?? 15_000;

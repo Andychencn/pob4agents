@@ -2,7 +2,14 @@
 import assert from "node:assert/strict";
 import http from "node:http";
 import { after, before, describe, it } from "node:test";
-import { createHttpFetcher, latestReleaseTag } from "@pob4agents/updater";
+import { AppError } from "@pob4agents/core";
+import {
+  createHttpFetcher,
+  latestReleaseTag,
+  resolveHttpFetcher,
+  resolveProxy,
+  validateProxyUrl,
+} from "@pob4agents/updater";
 
 /** A forward proxy that records each request and answers plain-HTTP ones itself. */
 async function startRecordingProxy(): Promise<{
@@ -48,6 +55,31 @@ describe("@pob4agents/updater proxy-aware HTTP client", () => {
     await proxy.close();
   });
 
+  it("rejects socks proxies instead of silently going direct", () => {
+    for (const bad of ["socks5://127.0.0.1:1080", "socks5h://proxy.local:1080", "socks://x:1"]) {
+      assert.throws(
+        () => validateProxyUrl(bad),
+        (e: unknown) =>
+          e instanceof AppError &&
+          e.code === "POE2-INVALID-ARGS" &&
+          /http:\/\/ and https:\/\//.test(e.message),
+      );
+      assert.throws(() => resolveHttpFetcher({ env: { POB2_PROXY: bad } }), AppError);
+      assert.throws(() => resolveHttpFetcher({ proxy: bad, env: {} }), AppError);
+    }
+    assert.equal(validateProxyUrl("https://proxy.local:8443"), "https://proxy.local:8443");
+  });
+
+  it("skips a shell-wide socks proxy that other tools set", () => {
+    const env = { ALL_PROXY: "socks5://127.0.0.1:7890", HTTP_PROXY: "socks5h://127.0.0.1:7890" };
+    assert.equal(resolveProxy(undefined, env), null);
+    assert.doesNotThrow(() => resolveHttpFetcher({ env }));
+    assert.equal(
+      resolveProxy(undefined, { ...env, https_proxy: "http://127.0.0.1:7890" }),
+      "http://127.0.0.1:7890",
+    );
+  });
+
   it("sends requests through the proxy with its credentials and follows redirects", async () => {
     proxy.seen.length = 0;
     const auth = proxy.url.replace("http://", "http://u%40x:p%3Aw@");
@@ -76,7 +108,8 @@ describe("@pob4agents/updater proxy-aware HTTP client", () => {
     // Loopback: the proxy server itself answers as an origin, with a relative path.
     const direct = await fetcher(`${proxy.url}/origin`, { timeoutMs: 5_000 });
     assert.equal(Buffer.from(direct.body).toString("utf8"), "proxied /origin");
-    await assert.rejects(fetcher("http://upstream.invalid/x", { timeoutMs: 5_000 }));
+    // Direct, so it fails or not on local DNS; the proxy must never see it.
+    await fetcher("http://upstream.invalid/x", { timeoutMs: 5_000 }).catch(() => null);
     assert.deepEqual(proxy.seen, ["GET /origin auth="]);
   });
 

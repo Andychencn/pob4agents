@@ -319,4 +319,28 @@ describe("@pob4agents/importers HTTP client, GGGRateLimiter, and Official CDN CX
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it("builds an offline client whatever proxy is configured", () => {
+    for (const env of [
+      { POB2_OFFLINE: "1", POB2_PROXY: "socks5://127.0.0.1:1080" },
+      { POB2_OFFLINE: "1", ALL_PROXY: "socks5://127.0.0.1:1080" },
+    ]) {
+      const client = createNetHttpClient({ env, cacheDir: makeTempDir("pob2-offline-proxy-") });
+      assert.equal(client.offline, true);
+      assert.equal(client.proxy, null);
+    }
+    const online = createNetHttpClient({
+      env: { ALL_PROXY: "socks5://127.0.0.1:1080" },
+      cacheDir: makeTempDir("pob2-socks-skip-"),
+    });
+    assert.equal(online.proxy, null);
+    assert.throws(
+      () =>
+        createNetHttpClient({
+          env: { POB2_PROXY: "socks5://127.0.0.1:1080" },
+          cacheDir: makeTempDir("pob2-socks-own-"),
+        }),
+      AppError,
+    );
+  });
 });

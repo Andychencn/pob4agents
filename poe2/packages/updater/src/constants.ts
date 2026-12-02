@@ -69,8 +69,8 @@ export const GITHUB_MIRROR_PREFIXES = [
   "https://raw.githubusercontent.com/",
 ] as const;
 
-const PROXY_ENV_VARS = [
-  "POB2_PROXY",
+// Generic variables other tools share; only POB2_PROXY is pob2's own.
+const SHARED_PROXY_ENV_VARS = [
   "HTTPS_PROXY",
   "https_proxy",
   "HTTP_PROXY",
@@ -92,6 +92,14 @@ function hasControlOrWhitespace(text: string): boolean {
   return /\s/.test(text);
 }
 
+const SOCKS_PROXY_RE = /^socks[45]?h?:\/\//i;
+
+/**
+ * The effective proxy: `proxy` (`--proxy`), then `POB2_PROXY`, then the first
+ * shared variable that is not a socks URL. pob2 cannot speak SOCKS, and a
+ * shell-wide socks `ALL_PROXY` is meant for other tools, so it is skipped;
+ * an explicit socks proxy is returned and fails validation.
+ */
 export function resolveProxy(
   proxy?: string | null | undefined,
   env: Readonly<NodeJS.ProcessEnv> = process.env,
@@ -99,9 +107,13 @@ export function resolveProxy(
   if (proxy !== undefined && proxy !== null && proxy.trim().length > 0) {
     return proxy.trim();
   }
-  for (const key of PROXY_ENV_VARS) {
+  const own = (env.POB2_PROXY ?? "").trim();
+  if (own.length > 0) {
+    return own;
+  }
+  for (const key of SHARED_PROXY_ENV_VARS) {
     const val = (env[key] ?? "").trim();
-    if (val.length > 0) {
+    if (val.length > 0 && !SOCKS_PROXY_RE.test(val)) {
       return val;
     }
   }
@@ -119,11 +131,19 @@ export function validateProxyUrl(proxy: string): string {
       "POE2-INVALID-ARGS",
     );
   }
-  const schemeMatch = /^(https?|socks5h?):\/\/([^/?#]+)(.*)$/i.exec(cleaned);
+  if (SOCKS_PROXY_RE.test(cleaned)) {
+    throw new UpdateAppError(
+      "POE2-INVALID-ARGS",
+      `Unsupported proxy URL '${safe}': pob2 supports http:// and https:// proxies only. Set POB2_PROXY or --proxy to an HTTP proxy, or unset it to go direct.`,
+      { exitCode: EXIT_CODES.INVALID_ARGS },
+      "POE2-INVALID-ARGS",
+    );
+  }
+  const schemeMatch = /^(https?):\/\/([^/?#]+)(.*)$/i.exec(cleaned);
   if (schemeMatch === null) {
     throw new UpdateAppError(
       "POE2-INVALID-ARGS",
-      `Invalid proxy URL '${safe}': expected http(s):// or socks5:// scheme with host.`,
+      `Invalid proxy URL '${safe}': expected an http:// or https:// scheme with host.`,
       { exitCode: EXIT_CODES.INVALID_ARGS },
       "POE2-INVALID-ARGS",
     );
