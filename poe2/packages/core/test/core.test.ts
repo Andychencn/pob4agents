@@ -189,5 +189,7 @@ describe("@pob4agents/core matchingBraceEnd", () => {
     const text = `{ a = "}", b = '{', -- stray } in a comment\n c = { d = 1 } } tail`;
     assert.equal(matchingBraceEnd(text, 0), text.lastIndexOf("}"));
     assert.equal(matchingBraceEnd("{ open", 0), -1);
+    const escapedNewline = '{ a = "x\\\n}", b = 1 }';
+    assert.equal(matchingBraceEnd(escapedNewline, 0), escapedNewline.length - 1);
   });
 });

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { escapeRegExp } from "./text.js";
 
-const LUA_SCAN_RE = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|--[^\n]*|[{}]/g;
+// `\\[\s\S]` so an escaped newline (valid Lua) stays inside its string.
+const LUA_SCAN_RE = /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|--[^\n]*|[{}]/g;
 const LUA_RETURN_RE = /\breturn\s*\{/;
 
 /** A fresh global scanner over Lua text yielding strings, `--` comments, `{` and `}` as tokens. */
