@@ -1,103 +1,56 @@
 // SPDX-License-Identifier: GPL-3.0-only
-export {
-  type AssetSource,
-  type LocateAssetsOptions,
-  locatePoe2Assets,
-  type Poe2AssetLocations,
-  REQUIRED_DATA_FILES,
-  REQUIRED_LUA_ENTRY,
-  SSOT_RELATIVE_ASSET_ROOT,
-} from "./asset_locator.js";
+export { locatePoe2Assets, type Poe2AssetLocations } from "./asset_locator.js";
 export {
   type BatchCallItem,
   type BridgeChildProcess,
   type BridgeChildSpawner,
   BridgeClient,
-  type BridgeClientOptions,
 } from "./bridge/client.js";
 export {
   AsyncMutex,
   type BridgeClientFactory,
   BridgePool,
-  type BridgePoolOptions,
   normalizeSlotName,
-  type PooledWorkerLease,
 } from "./bridge/pool.js";
 export {
   buildEngineLaunchSpec,
-  type EngineLaunchOptions,
   type EngineLaunchSpec,
-  type EngineValidationOptions,
   isValidEngineDir,
   POSIX_LUAJIT_COMMIT,
   POSIX_LUAUTF8_TAG,
-  resolveBridgeLua,
   resolveDataRoot,
   resolveGameDir,
   resolvePinnedLuajitBinary,
-  splitCommandLine,
   stripSessionSecretsFromEnv,
 } from "./engine_command.js";
 export {
   BridgeContractError,
-  type DroppedItemAlert,
-  decodeShareCodeXml,
   detectDroppedItemsAgainstLoaded,
-  extractXmlItemBases,
-  FORBIDDEN_RPC_METHODS,
-  isBridgeDebugEnabled,
   isPidAlive,
   MAX_UNDO_STEPS,
   resolveSchemaErrorCode,
   sanitizeBridgeError,
   validatePoe2XmlRoot,
   validateRpcMethod,
-  type XmlItemBaseRecord,
 } from "./guards.js";
 export { findUpDir, isRunningAsSea, toPosixPath } from "./paths.js";
 export {
-  type BuildDigest,
-  type BuildScope,
-  type BuildSnapshot,
   BuildTransaction,
-  CORE_STAT_KEYS,
-  type CowSnapshotOptions,
-  type CowSnapshotResult,
-  callBatchOrSequential,
   captureDigest,
   cleanPointsRecord,
   compactDigestSummary,
-  DEFENCE_SUMMARY_KEYS,
   DERIVED_CACHE_STAT_KEYS,
   type DigestDiff,
   diffDigest,
-  digestFromStats,
-  dropSnapshot,
-  extractPointsUsed,
-  fallBackToCode,
-  formatStatDelta,
-  formatStatNumber,
   type HeadlineDigest,
-  headlineFromDigest,
-  jsonSafeStat,
-  OFFENCE_SUMMARY_KEYS,
   parseNumericOrNull,
   restoreSnapshot,
   type SnapshotWorker,
-  type StatDeltaRow,
-  safeMinEleMaxHit,
   statDrift,
-  statFloat,
-  stripPobEscapes,
-  supportsCowSnapshot,
   takeSnapshot,
-  type VerifyBuildResult,
-  verifyBuildRestored,
   withCowSnapshot,
 } from "./snapshot/index.js";
 export {
-  type DisconnectedTreeNodesResult,
-  type FindDisconnectedNodesOptions,
   findDisconnectedPassiveNodes,
   loadTreeGraphFromTree,
   parseTreeGraphFromLua,
@@ -110,7 +63,7 @@ export {
   parseLuaIntTable,
   splitTopLevelLuaEntries,
 } from "./tree/lua_table_parser.js";
-export { readTreeLuaNodes, type TreeLuaNode } from "./tree/nodes.js";
+export { readTreeLuaNodes } from "./tree/nodes.js";
 export {
   discoverLatestTreeVersion,
   enumerateJewelSocketsFromLua,
@@ -122,41 +75,19 @@ export {
   loadJewelSocketsFromTree,
   loadQuestKeysFromLua,
   loadTreeNodeCatalog,
-  parseClassSpecsFromLua,
   parseGoldRespecPricesFromLua,
   parseJewelSlotsFromLua,
-  parseQuestRewardKeysFromLua,
   parseTreeNodesFromLua,
   type QuestRewardKeys,
   type RespecCostEstimate,
-  type RuntimeClassEntry,
-  type TreeLuaLocation,
   type TreeNodeMeta,
 } from "./tree/runtime.js";
-export {
-  type KoffiApi,
-  type KoffiLibrary,
-  type KoffiNativeFn,
-  loadKoffi,
-  resolveKoffiAddonPath,
-} from "./win/koffi_loader.js";
-export {
-  LUA_GLOBALSINDEX,
-  LUA_TTABLE,
-  runLuaHostCli,
-  runLuaScript,
-} from "./win/lua_host.js";
+export { resolveKoffiAddonPath } from "./win/koffi_loader.js";
+export { runLuaHostCli } from "./win/lua_host.js";
 export {
   buildWinCommandLine,
   CREATE_BREAKAWAY_FROM_JOB,
-  CREATE_NEW_PROCESS_GROUP,
   CREATE_NO_WINDOW,
-  CREATE_UNICODE_ENVIRONMENT,
-  ERROR_ACCESS_DENIED,
-  EXPECTED_STARTUPINFOW_SIZE_X64,
-  type HiddenSpawnOptions,
   quoteWinArg,
-  STARTF_USESHOWWINDOW,
-  SW_HIDE,
   spawnHiddenWinProcess,
 } from "./win/spawn.js";
