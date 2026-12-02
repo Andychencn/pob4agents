@@ -13,7 +13,7 @@ Architecture gate for the PoB4Agents monorepo: workspace manifests plus a TypeSc
 7. **`no-local-paths`**: Zero hardcoded Windows drive paths or POSIX user home paths inside `packages/`, `apps/`, or `tools/`.
 8. **`skill-budget`**: `skill/SKILL.md` size, line and description limits, with the guardrails at the top.
 9. **`env-injection`**: non-test code under `packages/` reads `process.env` (or `globalThis.process.env`, `process["env"]`, `const { env } = process`) only as the default of an injectable env (`env = process.env` or `options.env ?? process.env`); the CLI and tests may read it directly.
-10. **`folder-cycles`**: the top-level folders under each workspace's `src/` import each other in one direction only (no cycle such as `trade/` -> `tablet/` -> `trade/`). Files directly in `src/` and tests are exempt.
+10. **`folder-cycles`**: the top-level folders under each workspace's `src/` import each other in one direction only (no cycle such as `trade/` -> `tablet/` -> `trade/`). Type-only imports count. Files directly in `src/` and tests are exempt.
 
 ## Usage
 

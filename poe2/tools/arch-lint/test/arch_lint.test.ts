@@ -313,15 +313,23 @@ describe("arch-lint rules", () => {
         "packages/importers/src/http/n.ts": "export const n = 2;\n",
         "packages/importers/src/http/n.test.ts":
           'import { a } from "../trade/a.js";\nexport { a };\n',
+        "packages/importers/src/http/m.ts": 'export * from "../market";\n',
+        "packages/importers/src/market/index.ts": 'export { n } from "../http/n.js";\n',
       },
       (rootDir) => {
         const hits = runArchLint(rootDir).violations.filter((v) => v.rule === "folder-cycles");
         assert.deepEqual(
           hits.map((v) => `${v.file}:${v.line}`),
-          ["packages/importers/src/tablet/b.ts:2", "packages/importers/src/trade/a.ts:1"],
+          [
+            "packages/importers/src/http/m.ts:1",
+            "packages/importers/src/market/index.ts:1",
+            "packages/importers/src/tablet/b.ts:2",
+            "packages/importers/src/trade/a.ts:1",
+          ],
           JSON.stringify(hits, null, 2),
         );
-        assert.match(hits[0]?.message ?? "", /tablet, trade/);
+        assert.match(hits[0]?.message ?? "", /http, market/);
+        assert.match(hits[2]?.message ?? "", /tablet, trade/);
       },
     );
   });

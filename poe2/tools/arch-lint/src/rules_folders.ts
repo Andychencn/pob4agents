@@ -40,7 +40,11 @@ export class FolderGraph {
       if (!target.startsWith(srcPrefix)) {
         continue;
       }
-      const toFolder = topFolder(target.slice(srcPrefix.length));
+      const targetRel = target.slice(srcPrefix.length);
+      // `../market` names the folder itself (its index); a dotted name is a file in src/.
+      const toFolder =
+        topFolder(targetRel) ??
+        (targetRel.length > 0 && !targetRel.includes(".") ? targetRel : null);
       if (toFolder === null || toFolder === fromFolder) {
         continue;
       }
