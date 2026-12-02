@@ -8,6 +8,7 @@ import { findUpDir, isRunningAsSea } from "@pob4agents/lua-bridge";
 import {
   type WorkerCraftResult,
   type WorkerInitData,
+  type WorkerOutMsg,
   WorkerOutMsgSchema,
   type WorkerPingResult,
   type WorkerRelicResult,
@@ -79,22 +80,40 @@ interface QueuedTask {
 
 interface WorkerSlot {
   readonly worker: Worker;
-  busy: boolean;
-  activeTask: QueuedTask | null;
+  ready: boolean;
+  task: QueuedTask | null;
+  timer: ReturnType<typeof setTimeout> | null;
+  // Why the worker is going away, reported to its task when it exits.
+  failure: Error | null;
 }
 
 export interface CpuWorkerPoolOptions {
   readonly workerScriptPath?: string | undefined;
+  /** Per-task limit; a worker that overruns it is terminated and replaced. */
+  readonly taskTimeoutMs?: number | undefined;
+}
+
+const DEFAULT_TASK_TIMEOUT_MS = 120_000;
+// Workers that die before `ready` this many times in a row mean a broken
+// worker script: stop respawning and fail the queue instead of looping.
+const MAX_START_FAILURES = 3;
+
+function workerError(message: string): AppError {
+  return new AppError("POE2-WORKER-ERROR", "DaemonError", message, {
+    exitCode: EXIT_CODES.ENGINE_UNAVAILABLE,
+  });
 }
 
 export class CpuWorkerPool {
   readonly size: number;
   private readonly initData: WorkerInitData;
   private readonly workerScriptPath: string | undefined;
-  private readonly slots: WorkerSlot[] = [];
-  private readonly idleSlots: WorkerSlot[] = [];
+  private readonly taskTimeoutMs: number;
+  private readonly workers = new Set<WorkerSlot>();
+  private readonly idle: WorkerSlot[] = [];
   private readonly queue: QueuedTask[] = [];
   private nextId = 1;
+  private startFailures = 0;
   private closed = false;
   loadedCases: string[] = [];
   loadedRelics = 0;
@@ -103,169 +122,179 @@ export class CpuWorkerPool {
     this.size = Math.max(1, size);
     this.initData = initData;
     this.workerScriptPath = options.workerScriptPath;
+    this.taskTimeoutMs = options.taskTimeoutMs ?? DEFAULT_TASK_TIMEOUT_MS;
   }
 
+  /** Start the workers and wait until each is ready. */
   async init(): Promise<void> {
-    if (this.slots.length > 0) {
-      return;
+    if (this.closed) {
+      throw workerError("CPU worker pool is closed");
     }
+    const starts: Array<Promise<void>> = [];
+    while (this.workers.size < this.size) {
+      starts.push(this.startWorker());
+    }
+    await Promise.all(starts);
+  }
+
+  private startWorker(): Promise<void> {
     const spec = resolveCpuWorkerSpec(this.workerScriptPath);
-    const readyPromises: Array<Promise<void>> = [];
-
-    for (let i = 0; i < this.size; i += 1) {
-      const worker = new Worker(spec.scriptPath, {
-        workerData: this.initData,
-        execArgv: [...spec.execArgv],
-      });
-      const slot: WorkerSlot = {
-        worker,
-        busy: true,
-        activeTask: null,
-      };
-      this.slots.push(slot);
-
-      const readyP = new Promise<void>((resolve, reject) => {
-        let settled = false;
-        const onMessage = (raw: unknown): void => {
-          const parsed = WorkerOutMsgSchema.safeParse(raw);
-          if (!parsed.success) {
-            const err = new AppError(
-              "POE2-WORKER-ERROR",
-              "DaemonError",
+    const worker = new Worker(spec.scriptPath, {
+      workerData: this.initData,
+      execArgv: [...spec.execArgv],
+    });
+    const slot: WorkerSlot = { worker, ready: false, task: null, timer: null, failure: null };
+    this.workers.add(slot);
+    return new Promise<void>((resolve, reject) => {
+      worker.on("message", (raw: unknown) => {
+        const parsed = WorkerOutMsgSchema.safeParse(raw);
+        if (!parsed.success) {
+          this.retire(
+            slot,
+            workerError(
               `Invalid worker_threads message: ${parsed.error.issues.map((iss) => iss.message).join("; ")}`,
-              { exitCode: EXIT_CODES.ENGINE_UNAVAILABLE },
-            );
-            if (!settled) {
-              settled = true;
-              reject(err);
-            } else if (slot.activeTask !== null) {
-              const t = slot.activeTask;
-              slot.activeTask = null;
-              slot.busy = false;
-              t.reject(err);
-              this.releaseSlot(slot);
-            }
-            return;
-          }
-
-          const msg = parsed.data;
-          if (msg.type === "ready") {
+            ),
+          );
+          return;
+        }
+        const msg = parsed.data;
+        if (msg.type === "ready") {
+          if (!slot.ready) {
+            slot.ready = true;
+            this.startFailures = 0;
             this.loadedCases = msg.loadedCases;
             this.loadedRelics = msg.loadedRelics;
-            if (!settled) {
-              settled = true;
-              slot.busy = false;
-              this.releaseSlot(slot);
-              resolve();
-            }
-            return;
+            this.dispatch(slot);
+            resolve();
           }
-
-          const task = slot.activeTask;
-          slot.activeTask = null;
-          slot.busy = false;
-          if (task !== null) {
-            if (!msg.ok) {
-              const code =
-                msg.code === "POE2-NOT-IMPLEMENTED" ? "POE2-NOT-IMPLEMENTED" : "POE2-WORKER-ERROR";
-              const category = code === "POE2-NOT-IMPLEMENTED" ? "NotImplemented" : "InvalidArgs";
-              task.reject(
-                new AppError(code, category, msg.error, { exitCode: EXIT_CODES.INVALID_ARGS }),
-              );
-            } else if (msg.op === "ping" && task.resolvePing !== undefined) {
-              task.resolvePing(msg.result);
-            } else if (msg.op === "craft_mdp" && task.resolveCraft !== undefined) {
-              task.resolveCraft(msg.result);
-            } else if (msg.op === "relic_2d" && task.resolveRelic !== undefined) {
-              task.resolveRelic(msg.result);
-            } else {
-              task.reject(
-                new AppError("POE2-WORKER-ERROR", "DaemonError", "Worker response op mismatch", {
-                  exitCode: EXIT_CODES.ENGINE_UNAVAILABLE,
-                }),
-              );
-            }
-          }
-          this.releaseSlot(slot);
-        };
-
-        const onError = (err: Error): void => {
-          if (!settled) {
-            settled = true;
-            reject(err);
-          } else if (slot.activeTask !== null) {
-            const task = slot.activeTask;
-            slot.activeTask = null;
-            slot.busy = false;
-            task.reject(err);
-          }
-        };
-
-        const onExit = (code: number): void => {
-          if (!settled) {
-            settled = true;
-            reject(new Error(`CPU worker exited before ready (code=${code})`));
-          } else if (slot.activeTask !== null) {
-            const task = slot.activeTask;
-            slot.activeTask = null;
-            slot.busy = false;
-            task.reject(new Error(`CPU worker exited while busy (code=${code})`));
-          }
-        };
-
-        worker.on("message", onMessage);
-        worker.on("error", onError);
-        worker.on("exit", onExit);
+          return;
+        }
+        this.finishTask(slot, msg);
       });
-
-      readyPromises.push(readyP);
-    }
-
-    await Promise.all(readyPromises);
+      worker.on("error", (err: Error) => {
+        slot.failure ??= err;
+      });
+      worker.on("exit", (code: number) => {
+        const failure = slot.failure ?? workerError(`CPU worker exited (code=${code})`);
+        this.onExit(slot, failure);
+        if (!slot.ready) {
+          reject(failure);
+        }
+      });
+    });
   }
 
-  private releaseSlot(slot: WorkerSlot): void {
+  /** Terminate a worker; its exit handler fails its task and replaces it. */
+  private retire(slot: WorkerSlot, failure: Error): void {
+    slot.failure ??= failure;
+    void slot.worker.terminate();
+  }
+
+  private onExit(slot: WorkerSlot, failure: Error): void {
+    this.workers.delete(slot);
+    const idleAt = this.idle.indexOf(slot);
+    if (idleAt >= 0) {
+      this.idle.splice(idleAt, 1);
+    }
+    if (slot.timer !== null) {
+      clearTimeout(slot.timer);
+    }
+    const task = slot.task;
+    slot.task = null;
+    task?.reject(failure);
     if (this.closed) {
       return;
     }
-    const nextTask = this.queue.shift();
-    if (nextTask !== undefined) {
-      slot.busy = true;
-      slot.activeTask = nextTask;
-      slot.worker.postMessage(nextTask.req);
+    if (!slot.ready) {
+      this.startFailures += 1;
+    }
+    if (this.startFailures >= MAX_START_FAILURES) {
+      this.failQueue(failure);
       return;
     }
-    this.idleSlots.push(slot);
+    if (this.workers.size < this.size) {
+      this.startWorker().catch(() => undefined);
+    }
+  }
+
+  private failQueue(err: Error): void {
+    for (const task of this.queue.splice(0)) {
+      task.reject(err);
+    }
+  }
+
+  private dispatch(slot: WorkerSlot): void {
+    if (this.closed || !slot.ready || slot.task !== null) {
+      return;
+    }
+    const task = this.queue.shift();
+    if (task === undefined) {
+      this.idle.push(slot);
+      return;
+    }
+    slot.task = task;
+    const op = task.req.op;
+    slot.timer = setTimeout(() => {
+      this.retire(
+        slot,
+        workerError(
+          `CPU worker task '${op}' timed out after ${this.taskTimeoutMs} ms; the worker was restarted.`,
+        ),
+      );
+    }, this.taskTimeoutMs);
+    slot.timer.unref();
+    slot.worker.postMessage(task.req);
+  }
+
+  private finishTask(slot: WorkerSlot, msg: Exclude<WorkerOutMsg, { type: "ready" }>): void {
+    if (slot.timer !== null) {
+      clearTimeout(slot.timer);
+      slot.timer = null;
+    }
+    const task = slot.task;
+    slot.task = null;
+    if (task !== null) {
+      if (!msg.ok) {
+        const code =
+          msg.code === "POE2-NOT-IMPLEMENTED" ? "POE2-NOT-IMPLEMENTED" : "POE2-WORKER-ERROR";
+        const category = code === "POE2-NOT-IMPLEMENTED" ? "NotImplemented" : "InvalidArgs";
+        task.reject(new AppError(code, category, msg.error, { exitCode: EXIT_CODES.INVALID_ARGS }));
+      } else if (msg.op === "ping" && task.resolvePing !== undefined) {
+        task.resolvePing(msg.result);
+      } else if (msg.op === "craft_mdp" && task.resolveCraft !== undefined) {
+        task.resolveCraft(msg.result);
+      } else if (msg.op === "relic_2d" && task.resolveRelic !== undefined) {
+        task.resolveRelic(msg.result);
+      } else {
+        task.reject(workerError("Worker response op mismatch"));
+      }
+    }
+    this.dispatch(slot);
   }
 
   private enqueue(task: QueuedTask): void {
     if (this.closed) {
-      task.reject(
-        new AppError("POE2-WORKER-ERROR", "DaemonError", "CPU worker pool is closed", {
-          exitCode: EXIT_CODES.ENGINE_UNAVAILABLE,
-        }),
-      );
-      return;
-    }
-    const slot = this.idleSlots.pop();
-    if (slot !== undefined) {
-      slot.busy = true;
-      slot.activeTask = task;
-      slot.worker.postMessage(task.req);
+      task.reject(workerError("CPU worker pool is closed"));
       return;
     }
     this.queue.push(task);
+    const slot = this.idle.pop();
+    if (slot !== undefined) {
+      this.dispatch(slot);
+      return;
+    }
+    if (this.workers.size === 0) {
+      // Every worker died and respawning stopped: try once more for this task.
+      this.startFailures = 0;
+      this.startWorker().catch(() => undefined);
+    }
   }
 
   ping(payload: string): Promise<WorkerPingResult> {
     const id = this.nextId;
     this.nextId += 1;
     return new Promise<WorkerPingResult>((resolve, reject) => {
-      this.enqueue({
-        req: { id, op: "ping", payload },
-        resolvePing: resolve,
-        reject,
-      });
+      this.enqueue({ req: { id, op: "ping", payload }, resolvePing: resolve, reject });
     });
   }
 
@@ -273,11 +302,7 @@ export class CpuWorkerPool {
     const id = this.nextId;
     this.nextId += 1;
     return new Promise<WorkerCraftResult>((resolve, reject) => {
-      this.enqueue({
-        req: { id, op: "craft_mdp", caseId },
-        resolveCraft: resolve,
-        reject,
-      });
+      this.enqueue({ req: { id, op: "craft_mdp", caseId }, resolveCraft: resolve, reject });
     });
   }
 
@@ -285,11 +310,7 @@ export class CpuWorkerPool {
     const id = this.nextId;
     this.nextId += 1;
     return new Promise<WorkerRelicResult>((resolve, reject) => {
-      this.enqueue({
-        req: { id, op: "relic_2d" },
-        resolveRelic: resolve,
-        reject,
-      });
+      this.enqueue({ req: { id, op: "relic_2d" }, resolveRelic: resolve, reject });
     });
   }
 
@@ -298,16 +319,14 @@ export class CpuWorkerPool {
       return;
     }
     this.closed = true;
-    while (this.queue.length > 0) {
-      const t = this.queue.shift();
-      t?.reject(new Error("CPU worker pool shut down"));
-    }
+    const shutDown = workerError("CPU worker pool shut down");
+    this.failQueue(shutDown);
     const terms: Array<Promise<number>> = [];
-    for (const slot of this.slots) {
+    for (const slot of this.workers) {
+      slot.failure ??= shutDown;
       terms.push(slot.worker.terminate());
     }
-    this.slots.length = 0;
-    this.idleSlots.length = 0;
+    this.idle.length = 0;
     await Promise.allSettled(terms);
   }
 }
