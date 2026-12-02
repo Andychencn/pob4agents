@@ -4,7 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { createOutputValveTracker, OUTPUT_HIGH_WATER_CHARS } from "@pob4agents/core";
+import { createOutputValveTracker, escapeRegExp, OUTPUT_HIGH_WATER_CHARS } from "@pob4agents/core";
+import { findUpDir } from "@pob4agents/lua-bridge";
 import {
   CLI_VERSION,
   createDefaultCommandRegistry,
@@ -22,6 +23,34 @@ describe("@pob4agents/pob2-cli unified CLI kernel", () => {
     const first = registry.list(true)[0];
     assert.ok(first !== undefined);
     assert.throws(() => registry.register(first), /registered twice/);
+  });
+
+  it("documents every command and subcommand in docs/guides/commands.md", () => {
+    const root = findUpDir("pnpm-workspace.yaml");
+    assert.ok(root !== undefined);
+    const lines = fs
+      .readFileSync(path.join(root, "docs", "guides", "commands.md"), "utf8")
+      .split("\n");
+    // A command is listed as `pob2 <name> ...`, also after `| ` (`pob2 undo | pob2 redo`); a
+    // subcommand is any word of the usage before its flags (`data gem|unique`, `tree [inspect]`).
+    const usages = (name: string): string[] => {
+      const re = new RegExp(`(?:^|\\| )pob2 ${escapeRegExp(name)}(?=\\s|$)(.*)$`);
+      return lines.flatMap((line) => {
+        const rest = re.exec(line)?.[1];
+        return rest === undefined ? [] : [rest.split(/\s(?:--|#|\|\s+pob2\s)/)[0] ?? ""];
+      });
+    };
+    const missing: string[] = [];
+    for (const command of createDefaultCommandRegistry().list(false)) {
+      const found = usages(command.name);
+      if (found.length === 0) missing.push(command.name);
+      for (const sub of command.subcommands ?? []) {
+        if (!found.some((usage) => usage.split(/[\s|[\]]+/).includes(sub.name))) {
+          missing.push(`${command.name} ${sub.name}`);
+        }
+      }
+    }
+    assert.deepEqual(missing, []);
   });
 
   it("refuses positional arguments a command does not read instead of dropping them", async () => {
