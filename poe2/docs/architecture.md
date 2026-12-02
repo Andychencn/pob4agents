@@ -53,7 +53,7 @@ pob2 <command>  (apps/cli/src/cli/index.ts: `_lua-host` dispatched before any pa
 
 **Directories.**
 
-- Runtime: `POB2_RUNTIME_DIR`, else `%LOCALAPPDATA%\pob4agents2` on Windows, `${XDG_DATA_HOME:-~/.local/share}/pob4agents2` on macOS and Linux. A default that is not writable fails with `POE2-RUNTIME-DIR-PERMISSION` and names `POB2_RUNTIME_DIR`.
+- Runtime: `POB2_RUNTIME_DIR`, else `<POB2_HOME>/.runtime`, else `%LOCALAPPDATA%\pob4agents2` (or `~/.pob4agents2` without `LOCALAPPDATA`) on Windows, `${XDG_DATA_HOME:-~/.local/share}/pob4agents2` on macOS and Linux. A default that is not writable fails with `POE2-RUNTIME-DIR-PERMISSION` and names `POB2_RUNTIME_DIR`.
 - Engine: `POB2_ENGINE_DIR` (or `POB2_ROOT`), else `<runtime>/engine`, else a valid `POB2_LEGACY_DIR`. A valid engine has `PoE2/Launch.lua` and `Data/bridge/bridge.lua`, plus `bin/luajit`, `bin/lua-utf8.so` and `bin/runtime.stamp` on macOS and Linux.
 - Cache: `POB2_CACHE_DIR`, else `<runtime>/cache`.
 - Runtime state: `daemon_poe2.json`, `daemon_poe2.lock`, `daemon_poe2.log`, `daemon_poe2_boot_error.json`, `config.json` (the language `pob2 lang` saved), `update_state.json`, `changelog_seen.txt`, `pob2_user*/`, and `cache/` (`http/`, `cx/`, Trade2 metadata, `trade2_ratelimit_<realm>.json`).

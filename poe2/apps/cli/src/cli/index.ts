@@ -59,14 +59,11 @@ export async function runCli(
   const env = options.env ?? process.env;
   const cwd = path.resolve(options.cwd ?? process.cwd());
   const version = options.version ?? CLI_VERSION;
-  const runtimeDir =
-    options.runtimeDir !== undefined
-      ? path.resolve(options.runtimeDir)
-      : resolveRuntimeDir(undefined, {
-          env,
-          platform: options.platform ?? process.platform,
-          homeDir: options.homeDir,
-        });
+  const runtimeDir = resolveRuntimeDir(options.runtimeDir, {
+    env,
+    platform: options.platform ?? process.platform,
+    homeDir: options.homeDir,
+  });
   const outputValveTracker = options.outputValveTracker ?? createOutputValveTracker();
 
   let parsed: ReturnType<typeof parseGlobalArgs>;

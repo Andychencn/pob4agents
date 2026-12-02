@@ -115,6 +115,7 @@ async function captureCli(
   argv: readonly string[],
   env: Readonly<NodeJS.ProcessEnv>,
   version?: string,
+  homeDir?: string,
 ): Promise<{ readonly code: number; readonly stdout: string; readonly stderr: string }> {
   let stdout = "";
   let stderr = "";
@@ -128,7 +129,7 @@ async function captureCli(
         stderr += chunk;
       },
     },
-    { env, version },
+    { env, version, ...(homeDir !== undefined ? { homeDir } : {}) },
   );
   return { code, stdout, stderr };
 }
@@ -175,7 +176,7 @@ describe("@pob4agents/pob2-cli changelog and startup watermark", () => {
     try {
       const pob2Home = path.join(sandbox.rootDir, "pob2-home");
       const env: NodeJS.ProcessEnv = { POB2_HOME: pob2Home, POB2_ASSETS_DIR: sandbox.assetsDir };
-      const res = await captureCli(["assets"], env, "0.1.2");
+      const res = await captureCli(["assets"], env, "0.1.2", path.join(sandbox.rootDir, "home"));
       assert.equal(res.code, 0);
       assert.equal(readSeenVersion(path.join(pob2Home, ".runtime")), "0.1.2");
     } finally {

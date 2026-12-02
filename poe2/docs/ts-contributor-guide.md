@@ -165,7 +165,7 @@ TS 侧严禁手写相对路径硬拼，统一调用 `@pob4agents/lua-bridge` 导
 ### 更新说明（`<!-- announce -->`）与首启水位契约
 
 - **默认静默、显式播报**：`data/CHANGELOG.md` 中各版本区块默认静默（`announced: false`）；仅当版本区块内包含独立一行 `<!-- announce -->` 注释标记时，才会在升级后的首次非 JSON 命令末尾播报一次。
-- **水位文件与运行目录**：CLI 在运行目录（`POB2_RUNTIME_DIR`，默认 Windows `%LOCALAPPDATA%/pob4agents2`、POSIX `~/.local/share/pob4agents2`）维护 `changelog_seen.txt`；全新安装首启静默写入当前版本，同版本快路径不读 `CHANGELOG.md`，跨版本升级仅筛选 `(seen, current]` 中带 `<!-- announce -->` 的条目。
+- **水位文件与运行目录**：CLI 在运行目录（`POB2_RUNTIME_DIR`，其次 `<POB2_HOME>/.runtime`，默认 Windows `%LOCALAPPDATA%/pob4agents2`（无 `LOCALAPPDATA` 时为 `~/.pob4agents2`）、POSIX `${XDG_DATA_HOME:-~/.local/share}/pob4agents2`）维护 `changelog_seen.txt`；全新安装首启静默写入当前版本，同版本快路径不读 `CHANGELOG.md`，跨版本升级仅筛选 `(seen, current]` 中带 `<!-- announce -->` 的条目。
 - **静默与机读隔离**：设置 `POB2_NO_CHANGELOG_NOTICE=1`（或 `true` / `yes`）可关闭启动播报；`--json`、`--quiet`/`-q`、`changelog`、`--help`、`--version`、`_lua-host`、`_daemon`、`serve`、`stop` 及非零退出命令既不输出播报，也不推进水位。
 
 ### Trade2 一口价（`securable`）、三服 `POB2_*` 鉴权与 `auth_guard.ts` 退场边界（W1D / W1E 必读）
