@@ -71,6 +71,7 @@ function printHelp(): void {
       "  7. no-local-paths Zero hardcoded Windows/POSIX personal machine paths",
       "  8. skill-budget  skill/SKILL.md <=6500B CRLF / <=6250B LF, <=160L, <=220cp, desc<=420, top guardrails",
       "  9. env-injection packages/* (non-test code) use process.env only as an injectable env default",
+      " 10. folder-cycles the top-level folders of each workspace's src/ import each other one way only",
     ].join("\n"),
   );
 }

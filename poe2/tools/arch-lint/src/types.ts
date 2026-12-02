@@ -8,7 +8,8 @@ export type ArchRuleId =
   | "asset-ssot"
   | "no-local-paths"
   | "skill-budget"
-  | "env-injection";
+  | "env-injection"
+  | "folder-cycles";
 
 export interface ArchViolation {
   readonly rule: ArchRuleId;

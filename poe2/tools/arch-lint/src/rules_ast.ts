@@ -72,7 +72,7 @@ const FORBIDDEN_GLOBAL_THIS_PROPS: ReadonlySet<string> = new Set([
 
 const FORBIDDEN_TS_DIRECTIVE_RE = /@ts-(?:ignore|expect-error|nocheck)\b/;
 
-interface ExtractedImport {
+export interface ExtractedImport {
   readonly specifier: string;
   readonly line: number;
 }
@@ -402,6 +402,7 @@ export function checkCodeFileAst(
   ownerWs: WorkspacePackage | null,
   workspaces: readonly WorkspacePackage[],
   byName: ReadonlyMap<string, WorkspacePackage>,
+  onImports?: (imports: readonly ExtractedImport[]) => void,
 ): ArchViolation[] {
   const violations: ArchViolation[] = [];
   const isTs = isTypeScriptFile(relPosixPath);
@@ -466,6 +467,7 @@ export function checkCodeFileAst(
 
   // Rule 1, 2, 3: imports
   const imports = collectImports(program);
+  onImports?.(imports);
   violations.push(...checkImportRules(absPath, relPosixPath, imports, ownerWs, workspaces, byName));
 
   // Rule 4: comment suppressions

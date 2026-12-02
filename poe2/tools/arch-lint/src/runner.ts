@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { checkCodeFileAst } from "./rules_ast.js";
+import { FolderGraph } from "./rules_folders.js";
 import {
   checkNoLocalPaths,
   checkSkillMdBudget,
@@ -12,6 +13,7 @@ import { checkWorkspaceManifests, discoverWorkspaces } from "./rules_manifest.js
 import {
   type ArchLintReport,
   type ArchViolation,
+  isTestFilePath,
   toPosixPath,
   type WorkspacePackage,
 } from "./types.js";
@@ -63,6 +65,7 @@ export function runArchLint(rootDir: string): ArchLintReport {
   violations.push(...verifySeaSkillBundling(resolvedRoot));
   violations.push(...checkSkillMdBudget(resolvedRoot));
 
+  const folderGraph = new FolderGraph();
   for (const file of files) {
     if (!file.isText && !file.isCode) {
       continue;
@@ -85,10 +88,16 @@ export function runArchLint(rootDir: string): ArchLintReport {
           ownerWs,
           workspaces,
           byName,
+          (imports) => {
+            if (ownerWs !== null && !isTestFilePath(file.relPosixPath)) {
+              folderGraph.addImports(ownerWs, file.relPosixPath, imports);
+            }
+          },
         ),
       );
     }
   }
+  violations.push(...folderGraph.check());
 
   const sorted = sortViolations(violations);
   return {

@@ -292,6 +292,40 @@ describe("arch-lint rules", () => {
     );
   });
 
+  it("folder-cycles: top-level src folders import each other one way only", () => {
+    withTempWorkspace(
+      {
+        "packages/importers/package.json": makeManifest("@pob4agents/importers"),
+        "packages/importers/src/index.ts": 'export * from "./trade/a.js";\n',
+        "packages/importers/src/trade/a.ts": [
+          'import { b } from "../tablet/b.js";',
+          'import { n } from "../http/n.js";',
+          'import { root } from "../index.js";',
+          "export const a = b + n + String(root);",
+          "",
+        ].join("\n"),
+        "packages/importers/src/tablet/b.ts": [
+          "// tablet reads one helper back from trade",
+          'export { c as b } from "../trade/c.js";',
+          "",
+        ].join("\n"),
+        "packages/importers/src/trade/c.ts": "export const c = 1;\n",
+        "packages/importers/src/http/n.ts": "export const n = 2;\n",
+        "packages/importers/src/http/n.test.ts":
+          'import { a } from "../trade/a.js";\nexport { a };\n',
+      },
+      (rootDir) => {
+        const hits = runArchLint(rootDir).violations.filter((v) => v.rule === "folder-cycles");
+        assert.deepEqual(
+          hits.map((v) => `${v.file}:${v.line}`),
+          ["packages/importers/src/tablet/b.ts:2", "packages/importers/src/trade/a.ts:1"],
+          JSON.stringify(hits, null, 2),
+        );
+        assert.match(hits[0]?.message ?? "", /tablet, trade/);
+      },
+    );
+  });
+
   it("Rule 2 (isomorphic): flags assignment targets but not declarations, private names or decorators", () => {
     withTempWorkspace(
       {
