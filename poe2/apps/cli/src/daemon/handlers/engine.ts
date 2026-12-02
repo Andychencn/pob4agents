@@ -100,7 +100,6 @@ async function handleLang(
   };
 }
 
-/** One raw bridge method on a slot's engine (the `bridge_rpc` action). */
 /** The daemon's engine pool, or the error that tells the user to run `pob2 bootstrap`. */
 export function requireBridgePool(host: DaemonRpcHost): BridgePool {
   const pool = host.getBridgePool();
@@ -115,6 +114,7 @@ export function requireBridgePool(host: DaemonRpcHost): BridgePool {
   return pool;
 }
 
+/** One raw bridge method on a slot's engine (the `bridge_rpc` action). */
 export async function handleBridgeRpc(
   host: DaemonRpcHost,
   params: Readonly<Record<string, unknown>>,
