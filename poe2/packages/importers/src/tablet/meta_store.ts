@@ -174,7 +174,11 @@ function extractItemRows(itemsDoc: unknown): {
   return { normals, uniques };
 }
 
-function readFixtureRealmDocs(fixtureDir: string, realm: Trade2Realm): RawTrade2RealmDocs | null {
+/** A realm's `{realm}_{leagues,items,stats}.json` from a metadata directory; null if one is missing. */
+export function readTrade2RealmDocs(
+  fixtureDir: string,
+  realm: Trade2Realm,
+): RawTrade2RealmDocs | null {
   const leaguesPath = path.join(fixtureDir, `${realm}_leagues.json`);
   const itemsPath = path.join(fixtureDir, `${realm}_items.json`);
   const statsPath = path.join(fixtureDir, `${realm}_stats.json`);
@@ -202,7 +206,7 @@ async function fetchOrLoadRealmDocs(
   const fixtureDir = resolveTrade2MetaFixtureDir({ fixtureDir: options.fixtureDir, env });
 
   if ((explicitFixture || offline) && fixtureDir !== null) {
-    const docs = readFixtureRealmDocs(fixtureDir, realm);
+    const docs = readTrade2RealmDocs(fixtureDir, realm);
     if (docs !== null) {
       return { docs, source: "fixture" };
     }
@@ -255,7 +259,7 @@ async function fetchOrLoadRealmDocs(
   } catch (err) {
     // Graceful fallback to repo bundled fixtures if available
     if (fixtureDir !== null) {
-      const docs = readFixtureRealmDocs(fixtureDir, realm);
+      const docs = readTrade2RealmDocs(fixtureDir, realm);
       if (docs !== null) {
         return { docs, source: "fixture" };
       }

@@ -8,6 +8,7 @@ export {
   pickCurrentSoftcoreLeague,
   type RawTrade2RealmDocs,
   REPO_TRADE2_META_REL,
+  readTrade2RealmDocs,
   resolveTrade2MetaFixtureDir,
   TRADE2_META_TTL_MS,
   type Trade2MetaDirOptions,

@@ -4,7 +4,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { AppError, EXIT_CODES, POB2_ENV_KEYS } from "@pob4agents/core";
 import { CraftDataStore, ModPoolEngine, parseCraftingDataCatalog } from "@pob4agents/craft";
-import { findRepoTrade2MetaDir } from "@pob4agents/importers";
+import { findRepoTrade2MetaDir, readTrade2RealmDocs } from "@pob4agents/importers";
 import { locatePoe2Assets } from "@pob4agents/lua-bridge";
 import {
   parseRelicPoolDoc,
@@ -165,24 +165,19 @@ export function resolveTrade2MetaDir(options: DataLoadOptions = {}): string {
 }
 
 function readRealmDocs(metaDir: string, realm: Realm): RawTrade2RealmDocs {
-  const leaguesPath = path.join(metaDir, `${realm}_leagues.json`);
-  const itemsPath = path.join(metaDir, `${realm}_items.json`);
-  const statsPath = path.join(metaDir, `${realm}_stats.json`);
-  for (const fp of [leaguesPath, itemsPath, statsPath]) {
-    if (!fs.existsSync(fp)) {
-      throw new AppError(
-        "POE2-ASSET-NOT-FOUND",
-        "AssetMissing",
-        `Missing Trade2 metadata fixture file: ${fp}`,
-        { exitCode: EXIT_CODES.ENGINE_UNAVAILABLE },
-      );
-    }
+  const docs = readTrade2RealmDocs(metaDir, realm);
+  if (docs === null) {
+    const missing = ["leagues", "items", "stats"]
+      .map((kind) => path.join(metaDir, `${realm}_${kind}.json`))
+      .find((fp) => !fs.existsSync(fp));
+    throw new AppError(
+      "POE2-ASSET-NOT-FOUND",
+      "AssetMissing",
+      `Missing Trade2 metadata fixture file: ${missing ?? metaDir}`,
+      { exitCode: EXIT_CODES.ENGINE_UNAVAILABLE },
+    );
   }
-  return {
-    leagues: readJsonFile(leaguesPath),
-    items: readJsonFile(itemsPath),
-    stats: readJsonFile(statsPath),
-  };
+  return docs;
 }
 
 export function loadTrade2MetaBundle(
