@@ -16,30 +16,6 @@ const SOCKETS_RE = /^Sockets:\s*(.+)$/i;
 const RUNE_HEADER_RE = /^Rune:\s*(.+)$/i;
 const ALLOCATES_RE = /^(?:\{[^}]+\})*allocates\s+(.+)$/i;
 
-export const VALID_MODRUNE_SLOT_KEYS: ReadonlySet<string> = new Set([
-  "armour",
-  "body armour",
-  "boots",
-  "bow",
-  "buckler",
-  "caster",
-  "crossbow",
-  "focus",
-  "gloves",
-  "helmet",
-  "martial weapon wand or staff",
-  "one hand mace",
-  "quarterstaff",
-  "sceptre",
-  "shield",
-  "spear",
-  "staff",
-  "talisman",
-  "two hand mace",
-  "wand",
-  "weapon",
-]);
-
 const CASTER_TYPES: ReadonlySet<string> = new Set(["wand", "staff", "sceptre"]);
 const MARTIAL_WEAPON_TYPES: ReadonlySet<string> = new Set([
   "bow",

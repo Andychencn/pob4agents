@@ -261,14 +261,6 @@ export function readFiniteNumber(
   return parsed !== null && Number.isFinite(parsed) ? parsed : fallback;
 }
 
-export function readOptionalFiniteNumber(
-  obj: Readonly<Record<string, unknown>>,
-  key: string,
-): number | undefined {
-  const parsed = parseNumericOrNull(obj[key]);
-  return parsed !== null && Number.isFinite(parsed) ? parsed : undefined;
-}
-
 export function readInteger(
   obj: Readonly<Record<string, unknown>>,
   key: string,

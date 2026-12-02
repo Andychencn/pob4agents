@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 export {
   captureDigest,
-  captureDirectDigest,
   compactDigestSummary,
   diffDigest,
   digestFromStats,
@@ -29,7 +28,6 @@ export {
   fallBackToCode,
   restoreSnapshot,
   supportsCowSnapshot,
-  supportsDirectCalc,
   takeSnapshot,
   withCowSnapshot,
 } from "./transaction.js";
@@ -45,5 +43,4 @@ export type {
   StatDeltaRow,
   VerifyBuildResult,
 } from "./types.js";
-export { BUILD_SCOPE_RANK } from "./types.js";
 export { statDrift, verifyBuildRestored } from "./verify.js";

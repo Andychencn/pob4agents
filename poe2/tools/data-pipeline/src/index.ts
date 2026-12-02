@@ -248,7 +248,6 @@ export {
   NORMATIVE_TABLET_INTENTS,
   NORMATIVE_WAYSTONE_INTENTS,
   resolveAllNormativeIntents,
-  resolveNormativeIntents,
 } from "./trade2/fingerprint.js";
 export {
   type BilingualBaseIndexResult,

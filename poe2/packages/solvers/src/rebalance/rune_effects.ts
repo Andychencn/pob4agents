@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import type { RebalanceStatKey, StatSnapshot } from "./types.js";
+import type { RebalanceStatKey } from "./types.js";
 
 const POS_PATTERNS: ReadonlyArray<readonly [RegExp, readonly RebalanceStatKey[]]> = [
   [/\+(\d+)%\s+to\s+Fire\s+Resistance/gi, ["fire"]],
@@ -127,34 +127,6 @@ export function inspectAugmentSideEffects(
     penaltyEx,
     penaltyNotes: notes,
   };
-}
-
-export function formatMaxResDropWarning(
-  runeName: string,
-  baseline: StatSnapshot,
-  after: StatSnapshot,
-  slotName = "",
-): string | null {
-  const drops: string[] = [];
-  const checks: ReadonlyArray<readonly [string, number, number]> = [
-    ["fireMax", baseline.fireMax, after.fireMax],
-    ["coldMax", baseline.coldMax, after.coldMax],
-    ["lightningMax", baseline.lightningMax, after.lightningMax],
-    ["chaosMax", baseline.chaosMax, after.chaosMax],
-  ];
-  for (const [label, bVal, aVal] of checks) {
-    if (aVal < bVal - 1e-6) {
-      const diff = aVal - bVal;
-      drops.push(
-        `${label} ${bVal.toFixed(0)}%->${aVal.toFixed(0)}% (${diff >= 0 ? "+" : ""}${diff.toFixed(0)}%)`,
-      );
-    }
-  }
-  if (drops.length === 0) {
-    return null;
-  }
-  const slotTag = slotName.length > 0 ? ` (${slotName})` : "";
-  return `[rune-reduces-max-res] Rejected '${runeName}'${slotTag}: lowers maximum resistance (${drops.join(", ")}).`;
 }
 
 export function parseAugmentStatVector(

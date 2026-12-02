@@ -45,7 +45,6 @@ export {
   sanitizeWeGameResponses,
   sanitizeWeGameTalentTree,
   WEGAME_METHODS,
-  WEGAME_PII_FIELD_NAMES,
   type WeGameMethod,
 } from "./build_import/wegame/sanitize.js";
 export {
@@ -115,7 +114,6 @@ export {
   buildTabletRelicZhToEnMap,
   formatTabletOrRelicForRealm,
   ONE_USE_TABLET_UNIQUE_NAMES,
-  PSEUDO_TABLET_USES_STAT_ID,
   RELIC_BASES,
   type RelicBaseEntry,
   type ResolvedTabletOrRelicBase,
@@ -197,11 +195,9 @@ export {
   buildTrade2Shortlink,
   buildTrade2WebResultUrl,
   decodeTrade2Shortlink,
-  extractTopWeightedModIds,
   extractWeightedBodyFromPobQuery,
   lockSecurableQuery,
   type ShortlinkFormat,
-  TRADE2_ALLOWED_CURRENCIES,
   TRADE2_GAME_REALM,
   TRADE2_REALM_HOSTS,
 } from "./trade/securable.js";

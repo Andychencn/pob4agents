@@ -63,7 +63,6 @@ export {
   buildTabletRelicZhToEnMap,
   formatTabletOrRelicForRealm,
   ONE_USE_TABLET_UNIQUE_NAMES,
-  PSEUDO_TABLET_USES_STAT_ID,
   RELIC_BASES,
   type RelicBaseEntry,
   type ResolvedTabletOrRelicBase,

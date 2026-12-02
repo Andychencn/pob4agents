@@ -56,7 +56,6 @@ export {
 } from "./guards.js";
 export { findUpDir, isRunningAsSea, toPosixPath } from "./paths.js";
 export {
-  BUILD_SCOPE_RANK,
   type BuildDigest,
   type BuildScope,
   type BuildSnapshot,
@@ -66,7 +65,6 @@ export {
   type CowSnapshotResult,
   callBatchOrSequential,
   captureDigest,
-  captureDirectDigest,
   cleanPointsRecord,
   compactDigestSummary,
   DEFENCE_SUMMARY_KEYS,
@@ -92,7 +90,6 @@ export {
   statFloat,
   stripPobEscapes,
   supportsCowSnapshot,
-  supportsDirectCalc,
   takeSnapshot,
   type VerifyBuildResult,
   verifyBuildRestored,
@@ -144,7 +141,6 @@ export {
 } from "./win/koffi_loader.js";
 export {
   LUA_GLOBALSINDEX,
-  LUA_TSTRING,
   LUA_TTABLE,
   runLuaHostCli,
   runLuaScript,
@@ -157,7 +153,6 @@ export {
   CREATE_UNICODE_ENVIRONMENT,
   ERROR_ACCESS_DENIED,
   EXPECTED_STARTUPINFOW_SIZE_X64,
-  getStartupInfoSize,
   type HiddenSpawnOptions,
   quoteWinArg,
   STARTF_USESHOWWINDOW,

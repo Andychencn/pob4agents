@@ -155,13 +155,6 @@ export const SEKHEMA_RELIC_SHAPES: readonly RelicShapeSpec[] = [
   },
 ] as const;
 
-export const SEKHEMA_DEFAULT_BOARD: RelicBoardSpec = {
-  rows: 4,
-  cols: 5,
-  blockedCells: [0, 19],
-  legalCells: 18,
-};
-
 export interface RelicPoolItem {
   readonly id: string;
   readonly name?: string | undefined;

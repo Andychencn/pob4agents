@@ -96,11 +96,9 @@ export {
   buildTrade2Shortlink,
   buildTrade2WebResultUrl,
   decodeTrade2Shortlink,
-  extractTopWeightedModIds,
   extractWeightedBodyFromPobQuery,
   lockSecurableQuery,
   type ShortlinkFormat,
-  TRADE2_ALLOWED_CURRENCIES,
   TRADE2_GAME_REALM,
   TRADE2_REALM_HOSTS,
 } from "./securable.js";

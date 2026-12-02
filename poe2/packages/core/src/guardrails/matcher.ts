@@ -15,8 +15,6 @@ export const GUARDRAIL_SCOPES = [
 
 export type GuardrailScope = (typeof GUARDRAIL_SCOPES)[number];
 
-export const ALL_QUERY_SCOPES: ReadonlySet<GuardrailScope> = new Set(GUARDRAIL_SCOPES);
-
 export { POB_COLOR_CODE_RE };
 
 const POE2_LINK_RE = /\[[^\]|]+\|([^\]]+)\]|\[([^\]]+)\]/g;

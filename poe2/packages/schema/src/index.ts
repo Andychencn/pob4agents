@@ -137,7 +137,6 @@ export {
   WeightsOverridesSchema,
 } from "./data_assets.js";
 export {
-  createCliEnvelopeSchema,
   createCliSuccessEnvelopeSchema,
   createEnvelopeSchema,
   createSuccessEnvelopeSchema,

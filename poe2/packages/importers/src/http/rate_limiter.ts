@@ -565,7 +565,3 @@ export function getGGGRateLimiter(
   }
   return created;
 }
-
-export function clearGGGRateLimiterCache(): void {
-  LIMITER_SINGLETONS.clear();
-}

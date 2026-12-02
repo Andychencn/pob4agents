@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { z } from "zod";
-import { CliErrorEnvelopeSchema, ErrorDetailSchema } from "./error.js";
+import { ErrorDetailSchema } from "./error.js";
 
 export const SCHEMA_VERSION = "1.0.0" as const;
 export const GAME_ID = "poe2" as const;
@@ -44,13 +44,6 @@ export function createCliSuccessEnvelopeSchema<T extends z.ZodRawShape>(shape: T
     game: GameIdSchema,
     ...shape,
   });
-}
-
-export function createCliEnvelopeSchema<T extends z.ZodRawShape>(shape: T) {
-  return z.discriminatedUnion("ok", [
-    createCliSuccessEnvelopeSchema(shape),
-    CliErrorEnvelopeSchema,
-  ]);
 }
 
 export interface SuccessEnvelope<T> {

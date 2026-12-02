@@ -100,10 +100,6 @@ function getKernel32Bindings(): Kernel32SpawnBindings {
   return cachedBindings;
 }
 
-export function getStartupInfoSize(): number {
-  return getKernel32Bindings().startupInfoSize;
-}
-
 export function quoteWinArg(arg: string): string {
   if (arg.length === 0) {
     return '""';

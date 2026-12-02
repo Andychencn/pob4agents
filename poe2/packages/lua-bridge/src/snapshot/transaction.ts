@@ -18,10 +18,6 @@ export function supportsCowSnapshot(worker: SnapshotWorker): boolean {
   return worker.getCaps().cowSnapshot === true;
 }
 
-export function supportsDirectCalc(worker: SnapshotWorker): boolean {
-  return worker.getCaps().directCalc === true;
-}
-
 function captureDerivedStats(
   stats: Readonly<Record<string, unknown>> | undefined,
   keys: readonly string[],

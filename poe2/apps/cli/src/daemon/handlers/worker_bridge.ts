@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import fs from "node:fs";
-import path from "node:path";
 import type {
   ResolvedBuildSource as AnalyzerResolvedBuildSource,
   AnalyzerWorker,
@@ -353,21 +351,4 @@ export function ensureCodeAndXml(codeOrXml: string): {
   const xml = shareCodeToXml(trimmed);
   validateBuildXml(xml, { expectedGame: "poe2", sourceHint: "slot_export" });
   return { xml, code: trimmed };
-}
-
-export function isExistingFile(filePath: string): boolean {
-  try {
-    return fs.existsSync(filePath) && fs.statSync(filePath).isFile();
-  } catch {
-    return false;
-  }
-}
-
-export function resolveFilePathIfExists(raw: string, cwd: string): string | null {
-  const trimmed = raw.trim();
-  if (trimmed.length === 0 || trimmed.includes("\n") || trimmed.length > 512) {
-    return null;
-  }
-  const candidate = path.resolve(cwd, trimmed);
-  return isExistingFile(candidate) ? candidate : null;
 }

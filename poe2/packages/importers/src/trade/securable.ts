@@ -17,12 +17,6 @@ export { TRADE2_REALM_HOSTS };
 
 export const TRADE2_GAME_REALM = "poe2" as const;
 
-export const TRADE2_ALLOWED_CURRENCIES: readonly Trade2Currency[] = [
-  "exalted",
-  "chaos",
-  "divine",
-] as const;
-
 const MAX_SHORTLINK_QUERY_URL_CHARS = 1900;
 const TARGET_TRIMMED_URL_CHARS = 1800;
 
@@ -274,17 +268,6 @@ export function buildTrade2WebResultUrl(
 ): string {
   const host = TRADE2_REALM_HOSTS[realm];
   return `${host}/trade2/search/${TRADE2_GAME_REALM}/${encodeURIComponent(league)}/${encodeURIComponent(queryId)}`;
-}
-
-export function extractTopWeightedModIds(body: Trade2QueryBody, limit: number): string[] {
-  const first = (body.query.stats ?? [])[0];
-  if (first === undefined) {
-    return [];
-  }
-  const ranked = [...first.filters]
-    .filter((f) => (f.value?.weight ?? 0) > 0)
-    .sort((a, b) => (b.value?.weight ?? 0) - (a.value?.weight ?? 0));
-  return ranked.slice(0, Math.max(0, limit)).map((f) => f.id);
 }
 
 export function extractWeightedBodyFromPobQuery(

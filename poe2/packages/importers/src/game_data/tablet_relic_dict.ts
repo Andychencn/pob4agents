@@ -302,8 +302,6 @@ export const ONE_USE_TABLET_UNIQUE_NAMES: ReadonlySet<string> = new Set(
   TABLET_UNIQUES.filter((u) => u.isOneUseFullCharge).map((u) => u.canonicalEn),
 );
 
-export const PSEUDO_TABLET_USES_STAT_ID = "pseudo.pseudo_number_of_uses_remaining" as const;
-
 export interface ResolvedTabletOrRelicBase {
   readonly kind: "tablet" | "relic";
   readonly canonicalEn: string;

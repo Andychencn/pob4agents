@@ -152,7 +152,6 @@ export {
   writeDaemonBootError,
   writeDaemonState,
 } from "./daemon/index.js";
-export { formatEnvelope, formatHelpText } from "./formatters/index.js";
 export {
   CpuWorkerPool,
   type CpuWorkerPoolOptions,

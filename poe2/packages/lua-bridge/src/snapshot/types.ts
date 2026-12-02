@@ -3,12 +3,6 @@ import type { BatchCallItem } from "../bridge/protocol.js";
 
 export type BuildScope = "ACTIVE_SETS" | "SETS" | "REPLACES_BUILD";
 
-export const BUILD_SCOPE_RANK: Readonly<Record<BuildScope, number>> = {
-  ACTIVE_SETS: 1,
-  SETS: 2,
-  REPLACES_BUILD: 3,
-};
-
 export interface SnapshotWorker {
   readonly slotName: string;
   lastGoodCode: string | null;

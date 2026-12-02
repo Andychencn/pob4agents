@@ -118,47 +118,6 @@ export async function captureDigest(worker: SnapshotWorker): Promise<BuildDigest
   });
 }
 
-export async function captureDirectDigest(
-  worker: SnapshotWorker,
-  options: {
-    readonly skipEhp?: boolean | undefined;
-    readonly baseDigest?: BuildDigest | undefined;
-  } = {},
-): Promise<BuildDigest> {
-  if (worker.getCaps().directCalc !== true) {
-    return captureDigest(worker);
-  }
-  const params: Record<string, unknown> = options.skipEhp ? { skipEHP: true } : {};
-  const res = await worker.call("direct_calc", params);
-  const stats = isRecord(res.stats) ? res.stats : {};
-  const skillFlags = isRecord(res.skillFlags) ? res.skillFlags : undefined;
-  const buildInfo: Record<string, unknown> = options.baseDigest
-    ? { ...options.baseDigest.buildInfo }
-    : {};
-  if (isRecord(res.points)) {
-    buildInfo.points = cleanPointsRecord(res.points);
-  }
-  const buildHeader: Record<string, unknown> = options.baseDigest
-    ? { ...options.baseDigest.buildHeader }
-    : {};
-  const rawWarnings = Array.isArray(res.warnings) ? res.warnings : [];
-  const warnings: string[] = [];
-  for (const w of rawWarnings) {
-    const rawText = typeof w === "string" ? w : isRecord(w) ? (w.raw ?? w.text ?? "") : "";
-    const cleaned = stripPobEscapes(rawText);
-    if (cleaned.length > 0) {
-      warnings.push(cleaned);
-    }
-  }
-
-  return digestFromStats(stats, {
-    warnings,
-    buildInfo,
-    buildHeader,
-    skillFlags,
-  });
-}
-
 export function compactDigestSummary(digest: BuildDigest): Record<string, unknown> {
   const stats = digest.stats;
   const info = digest.buildInfo;

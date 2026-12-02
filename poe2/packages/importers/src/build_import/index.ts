@@ -106,7 +106,6 @@ export {
   sanitizeWeGameResponses,
   sanitizeWeGameTalentTree,
   WEGAME_METHODS,
-  WEGAME_PII_FIELD_NAMES,
   type WeGameMethod,
 } from "./wegame/sanitize.js";
 export {

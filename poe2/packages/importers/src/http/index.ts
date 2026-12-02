@@ -42,7 +42,6 @@ export {
   writeFileAtomic,
 } from "./net_http.js";
 export {
-  clearGGGRateLimiterCache,
   DEFAULT_POE2_FETCH_WINDOWS,
   DEFAULT_POE2_SEARCH_WINDOWS,
   GGGRateLimiter,

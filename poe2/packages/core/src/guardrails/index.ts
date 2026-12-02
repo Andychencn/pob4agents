@@ -44,7 +44,6 @@ export {
   validateUrl,
 } from "./gates.js";
 export {
-  ALL_QUERY_SCOPES,
   extractScannableItemParts,
   GUARDRAIL_SCOPES,
   type GuardrailScope,

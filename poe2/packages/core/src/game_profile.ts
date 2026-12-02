@@ -9,9 +9,9 @@ export const GAME_NAME = "Path of Exile 2" as const;
 export const CLI_NAME = "pob2" as const;
 export const PACKAGE_NAME = "pob4agents2" as const;
 export const LICENSE_SPDX = "GPL-3.0-only" as const;
-export const XML_ROOT_TAG = "PathOfBuilding2" as const;
+
 export const ENGINE_SUBDIR = "PoE2" as const;
-export const DATA_SUBDIR = "poe2" as const;
+
 export const APP_DIR_NAME = "pob4agents2" as const;
 
 export const TOKEN_HEADER = "X-PoB2-Token" as const;
@@ -86,8 +86,6 @@ export const POE2_FALLBACK_CLASS_NAMES: Readonly<Record<number, string>> = {
   11: "Druid",
 } as const;
 
-export const POE2_FALLBACK_CLASS_IDS: readonly number[] = [1, 2, 6, 7, 8, 9, 10, 11] as const;
-
 const TREE_DIR_VER_RE = /^(\d+)_(\d+)$/;
 const LUA_SCAN_RE = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|--[^\n]*|[{}]/g;
 const LUA_RETURN_RE = /\breturn\s*\{/;
@@ -98,15 +96,6 @@ const LUA_IS_JEWEL_SOCKET_RE = /(?:\[\s*"isJewelSocket"\s*\]|\bisJewelSocket)\s*
 const LUA_CLASS_START_RE = /(?:\[\s*"classStartIndex"\s*\]|\bclassStartIndex)\s*=/;
 const LUA_ASC_START_RE = /(?:\[\s*"isAscendancyStart"\s*\]|\bisAscendancyStart)\s*=\s*true\b/;
 const LUA_SKILL_ID_RE = /(?:\[\s*"skill"\s*\]|\bskill)\s*=\s*(\d+)/;
-
-export function stampGame<T extends Record<string, unknown>>(
-  payload: T,
-): T & { readonly game: typeof GAME_ID } {
-  return {
-    ...payload,
-    game: GAME_ID,
-  };
-}
 
 export function parseTreeVersionTuple(version: string): readonly [number, number] | null {
   const match = TREE_DIR_VER_RE.exec(version.trim());
@@ -340,18 +329,6 @@ export function resolvePoe2Classes(dynamicTreeLuaText?: string | null): Record<n
     }
   }
   return { ...POE2_FALLBACK_CLASS_NAMES };
-}
-
-export function getValidPoe2ClassIds(dynamicTreeLuaText?: string | null): number[] {
-  const merged = new Set<number>(POE2_FALLBACK_CLASS_IDS);
-  const dynamic = resolvePoe2Classes(dynamicTreeLuaText);
-  for (const key of Object.keys(dynamic)) {
-    const id = Number.parseInt(key, 10);
-    if (Number.isFinite(id)) {
-      merged.add(id);
-    }
-  }
-  return [...merged].sort((a, b) => a - b);
 }
 
 export function getValidPoe2ClassNames(dynamicTreeLuaText?: string | null): ReadonlySet<string> {

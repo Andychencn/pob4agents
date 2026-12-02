@@ -13,7 +13,6 @@ export {
 export {
   type AugmentSideEffects,
   formatMaxResDeltas,
-  formatMaxResDropWarning,
   inspectAugmentSideEffects,
   parseAugmentStatVector,
 } from "./rebalance/rune_effects.js";
@@ -149,7 +148,6 @@ export {
   type RelicShapeSpec,
   type RelicTradeCurrency,
   type RelicTradeQueryResult,
-  SEKHEMA_DEFAULT_BOARD,
   SEKHEMA_RELIC_SHAPES,
   type SecurableRelicQueryPayload,
 } from "./relic/types.js";
@@ -204,7 +202,6 @@ export {
   resolveRuneEffectsForItem,
   type SocketParityResult,
   socketEffectMultiplier,
-  VALID_MODRUNE_SLOT_KEYS,
 } from "./rune/socket_rules.js";
 export {
   compareAscii,

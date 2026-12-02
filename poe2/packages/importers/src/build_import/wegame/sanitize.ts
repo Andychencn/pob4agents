@@ -12,22 +12,6 @@ export const WEGAME_METHODS = [
 
 export type WeGameMethod = (typeof WEGAME_METHODS)[number];
 
-export const WEGAME_PII_FIELD_NAMES: ReadonlySet<string> = new Set([
-  "openid",
-  "account_name",
-  "accountName",
-  "role_id",
-  "roleId",
-  "nick_name",
-  "nickName",
-  "share_code",
-  "shareCode",
-  "uin",
-  "qq",
-  "avatar",
-  "guild",
-]);
-
 const ITEM_ALLOWED_KEYS: readonly string[] = [
   "baseType",
   "typeLine",

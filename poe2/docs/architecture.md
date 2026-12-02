@@ -35,7 +35,7 @@ pob2 <command>  (apps/cli/src/cli/index.ts: `_lua-host` dispatched before any pa
 | L1 | `updater` | `schema`, `core`, `lua-bridge` | Engine bootstrap and update, runtime / engine / cache dirs, locale config, file locks |
 | L2 | `importers` | `schema`, `core`, `lua-bridge`, `updater` | Build import (`build_import/`), offline game data and `ground` (`game_data/`), HTTP with proxy and rate limits (`http/`), Trade2 (`trade/`), tablet metadata; `./pure` is an isomorphic subpath |
 | L2 | `analyzer` | `schema`, `core`, `craft`, `solvers`, `lua-bridge`, `importers` | Engine-backed analysis: inspect, deep audit, compare, tree diff, what-if, live evaluation, jewel radar, the craft orchestrator |
-| L3+L4 | `apps/cli` (`@pob4agents/pob2-cli`) | `packages/*` only | CLI, daemon, CPU worker pool, formatters, clipboard, `setup`, SEA build |
+| L3+L4 | `apps/cli` (`@pob4agents/pob2-cli`) | `packages/*` only | CLI, daemon, CPU worker pool, clipboard, `setup`, SEA build |
 
 - `schema`, `core`, `craft` and `solvers` are pure isomorphic: their `src/` uses no `node:*` or bare Node built-ins, `koffi`, clipboard packages, `process`, `Buffer`, `__dirname`, `__filename`, `navigator.clipboard` or host globals. I/O goes in `lua-bridge`, `updater`, `importers` or `apps/cli`, or is injected.
 - Only `lua-bridge` depends on or imports `koffi`. OS clipboard access lives only in `apps/cli/src/cli/clipboard.ts`.

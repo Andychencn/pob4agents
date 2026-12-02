@@ -228,20 +228,6 @@ function resolveIntentTable(
   return { resolvedIntents, resolvedIdsByIntent, brokenIntents };
 }
 
-export function resolveNormativeIntents(intlStats: Trade2StatsDoc): {
-  resolvedIntents: Record<string, string | null>;
-  brokenIntents: string[];
-} {
-  const explicitEntries = intlStats.result
-    .filter((g) => g.id === "explicit")
-    .flatMap((g) => g.entries);
-  const { resolvedIntents, brokenIntents } = resolveIntentTable(
-    explicitEntries,
-    NORMATIVE_TABLET_INTENTS,
-  );
-  return { resolvedIntents, brokenIntents };
-}
-
 export interface AllNormativeIntentsResult {
   readonly tablet: {
     readonly resolvedIntents: Readonly<Record<string, string | null>>;
