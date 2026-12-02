@@ -54,37 +54,14 @@ export function createSkeletonCraftSolver(): CraftSolver {
 // Domain Types & State Helpers
 // ============================================================================
 
+export { CrossGameBaseError, RemovedLeverError, UnknownBaseError } from "./rules/errors.js";
 export {
-  CraftedSlotLimitError,
-  CrossGameBaseError,
-  RemovedLeverError,
-  UnknownBaseError,
-  UnknownTargetError,
-} from "./rules/errors.js";
-export {
-  blockedFamiliesOf,
-  CRAFTED_SOURCE_POOLS,
-  cloneCraftingState,
-  countCraftedMods,
-  countDesecratedMods,
-  countPrefixes,
-  countSuffixes,
   craftingModFromEntry,
   createCraftingState,
-  effectiveTagsOf,
-  extractModValueRange,
   hasAbyssMark,
   hasCraftedMod,
   hasDesecratedMod,
   hasFracturedCraftedMod,
-  hasFracturedMod,
-  hasOpenPrefix,
-  hasOpenSuffix,
-  isModEntryCraftedPool,
-  isTargetSatisfied,
-  lowestConfidence,
-  MARK_OF_ABYSS_MOD_ID,
-  maxSlotsForRarity,
   withFracturedMod,
 } from "./rules/state_helpers.js";
 export type {
@@ -124,7 +101,6 @@ export type {
 // Catalog Schemas, PRNG & Han Folding
 // ============================================================================
 
-export { expandZhLocalStatVariants, ZH_LOCAL_STAT_PREFIXES } from "./catalog/han_fold.js";
 export type {
   CraftingDataCatalog,
   CraftL10nRawData,
@@ -139,22 +115,9 @@ export type {
   WorkloadCraftTarget,
   WorkloadSolveResult,
 } from "./catalog/schemas.js";
-export {
-  parseCraftingDataCatalog,
-  parseCraftL10nData,
-  parseEnBasesData,
-  parseModsViewData,
-  parseWeightsOverrides,
-  parseWorkloadCraftCasesDoc,
-} from "./catalog/schemas.js";
+export { parseCraftingDataCatalog, parseWorkloadCraftCasesDoc } from "./catalog/schemas.js";
 
-export {
-  percentileSorted,
-  roundDecimals,
-  XORSHIFT64STAR_SEED_HI,
-  XORSHIFT64STAR_SEED_LO,
-  Xorshift64Star,
-} from "./prng.js";
+export { roundDecimals, Xorshift64Star } from "./prng.js";
 
 // ============================================================================
 // Base Catalog, Localization & Data Store
@@ -167,34 +130,14 @@ export type {
 } from "./catalog/base_catalog.js";
 
 export {
-  buildBoundaryDisclosure,
-  buildStaticLevers,
   checkPoe1BaseHallucination,
-  classifyItemCategory,
-  detectStaleBasePrefix,
-  ELEMENT_LOCK_MAP,
-  FALLBACK_BASE_SUGGESTIONS,
   getLocalizedBaseName,
-  makeStaleBaseWarning,
   RELIC_BASE_ENTRIES,
-  REMOVED_LEVER_MESSAGES,
-  SPECIAL_BASE_SPECS,
   TABLET_BASE_ENTRIES,
-  TRI_REALM_TABLET_AND_RELIC_BASES,
   UNIQUE_TABLET_REGISTRY,
-  ZH_BASE_ALIASES,
-  ZH_TARGET_ALIASES,
 } from "./catalog/base_catalog.js";
 export type { InspectorSlugIndex } from "./catalog/data_store.js";
-export { CraftDataStore, EXPECTED_GAME_PATCH } from "./catalog/data_store.js";
-export { CraftL10nIndex } from "./catalog/l10n_index.js";
-export {
-  collectForcedLevers,
-  compileSlugMods,
-  normKey,
-  slotLimitsForSlug,
-  stripNumbersToPattern,
-} from "./catalog/slug_compiler.js";
+export { CraftDataStore } from "./catalog/data_store.js";
 
 // ============================================================================
 // Trilingual ItemDocument Clipboard Parser & Inspector (#12, #34-B1..B6)
@@ -202,12 +145,6 @@ export {
 
 export type { ItemDocument, ParsedModLine } from "./item/clipboard_parser.js";
 export {
-  cleanRichMarkup,
-  detectDomainAndStrip,
-  extractBounds,
-  extractValues,
-  looksLikeStatLine,
-  parseCatalystTag,
   parseItemDocument,
   parseItemDocuments,
   splitClipboardItems,
@@ -219,11 +156,7 @@ export type {
   InspectedMod,
   ItemInspectionReport,
 } from "./item/inspector.js";
-export {
-  inspectBasePool,
-  inspectItemText,
-  pickBestModEntry,
-} from "./item/inspector.js";
+export { inspectBasePool, inspectItemText } from "./item/inspector.js";
 
 // ============================================================================
 // Mod Pool Engine, Outcomes & Target Resolution
@@ -237,57 +170,27 @@ export type {
   OutcomeTierDetail,
 } from "./pool/outcomes.js";
 export {
-  CRAFTED_LEVER_CATEGORIES,
-  cleanModPhrase,
   computeMatchedTiersForState,
   computeNextStepOutcomes,
   defaultRarityForLever,
   exactThreeChoiceUnveilProb,
   filterPoolWithFamilyExemption,
-  parseOmens,
-  rankTargetSuggestions,
 } from "./pool/outcomes.js";
 export type { TargetQueryInput } from "./pool/target_resolver.js";
-export {
-  extractPrimaryRollBounds,
-  LEVER_ALIASES,
-  resolveLeverEntry,
-  resolveTargetSpec,
-  suggestTargetQueries,
-  translateZhTarget,
-} from "./pool/target_resolver.js";
 
 // ============================================================================
 // Price Book, #23 Buy-vs-Craft, #17 Sweetspot & MDP Solvers (Workload S1 + Prod)
 // ============================================================================
 
 export type { BellmanSolution } from "./mdp/bellman.js";
-export {
-  buildPolicyPlaybook,
-  MDP_INF_COST,
-  replayConcretePolicy,
-  solveBellmanPolicy,
-} from "./mdp/bellman.js";
+
 export type { AddProbSummary, MdpAction, MdpState } from "./mdp/cache.js";
-export {
-  boneFamilyForSlug,
-  createFreshMdpState,
-  encodeMdpState,
-  mdpStatesEqual,
-  mergeMdpDist,
-  normMdpDist,
-  PoolStatsCache,
-  stateToMdpKey,
-} from "./mdp/cache.js";
+export { createFreshMdpState, PoolStatsCache } from "./mdp/cache.js";
 export type { PlanCraftOptions } from "./mdp/solver.js";
 export { CraftMdpSolver } from "./mdp/solver.js";
 export { actionsForMdpState } from "./mdp/transitions.js";
 export { solveCraftWorkloadCase } from "./mdp/workload.js";
-export {
-  CompiledWorkloadContext,
-  mergeDistCanonical,
-  packMdpState,
-} from "./mdp/workload_pool.js";
+
 export type {
   SweetspotDilutionMod,
   SweetspotIlvlPoint,
@@ -318,7 +221,6 @@ export type {
 } from "./rules/version_rules.js";
 export {
   AUGMENT_ORB_FLOORS,
-  buildRemovedLeverMessages,
   CHAOS_ORB_FLOORS,
   CRAFT_VERSION_RULES,
   EXALT_ORB_FLOORS,
