@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { foldHan, hasCjk, ownValue } from "@pob4agents/core";
+import { escapeRegExp, foldHan, hasCjk, ownValue } from "@pob4agents/core";
 /**
  * Unified Trilingual (EN / TW / CN) PoE2 `ItemDocument` & Ctrl+C clipboard parser.
  * Supports equipment, jewels, flasks, charms, waystones, tablets, relics,
@@ -201,8 +201,7 @@ function stripTagCaseInsensitive(
   text: string,
   tag: string,
 ): { readonly text: string; readonly matched: boolean } {
-  const escaped = tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const re = new RegExp(escaped, "gi");
+  const re = new RegExp(escapeRegExp(tag), "gi");
   if (!re.test(text)) {
     return { text, matched: false };
   }

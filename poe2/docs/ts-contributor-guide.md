@@ -92,7 +92,6 @@ flowchart TD
   craft --> core
   solvers --> schema
   solvers --> core
-  solvers --> craft
   bridge --> schema
   bridge --> core
   updater --> schema
@@ -127,7 +126,7 @@ flowchart TD
 | `@pob4agents/schema` | L0 | 无（外部仅 `zod` v4） | **Pure Isomorphic**（0 `node:*`、0 `koffi`） | DTO、统一 JSON 信封、错误码、指纹与 JSON Schema 导出 |
 | `@pob4agents/core` | L0 | `schema` | **Pure Isomorphic**（0 `node:*`、0 `koffi`） | `AppError`、退出码、`BridgeTransport` 抽象接口、`--fields` 投影与 Result 原语 |
 | `@pob4agents/craft` | L1 | `schema`, `core` | **Pure Isomorphic**（0 `node:*`、0 `koffi`） | PoE2 `0.5.5+` 做装词缀解析、合法性校验、单步概率与 MDP 路线求解 |
-| `@pob4agents/solvers` | L1 | `schema`, `core`, `craft` | **Pure Isomorphic**（0 `node:*`、0 `koffi`） | 抗性补满留余量、精魂背包、碑牌规划/查价、涂灌/符文与 `<=50` 字符三服正则压缩 |
+| `@pob4agents/solvers` | L1 | `schema`, `core` | **Pure Isomorphic**（0 `node:*`、0 `koffi`） | 抗性补满留余量、精魂背包、碑牌规划/查价、涂灌/符文与 `<=50` 字符三服正则压缩 |
 | `@pob4agents/lua-bridge` | L1 | `schema`, `core` | **Node-only（全仓唯一 `koffi` 宿主）** | `koffi` 加载 `lua51.dll`、`win_lua_host`、`win_spawn`、SSOT `asset_locator` 与桥接通信 |
 | `@pob4agents/updater` | L1 | `schema`, `core`, `lua-bridge` | Node-only（0 `koffi`） | 引擎引导（`bootstrap`）、SHA-1 增量更新、Ed25519 签名校验与热重载锁 |
 | `@pob4agents/importers` | L2 | `schema`, `core`, `lua-bridge`, `updater` | Node-only（提供 `./pure` 纯解析子路径） | 分享码/XML/pobb.in/poe2db/poe.ninja/WeGame 免密分享链接导入与本地知识库 |
