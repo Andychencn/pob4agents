@@ -640,6 +640,27 @@ Rune: Soul Core of Tacati
         env: {},
       });
       assert.equal(resolvedSibling, packedMeta);
+
+      // An explicit POB2_ASSETS_DIR wins over the executable's bundle.
+      const explicitAssets = path.join(tmpPack, "explicit");
+      fs.mkdirSync(path.join(explicitAssets, "trade2_meta"), { recursive: true });
+      fs.writeFileSync(path.join(explicitAssets, "trade2_meta", "intl_stats.json"), "{}", "utf8");
+      assert.equal(
+        resolveTrade2MetaFixtureDir({
+          execPath: path.join(tmpPack, "pob2.exe"),
+          env: { POB2_ASSETS_DIR: explicitAssets },
+        }),
+        path.join(explicitAssets, "trade2_meta"),
+      );
+      // POB2_META_FIXTURE_DIR resolves against cwd, and a missing one is not replaced by a fallback.
+      assert.equal(
+        resolveTrade2MetaFixtureDir({ env: { POB2_META_FIXTURE_DIR: "explicit" }, cwd: tmpPack }),
+        explicitAssets,
+      );
+      assert.equal(
+        resolveTrade2MetaFixtureDir({ env: { POB2_META_FIXTURE_DIR: "nope" }, cwd: tmpPack }),
+        null,
+      );
     } finally {
       fs.rmSync(tmpPack, { recursive: true, force: true });
     }

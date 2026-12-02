@@ -4,6 +4,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { AppError, EXIT_CODES, POB2_ENV_KEYS } from "@pob4agents/core";
 import { CraftDataStore, ModPoolEngine, parseCraftingDataCatalog } from "@pob4agents/craft";
+import { findRepoTrade2MetaDir } from "@pob4agents/importers";
 import { findUpDir, locatePoe2Assets } from "@pob4agents/lua-bridge";
 import {
   parseRelicPoolDoc,
@@ -158,11 +159,9 @@ export function resolveTrade2MetaDir(options: DataLoadOptions = {}): string {
     return packagedMeta;
   }
 
-  const anchors = buildSearchAnchors(options.cwd);
-  const marker = path.join("tools", "data-pipeline", "fixtures", "trade2_meta", "intl_stats.json");
-  const repoRoot = findUpDir(marker, anchors);
-  if (repoRoot !== undefined) {
-    return path.join(repoRoot, "tools", "data-pipeline", "fixtures", "trade2_meta");
+  const repoMeta = findRepoTrade2MetaDir(buildSearchAnchors(options.cwd));
+  if (repoMeta !== undefined) {
+    return repoMeta;
   }
 
   throw new AppError(

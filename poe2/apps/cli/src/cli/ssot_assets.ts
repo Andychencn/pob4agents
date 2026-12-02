@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { AppError, EXIT_CODES, POB2_ENV_KEYS } from "@pob4agents/core";
+import { findPackagedTrade2MetaDir, findRepoTrade2MetaDir } from "@pob4agents/importers";
 import { findUpDir, isRunningAsSea, locatePoe2Assets } from "@pob4agents/lua-bridge";
 import { ERROR_CODES, type ErrorCode } from "@pob4agents/schema";
 
@@ -161,21 +162,11 @@ export function resolveEffectiveAssetsDir(options: SsotDiscoveryOptions = {}): s
 export function resolvePackagedTrade2MetaDir(
   options: SsotDiscoveryOptions = {},
 ): string | undefined {
-  const env = options.env ?? process.env;
-  const explicitAssets = options.assetsDir?.trim() || env.POB2_ASSETS_DIR?.trim();
-  const candidates: string[] = [];
-  if (explicitAssets !== undefined && explicitAssets.length > 0) {
-    candidates.push(path.join(path.resolve(explicitAssets), "trade2_meta"));
-  }
-  for (const ssotDir of getPackagedSsotCandidateDirs(options.execPath)) {
-    candidates.push(path.join(ssotDir, "trade2_meta"));
-  }
-  for (const cand of candidates) {
-    if (isFile(path.join(cand, "intl_stats.json"))) {
-      return cand;
-    }
-  }
-  return undefined;
+  return findPackagedTrade2MetaDir({
+    assetsDir: options.assetsDir,
+    env: options.env,
+    execPath: options.execPath,
+  });
 }
 
 export function resolvePackagedWaystoneBricksPath(
@@ -360,13 +351,7 @@ export function checkPackagedAssetsHealth(
   if (explicitMeta !== undefined && explicitMeta.length > 0) {
     metaDir = path.resolve(options.cwd ?? process.cwd(), explicitMeta);
   } else {
-    const repoRoot = findUpDir(
-      path.join("tools", "data-pipeline", "fixtures", "trade2_meta", "intl_stats.json"),
-      anchors,
-    );
-    if (repoRoot !== undefined) {
-      metaDir = path.join(repoRoot, "tools", "data-pipeline", "fixtures", "trade2_meta");
-    }
+    metaDir = findRepoTrade2MetaDir(anchors) ?? null;
   }
 
   const explicitBricks =

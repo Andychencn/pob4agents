@@ -36,45 +36,60 @@ export interface LoadTrade2MetaOptions {
   readonly nowMs?: number | undefined;
 }
 
-export function resolveTrade2MetaFixtureDir(
-  options: {
-    readonly fixtureDir?: string | undefined;
-    readonly execPath?: string | undefined;
-    readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
-  } = {},
-): string | null {
-  if (options.fixtureDir !== undefined && options.fixtureDir.trim().length > 0) {
-    const resolved = path.resolve(options.fixtureDir.trim());
-    return fs.existsSync(resolved) ? resolved : null;
-  }
+const TRADE2_META_MARKER = "intl_stats.json";
+/** The checkout's Trade2 metadata snapshot, relative to the `poe2/` workspace root. */
+export const REPO_TRADE2_META_REL = path.join("tools", "data-pipeline", "fixtures", "trade2_meta");
+
+export interface Trade2MetaDirOptions {
+  readonly fixtureDir?: string | undefined;
+  readonly assetsDir?: string | undefined;
+  readonly execPath?: string | undefined;
+  readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
+  readonly cwd?: string | undefined;
+  /** Directories to walk up from for a checkout snapshot; default `[cwd]`. */
+  readonly anchors?: readonly string[] | undefined;
+}
+
+/**
+ * A packaged snapshot: `<assetsDir or POB2_ASSETS_DIR>/trade2_meta` first, as the explicit choice,
+ * then `assets/ssot/trade2_meta` beside the executable or one level above it.
+ */
+export function findPackagedTrade2MetaDir(options: Trade2MetaDirOptions = {}): string | undefined {
   const env = options.env ?? process.env;
-  const envDir = (env.POB2_META_FIXTURE_DIR ?? "").trim();
-  if (envDir.length > 0) {
-    const resolved = path.resolve(envDir);
-    return fs.existsSync(resolved) ? resolved : null;
+  const candidates: string[] = [];
+  const assetsDir = options.assetsDir?.trim() || env.POB2_ASSETS_DIR?.trim();
+  if (assetsDir !== undefined && assetsDir.length > 0) {
+    candidates.push(path.join(path.resolve(assetsDir), "trade2_meta"));
   }
   const execDir = path.dirname(path.resolve(options.execPath ?? process.execPath));
-  const packagedCandidates = [
+  candidates.push(
     path.join(execDir, "assets", "ssot", "trade2_meta"),
     path.resolve(execDir, "..", "assets", "ssot", "trade2_meta"),
-  ];
-  const envAssetsDir = (env.POB2_ASSETS_DIR ?? "").trim();
-  if (envAssetsDir.length > 0) {
-    packagedCandidates.push(path.join(path.resolve(envAssetsDir), "trade2_meta"));
-  }
-  for (const candidate of packagedCandidates) {
-    if (fs.existsSync(path.join(candidate, "intl_stats.json"))) {
-      return candidate;
-    }
-  }
-  const repoRoot = findUpDir(
-    path.join("tools", "data-pipeline", "fixtures", "trade2_meta", "intl_stats.json"),
-    [process.cwd()],
   );
-  if (repoRoot !== undefined) {
-    return path.join(repoRoot, "tools", "data-pipeline", "fixtures", "trade2_meta");
+  return candidates.find((dir) => fs.existsSync(path.join(dir, TRADE2_META_MARKER)));
+}
+
+/** The checkout snapshot, found by walking up from each anchor. */
+export function findRepoTrade2MetaDir(anchors: readonly string[]): string | undefined {
+  const root = findUpDir(path.join(REPO_TRADE2_META_REL, TRADE2_META_MARKER), [...anchors]);
+  return root === undefined ? undefined : path.join(root, REPO_TRADE2_META_REL);
+}
+
+/**
+ * The Trade2 metadata directory: an explicit `fixtureDir` or `POB2_META_FIXTURE_DIR` (null when
+ * it does not exist), else a packaged snapshot, else the checkout's.
+ */
+export function resolveTrade2MetaFixtureDir(options: Trade2MetaDirOptions = {}): string | null {
+  const env = options.env ?? process.env;
+  const cwd = options.cwd ?? process.cwd();
+  const explicit = options.fixtureDir?.trim() || env.POB2_META_FIXTURE_DIR?.trim();
+  if (explicit !== undefined && explicit.length > 0) {
+    const resolved = path.resolve(cwd, explicit);
+    return fs.existsSync(resolved) ? resolved : null;
   }
-  return null;
+  return (
+    findPackagedTrade2MetaDir(options) ?? findRepoTrade2MetaDir(options.anchors ?? [cwd]) ?? null
+  );
 }
 
 export function pickCurrentSoftcoreLeague(leaguesDoc: unknown): string {
