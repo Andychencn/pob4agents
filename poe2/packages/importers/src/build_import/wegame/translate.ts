@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { foldHan, ownValue, POE1_ZH_TO_POE2_ALIAS } from "@pob4agents/core";
+import { foldHan, HAS_CJK_RE, ownValue, POE1_ZH_TO_POE2_ALIAS } from "@pob4agents/core";
 import {
   matchBuiltinStatPattern,
   splitLeadingModTags,
@@ -13,9 +13,8 @@ import {
   RUNE_CN_TO_TW_BRIDGES,
 } from "./tables.js";
 
-export { matchBuiltinStatPattern, splitLeadingModTags, WeGameStatTemplateIndex };
+export { HAS_CJK_RE, matchBuiltinStatPattern, splitLeadingModTags, WeGameStatTemplateIndex };
 
-export const HAS_CJK_RE = /[\u4e00-\u9fff]/;
 const CATALYST_PAREN_RE = /^品质\s*[（(]([^）)]+)[）)]$/;
 const ROLL_RANGE_RE = / \(([0-9.+-]+)\)/g;
 const LEADING_INT_RE = /^\s*\+?(\d+)/;

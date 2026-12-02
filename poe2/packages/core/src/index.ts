@@ -153,6 +153,7 @@ export {
   foldHan,
   foldSearchText,
   HAN_FOLD_MAP,
+  HAS_CJK_RE,
   hasCjk,
   normalizeClipboardModLine,
   stripLocalModPrefixes,

@@ -24,7 +24,8 @@ const PUNCT_FOLD: Readonly<Record<string, string>> = {
 };
 
 const COMBINING_MARK_RE = /\p{Mn}/gu;
-const HAS_CJK_RE = /[\u4e00-\u9fff]/;
+/** A CJK Unified Ideograph (U+4E00..U+9FFF); non-global, so `.test` is stateless. */
+export const HAS_CJK_RE = /[\u4e00-\u9fff]/;
 const POB_COLOR_RE = /\^(?:x[0-9A-Fa-f]{6}|\d)/g;
 
 /**

@@ -7,7 +7,8 @@ const SLOT_RE = /\{(\d+)\}/g;
 const RANGE_NUM_RE = /(\d+(?:\.\d+)?)\s*[-–~至到]\s*(\d+(?:\.\d+)?)/g;
 const PLUS_SPACE_RE = /[+\s]+/g;
 const LEADING_TO_RE = /^\d+(?:\.\d+)?%?\s+to\s+/i;
-const LOCAL_PREFIX_RE = /^(?:该装备的|此物品的|此装备的|该物品的)/;
+/** The CN local-mod prefixes WeGame stat lines carry (the oracle's `_LOCAL_PREFIX_RE`). */
+export const LOCAL_PREFIX_RE = /^(?:该装备的|此物品的|此装备的|该物品的)/;
 const ROLL_RANGE_RE = / \(([0-9.+-]+)\)/g;
 
 export interface SplitTagsResult {

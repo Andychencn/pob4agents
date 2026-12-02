@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { ownValue } from "@pob4agents/core";
 import {
+  LOCAL_PREFIX_RE,
   normalizePunct,
   type SplitTagsResult,
   splitLeadingModTags,
@@ -11,7 +12,6 @@ import {
 export { type SplitTagsResult, splitLeadingModTags, WeGameStatTemplateIndex };
 
 const SINGLE_NUM_RE = /[+-]?\d+(?:\.\d+)?/g;
-const LOCAL_PREFIX_RE = /^(?:该装备的|此物品的|此装备的|该物品的)/;
 
 function signVal(val: string): string {
   return val.startsWith("+") || val.startsWith("-") ? val : `+${val}`;
