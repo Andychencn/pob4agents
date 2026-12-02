@@ -44,7 +44,7 @@ const MINIMAL_VALID_SKILL_MD = [
   "",
 ].join("\n");
 
-describe("arch-lint all 8 rules", () => {
+describe("arch-lint rules", () => {
   it("passes on a clean compliant monorepo fixture", () => {
     withTempWorkspace(
       {
@@ -249,6 +249,37 @@ describe("arch-lint all 8 rules", () => {
         assert.deepEqual(
           hits.map((v) => v.line),
           [2],
+          JSON.stringify(hits, null, 2),
+        );
+      },
+    );
+  });
+
+  it("env-injection: library src takes process.env only as an env default", () => {
+    withTempWorkspace(
+      {
+        "packages/updater/package.json": makeManifest("@pob4agents/updater"),
+        "packages/updater/src/env.ts": [
+          "export const a = (env = process.env): string | undefined => env.HOME;",
+          "export const b = (o: { env?: NodeJS.ProcessEnv }) => (o.env ?? process.env).HOME;",
+          "export const c = (): string | undefined => process.env.HOME;",
+          "export const d = (o: { env?: NodeJS.ProcessEnv }) => o.env || process.env;",
+          "export const e = () => ({ ...process.env });",
+          "",
+        ].join("\n"),
+        "packages/updater/test/env.test.ts": "export const t = process.env.HOME;\n",
+        "apps/cli/package.json": makeManifest("@pob4agents/pob2-cli"),
+        "apps/cli/src/main.ts": "export const home = process.env.HOME;\n",
+      },
+      (rootDir) => {
+        const hits = runArchLint(rootDir).violations.filter((v) => v.rule === "env-injection");
+        assert.deepEqual(
+          hits.map((v) => `${v.file}:${v.line}`),
+          [
+            "packages/updater/src/env.ts:3",
+            "packages/updater/src/env.ts:4",
+            "packages/updater/src/env.ts:5",
+          ],
           JSON.stringify(hits, null, 2),
         );
       },

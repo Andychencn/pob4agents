@@ -343,6 +343,28 @@ function checkImportRules(
   return violations;
 }
 
+function isProcessEnv(node: Node): boolean {
+  return (
+    (node.type === "MemberExpression" || node.type === "OptionalMemberExpression") &&
+    !node.computed &&
+    node.object.type === "Identifier" &&
+    node.object.name === "process" &&
+    node.property.type === "Identifier" &&
+    node.property.name === "env"
+  );
+}
+
+/** `process.env` as the fallback of an injectable env: a parameter default or `x ?? process.env`. */
+function isEnvDefault({ parent, key }: Visit): boolean {
+  if (parent === null || key !== "right") {
+    return false;
+  }
+  return (
+    parent.type === "AssignmentPattern" ||
+    (parent.type === "LogicalExpression" && parent.operator === "??")
+  );
+}
+
 export function checkCodeFileAst(
   absPath: string,
   relPosixPath: string,
@@ -356,6 +378,7 @@ export function checkCodeFileAst(
   const isTs = isTypeScriptFile(relPosixPath);
   const isTest = isTestFilePath(relPosixPath);
   const enforceIsomorphicGlobals = ownerWs !== null && isIsomorphicWorkspace(ownerWs) && !isTest;
+  const enforceEnvInjection = ownerWs !== null && ownerWs.group === "packages" && !isTest;
 
   // Rule 5: file-level code budget
   if (isBudgetCheckedFile(relPosixPath)) {
@@ -463,6 +486,16 @@ export function checkCodeFileAst(
           });
         }
       }
+    }
+
+    if (enforceEnvInjection && isProcessEnv(node) && !isEnvDefault(visit)) {
+      violations.push({
+        rule: "env-injection",
+        file: relPosixPath,
+        line: startLine(node),
+        message: "Library code reads 'process.env' directly.",
+        fix: "Take an 'env' parameter or option and use 'process.env' only as its default ('env = process.env' or 'options.env ?? process.env').",
+      });
     }
 
     if (isTs) {

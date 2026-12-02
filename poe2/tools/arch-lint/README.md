@@ -11,6 +11,8 @@ Architecture gate for the PoB4Agents monorepo: workspace manifests plus a TypeSc
 5. **`code-budget`**: Source `.ts/.mts/.mjs` `<= 650` lines and `<= 24,000` bytes; tests `<= 1,000` lines and `<= 38,000` bytes; functions and methods `<= 200` lines.
 6. **`asset-ssot`**: Zero symlinks, zero `.lua` files, and zero duplicate PoE2 static data bundles inside `packages/`, `apps/`, or `tools/`. Runtime Lua/data assets stay in `assets/{lua,data}/`.
 7. **`no-local-paths`**: Zero hardcoded Windows drive paths or POSIX user home paths inside `packages/`, `apps/`, or `tools/`.
+8. **`skill-budget`**: `skill/SKILL.md` size, line and description limits, with the guardrails at the top.
+9. **`env-injection`**: `packages/*/src` read `process.env` only as the default of an injectable env (`env = process.env` or `options.env ?? process.env`); the CLI and tests may read it directly.
 
 ## Usage
 

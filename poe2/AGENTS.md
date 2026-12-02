@@ -12,7 +12,7 @@
 | `skill/` | The PoE2 agent skill (`SKILL.md`, `references/`), single source for every copy shipped |
 | `packages/` | 8 `@pob4agents/*` libraries, L0 -> L2 (see TypeScript rules) |
 | `apps/cli/` | `@pob4agents/pob2-cli`: CLI, daemon, worker pool, SEA build (`scripts/build-sea.mjs`, `sea-assets.json`) |
-| `tools/arch-lint/` | The architecture gate (DAG, purity, type safety, budgets, asset SSOT, local paths) |
+| `tools/arch-lint/` | The architecture gate (DAG, purity, type safety, budgets, asset SSOT, local paths, env injection) |
 | `tools/data-pipeline/` | Trade2 metadata snapshots for the three realms and the schema-drift check |
 | `tools/golden-parity/` | Oracle vs TS black-box parity; the contract is `CONTRACT.md` |
 | root of the repo | `install-poe2.{sh,ps1}`, `bucket/pob2.json`; workflows `ci-poe2.yml`, `ci-ts.yml`, `engine-poe2-*.yml`, `release-poe2.yml` |
