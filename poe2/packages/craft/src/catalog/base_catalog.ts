@@ -17,7 +17,6 @@ export {
   buildStaticLevers,
   checkPoe1BaseHallucination,
   FALLBACK_BASE_SUGGESTIONS,
-  POE1_ONLY_BASES,
   REMOVED_LEVER_MESSAGES,
 } from "../rules/poe1_guard.js";
 

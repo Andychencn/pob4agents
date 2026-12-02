@@ -86,6 +86,7 @@ export {
   type FactCardProbeRunner,
   type FactCardSelfCheckStatus,
   type FalseFriendRule,
+  findPoe1OnlyBase,
   type GroundQueryResult,
   type GroundVerificationReport,
   GUARDRAIL_SCOPES,

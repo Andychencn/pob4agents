@@ -61,6 +61,10 @@ export function detectStaleBaseInItemText(
   return null;
 }
 
+/**
+ * PoE1-only bases and uniques, with why each is not in PoE2. A copy of the
+ * oracle's `craft/en_bases.py` table: keep the two in step.
+ */
 export const POE1_ONLY_BASES: Readonly<Record<string, string>> = {
   "viridian jewel":
     "PoE1 jewel base; PoE2 uses Ruby, Emerald, Sapphire, Diamond, and Time-Lost Jewels.",
@@ -78,13 +82,19 @@ export const POE1_ONLY_BASES: Readonly<Record<string, string>> = {
   "small cluster jewel": "PoE1 Cluster Jewels do not exist in PoE2.",
   "medium cluster jewel": "PoE1 Cluster Jewels do not exist in PoE2.",
   "large cluster jewel": "PoE1 Cluster Jewels do not exist in PoE2.",
-  "vaal regalia": "PoE1 ES Body Armour base; PoE2 uses Vile Robe / Ancestral Robe / Altar Robe.",
-  "astral plate": "PoE1 Armour Body base; PoE2 uses Conquered Plate / Ornate Plate.",
-  "stygian vise": "PoE1 Abyssal Socket belt; PoE2 belts have Charm slots.",
+  "vaal regalia":
+    "PoE1 ES Body Armour base; PoE2 uses Vile Robe / Ancestral Robe / Altar Robe (`Body_Armours_int`).",
+  "astral plate":
+    "PoE1 Armour Body base; PoE2 uses Conquered Plate / Ornate Plate (`Body_Armours_str`).",
+  "stygian vise":
+    "PoE1 Abyssal Socket belt; PoE2 belts have Charm slots (`Utility Belt`, `Heavy Belt`).",
   mageblood: "PoE1 unique Utility Flask belt; PoE2 has no Utility Flasks.",
-  "hubris circlet": "PoE1 ES Helmet base; PoE2 uses Kamasan Tiara / Ancestral Tiara.",
-  "sorcerer boots": "PoE1 ES Boots base; PoE2 uses Sekhema Sandals / Silken Slippers.",
-  "sorcerer gloves": "PoE1 ES Gloves base; PoE2 uses Sirenscale Gloves / Sombre Gloves.",
+  "hubris circlet":
+    "PoE1 ES Helmet base; PoE2 uses Kamasan Tiara / Ancestral Tiara (`Helmets_int`).",
+  "sorcerer boots":
+    "PoE1 ES Boots base; PoE2 uses Sekhema Sandals / Silken Slippers (`Boots_int`).",
+  "sorcerer gloves":
+    "PoE1 ES Gloves base; PoE2 uses Sirenscale Gloves / Sombre Gloves (`Gloves_int`).",
   "spiked gloves": "PoE1 Atlas gloves base; not in PoE2.",
   "fingerless silk gloves": "PoE1 Atlas gloves base; not in PoE2.",
   "gripped gloves": "PoE1 Atlas gloves base; not in PoE2.",
@@ -96,8 +106,9 @@ export const POE1_ONLY_BASES: Readonly<Record<string, string>> = {
   "marble amulet": "PoE1 Atlas amulet base; PoE2 uses Solar Amulet / Stellar Amulet.",
   "blue pearl amulet": "PoE1 Atlas amulet base; not in PoE2.",
   "bone helmet": "PoE1 Atlas helmet base; not in PoE2.",
-  "titanium spirit shield": "PoE1 Spirit Shield base; PoE2 uses Foci instead.",
-  "archon kite shield": "PoE1 Kite Shield base; PoE2 uses Crest Shields.",
+  "titanium spirit shield":
+    "PoE1 Spirit Shield base; PoE2 uses Foci (`Foci`) instead of Spirit Shields.",
+  "archon kite shield": "PoE1 Kite Shield base; PoE2 uses Crest Shields (`Shields_str_int`).",
   "imbued wand": "PoE1 wand base; PoE2 uses Attuned Wand / Siphoning Wand / Volatile Wand.",
   "profane wand": "PoE1 wand base; PoE2 uses Attuned Wand / Withered Wand.",
   "opal wand": "PoE1 wand base; PoE2 uses Attuned Wand / Galvanic Wand.",
@@ -125,7 +136,7 @@ export const POE1_ONLY_BASES: Readonly<Record<string, string>> = {
   星团珠宝: "PoE1 星团珠宝（Cluster Jewel），PoE2 不存在。",
   水银药剂: "PoE1 功能药剂（Quicksilver Flask），PoE2 仅保留血/蓝药与腰带咒符。",
   坚岩药剂: "PoE1 功能药剂（Granite Flask），PoE2 仅保留血/蓝药与腰带咒符。",
-} as const;
+};
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -149,42 +160,35 @@ const POE1_ASCII_RE = new RegExp(
     .join("|")})(?![a-z0-9])`,
 );
 
-export function checkPoe1BaseHallucination(rawBase: string): void {
+/** The PoE1-only base or unique `rawBase` names, matched as the oracle does, or null. */
+export function findPoe1OnlyBase(
+  rawBase: string,
+): { readonly trigger: string; readonly detail: string } | null {
   const s = rawBase.trim();
   if (s.length === 0) {
-    return;
+    return null;
   }
   const low = s.toLowerCase();
-  let hitKey: string | null = null;
+  let hitKey: string | null;
   if (Object.hasOwn(POE1_ONLY_BASES, low)) {
     hitKey = low;
   } else if (isAscii(s)) {
-    const m = POE1_ASCII_RE.exec(low);
-    if (m !== null) {
-      hitKey = m[0];
-    }
+    hitKey = POE1_ASCII_RE.exec(low)?.[0] ?? null;
   } else {
     const folded = foldHan(s);
-    if (Object.hasOwn(POE1_ONLY_BASES, folded)) {
-      hitKey = folded;
-    } else {
-      for (const k of POE1_CJK_KEYS) {
-        if (folded.includes(k)) {
-          hitKey = k;
-          break;
-        }
-      }
-      if (hitKey === null) {
-        const m = POE1_ASCII_RE.exec(low);
-        if (m !== null) {
-          hitKey = m[0];
-        }
-      }
-    }
+    hitKey = Object.hasOwn(POE1_ONLY_BASES, folded)
+      ? folded
+      : (POE1_CJK_KEYS.find((k) => folded.includes(k)) ?? POE1_ASCII_RE.exec(low)?.[0] ?? null);
   }
+  const detail =
+    hitKey !== null && Object.hasOwn(POE1_ONLY_BASES, hitKey) ? POE1_ONLY_BASES[hitKey] : undefined;
+  return detail === undefined ? null : { trigger: s, detail };
+}
 
-  if (hitKey !== null) {
-    const detail = POE1_ONLY_BASES[hitKey] ?? "PoE1-only item base.";
+export function checkPoe1BaseHallucination(rawBase: string): void {
+  const hit = findPoe1OnlyBase(rawBase);
+  if (hit !== null) {
+    const { trigger: s, detail } = hit;
     throw new CrossGameError({
       game: "poe2",
       detectedGame: "poe1",

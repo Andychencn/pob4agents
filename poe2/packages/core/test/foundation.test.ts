@@ -19,6 +19,7 @@ import {
   detectStaleBaseInItemText,
   EXIT_CODES,
   encodeBase64Url,
+  findPoe1OnlyBase,
   foldHan,
   foldSearchText,
   getGuardrailRulesByKind,
@@ -140,6 +141,11 @@ return {
       () => checkPoe1BaseHallucination("Vaal Regalia"),
       (caught: unknown) => caught instanceof AppError && caught.code === "POE2-CROSS-GAME-BLOCK",
     );
+    // Object.prototype names are not table keys.
+    for (const name of ["constructor", "toString", "__proto__", "hasOwnProperty"]) {
+      assert.equal(findPoe1OnlyBase(name), null, name);
+    }
+    assert.equal(findPoe1OnlyBase("瓦爾法衣 加强")?.detail.includes("Vaal Regalia"), true);
 
     // #34-B3 stale-base detector
     const stale = detectStaleBase("Expert Hexer's Robe");

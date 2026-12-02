@@ -69,6 +69,7 @@ export {
   checkPoe1BaseHallucination,
   detectStaleBase,
   detectStaleBaseInItemText,
+  findPoe1OnlyBase,
   POE1_ONLY_BASES,
 } from "./stale_base.js";
 export {

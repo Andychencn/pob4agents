@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { foldHan, hasCjk } from "@pob4agents/core";
+import { findPoe1OnlyBase } from "@pob4agents/core";
 
 /**
  * PoE1-only base hallucination guard, removed 0.4/0.5 lever messages, and static 0.5.5 levers.
@@ -18,122 +18,10 @@ export const FALLBACK_BASE_SUGGESTIONS: readonly string[] = [
   "Grounding Charm",
 ] as const;
 
-export const POE1_ONLY_BASES: Readonly<Record<string, string>> = {
-  "viridian jewel":
-    "PoE1 jewel base; PoE2 uses Ruby, Emerald, Sapphire, Diamond, and Time-Lost Jewels.",
-  "crimson jewel":
-    "PoE1 jewel base; PoE2 uses Ruby, Emerald, Sapphire, Diamond, and Time-Lost Jewels.",
-  "cobalt jewel":
-    "PoE1 jewel base; PoE2 uses Ruby, Emerald, Sapphire, Diamond, and Time-Lost Jewels.",
-  "prismatic jewel":
-    "PoE1 jewel base; PoE2 uses Ruby, Emerald, Sapphire, Diamond, and Time-Lost Jewels.",
-  "murderous eye jewel": "PoE1 Abyss jewel base; Abyss jewels do not exist in PoE2.",
-  "searching eye jewel": "PoE1 Abyss jewel base; Abyss jewels do not exist in PoE2.",
-  "hypnotic eye jewel": "PoE1 Abyss jewel base; Abyss jewels do not exist in PoE2.",
-  "ghastly eye jewel": "PoE1 Abyss jewel base; Abyss jewels do not exist in PoE2.",
-  "cluster jewel": "PoE1 Cluster Jewels do not exist in PoE2.",
-  "small cluster jewel": "PoE1 Cluster Jewels do not exist in PoE2.",
-  "medium cluster jewel": "PoE1 Cluster Jewels do not exist in PoE2.",
-  "large cluster jewel": "PoE1 Cluster Jewels do not exist in PoE2.",
-  "vaal regalia":
-    "PoE1 ES Body Armour base; PoE2 uses Vile Robe / Ancestral Robe (`Body_Armours_int`).",
-  "astral plate":
-    "PoE1 Armour Body base; PoE2 uses Conquered Plate / Ornate Plate (`Body_Armours_str`).",
-  "stygian vise":
-    "PoE1 Abyssal Socket belt; PoE2 belts have Charm slots (`Utility Belt`, `Heavy Belt`).",
-  mageblood: "PoE1 unique Utility Flask belt; PoE2 has no Utility Flasks.",
-  "hubris circlet":
-    "PoE1 ES Helmet base; PoE2 uses Kamasan Tiara / Ancestral Tiara (`Helmets_int`).",
-  "sorcerer boots":
-    "PoE1 ES Boots base; PoE2 uses Sekhema Sandals / Silken Slippers (`Boots_int`).",
-  "sorcerer gloves":
-    "PoE1 ES Gloves base; PoE2 uses Sirenscale Gloves / Sombre Gloves (`Gloves_int`).",
-  "spiked gloves": "PoE1 Atlas gloves base; not in PoE2.",
-  "fingerless silk gloves": "PoE1 Atlas gloves base; not in PoE2.",
-  "gripped gloves": "PoE1 Atlas gloves base; not in PoE2.",
-  "two-toned boots": "PoE1 Atlas boots base; not in PoE2.",
-  "opal ring": "PoE1 Atlas ring base; PoE2 uses Breach Ring / Amethyst Ring / Prismatic Ring.",
-  "steel ring": "PoE1 Atlas ring base; not in PoE2.",
-  "vermillion ring": "PoE1 Atlas ring base; not in PoE2.",
-  "crystal belt": "PoE1 Atlas belt base; not in PoE2.",
-  "marble amulet": "PoE1 Atlas amulet base; PoE2 uses Solar Amulet / Stellar Amulet.",
-  "blue pearl amulet": "PoE1 Atlas amulet base; not in PoE2.",
-  "bone helmet": "PoE1 Atlas helmet base; not in PoE2.",
-  "titanium spirit shield": "PoE1 Spirit Shield base; PoE2 uses Foci (`Foci`).",
-  "archon kite shield": "PoE1 Kite Shield base; PoE2 uses Crest Shields (`Shields_str_int`).",
-  "imbued wand": "PoE1 wand base; PoE2 uses Attuned Wand / Siphoning Wand / Volatile Wand.",
-  "profane wand": "PoE1 wand base; PoE2 uses Attuned Wand / Withered Wand.",
-  "opal wand": "PoE1 wand base; PoE2 uses Attuned Wand / Galvanic Wand.",
-  "thicket bow": "PoE1 bow base; PoE2 uses Dualstring Bow / Gemini Bow / Obliterator Bow.",
-  "imperial bow": "PoE1 bow base; PoE2 uses Dualstring Bow / Gemini Bow.",
-  "spine bow": "PoE1 bow base; PoE2 uses Dualstring Bow / Gemini Bow.",
-  "jeweled foil": "PoE1 thrusting sword base; not in PoE2.",
-  "jewelled foil": "PoE1 thrusting sword base; not in PoE2.",
-  "quicksilver flask": "PoE1 Utility Flask; PoE2 only has Life/Mana Flasks and Belt Charms.",
-  "granite flask": "PoE1 Utility Flask; PoE2 only has Life/Mana Flasks and Belt Charms.",
-  "jade flask": "PoE1 Utility Flask; PoE2 only has Life/Mana Flasks and Belt Charms.",
-  "quartz flask": "PoE1 Utility Flask; PoE2 only has Life/Mana Flasks and Belt Charms.",
-  "diamond flask": "PoE1 Utility Flask; PoE2 only has Life/Mana Flasks and Belt Charms.",
-  "silver flask": "PoE1 Utility Flask; PoE2 only has Life/Mana Flasks and Belt Charms.",
-  "amethyst flask": "PoE1 Utility Flask; PoE2 only has Life/Mana Flasks and Belt Charms.",
-  "bismuth flask": "PoE1 Utility Flask; PoE2 only has Life/Mana Flasks and Belt Charms.",
-  "basalt flask": "PoE1 Utility Flask; PoE2 only has Life/Mana Flasks and Belt Charms.",
-  "sulphur flask": "PoE1 Utility Flask; PoE2 only has Life/Mana Flasks and Belt Charms.",
-  "stibnite flask": "PoE1 Utility Flask; PoE2 only has Life/Mana Flasks and Belt Charms.",
-  progenesis: "PoE1 unique Amethyst Flask; not in PoE2.",
-  瓦尔法衣: "PoE1 ES 胸甲底材（Vaal Regalia），PoE2 对应先祖长袍 / 邪恶长袍（Vile Robe）。",
-  星芒战铠: "PoE1 护甲胸甲底材（Astral Plate），PoE2 不存在。",
-  冥河腰带: "PoE1 深渊插槽腰带（Stygian Vise），PoE2 不存在。",
-  魔血: "PoE1 传奇功能药剂腰带（Mageblood），PoE2 无功能药剂。",
-  星团珠宝: "PoE1 星团珠宝（Cluster Jewel），PoE2 不存在。",
-  水银药剂: "PoE1 功能药剂（Quicksilver Flask），PoE2 仅保留血/蓝药与腰带咒符。",
-  坚岩药剂: "PoE1 功能药剂（Granite Flask），PoE2 仅保留血/蓝药与腰带咒符。",
-};
-
-const POE1_CJK_KEYS: readonly string[] = Object.keys(POE1_ONLY_BASES).filter((k) => hasCjk(k));
-const POE1_ASCII_RE = new RegExp(
-  `(?<![a-z0-9])(?:${Object.keys(POE1_ONLY_BASES)
-    .filter((k) => !hasCjk(k))
-    .sort((a, b) => b.length - a.length)
-    .map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-    .join("|")})(?![a-z0-9])`,
-);
-
 export function checkPoe1BaseHallucination(rawBase: string): void {
-  const s = rawBase.trim();
-  if (s.length === 0) {
-    return;
-  }
-  const low = s.toLowerCase();
-  let hitKey: string | null = null;
-  if (POE1_ONLY_BASES[low] !== undefined) {
-    hitKey = low;
-  } else if (!hasCjk(s)) {
-    const m = POE1_ASCII_RE.exec(low);
-    if (m !== null) {
-      hitKey = m[0];
-    }
-  } else {
-    const folded = foldHan(s);
-    if (POE1_ONLY_BASES[folded] !== undefined) {
-      hitKey = folded;
-    } else {
-      for (const k of POE1_CJK_KEYS) {
-        if (folded.includes(k)) {
-          hitKey = k;
-          break;
-        }
-      }
-      if (hitKey === null) {
-        const m = POE1_ASCII_RE.exec(low);
-        if (m !== null) {
-          hitKey = m[0];
-        }
-      }
-    }
-  }
-  if (hitKey !== null) {
-    const detail = POE1_ONLY_BASES[hitKey] ?? "Not a PoE2 base.";
+  const hit = findPoe1OnlyBase(rawBase);
+  if (hit !== null) {
+    const { trigger: s, detail } = hit;
     throw new CrossGameBaseError(
       s,
       detail,
