@@ -16,7 +16,7 @@ import {
   parseSemverTuple,
 } from "@pob4agents/core";
 import { isRunningAsSea, locatePoe2Assets } from "@pob4agents/lua-bridge";
-import { resolveRuntimeDir } from "@pob4agents/updater";
+import { getActiveLang, resolveRuntimeDir } from "@pob4agents/updater";
 import { resolveEffectiveAssetsDir, resolvePackagedSsotRoot } from "./ssot_assets.js";
 
 export const CHANGELOG_SEEN_FILENAME = "changelog_seen.txt";
@@ -71,10 +71,12 @@ export function isChangelogNoticeDisabled(env: Readonly<NodeJS.ProcessEnv> = pro
   return isTruthyEnv(env.POB2_NO_CHANGELOG_NOTICE);
 }
 
+/** `POB2_LANG`, else the language `pob2 lang` saved, as the oracle's `current_lang()`. */
 export function resolveDefaultChangelogLang(
   env: Readonly<NodeJS.ProcessEnv> = process.env,
+  runtimeDir?: string,
 ): ChangelogLang {
-  return normalizeChangelogLang(env.POB2_LANG);
+  return normalizeChangelogLang(getActiveLang(runtimeDir, env).lang);
 }
 
 export function readSeenVersion(runtimeDir: string): string | null {
@@ -264,7 +266,7 @@ export function executeChangelogCommand(
     installed: currentVersion,
     markdown,
     since: parsed.since,
-    lang: parsed.lang ?? resolveDefaultChangelogLang(env),
+    lang: parsed.lang ?? resolveDefaultChangelogLang(env, options.runtimeDir),
     limit: parsed.limit,
     announcedOnly: parsed.announcedOnly,
   });
@@ -363,7 +365,7 @@ export function consumeStartupChangelogNotice(options: StartupChangelogOptions):
     markdown,
     since: seen,
     upTo: currentVersion,
-    lang: options.lang ?? resolveDefaultChangelogLang(env),
+    lang: options.lang ?? resolveDefaultChangelogLang(env, runtimeDir),
     announcedOnly: true,
   });
   const notice =

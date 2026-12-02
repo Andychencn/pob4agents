@@ -6,7 +6,6 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import zlib from "node:zlib";
-import { CHANGELOG_BEGIN_MARKER, CHANGELOG_END_MARKER, parseChangelog } from "@pob4agents/core";
 import { isValidEngineDir } from "@pob4agents/lua-bridge";
 import {
   assetUrl,
@@ -14,7 +13,6 @@ import {
   bootstrapEngine,
   checkAndApplyUpdates,
   checkPosixRuntimeHealth,
-  consumeStartupChangelogNotice,
   currentLang,
   EngineBusyError,
   extractZipSafely,
@@ -29,7 +27,6 @@ import {
   POBTOOLS_DOWNLOAD_BASE,
   POBTOOLS_LATEST_URL,
   POSIX_RUNTIME_STAMP,
-  readChangelogSeen,
   recoverIdleEngine,
   rewriteGithubUrl,
   runtimePin,
@@ -254,7 +251,7 @@ describe("@pob4agents/updater Releases, Mirrors, Bootstrap, Incremental SHA-1 & 
     }
   });
 
-  it("persists locale config and enforces opt-in <!-- announce --> changelog_seen.txt watermark silence rules", () => {
+  it("persists the locale config", () => {
     const tmpRt = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-locale-cl-"));
     try {
       // Locale config persistence
@@ -262,84 +259,6 @@ describe("@pob4agents/updater Releases, Mirrors, Bootstrap, Incremental SHA-1 & 
       setActiveLang("tw", tmpRt, {});
       assert.deepEqual(getActiveLang(tmpRt, {}), { lang: "zh-TW", source: "config" });
       assert.equal(currentLang(tmpRt, { POB2_LANG: "en" }), "en");
-
-      // Changelog watermark lifecycle
-      const entries = parseChangelog(
-        [
-          "## v0.1.3",
-          "### English",
-          "- Silent internal patch.",
-          "## v0.1.2",
-          "<!-- announce -->",
-          "### English",
-          "- Major new PoE2 feature.",
-          "## v0.1.0",
-          "<!-- announce -->",
-          "### English",
-          "- Initial release.",
-        ].join("\n"),
-      );
-
-      // 1. Fresh install seeds watermark silently
-      assert.equal(
-        consumeStartupChangelogNotice({
-          currentVersion: "0.1.0",
-          runtimeDir: tmpRt,
-          lang: "en",
-          entries,
-          env: {},
-        }),
-        null,
-      );
-      assert.equal(readChangelogSeen(tmpRt, {}), "0.1.0");
-
-      // 2. Suppressed on --json, background, non-zero exit, and POB2_NO_CHANGELOG_NOTICE=1 (watermark untouched!)
-      for (const suppress of [
-        { isJson: true },
-        { isBackground: true },
-        { exitCode: 1 },
-        { env: { POB2_NO_CHANGELOG_NOTICE: "1" } },
-      ]) {
-        assert.equal(
-          consumeStartupChangelogNotice({
-            currentVersion: "0.1.3",
-            runtimeDir: tmpRt,
-            lang: "en",
-            entries,
-            env: {},
-            ...suppress,
-          }),
-          null,
-        );
-        assert.equal(readChangelogSeen(tmpRt, {}), "0.1.0");
-      }
-
-      // 3. Normal text run prints announced v0.1.2 ONCE and advances watermark to 0.1.3
-      const notice = consumeStartupChangelogNotice({
-        currentVersion: "0.1.3",
-        runtimeDir: tmpRt,
-        lang: "en",
-        entries,
-        env: {},
-      });
-      assert.ok(notice !== null);
-      assert.equal(notice.includes(CHANGELOG_BEGIN_MARKER), true);
-      assert.equal(notice.includes(CHANGELOG_END_MARKER), true);
-      assert.equal(notice.includes("Major new PoE2 feature."), true);
-      assert.equal(notice.includes("Silent internal patch."), false);
-      assert.equal(readChangelogSeen(tmpRt, {}), "0.1.3");
-
-      // 4. Subsequent run at same version is silent
-      assert.equal(
-        consumeStartupChangelogNotice({
-          currentVersion: "0.1.3",
-          runtimeDir: tmpRt,
-          lang: "en",
-          entries,
-          env: {},
-        }),
-        null,
-      );
     } finally {
       fs.rmSync(tmpRt, { recursive: true, force: true });
     }

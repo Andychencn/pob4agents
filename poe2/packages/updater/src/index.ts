@@ -139,18 +139,6 @@ export {
   runBootstrapPrecheck,
 } from "./bootstrap.js";
 export {
-  CHANGELOG_SEEN_FILENAME,
-  type ChangelogSuppressionContext,
-  type ConsumeStartupChangelogOptions,
-  changelogSeenPath,
-  consumeStartupChangelogNotice,
-  isChangelogNoticeSuppressed,
-  loadBundledChangelog,
-  markChangelogSeen,
-  readChangelogSeen,
-  resolveBundledChangelogPath,
-} from "./changelog_state.js";
-export {
   APP_DIR_NAME,
   BOOTSTRAP_PRECHECK_TIMEOUT_MS,
   GITHUB_MIRROR_PREFIXES,

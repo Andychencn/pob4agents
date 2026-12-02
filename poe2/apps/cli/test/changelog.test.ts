@@ -14,7 +14,7 @@ import {
   writeSeenVersion,
 } from "@pob4agents/pob2-cli";
 import { createCliSuccessEnvelopeSchema } from "@pob4agents/schema";
-import { resolveRuntimeDir } from "@pob4agents/updater";
+import { resolveRuntimeDir, setActiveLang } from "@pob4agents/updater";
 import { z } from "zod";
 
 const FIXTURE_CHANGELOG = `# PoE2 Changelog
@@ -229,6 +229,20 @@ describe("@pob4agents/pob2-cli changelog and startup watermark", () => {
       const second = await captureCli(["assets"], sandbox.env, "0.1.2");
       assert.equal(second.code, 0);
       assert.equal(second.stdout.includes(CHANGELOG_BEGIN_MARKER), false);
+    } finally {
+      sandbox.cleanup();
+    }
+  });
+
+  it("prints the notice in the language pob2 lang saved", async () => {
+    const sandbox = createSandbox(FIXTURE_CHANGELOG);
+    try {
+      writeSeenVersion(sandbox.runtimeDir, "0.1.0");
+      setActiveLang("en", sandbox.runtimeDir, sandbox.env);
+      const res = await captureCli(["assets"], sandbox.env, "0.1.2");
+      assert.equal(res.code, 0);
+      assert.ok(res.stdout.includes("Major update 0.1.2"));
+      assert.equal(res.stdout.includes("重大更新 0.1.2"), false);
     } finally {
       sandbox.cleanup();
     }
