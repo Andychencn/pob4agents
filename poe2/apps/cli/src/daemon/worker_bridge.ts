@@ -87,6 +87,20 @@ export function extractNotesFromXmlFallback(xml: string): {
   };
 }
 
+/**
+ * Run a trial that must leave the slot's revision as it found it. Call it
+ * inside the slot lock, so a load queued behind the trial is never rolled
+ * back to an older revision.
+ */
+export async function runKeepingRev<T>(rec: DaemonSlotRecord, fn: () => Promise<T>): Promise<T> {
+  const revBefore = rec.rev;
+  try {
+    return await fn();
+  } finally {
+    rec.rev = revBefore;
+  }
+}
+
 export function createSlotHistoryBridge(
   rec: DaemonSlotRecord,
   onMutated?: () => void,

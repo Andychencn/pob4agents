@@ -40,6 +40,7 @@ import {
   createDaemonBuildSourceResolver,
   ensureCodeAndXml,
   extractNotesFromXmlFallback,
+  runKeepingRev,
   wrapBridgeClientAsAnalyzerWorker,
 } from "./worker_bridge.js";
 
@@ -441,35 +442,22 @@ function registerMutationAndItemRpcHandlers(host: DaemonRpcHost): void {
     const target = normalizeSlotName(readStr(params, "target"));
     const apply = readBool(params, "apply") === true;
     const rec = host.requireLoadedSlot(target);
-    const revBefore = rec.rev;
     const rawVariants = params.variants;
     if (Array.isArray(rawVariants)) {
       const variants = rawVariants.filter((item): item is Record<string, unknown> =>
         isRecord(item),
       );
-      try {
-        const out = await runAnalyzerOnSlot(host, target, (worker) =>
-          runWhatIfVariants(worker, variants, { target }),
-        );
-        return { ...out, rev: revBefore };
-      } finally {
-        rec.rev = revBefore;
-      }
+      return runAnalyzerOnSlot(host, target, async (worker) => {
+        const out = await runKeepingRev(rec, () => runWhatIfVariants(worker, variants, { target }));
+        return { ...out, rev: rec.rev };
+      });
     }
     const { target: _ignoredTarget, apply: _ignoredApply, ...spec } = params;
-    try {
-      const out = await runAnalyzerOnSlot(host, target, (worker) =>
-        runWhatIf(worker, spec, { apply, target }),
-      );
-      if (!apply) {
-        rec.rev = revBefore;
-      }
+    return runAnalyzerOnSlot(host, target, async (worker) => {
+      const run = () => runWhatIf(worker, spec, { apply, target });
+      const out = await (apply ? run() : runKeepingRev(rec, run));
       return { ...out, rev: rec.rev };
-    } finally {
-      if (!apply) {
-        rec.rev = revBefore;
-      }
-    }
+    });
   });
 
   host.registerRpcHandler("item_ablate", async (params) => {

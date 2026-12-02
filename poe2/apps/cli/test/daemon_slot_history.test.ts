@@ -32,6 +32,7 @@ interface EngineSwitches {
   failImports: boolean;
   readonly children: BridgeChildProcess[];
   readonly methods?: string[];
+  importGate?: Promise<void>;
 }
 
 function mockResult(method: string): Record<string, unknown> {
@@ -79,7 +80,12 @@ function createSpawner(switches: EngineSwitches): BridgeChildSpawner {
             parsed.method === "import_code" && switches.failImports
               ? { id: parsed.id, ok: false, error: "mock import failure" }
               : { id: parsed.id, ok: true, result: mockResult(parsed.method) };
-          stdout.write(`${JSON.stringify(reply)}\n`);
+          const gate = parsed.method === "import_code" ? switches.importGate : undefined;
+          if (gate !== undefined) {
+            void gate.then(() => stdout.write(`${JSON.stringify(reply)}\n`));
+          } else {
+            stdout.write(`${JSON.stringify(reply)}\n`);
+          }
         }
         idx = buf.indexOf("\n");
       }
@@ -251,6 +257,46 @@ describe("daemon slot history", () => {
       await manager.dispatch("bridge_rpc", { method: "get_build_info" });
       assert.equal(switches.children.length, enginesBefore + 1, "the engine restarts on demand");
       assert.equal(methods.includes("import_code"), true, "the restarted engine reloads the build");
+    } finally {
+      await manager.dispatch("stop", {}).catch(() => undefined);
+      fs.rmSync(runtimeDir, { recursive: true, force: true });
+    }
+  });
+
+  it("never rolls a queued load's revision back after a trial what-if", async () => {
+    const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-slot-rev-"));
+    const methods: string[] = [];
+    const switches: EngineSwitches = { failImports: false, children: [], methods };
+    const manager = new DaemonManager({
+      runtimeDir,
+      token: "t".repeat(64),
+      offline: true,
+      disableGlobalIdle: true,
+      env: { POB2_RUNTIME_DIR: runtimeDir },
+      bridgeClientFactory: createFactory(runtimeDir, switches),
+    });
+    try {
+      const fileA = path.join(runtimeDir, "a.xml");
+      const fileB = path.join(runtimeDir, "b.xml");
+      fs.writeFileSync(fileA, buildXml(90), "utf8");
+      fs.writeFileSync(fileB, buildXml(94), "utf8");
+      await manager.dispatch("load", { source: fileA });
+
+      let open = (): void => undefined;
+      switches.importGate = new Promise<void>((resolve) => {
+        open = resolve;
+      });
+      methods.length = 0;
+      const load = manager.dispatch("load", { source: fileB });
+      while (!methods.includes("import_code")) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      // The load holds the slot; the trial what-if queues behind it.
+      const trial = manager.dispatch("what_if", { level: 95 }).catch(() => null);
+      open();
+      const loaded = await load;
+      await trial;
+      assert.equal(manager.getSlotRecord("main").rev, readNumberField(loaded, "rev"));
     } finally {
       await manager.dispatch("stop", {}).catch(() => undefined);
       fs.rmSync(runtimeDir, { recursive: true, force: true });

@@ -24,7 +24,7 @@ import {
 import { loadCraftEngine, loadRuneInstillCatalog } from "../cli/data_loader.js";
 import { runLiveFixGaps } from "./live_rebalance.js";
 import type { DaemonRpcHost } from "./types.js";
-import { wrapBridgeClientAsAnalyzerWorker } from "./worker_bridge.js";
+import { runKeepingRev, wrapBridgeClientAsAnalyzerWorker } from "./worker_bridge.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !isUnknownArray(value);
@@ -310,25 +310,15 @@ export function registerRebalanceRuneRpcHandlers(host: DaemonRpcHost): void {
   host.registerRpcHandler("fix_gaps", async (params) => {
     const target = readStr(params, "target");
     const rec = host.requireLoadedSlot(target);
-    const revBefore = rec.rev;
     const overcapTarget = readNum(params, "overcap") ?? 20;
     const chaosTarget = readNum(params, "chaos_target") ?? 0;
     const apply = readBool(params, "apply") === true;
     const catalog = loadRuneInstillCatalog({ assetsDir: host.assetsDir, env: host.getEnv() });
 
-    try {
-      const out = await runOnSlot(host, target, (worker) =>
-        runLiveFixGaps(worker, catalog, { overcapTarget, chaosTarget, apply }),
-      );
-      if (!apply) {
-        rec.rev = revBefore;
-      }
-      return out;
-    } finally {
-      if (!apply) {
-        rec.rev = revBefore;
-      }
-    }
+    return runOnSlot(host, target, (worker) => {
+      const run = () => runLiveFixGaps(worker, catalog, { overcapTarget, chaosTarget, apply });
+      return apply ? run() : runKeepingRev(rec, run);
+    });
   });
 
   host.registerRpcHandler("spirit", (params) => handleLiveSpiritRpc(host, params));
