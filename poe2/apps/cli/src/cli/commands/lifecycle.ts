@@ -128,6 +128,8 @@ async function handleUpdateCommand(ctx: CliCommandContext): Promise<number> {
         "update",
         {
           force,
+          // Explicit, so a daemon started with --offline still goes online.
+          offline: false,
           proxy: resolveProxy(parsed.strings.get("--proxy"), ctx.env),
           mirror: resolveMirror(parsed.strings.get("--mirror"), ctx.env),
           source: resolveReleaseSource(parsed.strings.get("--source"), ctx.env),
@@ -187,7 +189,12 @@ async function handleStatusCommand(ctx: CliCommandContext): Promise<number> {
     platform: ctx.options.platform,
   });
 
-  const aliveLabel = statusPayload.alive === true ? "running" : "stopped";
+  const aliveLabel =
+    statusPayload.alive !== true
+      ? "stopped"
+      : statusPayload.compatible === false
+        ? `running another version: cli ${String(statusPayload.cliVersion ?? "unknown")}, replaced on next start`
+        : "running";
   const md = [
     `## PoB2 Daemon Status (${aliveLabel}, pid=${String(statusPayload.pid ?? "none")})`,
     `- State file: ${String(statusPayload.stateFile ?? "")}`,

@@ -103,6 +103,7 @@ export function httpPostRpc(
           `Daemon RPC timed out after ${timeoutMs}ms`,
           {
             exitCode: EXIT_CODES.ENGINE_UNAVAILABLE,
+            hint: "The daemon may still be running the action; check with 'pob2 status' before retrying.",
           },
         ),
       );
@@ -173,7 +174,9 @@ export async function hasRunningDaemon(options: DaemonClientOptions = {}): Promi
   const env = options.env ?? process.env;
   const platform = options.platform ?? process.platform;
   const runtimeDir = resolveRuntimeDir(options.runtimeDir, { env, platform });
-  return (await readUsableDaemonState(runtimeDir, true)) !== null;
+  const state = await readUsableDaemonState(runtimeDir, true);
+  // A live pid may belong to another process now: ask the daemon itself.
+  return state !== null && (await probeDaemon(state, 3_000)) !== null;
 }
 
 /**

@@ -80,9 +80,14 @@ export function tryAcquireFileLock(lockPath: string, staleSec: number): string |
       try {
         fs.writeFileSync(fd, payload, "utf8");
       } catch (writeErr) {
-        fs.closeSync(fd);
-        // An empty lock would block everyone until it went stale.
-        fs.rmSync(lockPath, { force: true });
+        // An empty lock would block everyone until it went stale; never let
+        // the cleanup hide the write error.
+        try {
+          fs.closeSync(fd);
+          fs.rmSync(lockPath, { force: true });
+        } catch {
+          // The stale check frees it later.
+        }
         throw writeErr;
       }
       fs.closeSync(fd);
