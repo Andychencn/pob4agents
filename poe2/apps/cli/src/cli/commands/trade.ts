@@ -5,6 +5,7 @@ import {
   GAME_ID,
   isUnknownArray,
   normalizePoe2EquipmentSlot,
+  readStringOr,
 } from "@pob4agents/core";
 import {
   applyTradeFilters,
@@ -34,11 +35,6 @@ import {
 } from "./trade_helpers.js";
 import { handleTradeRecommend } from "./trade_recommend.js";
 import { handleTradeAppraise, handleTradeShoppingList } from "./trade_shopping.js";
-
-function readStr(obj: Readonly<Record<string, unknown>>, key: string, fallback = ""): string {
-  const val = obj[key];
-  return typeof val === "string" ? val : fallback;
-}
 
 async function handleTradeLink(ctx: CliCommandContext, args: readonly string[]): Promise<number> {
   const parsed = parseSubFlags(
@@ -146,13 +142,13 @@ async function handleTradeLink(ctx: CliCommandContext, args: readonly string[]):
           timeoutMs: 120_000,
         },
       );
-      const qJsonStr = readStr(gen, "queryJson");
+      const qJsonStr = readStringOr(gen, "queryJson");
       if (qJsonStr.length > 0) {
         const parsedQuery: unknown = JSON.parse(qJsonStr);
         body = extractWeightedBodyFromPobQuery(parsedQuery, { maxFilters, minWeight });
         weights = isUnknownArray(gen.filters) ? gen.filters.slice(0, maxFilters) : [];
-        statName = readStr(gen, "stat") || statName;
-        equippedItem = readStr(gen, "equippedItem") || null;
+        statName = readStringOr(gen, "stat") || statName;
+        equippedItem = readStringOr(gen, "equippedItem") || null;
       } else {
         body = buildBasicSecurableQuery({ slot: canonSlot });
         warnings.push(

@@ -7,6 +7,8 @@ import {
   isRecord,
   isUnknownArray,
   normalizePoe2EquipmentSlot,
+  readNumberOr,
+  readStringOr,
 } from "@pob4agents/core";
 import {
   lookupInstillByRecipe,
@@ -40,35 +42,25 @@ const UNIQUE_TYPE_TO_SLOT: Readonly<Record<string, string>> = {
   quiver: "Weapon 2",
 };
 
-function readStr(obj: Readonly<Record<string, unknown>>, key: string, fallback = ""): string {
-  const val = obj[key];
-  return typeof val === "string" ? val : fallback;
-}
-
-function readNum(obj: Readonly<Record<string, unknown>>, key: string, fallback = 0): number {
-  const val = obj[key];
-  return typeof val === "number" && Number.isFinite(val) ? val : fallback;
-}
-
 function formatParetoMarkdown(data: Readonly<Record<string, unknown>>): string {
-  const mode = readStr(data, "evalMode", "offline_heuristic");
-  const kind = readStr(data, "kind", "rune");
-  const metric = readStr(data, "metric", "CombinedDPS");
-  const evaluated = readNum(data, "evaluatedCount", 0);
-  const slot = readStr(data, "slot");
+  const mode = readStringOr(data, "evalMode", "offline_heuristic");
+  const kind = readStringOr(data, "kind", "rune");
+  const metric = readStringOr(data, "metric", "CombinedDPS");
+  const evaluated = readNumberOr(data, "evaluatedCount", 0);
+  const slot = readStringOr(data, "slot");
   const lines = [
     `### PoE2 Pareto Ranking (${kind} | mode=${mode}${slot ? ` | slot=${slot}` : ""} | metric=${metric} | evaluated=${evaluated})`,
   ];
   const bis = isRecord(data.bisAnchor) ? data.bisAnchor : null;
   if (bis !== null) {
     lines.push(
-      `- [BiS Anchor] ${readStr(bis, "name")} (${readStr(bis, "zhCn")}) | gain=${readNum(bis, "gain").toFixed(2)} | cost=${readNum(bis, "costEx").toFixed(1)} Ex`,
+      `- [BiS Anchor] ${readStringOr(bis, "name")} (${readStringOr(bis, "zhCn")}) | gain=${readNumberOr(bis, "gain").toFixed(2)} | cost=${readNumberOr(bis, "costEx").toFixed(1)} Ex`,
     );
   }
   const champ = isRecord(data.budgetChampion) ? data.budgetChampion : null;
   if (champ !== null) {
     lines.push(
-      `- [Budget Pareto] ${readStr(champ, "name")} (${readStr(champ, "zhCn")}) | ${readNum(champ, "pctOfBis").toFixed(1)}% BiS | cost=${readNum(champ, "costEx").toFixed(1)} Ex`,
+      `- [Budget Pareto] ${readStringOr(champ, "name")} (${readStringOr(champ, "zhCn")}) | ${readNumberOr(champ, "pctOfBis").toFixed(1)}% BiS | cost=${readNumberOr(champ, "costEx").toFixed(1)} Ex`,
     );
   }
   const frontier: readonly unknown[] = isUnknownArray(data.paretoFrontier)
@@ -77,7 +69,7 @@ function formatParetoMarkdown(data: Readonly<Record<string, unknown>>): string {
   for (const row of frontier.slice(0, 12)) {
     if (!isRecord(row)) continue;
     lines.push(
-      `- ${readStr(row, "name")}: gain=${readNum(row, "gain").toFixed(2)} (${readNum(row, "pctOfBis").toFixed(1)}% BiS), cost=${readNum(row, "costEx").toFixed(1)} Ex`,
+      `- ${readStringOr(row, "name")}: gain=${readNumberOr(row, "gain").toFixed(2)} (${readNumberOr(row, "pctOfBis").toFixed(1)}% BiS), cost=${readNumberOr(row, "costEx").toFixed(1)} Ex`,
     );
   }
   return lines.join("\n");
@@ -184,7 +176,7 @@ function handleRuneList(ctx: CliCommandContext, args: readonly string[]): number
   const lines = [`### PoE2 Runes / Soul Cores / Idols (${items.length}/${catalog.runes.length})`];
   for (const it of items.slice(0, 25)) {
     lines.push(
-      `- ${readStr(it, "name")} (${readStr(it, "zhCn")}) [${readStr(it, "kind")}] ReqLv=${readNum(it, "reqLevel")} ~${readNum(it, "priceEx").toFixed(1)} Ex`,
+      `- ${readStringOr(it, "name")} (${readStringOr(it, "zhCn")}) [${readStringOr(it, "kind")}] ReqLv=${readNumberOr(it, "reqLevel")} ~${readNumberOr(it, "priceEx").toFixed(1)} Ex`,
     );
   }
   return emitCommandOutput(ctx, payload, lines.join("\n"));
@@ -421,7 +413,7 @@ function handleInstillLookup(ctx: CliCommandContext, args: readonly string[]): n
       ? [reason ?? "No matching PoE2 amulet instillation found."]
       : instills.map(
           (item) =>
-            `- ${readStr(item, "name")} (${readStr(item, "zhCn")}) [node=${readNum(item, "nodeId")}] | ~${readNum(item, "totalCostEx").toFixed(1)} Ex | ${readStr(item, "orderedDisplayEn")}`,
+            `- ${readStringOr(item, "name")} (${readStringOr(item, "zhCn")}) [node=${readNumberOr(item, "nodeId")}] | ~${readNumberOr(item, "totalCostEx").toFixed(1)} Ex | ${readStringOr(item, "orderedDisplayEn")}`,
         );
   return emitCommandOutput(ctx, payload, lines.join("\n"));
 }

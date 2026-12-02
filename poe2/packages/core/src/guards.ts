@@ -9,3 +9,47 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 export function isUnknownArray(value: unknown): value is readonly unknown[] {
   return Array.isArray(value);
 }
+
+type Fields = Readonly<Record<string, unknown>>;
+
+/** `obj[key]` if it is a string. */
+export function readOptionalString(obj: Fields, key: string): string | undefined {
+  const val = obj[key];
+  return typeof val === "string" ? val : undefined;
+}
+
+/** `obj[key]` if it is a string, else `fallback`. */
+export function readStringOr(obj: Fields, key: string, fallback = ""): string {
+  const val = obj[key];
+  return typeof val === "string" ? val : fallback;
+}
+
+/** `obj[key]` (untrimmed) if it is a string with non-whitespace content. */
+export function readNonBlankString(obj: Fields, key: string): string | undefined {
+  const val = obj[key];
+  return typeof val === "string" && val.trim().length > 0 ? val : undefined;
+}
+
+/** `obj[key]` if it is a finite number. */
+export function readOptionalNumber(obj: Fields, key: string): number | undefined {
+  const val = obj[key];
+  return typeof val === "number" && Number.isFinite(val) ? val : undefined;
+}
+
+/** `obj[key]` if it is a finite number, else `fallback`. */
+export function readNumberOr(obj: Fields, key: string, fallback = 0): number {
+  const val = obj[key];
+  return typeof val === "number" && Number.isFinite(val) ? val : fallback;
+}
+
+/** `obj[key]` if it is a boolean. */
+export function readOptionalBoolean(obj: Fields, key: string): boolean | undefined {
+  const val = obj[key];
+  return typeof val === "boolean" ? val : undefined;
+}
+
+/** `obj[key]` if it is a boolean, else `fallback`. */
+export function readBooleanOr(obj: Fields, key: string, fallback = false): boolean {
+  const val = obj[key];
+  return typeof val === "boolean" ? val : fallback;
+}

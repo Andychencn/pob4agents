@@ -6,6 +6,8 @@ import {
   isRecord,
   isUnknownArray,
   normalizePoe2EquipmentSlot,
+  readNumberOr,
+  readStringOr,
 } from "@pob4agents/core";
 import { inspectBasePool, inspectItemText } from "@pob4agents/craft";
 import { lockSecurableQuery, priceSingleItem, queryGameData } from "@pob4agents/importers";
@@ -27,16 +29,6 @@ import {
 
 const TABLET_CLASS_OR_BASE_RE =
   /^(?:Item Class\s*:\s*.*Tablet|物品类别\s*[:：]\s*.*石板|物品種類\s*[:：]\s*.*碑牌|.*\b(?:Precursor\s+)?Tablet\s*$|.*(?:裂隙|驱灵仪式|惊悸迷雾|先祖秘藏|深渊|首领|神庙|辐照|照耀|祭祀|譫妄|探險|裂痕|頭目|神殿)(?:先驱)?(?:石板|碑牌)\s*$)/im;
-
-function readStr(obj: Readonly<Record<string, unknown>>, key: string, fallback = ""): string {
-  const val = obj[key];
-  return typeof val === "string" ? val : fallback;
-}
-
-function readNum(obj: Readonly<Record<string, unknown>>, key: string, fallback = 0): number {
-  const val = obj[key];
-  return typeof val === "number" && Number.isFinite(val) ? val : fallback;
-}
 
 export function looksLikeTabletItemText(rawText: string): boolean {
   const head = rawText.split(/\r?\n/).slice(0, 8).join("\n");
@@ -129,14 +121,14 @@ async function delegateToTabletInspect(
 function formatAblationMarkdown(res: Readonly<Record<string, unknown>>): string {
   const rows: readonly unknown[] = isUnknownArray(res.ablations) ? res.ablations : [];
   const lines = [
-    `### PoE2 Affix Ablation (#37) — [${readStr(res, "slot")}] ${readStr(res, "itemName")}`,
-    `- Mode: \`${readStr(res, "evaluationMode")}\` | Baseline DPS=${readNum(res, "baselineDps", 0).toFixed(1)} | EHP=${readNum(res, "baselineEhp", 0).toFixed(1)} | Affixes=${rows.length}`,
+    `### PoE2 Affix Ablation (#37) — [${readStringOr(res, "slot")}] ${readStringOr(res, "itemName")}`,
+    `- Mode: \`${readStringOr(res, "evaluationMode")}\` | Baseline DPS=${readNumberOr(res, "baselineDps", 0).toFixed(1)} | EHP=${readNumberOr(res, "baselineEhp", 0).toFixed(1)} | Affixes=${rows.length}`,
   ];
   for (const row of rows.slice(0, 12)) {
     if (!isRecord(row)) continue;
     const lb = row.isLoadBearing === true ? " [LOAD-BEARING]" : "";
     lines.push(
-      `- #${readNum(row, "rank", 0)} (${readStr(row, "section")}) ${readStr(row, "affixLine")} -> dDPS ${readNum(row, "marginalDpsPct", 0).toFixed(2)}% | dEHP ${readNum(row, "marginalEhpPct", 0).toFixed(2)}%${lb}`,
+      `- #${readNumberOr(row, "rank", 0)} (${readStringOr(row, "section")}) ${readStringOr(row, "affixLine")} -> dDPS ${readNumberOr(row, "marginalDpsPct", 0).toFixed(2)}% | dEHP ${readNumberOr(row, "marginalEhpPct", 0).toFixed(2)}%${lb}`,
     );
   }
   return lines.join("\n");
@@ -239,7 +231,7 @@ async function handleItemInspect(ctx: CliCommandContext, args: readonly string[]
     );
     const itemsList: readonly unknown[] = isUnknownArray(loaded.items) ? loaded.items : [];
     const firstMeta = isRecord(itemsList[0]) ? itemsList[0] : {};
-    const rawVal = readStr(loaded, "raw") || readStr(firstMeta, "raw");
+    const rawVal = readStringOr(loaded, "raw") || readStringOr(firstMeta, "raw");
     if (rawVal.trim().length === 0) {
       throw new AppError(
         "POE2-INVALID-SLOT",
@@ -249,7 +241,7 @@ async function handleItemInspect(ctx: CliCommandContext, args: readonly string[]
       );
     }
     rawText = rawVal;
-    fallbackBase = readStr(firstMeta, "baseName") || undefined;
+    fallbackBase = readStringOr(firstMeta, "baseName") || undefined;
   } else if (baseOverride !== undefined) {
     const engine = loadCraftEngine({
       assetsDir: ctx.options.assetsDir,
@@ -357,12 +349,12 @@ async function handleItemDb(ctx: CliCommandContext, args: readonly string[]): Pr
     );
     const results: readonly unknown[] = isUnknownArray(res.results) ? res.results : [];
     const lines = [
-      `### PoE2 Live Unique Ranking — ${canonSlot} (stat=${readStr(res, "stat", "CombinedDPS")}, top ${results.length})`,
+      `### PoE2 Live Unique Ranking — ${canonSlot} (stat=${readStringOr(res, "stat", "CombinedDPS")}, top ${results.length})`,
     ];
     for (const row of results.slice(0, 15)) {
       if (!isRecord(row)) continue;
       lines.push(
-        `- ${readStr(row, "name", "?")} (${readStr(row, "baseName", "")}) | dStat=${readNum(row, "deltaStatPct", 0).toFixed(2)}%`,
+        `- ${readStringOr(row, "name", "?")} (${readStringOr(row, "baseName", "")}) | dStat=${readNumberOr(row, "deltaStatPct", 0).toFixed(2)}%`,
       );
     }
     return emitCommandOutput(ctx, res, lines.join("\n"));
@@ -427,7 +419,7 @@ async function handleItemDb(ctx: CliCommandContext, args: readonly string[]): Pr
     `### PoE2 Unique Catalog Search (query=\`${effectiveQuery || "*"}\`, realm=${realm}, matches=${catalogRes.count})`,
   ];
   for (const item of catalogRes.items.slice(0, 15)) {
-    lines.push(`- ${readStr(item, "name", "?")} (${readStr(item, "baseType", "")})`);
+    lines.push(`- ${readStringOr(item, "name", "?")} (${readStringOr(item, "baseType", "")})`);
   }
   return emitCommandOutput(ctx, payload, lines.join("\n"));
 }

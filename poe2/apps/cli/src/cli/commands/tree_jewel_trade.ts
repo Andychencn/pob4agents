@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { isRecord } from "@pob4agents/core";
+import { isRecord, readOptionalNumber } from "@pob4agents/core";
 import {
   type SearchSpecialJewelsResult,
   type SpecialJewelTradeDescriptor,
@@ -20,11 +20,6 @@ function readOptionalStr(obj: Readonly<Record<string, unknown>>, key: string): s
   return typeof v === "string" && v.trim().length > 0 ? v.trim() : undefined;
 }
 
-function readOptionalNum(obj: Readonly<Record<string, unknown>>, key: string): number | undefined {
-  const v = obj[key];
-  return typeof v === "number" && Number.isFinite(v) ? v : undefined;
-}
-
 function parseStatFilters(raw: unknown): SpecialJewelTradeFilterInput[] {
   if (!Array.isArray(raw)) {
     return [];
@@ -43,8 +38,8 @@ function parseStatFilters(raw: unknown): SpecialJewelTradeFilterInput[] {
         }
       | undefined;
     if (isRecord(item.value)) {
-      const min = readOptionalNum(item.value, "min");
-      const max = readOptionalNum(item.value, "max");
+      const min = readOptionalNumber(item.value, "min");
+      const max = readOptionalNumber(item.value, "max");
       const optRaw = item.value.option;
       const option =
         typeof optRaw === "string" || (typeof optRaw === "number" && Number.isFinite(optRaw))
@@ -84,9 +79,9 @@ function parseDescriptorRecord(
     readOptionalStr(rec, "anchorName") ??
     (fallbackMeta !== undefined ? readOptionalStr(fallbackMeta, "anchorName") : undefined);
   const sockVal =
-    readOptionalNum(rec, "socketNodeId") ??
-    (fallbackMeta !== undefined ? readOptionalNum(fallbackMeta, "socketNodeId") : undefined);
-  const minMatch = readOptionalNum(rec, "minMatch");
+    readOptionalNumber(rec, "socketNodeId") ??
+    (fallbackMeta !== undefined ? readOptionalNumber(fallbackMeta, "socketNodeId") : undefined);
+  const minMatch = readOptionalNumber(rec, "minMatch");
   return {
     ...(jewelFamily !== undefined ? { jewelFamily } : {}),
     ...(uniqueName !== undefined ? { uniqueName } : {}),

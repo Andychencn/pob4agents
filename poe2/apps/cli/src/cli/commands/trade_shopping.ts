@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import path from "node:path";
-import { AppError, EXIT_CODES, isRecord } from "@pob4agents/core";
+import { AppError, EXIT_CODES, isRecord, readOptionalNumber, readStringOr } from "@pob4agents/core";
 import {
   type AppraiseReportResult,
   buildAppraiseReport,
@@ -36,16 +36,6 @@ import {
   parseOfflineBuildContextDoc,
 } from "./trade_shopping_context.js";
 
-function readStr(obj: Readonly<Record<string, unknown>>, key: string, fallback = ""): string {
-  const val = obj[key];
-  return typeof val === "string" ? val : fallback;
-}
-
-function readNum(obj: Readonly<Record<string, unknown>>, key: string): number | undefined {
-  const val = obj[key];
-  return typeof val === "number" && Number.isFinite(val) ? val : undefined;
-}
-
 function parseFocusMode(raw: string | undefined): TradeFocusMode {
   const low = (raw ?? "balanced").trim().toLowerCase();
   if (low === "dps" || low === "balanced" || low === "ehp") {
@@ -74,15 +64,15 @@ function parseGradientsMap(raw: unknown): Record<string, GradDimEntry> {
   }
   for (const [key, val] of Object.entries(raw)) {
     if (!isRecord(val)) continue;
-    const relDps = readNum(val, "relDpsPerUnit") ?? 0;
-    const relEhp = readNum(val, "relEhpPerUnit") ?? 0;
+    const relDps = readOptionalNumber(val, "relDpsPerUnit") ?? 0;
+    const relEhp = readOptionalNumber(val, "relEhpPerUnit") ?? 0;
     out[key] = {
       relDpsPerUnit: relDps,
       relEhpPerUnit: relEhp,
-      dStatPerUnit: readNum(val, "dStatPerUnit"),
-      dDpsPerUnit: readNum(val, "dDpsPerUnit"),
-      dEhpPerUnit: readNum(val, "dEhpPerUnit"),
-      scorePerUnit: readNum(val, "scorePerUnit"),
+      dStatPerUnit: readOptionalNumber(val, "dStatPerUnit"),
+      dDpsPerUnit: readOptionalNumber(val, "dDpsPerUnit"),
+      dEhpPerUnit: readOptionalNumber(val, "dEhpPerUnit"),
+      scorePerUnit: readOptionalNumber(val, "scorePerUnit"),
     };
   }
   return out;
@@ -95,9 +85,9 @@ function parseOfflineItems(rawList: unknown): ShoppingItemInput[] {
   const out: ShoppingItemInput[] = [];
   for (const entry of rawList) {
     if (!isRecord(entry)) continue;
-    const slot = readStr(entry, "slot").trim();
+    const slot = readStringOr(entry, "slot").trim();
     if (slot.length === 0) continue;
-    const rawText = readStr(entry, "rawText", readStr(entry, "raw", ""));
+    const rawText = readStringOr(entry, "rawText", readStringOr(entry, "raw", ""));
     const defencesSource = isRecord(entry.currentEquipmentDefences)
       ? entry.currentEquipmentDefences
       : entry;
@@ -107,15 +97,15 @@ function parseOfflineItems(rawList: unknown): ShoppingItemInput[] {
     );
     out.push({
       slot,
-      name: readStr(entry, "name", slot),
-      baseType: readStr(entry, "baseType", readStr(entry, "baseName", "")),
-      rarity: normalizeItemRarity(readStr(entry, "rarity", "Rare")),
+      name: readStringOr(entry, "name", slot),
+      baseType: readStringOr(entry, "baseType", readStringOr(entry, "baseName", "")),
+      rarity: normalizeItemRarity(readStringOr(entry, "rarity", "Rare")),
       rawText,
-      category: readStr(entry, "category") || undefined,
-      levelReq: readNum(entry, "levelReq"),
+      category: readStringOr(entry, "category") || undefined,
+      levelReq: readOptionalNumber(entry, "levelReq"),
       ...(currentEquipmentDefences !== undefined ? { currentEquipmentDefences } : {}),
       ...(loadBearing !== undefined ? { loadBearing } : {}),
-      cachedPriceEx: readNum(entry, "cachedPriceEx"),
+      cachedPriceEx: readOptionalNumber(entry, "cachedPriceEx"),
     });
   }
   return out;
@@ -128,14 +118,14 @@ function parseOfflineGems(rawList: unknown): ShoppingGemInput[] {
   const out: ShoppingGemInput[] = [];
   for (const entry of rawList) {
     if (!isRecord(entry)) continue;
-    const name = readStr(entry, "name").trim();
+    const name = readStringOr(entry, "name").trim();
     if (name.length === 0) continue;
     out.push({
       name,
       isSupport: entry.isSupport === true,
-      level: Math.max(1, Math.trunc(readNum(entry, "level") ?? 1)),
-      levelReq: readNum(entry, "levelReq"),
-      quality: readNum(entry, "quality"),
+      level: Math.max(1, Math.trunc(readOptionalNumber(entry, "level") ?? 1)),
+      levelReq: readOptionalNumber(entry, "levelReq"),
+      quality: readOptionalNumber(entry, "quality"),
       isLineage: entry.isLineage === true,
     });
   }
@@ -203,7 +193,7 @@ function collectDaemonShoppingItems(
   if (Array.isArray(itemsRes.items)) {
     for (const it of itemsRes.items) {
       if (!isRecord(it)) continue;
-      const id = readNum(it, "id");
+      const id = readOptionalNumber(it, "id");
       if (id !== undefined) {
         byId.set(Math.trunc(id), it);
       }
@@ -213,16 +203,19 @@ function collectDaemonShoppingItems(
   if (Array.isArray(itemsRes.slots)) {
     for (const sl of itemsRes.slots) {
       if (!isRecord(sl)) continue;
-      const slotName = readStr(sl, "name", readStr(sl, "slot", "")).trim();
+      const slotName = readStringOr(sl, "name", readStringOr(sl, "slot", "")).trim();
       const selId =
-        readNum(sl, "selItemId") ?? readNum(sl, "selectedId") ?? readNum(sl, "itemId") ?? 0;
+        readOptionalNumber(sl, "selItemId") ??
+        readOptionalNumber(sl, "selectedId") ??
+        readOptionalNumber(sl, "itemId") ??
+        0;
       const meta = byId.get(Math.trunc(selId));
       if (slotName.length === 0 || meta === undefined) continue;
-      const rawText = readStr(meta, "raw", "");
-      const baseType = readStr(meta, "baseName", "");
-      const rarity = normalizeItemRarity(readStr(meta, "rarity", "Rare"));
-      const rawName = readStr(meta, "name", baseType || slotName);
-      const title = readStr(meta, "title", "") || undefined;
+      const rawText = readStringOr(meta, "raw", "");
+      const baseType = readStringOr(meta, "baseName", "");
+      const rarity = normalizeItemRarity(readStringOr(meta, "rarity", "Rare"));
+      const rawName = readStringOr(meta, "name", baseType || slotName);
+      const title = readStringOr(meta, "title", "") || undefined;
       const cleanName = extractCleanUniqueName({
         name: rawName,
         title,
@@ -239,7 +232,7 @@ function collectDaemonShoppingItems(
         baseType,
         rarity,
         rawText,
-        levelReq: readNum(meta, "reqLevel"),
+        levelReq: readOptionalNumber(meta, "reqLevel"),
         ...(currentEquipmentDefences !== undefined ? { currentEquipmentDefences } : {}),
         ...(loadBearing !== undefined ? { loadBearing } : {}),
       });
@@ -257,13 +250,13 @@ function collectDaemonShoppingGems(
       if (!isRecord(grp) || !Array.isArray(grp.gems)) continue;
       for (const g of grp.gems) {
         if (!isRecord(g)) continue;
-        const name = readStr(g, "name", readStr(g, "nameSpec", "")).trim();
+        const name = readStringOr(g, "name", readStringOr(g, "nameSpec", "")).trim();
         if (name.length === 0) continue;
         gems.push({
           name,
           isSupport: g.isSupport === true,
-          level: Math.max(1, Math.trunc(readNum(g, "level") ?? 1)),
-          quality: readNum(g, "quality"),
+          level: Math.max(1, Math.trunc(readOptionalNumber(g, "level") ?? 1)),
+          quality: readOptionalNumber(g, "quality"),
         });
       }
     }

@@ -21,7 +21,15 @@ import {
   type SpecialJewelFamily,
   scanSpecialJewelRadar,
 } from "@pob4agents/analyzer";
-import { AppError, EXIT_CODES, GAME_ID, isRecord } from "@pob4agents/core";
+import {
+  AppError,
+  EXIT_CODES,
+  GAME_ID,
+  isRecord,
+  readNonBlankString,
+  readOptionalBoolean,
+  readOptionalNumber,
+} from "@pob4agents/core";
 import { normalizeSlotName } from "@pob4agents/lua-bridge";
 import {
   buildTreeGraph,
@@ -43,21 +51,6 @@ import {
   runKeepingRev,
   wrapBridgeClientAsAnalyzerWorker,
 } from "./worker_bridge.js";
-
-function readStr(obj: Readonly<Record<string, unknown>>, key: string): string | undefined {
-  const val = obj[key];
-  return typeof val === "string" && val.trim().length > 0 ? val : undefined;
-}
-
-function readNum(obj: Readonly<Record<string, unknown>>, key: string): number | undefined {
-  const val = obj[key];
-  return typeof val === "number" && Number.isFinite(val) ? val : undefined;
-}
-
-function readBool(obj: Readonly<Record<string, unknown>>, key: string): boolean | undefined {
-  const val = obj[key];
-  return typeof val === "boolean" ? val : undefined;
-}
 
 function readNumList(obj: Readonly<Record<string, unknown>>, key: string): number[] {
   const raw = obj[key];
@@ -172,15 +165,15 @@ async function handleTreeOptimizeRpc(
   host: DaemonRpcHost,
   params: Readonly<Record<string, unknown>>,
 ): Promise<Record<string, unknown>> {
-  const mode = readStr(params, "mode") ?? "rank-wheels";
-  const target = readStr(params, "target");
-  const metric = readStr(params, "metric") ?? "CombinedDPS";
-  const limit = readNum(params, "limit") ?? 20;
+  const mode = readNonBlankString(params, "mode") ?? "rank-wheels";
+  const target = readNonBlankString(params, "target");
+  const metric = readNonBlankString(params, "metric") ?? "CombinedDPS";
+  const limit = readOptionalNumber(params, "limit") ?? 20;
 
   return runAnalyzerOnSlot(host, target, async (worker) => {
     const treeState = await inspectAllocatedTree(worker);
     const info = await worker.call("get_build_info", {}).catch(() => ({}));
-    const charLevel = Math.max(1, Math.min(100, readNum(info, "level") ?? 90));
+    const charLevel = Math.max(1, Math.min(100, readOptionalNumber(info, "level") ?? 90));
     const topology = await discoverRuntimeTreeTopology(worker, {
       engineDir: host.engineDir,
       treeVersion: treeState.versionStamp.treeVersion,
@@ -222,8 +215,11 @@ async function handleTreeOptimizeRpc(
     try {
       const npRes = await worker.call("node_power", { maxDepth: 4 }, 30_000);
       for (const row of readRecordList(npRes, "report")) {
-        const nid = readNum(row, "id") ?? readNum(row, "nodeId");
-        const val = readNum(row, "dpsPct") ?? readNum(row, "power") ?? readNum(row, "deltaDps");
+        const nid = readOptionalNumber(row, "id") ?? readOptionalNumber(row, "nodeId");
+        const val =
+          readOptionalNumber(row, "dpsPct") ??
+          readOptionalNumber(row, "power") ??
+          readOptionalNumber(row, "deltaDps");
         if (nid !== undefined && val !== undefined) {
           metricMap.set(Math.trunc(nid), val);
         }
@@ -238,7 +234,7 @@ async function handleTreeOptimizeRpc(
         allocatedIds,
         metricName: metric,
         nodeMetricGain: metricMap,
-        maxPointsNeeded: readNum(params, "maxPoints") ?? 12,
+        maxPointsNeeded: readOptionalNumber(params, "maxPoints") ?? 12,
         limit,
       });
       return {
@@ -261,7 +257,7 @@ async function handleTreeOptimizeRpc(
         metricName: metric,
         nodeMetricLoss: metricMap,
         protectedNodeIds: protectedIds,
-        maxClusterSize: readNum(params, "maxClusterSize") ?? 6,
+        maxClusterSize: readOptionalNumber(params, "maxClusterSize") ?? 6,
         limit,
       });
       return {
@@ -295,7 +291,7 @@ async function handleTreeOptimizeRpc(
     }
 
     if (mode === "weapon-set") {
-      const maxPts = readNum(params, "maxWeaponSetPoints") ?? 24;
+      const maxPts = readOptionalNumber(params, "maxWeaponSetPoints") ?? 24;
       const allocSet = new Set(allocatedIds);
       const candidates: WeaponSetCandidateNode[] = [];
       for (const nd of graphNodes) {
@@ -340,9 +336,10 @@ async function handleExportRpc(
   host: DaemonRpcHost,
   params: Readonly<Record<string, unknown>>,
 ): Promise<Record<string, unknown>> {
-  const target = normalizeSlotName(readStr(params, "target"));
+  const target = normalizeSlotName(readNonBlankString(params, "target"));
   const includeXml =
-    readBool(params, "include_xml") === true || readStr(params, "format") === "xml";
+    readOptionalBoolean(params, "include_xml") === true ||
+    readNonBlankString(params, "format") === "xml";
   const rec = host.requireLoadedSlot(target);
   const pool = host.getBridgePool();
 
@@ -353,10 +350,10 @@ async function handleExportRpc(
       await host.ensureSlotRehydrated(target, client);
       if (client.hasLoadedBuild) {
         const codeRes = await client.call("export_code", {}).catch(() => ({}));
-        code = readStr(codeRes, "code") ?? "";
+        code = readNonBlankString(codeRes, "code") ?? "";
         if (includeXml) {
           const xmlRes = await client.call("save_xml", {}).catch(() => ({}));
-          xml = readStr(xmlRes, "xml") ?? "";
+          xml = readNonBlankString(xmlRes, "xml") ?? "";
         }
       }
     });
@@ -389,10 +386,10 @@ async function handleCompareRpc(
   host: DaemonRpcHost,
   params: Readonly<Record<string, unknown>>,
 ): Promise<Record<string, unknown>> {
-  const target = normalizeSlotName(readStr(params, "target"));
-  const refSource = readStr(params, "ref_source");
-  const refXml = readStr(params, "ref_xml");
-  const refTarget = readStr(params, "ref_target");
+  const target = normalizeSlotName(readNonBlankString(params, "target"));
+  const refSource = readNonBlankString(params, "ref_source");
+  const refXml = readNonBlankString(params, "ref_xml");
+  const refTarget = readNonBlankString(params, "ref_target");
   host.requireLoadedSlot(target);
   const sourceResolver = createDaemonBuildSourceResolver({
     engineDir: host.engineDir,
@@ -435,8 +432,8 @@ async function handleCompareRpc(
 
 function registerMutationAndItemRpcHandlers(host: DaemonRpcHost): void {
   host.registerRpcHandler("what_if", async (params) => {
-    const target = normalizeSlotName(readStr(params, "target"));
-    const apply = readBool(params, "apply") === true;
+    const target = normalizeSlotName(readNonBlankString(params, "target"));
+    const apply = readOptionalBoolean(params, "apply") === true;
     const rec = host.requireLoadedSlot(target);
     const rawVariants = params.variants;
     if (Array.isArray(rawVariants)) {
@@ -457,7 +454,7 @@ function registerMutationAndItemRpcHandlers(host: DaemonRpcHost): void {
   });
 
   host.registerRpcHandler("item_ablate", async (params) => {
-    const slot = readStr(params, "slot");
+    const slot = readNonBlankString(params, "slot");
     if (slot === undefined) {
       throw new AppError(
         "POE2-INVALID-ARGS",
@@ -466,11 +463,11 @@ function registerMutationAndItemRpcHandlers(host: DaemonRpcHost): void {
         { exitCode: EXIT_CODES.INVALID_ARGS },
       );
     }
-    return runAnalyzerOnSlot(host, readStr(params, "target"), (worker) =>
+    return runAnalyzerOnSlot(host, readNonBlankString(params, "target"), (worker) =>
       ablateItemAffixes(worker, {
         slot,
-        rawItemText: readStr(params, "raw_item_text"),
-        includeImplicits: readBool(params, "include_implicits"),
+        rawItemText: readNonBlankString(params, "raw_item_text"),
+        includeImplicits: readOptionalBoolean(params, "include_implicits"),
       }),
     );
   });
@@ -478,7 +475,7 @@ function registerMutationAndItemRpcHandlers(host: DaemonRpcHost): void {
   const uniquesHandler = async (
     params: Readonly<Record<string, unknown>>,
   ): Promise<Record<string, unknown>> => {
-    const slot = readStr(params, "slot");
+    const slot = readNonBlankString(params, "slot");
     if (slot === undefined) {
       throw new AppError(
         "POE2-INVALID-ARGS",
@@ -487,13 +484,13 @@ function registerMutationAndItemRpcHandlers(host: DaemonRpcHost): void {
         { exitCode: EXIT_CODES.INVALID_ARGS },
       );
     }
-    return runAnalyzerOnSlot(host, readStr(params, "target"), (worker) =>
+    return runAnalyzerOnSlot(host, readNonBlankString(params, "target"), (worker) =>
       rankUniquesForBuild(worker, {
         slot,
-        stat: readStr(params, "stat"),
-        top: readNum(params, "top"),
-        evalSanctified: readBool(params, "eval_sanctified"),
-        maxScan: readNum(params, "max_scan"),
+        stat: readNonBlankString(params, "stat"),
+        top: readOptionalNumber(params, "top"),
+        evalSanctified: readOptionalBoolean(params, "eval_sanctified"),
+        maxScan: readOptionalNumber(params, "max_scan"),
       }),
     );
   };
@@ -512,7 +509,7 @@ export function registerAnalysisRpcHandlers(host: DaemonRpcHost): void {
   host.registerRpcHandler("export", (params) => handleExportRpc(host, params));
 
   host.registerRpcHandler("notes", async (params) => {
-    const target = normalizeSlotName(readStr(params, "target"));
+    const target = normalizeSlotName(readNonBlankString(params, "target"));
     const rec = host.requireLoadedSlot(target);
     const pool = host.getBridgePool();
     if (pool !== null) {
@@ -523,33 +520,40 @@ export function registerAnalysisRpcHandlers(host: DaemonRpcHost): void {
   });
 
   host.registerRpcHandler("summary", async (params) => {
-    const target = normalizeSlotName(readStr(params, "target"));
+    const target = normalizeSlotName(readNonBlankString(params, "target"));
     const rec = host.requireLoadedSlot(target);
     const res = await runAnalyzerOnSlot(host, target, (worker) => buildSummary(worker));
     return { ...res, rev: rec.rev };
   });
 
   host.registerRpcHandler("audit", async (params) =>
-    runAnalyzerOnSlot(host, readStr(params, "target"), (worker) =>
+    runAnalyzerOnSlot(host, readNonBlankString(params, "target"), (worker) =>
       runDeepAudit(worker, {
-        overcapTarget: readNum(params, "overcap"),
-        chaosFloor: readNum(params, "chaos_floor"),
+        overcapTarget: readOptionalNumber(params, "overcap"),
+        chaosFloor: readOptionalNumber(params, "chaos_floor"),
         engineDir: host.engineDir,
       }),
     ),
   );
 
   host.registerRpcHandler("diagnose", async (params) => {
-    const target = normalizeSlotName(readStr(params, "target"));
-    const source = readStr(params, "source") ?? readStr(params, "xml") ?? readStr(params, "code");
+    const target = normalizeSlotName(readNonBlankString(params, "target"));
+    const source =
+      readNonBlankString(params, "source") ??
+      readNonBlankString(params, "xml") ??
+      readNonBlankString(params, "code");
     if (source !== undefined) {
-      await host.loadIntoSlot({ target, source, sourceLabel: readStr(params, "sourceLabel") });
+      await host.loadIntoSlot({
+        target,
+        source,
+        sourceLabel: readNonBlankString(params, "sourceLabel"),
+      });
     }
     return runAnalyzerOnSlot(host, target, (worker) =>
       diagnoseBuild(worker, {
-        overcapTarget: readNum(params, "overcap"),
-        chaosFloor: readNum(params, "chaos_floor"),
-        includeNodePower: readBool(params, "node_power"),
+        overcapTarget: readOptionalNumber(params, "overcap"),
+        chaosFloor: readOptionalNumber(params, "chaos_floor"),
+        includeNodePower: readOptionalBoolean(params, "node_power"),
         engineDir: host.engineDir,
       }),
     );
@@ -558,10 +562,10 @@ export function registerAnalysisRpcHandlers(host: DaemonRpcHost): void {
   host.registerRpcHandler("compare", (params) => handleCompareRpc(host, params));
 
   host.registerRpcHandler("diff", async (params) =>
-    runAnalyzerOnSlot(host, readStr(params, "target"), (worker) =>
+    runAnalyzerOnSlot(host, readNonBlankString(params, "target"), (worker) =>
       diffBuilds(worker, {
-        source: readStr(params, "source"),
-        xml: readStr(params, "xml"),
+        source: readNonBlankString(params, "source"),
+        xml: readNonBlankString(params, "xml"),
         sourceResolver: buildResolver(),
         engineDir: host.engineDir,
       }),
@@ -569,22 +573,24 @@ export function registerAnalysisRpcHandlers(host: DaemonRpcHost): void {
   );
 
   host.registerRpcHandler("items", async (params) =>
-    runAnalyzerOnSlot(host, readStr(params, "target"), (worker) =>
+    runAnalyzerOnSlot(host, readNonBlankString(params, "target"), (worker) =>
       inspectEquippedItems(worker, {
-        slot: readStr(params, "slot"),
-        includeRaw: readBool(params, "include_raw"),
+        slot: readNonBlankString(params, "slot"),
+        includeRaw: readOptionalBoolean(params, "include_raw"),
       }),
     ),
   );
 
   host.registerRpcHandler("skills", async (params) =>
-    runAnalyzerOnSlot(host, readStr(params, "target"), (worker) => inspectSkillGroups(worker)),
+    runAnalyzerOnSlot(host, readNonBlankString(params, "target"), (worker) =>
+      inspectSkillGroups(worker),
+    ),
   );
 
   const configHandler = async (
     params: Readonly<Record<string, unknown>>,
   ): Promise<Record<string, unknown>> => {
-    const target = normalizeSlotName(readStr(params, "target"));
+    const target = normalizeSlotName(readNonBlankString(params, "target"));
     const rec = host.requireLoadedSlot(target);
     const res = await runAnalyzerOnSlot(host, target, (worker) => inspectBuildConfig(worker));
     if (isRecord(res.raw) && typeof res.raw.rev === "number") {
@@ -596,17 +602,19 @@ export function registerAnalysisRpcHandlers(host: DaemonRpcHost): void {
   host.registerRpcHandler("config_list", configHandler);
 
   host.registerRpcHandler("tree", async (params) =>
-    runAnalyzerOnSlot(host, readStr(params, "target"), (worker) => inspectAllocatedTree(worker)),
+    runAnalyzerOnSlot(host, readNonBlankString(params, "target"), (worker) =>
+      inspectAllocatedTree(worker),
+    ),
   );
 
   host.registerRpcHandler("tree_jewel_radar", async (params) =>
-    runAnalyzerOnSlot(host, readStr(params, "target"), (worker) =>
+    runAnalyzerOnSlot(host, readNonBlankString(params, "target"), (worker) =>
       scanSpecialJewelRadar(worker, {
         families: parseJewelFamilies(params.families),
-        radiusTier: parseRadiusTier(readStr(params, "radiusTier")),
-        topStage2: readNum(params, "topStage2"),
-        includeTimelessQuery: readBool(params, "includeTimelessQuery"),
-        mainSkillName: readStr(params, "mainSkillName"),
+        radiusTier: parseRadiusTier(readNonBlankString(params, "radiusTier")),
+        topStage2: readOptionalNumber(params, "topStage2"),
+        includeTimelessQuery: readOptionalBoolean(params, "includeTimelessQuery"),
+        mainSkillName: readNonBlankString(params, "mainSkillName"),
         engineDir: host.engineDir,
       }),
     ),

@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES, isRecord, normalizePoe2EquipmentSlot } from "@pob4agents/core";
+import {
+  AppError,
+  EXIT_CODES,
+  isRecord,
+  normalizePoe2EquipmentSlot,
+  readOptionalNumber,
+  readStringOr,
+} from "@pob4agents/core";
 import {
   applyTradeFilters,
   type EvaluatedCandidateItem,
@@ -22,16 +29,6 @@ import {
   resolveCliCxPriceBook,
   resolveDefaultLeagueForRealm,
 } from "./trade_helpers.js";
-
-function readStr(obj: Readonly<Record<string, unknown>>, key: string, fallback = ""): string {
-  const val = obj[key];
-  return typeof val === "string" ? val : fallback;
-}
-
-function readNum(obj: Readonly<Record<string, unknown>>, key: string): number | undefined {
-  const val = obj[key];
-  return typeof val === "number" && Number.isFinite(val) ? val : undefined;
-}
 
 export async function handleTradeRecommend(
   ctx: CliCommandContext,
@@ -113,7 +110,7 @@ export async function handleTradeRecommend(
           timeoutMs: 120_000,
         },
       );
-      const qJson = readStr(gen, "queryJson");
+      const qJson = readStringOr(gen, "queryJson");
       if (qJson.length > 0) {
         const parsedQuery: unknown = JSON.parse(qJson);
         baseQuery = extractWeightedBodyFromPobQuery(parsedQuery, { maxFilters: 35 });
@@ -160,12 +157,12 @@ export async function handleTradeRecommend(
         return rows.map((r, idx): EvaluatedCandidateItem => {
           const rec = isRecord(r) ? r : {};
           return {
-            id: readStr(rec, "id") || items[idx]?.id || String(idx),
+            id: readStringOr(rec, "id") || items[idx]?.id || String(idx),
             valid: rec.valid === true,
-            reason: readStr(rec, "reason"),
-            scoreDelta: readNum(rec, "scoreDelta") ?? 0,
-            dpsPct: readNum(rec, "dpsPct") ?? null,
-            ehpPct: readNum(rec, "ehpPct") ?? null,
+            reason: readStringOr(rec, "reason"),
+            scoreDelta: readOptionalNumber(rec, "scoreDelta") ?? 0,
+            dpsPct: readOptionalNumber(rec, "dpsPct") ?? null,
+            ehpPct: readOptionalNumber(rec, "ehpPct") ?? null,
           };
         });
       }

@@ -1,25 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES, GAME_ID, isRecord, POB2_ENV_KEYS } from "@pob4agents/core";
+import {
+  AppError,
+  EXIT_CODES,
+  GAME_ID,
+  isRecord,
+  POB2_ENV_KEYS,
+  readOptionalBoolean,
+  readOptionalString,
+} from "@pob4agents/core";
 import { clearGameDataStoreCache } from "@pob4agents/importers";
 import { type BridgePool, normalizeSlotName, validateRpcMethod } from "@pob4agents/lua-bridge";
 import { checkAndApplyUpdates, getActiveLang, setActiveLang } from "@pob4agents/updater";
 import type { DaemonRpcHost } from "./types.js";
-
-function readOptionalString(
-  obj: Readonly<Record<string, unknown>>,
-  key: string,
-): string | undefined {
-  const val = obj[key];
-  return typeof val === "string" ? val : undefined;
-}
-
-function readOptionalBoolean(
-  obj: Readonly<Record<string, unknown>>,
-  key: string,
-): boolean | undefined {
-  const val = obj[key];
-  return typeof val === "boolean" ? val : undefined;
-}
 
 // Methods that create or replace a build, or only read the engine, so they
 // need no loaded build in the slot first.

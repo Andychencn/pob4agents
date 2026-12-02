@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { isRecord, isUnknownArray } from "@pob4agents/core";
+import { isRecord, isUnknownArray, readOptionalNumber, readStringOr } from "@pob4agents/core";
 import type {
   GradDimEntry,
   LoadBearingResistDeficit,
@@ -8,16 +8,6 @@ import type {
   ShoppingListInput,
   SlotBuildContext,
 } from "@pob4agents/importers";
-
-function readStr(obj: Readonly<Record<string, unknown>>, key: string, fallback = ""): string {
-  const val = obj[key];
-  return typeof val === "string" ? val : fallback;
-}
-
-function readNum(obj: Readonly<Record<string, unknown>>, key: string): number | undefined {
-  const val = obj[key];
-  return typeof val === "number" && Number.isFinite(val) ? val : undefined;
-}
 
 function parseDamagePairsAvg(raw: string): number {
   let total = 0;
@@ -42,12 +32,21 @@ export function parseItemDefencesFromMetaAndRaw(
   meta: Readonly<Record<string, unknown>>,
   rawText: string,
 ): ShoppingItemInput["currentEquipmentDefences"] {
-  let ar = readNum(meta, "ar") ?? readNum(meta, "armour") ?? readNum(meta, "Armour");
-  let ev = readNum(meta, "ev") ?? readNum(meta, "evasion") ?? readNum(meta, "Evasion");
-  let es = readNum(meta, "es") ?? readNum(meta, "energyShield") ?? readNum(meta, "EnergyShield");
-  let pdps = readNum(meta, "pdps") ?? readNum(meta, "physicalDps");
-  let edps = readNum(meta, "edps") ?? readNum(meta, "elementalDps");
-  let dps = readNum(meta, "dps") ?? readNum(meta, "totalDps");
+  let ar =
+    readOptionalNumber(meta, "ar") ??
+    readOptionalNumber(meta, "armour") ??
+    readOptionalNumber(meta, "Armour");
+  let ev =
+    readOptionalNumber(meta, "ev") ??
+    readOptionalNumber(meta, "evasion") ??
+    readOptionalNumber(meta, "Evasion");
+  let es =
+    readOptionalNumber(meta, "es") ??
+    readOptionalNumber(meta, "energyShield") ??
+    readOptionalNumber(meta, "EnergyShield");
+  let pdps = readOptionalNumber(meta, "pdps") ?? readOptionalNumber(meta, "physicalDps");
+  let edps = readOptionalNumber(meta, "edps") ?? readOptionalNumber(meta, "elementalDps");
+  let dps = readOptionalNumber(meta, "dps") ?? readOptionalNumber(meta, "totalDps");
 
   let physAvg = 0;
   let eleAvg = 0;
@@ -120,9 +119,9 @@ function parseResistDeficitsRecord(
   for (const elem of ["Fire", "Cold", "Lightning", "Chaos"] as const) {
     const entry = raw[elem] ?? raw[elem.toLowerCase()];
     if (!isRecord(entry)) continue;
-    const beforeSlack = readNum(entry, "beforeSlack");
-    const afterSlack = readNum(entry, "afterSlack");
-    const lost = readNum(entry, "lost");
+    const beforeSlack = readOptionalNumber(entry, "beforeSlack");
+    const afterSlack = readOptionalNumber(entry, "afterSlack");
+    const lost = readOptionalNumber(entry, "lost");
     if (beforeSlack !== undefined && afterSlack !== undefined && lost !== undefined) {
       out[elem] = { beforeSlack, afterSlack, lost };
     }
@@ -137,7 +136,9 @@ function parseAttributeDeficits(
   const out: Partial<Record<"Str" | "Dex" | "Int", number>> = {};
   if (isRecord(rawAttrDeficits)) {
     for (const attr of ["Str", "Dex", "Int"] as const) {
-      const v = readNum(rawAttrDeficits, attr) ?? readNum(rawAttrDeficits, attr.toLowerCase());
+      const v =
+        readOptionalNumber(rawAttrDeficits, attr) ??
+        readOptionalNumber(rawAttrDeficits, attr.toLowerCase());
       if (v !== undefined && v > 0) {
         out[attr] = Math.max(out[attr] ?? 0, v);
       }
@@ -149,11 +150,15 @@ function parseAttributeDeficits(
       for (const attr of ["Str", "Dex", "Int"] as const) {
         const miss = item.missing[attr];
         if (!isRecord(miss)) continue;
-        const rawDeficit = readNum(miss, "deficit");
+        const rawDeficit = readOptionalNumber(miss, "deficit");
         const needed =
           rawDeficit !== undefined
             ? Math.abs(rawDeficit)
-            : Math.max(0, (readNum(miss, "required") ?? 0) - (readNum(miss, "afterRemoval") ?? 0));
+            : Math.max(
+                0,
+                (readOptionalNumber(miss, "required") ?? 0) -
+                  (readOptionalNumber(miss, "afterRemoval") ?? 0),
+              );
         if (needed > 0) {
           out[attr] = Math.max(out[attr] ?? 0, needed);
         }
@@ -165,7 +170,7 @@ function parseAttributeDeficits(
 
 export function parseLoadBearingEntry(raw: unknown): LoadBearingSlotReport | undefined {
   if (!isRecord(raw)) return undefined;
-  const slot = readStr(raw, "slot").trim();
+  const slot = readStringOr(raw, "slot").trim();
   if (slot.length === 0) return undefined;
   const resistDeficits = parseResistDeficitsRecord(raw.resistDeficits);
   const attributeDeficits = parseAttributeDeficits(raw.attributeDeficits, raw.bricked);
@@ -214,7 +219,7 @@ export function extractOvercapSlack(
     ] as const) {
       const entry = rs[cap];
       if (isRecord(entry)) {
-        const slack = readNum(entry, "overcapSlack");
+        const slack = readOptionalNumber(entry, "overcapSlack");
         if (slack !== undefined) out[low] = slack;
       }
     }
@@ -231,12 +236,12 @@ export function extractOvercapSlack(
       if (out[low] !== undefined) continue;
       const entry = resObj[cap] ?? (isRecord(resObj.elements) ? resObj.elements[cap] : undefined);
       if (isRecord(entry)) {
-        const overcap = readNum(entry, "overcap");
+        const overcap = readOptionalNumber(entry, "overcap");
         if (overcap !== undefined) {
           out[low] = overcap;
         } else {
-          const fin = readNum(entry, "final");
-          const capVal = readNum(entry, "cap");
+          const fin = readOptionalNumber(entry, "final");
+          const capVal = readOptionalNumber(entry, "cap");
           if (fin !== undefined && capVal !== undefined) out[low] = fin - capVal;
         }
       }
@@ -252,9 +257,14 @@ export function extractOvercapSlack(
     ["Chaos", "chaos"],
   ] as const) {
     if (out[low] !== undefined) continue;
-    const over = readNum(stats, `${prefix}Overcap`) ?? readNum(def, `${prefix}Overcap`);
-    const res = readNum(stats, `${prefix}Resist`) ?? readNum(def, `${prefix}Resist`);
-    const max = readNum(stats, `${prefix}ResistMax`) ?? readNum(def, `${prefix}ResistMax`) ?? 75;
+    const over =
+      readOptionalNumber(stats, `${prefix}Overcap`) ?? readOptionalNumber(def, `${prefix}Overcap`);
+    const res =
+      readOptionalNumber(stats, `${prefix}Resist`) ?? readOptionalNumber(def, `${prefix}Resist`);
+    const max =
+      readOptionalNumber(stats, `${prefix}ResistMax`) ??
+      readOptionalNumber(def, `${prefix}ResistMax`) ??
+      75;
     if (over !== undefined && res !== undefined) {
       out[low] = res >= max ? over : res - max;
     } else if (res !== undefined) {
@@ -302,11 +312,13 @@ export function extractDamageShares(
       (isRecord(conv.shares) ? conv.shares : undefined);
     if (candidate !== undefined) {
       const shares = normalizeShares({
-        physical: readNum(candidate, "physical") ?? readNum(candidate, "Physical"),
-        fire: readNum(candidate, "fire") ?? readNum(candidate, "Fire"),
-        cold: readNum(candidate, "cold") ?? readNum(candidate, "Cold"),
-        lightning: readNum(candidate, "lightning") ?? readNum(candidate, "Lightning"),
-        chaos: readNum(candidate, "chaos") ?? readNum(candidate, "Chaos"),
+        physical:
+          readOptionalNumber(candidate, "physical") ?? readOptionalNumber(candidate, "Physical"),
+        fire: readOptionalNumber(candidate, "fire") ?? readOptionalNumber(candidate, "Fire"),
+        cold: readOptionalNumber(candidate, "cold") ?? readOptionalNumber(candidate, "Cold"),
+        lightning:
+          readOptionalNumber(candidate, "lightning") ?? readOptionalNumber(candidate, "Lightning"),
+        chaos: readOptionalNumber(candidate, "chaos") ?? readOptionalNumber(candidate, "Chaos"),
       });
       if (shares !== undefined) return shares;
     }
@@ -316,11 +328,16 @@ export function extractDamageShares(
   const off = isRecord(summaryRes.offence) ? summaryRes.offence : {};
   for (const suffix of ["DPS", "HitAverage", "Average", "Min"] as const) {
     const shares = normalizeShares({
-      physical: readNum(stats, `Physical${suffix}`) ?? readNum(off, `Physical${suffix}`),
-      fire: readNum(stats, `Fire${suffix}`) ?? readNum(off, `Fire${suffix}`),
-      cold: readNum(stats, `Cold${suffix}`) ?? readNum(off, `Cold${suffix}`),
-      lightning: readNum(stats, `Lightning${suffix}`) ?? readNum(off, `Lightning${suffix}`),
-      chaos: readNum(stats, `Chaos${suffix}`) ?? readNum(off, `Chaos${suffix}`),
+      physical:
+        readOptionalNumber(stats, `Physical${suffix}`) ??
+        readOptionalNumber(off, `Physical${suffix}`),
+      fire: readOptionalNumber(stats, `Fire${suffix}`) ?? readOptionalNumber(off, `Fire${suffix}`),
+      cold: readOptionalNumber(stats, `Cold${suffix}`) ?? readOptionalNumber(off, `Cold${suffix}`),
+      lightning:
+        readOptionalNumber(stats, `Lightning${suffix}`) ??
+        readOptionalNumber(off, `Lightning${suffix}`),
+      chaos:
+        readOptionalNumber(stats, `Chaos${suffix}`) ?? readOptionalNumber(off, `Chaos${suffix}`),
     });
     if (shares !== undefined) return shares;
   }
@@ -385,7 +402,7 @@ export function extractDaemonBuildContext(params: {
   );
 
   const tagSet = new Set<string>();
-  const mainIdx = readNum(params.skillsRes, "mainSocketGroup") ?? 1;
+  const mainIdx = readOptionalNumber(params.skillsRes, "mainSocketGroup") ?? 1;
   const groups: readonly unknown[] = isUnknownArray(params.skillsRes.groups)
     ? params.skillsRes.groups
     : [];
@@ -402,13 +419,13 @@ export function extractDaemonBuildContext(params: {
   };
 
   if (isRecord(selectedGroup)) {
-    collectTagsFromText(readStr(selectedGroup, "label"));
+    collectTagsFromText(readStringOr(selectedGroup, "label"));
     if (isUnknownArray(selectedGroup.gems)) {
       for (const g of selectedGroup.gems) {
         if (!isRecord(g) || g.enabled === false) continue;
         const isSup = g.isSupport === true;
         if (!isSup) {
-          collectTagsFromText(readStr(g, "name", readStr(g, "nameSpec")));
+          collectTagsFromText(readStringOr(g, "name", readStringOr(g, "nameSpec")));
         }
         for (const listKey of ["tags", "skillTags", "flags"] as const) {
           const rawTags = g[listKey];
@@ -434,7 +451,7 @@ export function extractDaemonBuildContext(params: {
 
   const isMinion =
     params.gradRes.isMinion === true ||
-    readStr(params.summaryRes, "primaryDpsKey") === "MinionCombinedDPS" ||
+    readStringOr(params.summaryRes, "primaryDpsKey") === "MinionCombinedDPS" ||
     tagSet.has("minion");
   if (isMinion) tagSet.add("minion");
 
@@ -462,18 +479,18 @@ export function parseOfflineBuildContextDoc(raw: unknown): ShoppingListInput["bu
     : undefined;
   const damageShares = isRecord(raw.damageShares)
     ? normalizeShares({
-        physical: readNum(raw.damageShares, "physical"),
-        fire: readNum(raw.damageShares, "fire"),
-        cold: readNum(raw.damageShares, "cold"),
-        lightning: readNum(raw.damageShares, "lightning"),
-        chaos: readNum(raw.damageShares, "chaos"),
+        physical: readOptionalNumber(raw.damageShares, "physical"),
+        fire: readOptionalNumber(raw.damageShares, "fire"),
+        cold: readOptionalNumber(raw.damageShares, "cold"),
+        lightning: readOptionalNumber(raw.damageShares, "lightning"),
+        chaos: readOptionalNumber(raw.damageShares, "chaos"),
       })
     : undefined;
   let overcapSlack: SlotBuildContext["overcapSlack"];
   if (isRecord(raw.overcapSlack)) {
     const out: Partial<Record<"fire" | "cold" | "lightning" | "chaos", number>> = {};
     for (const k of ["fire", "cold", "lightning", "chaos"] as const) {
-      const v = readNum(raw.overcapSlack, k);
+      const v = readOptionalNumber(raw.overcapSlack, k);
       if (v !== undefined) out[k] = v;
     }
     if (Object.keys(out).length > 0) overcapSlack = out;

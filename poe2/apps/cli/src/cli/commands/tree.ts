@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES, GAME_ID, isRecord, parseCsvTokens } from "@pob4agents/core";
+import {
+  AppError,
+  EXIT_CODES,
+  GAME_ID,
+  isRecord,
+  parseCsvTokens,
+  readNumberOr,
+  readStringOr,
+} from "@pob4agents/core";
 import {
   buildTreeGraph,
   type PassiveNodeKind,
@@ -23,16 +31,6 @@ import {
   resolveDefaultLeagueForRealm,
 } from "./trade_helpers.js";
 import { formatJewelRadarTradeMarkdown, runJewelRadarTradeSearch } from "./tree_jewel_trade.js";
-
-function readNum(obj: Readonly<Record<string, unknown>>, key: string, fallback = 0): number {
-  const val = obj[key];
-  return typeof val === "number" && Number.isFinite(val) ? val : fallback;
-}
-
-function readStr(obj: Readonly<Record<string, unknown>>, key: string, fallback = ""): string {
-  const val = obj[key];
-  return typeof val === "string" ? val : fallback;
-}
 
 function parseIntCsv(raw: string | undefined, flagName: string): number[] {
   const tokens = parseCsvTokens(raw);
@@ -86,7 +84,7 @@ function parseOfflineGraphDoc(rawDoc: unknown): {
   const metricGains = new Map<number, number>();
   for (const rawNode of rawDoc.nodes) {
     if (!isRecord(rawNode)) continue;
-    const id = Math.trunc(readNum(rawNode, "id", -1));
+    const id = Math.trunc(readNumberOr(rawNode, "id", -1));
     if (id < 0) continue;
     const stats = Array.isArray(rawNode.stats)
       ? rawNode.stats.filter((s): s is string => typeof s === "string")
@@ -96,16 +94,16 @@ function parseOfflineGraphDoc(rawDoc: unknown): {
           .filter((n): n is number => typeof n === "number" && Number.isFinite(n))
           .map((n) => Math.trunc(n))
       : [];
-    const kind = parseNodeKind(readStr(rawNode, "kind", "small"));
+    const kind = parseNodeKind(readStringOr(rawNode, "kind", "small"));
     nodes.push({
       id,
-      name: readStr(rawNode, "name", `Node_${id}`),
+      name: readStringOr(rawNode, "name", `Node_${id}`),
       kind,
       isAscendancy: rawNode.isAscendancy === true || kind === "ascendancy",
       isClassStart: rawNode.isClassStart === true || kind === "start",
       isAscendancyStart: rawNode.isAscendancyStart === true || kind === "ascendancyStart",
       isJewelSocket: rawNode.isJewelSocket === true || kind === "jewel",
-      groupId: Math.trunc(readNum(rawNode, "groupId", Math.floor(id / 100))),
+      groupId: Math.trunc(readNumberOr(rawNode, "groupId", Math.floor(id / 100))),
       stats,
       neighbors,
       disallowWeaponSet: rawNode.disallowWeaponSet === true,
@@ -139,15 +137,15 @@ function parseOfflineGraphDoc(rawDoc: unknown): {
   if (Array.isArray(rawDoc.candidates)) {
     for (const c of rawDoc.candidates) {
       if (!isRecord(c)) continue;
-      const nodeId = Math.trunc(readNum(c, "nodeId", -1));
-      const pref = readNum(c, "preferredSet", 1) === 2 ? 2 : 1;
+      const nodeId = Math.trunc(readNumberOr(c, "nodeId", -1));
+      const pref = readNumberOr(c, "preferredSet", 1) === 2 ? 2 : 1;
       if (nodeId >= 0) {
         wsCandidates.push({
           nodeId,
           preferredSet: pref,
-          metricGain: readNum(c, "metricGain", 0),
-          metricName: readStr(c, "metricName", "CombinedDPS"),
-          roleTag: readStr(c, "roleTag") || undefined,
+          metricGain: readNumberOr(c, "metricGain", 0),
+          metricName: readStringOr(c, "metricName", "CombinedDPS"),
+          roleTag: readStringOr(c, "roleTag") || undefined,
         });
       }
     }
@@ -173,8 +171,8 @@ async function handleTreeInspect(ctx: CliCommandContext, args: readonly string[]
     { runtimeDir: ctx.runtimeDir, env: ctx.env, platform: ctx.options.platform },
   );
   const md = [
-    `### PoE2 Passive Tree — ${readStr(res, "className", "Unknown")} / ${readStr(res, "ascendClassName", "None")}`,
-    `- Allocated nodes: ${readNum(res, "allocatedCount", 0)}`,
+    `### PoE2 Passive Tree — ${readStringOr(res, "className", "Unknown")} / ${readStringOr(res, "ascendClassName", "None")}`,
+    `- Allocated nodes: ${readNumberOr(res, "allocatedCount", 0)}`,
   ].join("\n");
   return emitCommandOutput(ctx, res, md);
 }
@@ -386,7 +384,7 @@ async function handleTreeSteiner(ctx: CliCommandContext, args: readonly string[]
   return emitCommandOutput(
     ctx,
     res,
-    `### PoE2 Steiner Tree Path: +${readNum(res, "totalPoints", 0)} pts`,
+    `### PoE2 Steiner Tree Path: +${readNumberOr(res, "totalPoints", 0)} pts`,
   );
 }
 
@@ -447,7 +445,7 @@ async function handleTreeWeaponSet(
   return emitCommandOutput(
     ctx,
     res,
-    `### PoE2 WS1/WS2 24-pt Plan: WS1=${readNum(res, "ws1PointsUsed", 0)}/${maxWeaponSetPoints}, WS2=${readNum(res, "ws2PointsUsed", 0)}/${maxWeaponSetPoints}`,
+    `### PoE2 WS1/WS2 24-pt Plan: WS1=${readNumberOr(res, "ws1PointsUsed", 0)}/${maxWeaponSetPoints}, WS2=${readNumberOr(res, "ws2PointsUsed", 0)}/${maxWeaponSetPoints}`,
   );
 }
 
@@ -505,9 +503,9 @@ async function handleTreeJewelRadar(
   );
   const cands = Array.isArray(res.candidates) ? res.candidates : [];
   const mdLines = [
-    `### PoE2 Dynamic Special Jewel Radar (sockets=${readNum(res, "discoveredSocketCount", 0)}, source=${readStr(res, "topologySource", "bridge_runtime")})`,
-    `- Candidates: ${cands.length} (Stage 2 evaluated: ${readNum(res, "stage2EvaluatedCount", 0)})`,
-    `- ${readStr(res, "r01Disclosure", "")}`,
+    `### PoE2 Dynamic Special Jewel Radar (sockets=${readNumberOr(res, "discoveredSocketCount", 0)}, source=${readStringOr(res, "topologySource", "bridge_runtime")})`,
+    `- Candidates: ${cands.length} (Stage 2 evaluated: ${readNumberOr(res, "stage2EvaluatedCount", 0)})`,
+    `- ${readStringOr(res, "r01Disclosure", "")}`,
   ];
 
   let payload: Record<string, unknown> = { ...res };

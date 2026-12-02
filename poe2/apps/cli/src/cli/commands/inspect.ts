@@ -7,22 +7,14 @@ import {
   isRecord,
   isUnknownArray,
   normalizePoe2EquipmentSlot,
+  readNumberOr,
+  readStringOr,
 } from "@pob4agents/core";
 import { callDaemon } from "../../daemon/index.js";
 import { parseIntFlag, parseSubFlags, resolveTargetSlot } from "../args.js";
 import { resolveCliInput } from "../clipboard.js";
 import { emitCommandOutput } from "../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
-
-function readStr(obj: Readonly<Record<string, unknown>>, key: string, fallback = ""): string {
-  const val = obj[key];
-  return typeof val === "string" ? val : fallback;
-}
-
-function readNum(obj: Readonly<Record<string, unknown>>, key: string, fallback = 0): number {
-  const val = obj[key];
-  return typeof val === "number" && Number.isFinite(val) ? val : fallback;
-}
 
 function resolveTarget(
   parsed: ReturnType<typeof parseSubFlags>,
@@ -34,18 +26,18 @@ function resolveTarget(
 export function formatSummaryMarkdown(res: Readonly<Record<string, unknown>>): string {
   const build = isRecord(res.build) ? res.build : {};
   const def = isRecord(res.defence) ? res.defence : {};
-  const cls = readStr(build, "className", "Unknown");
-  const asc = readStr(build, "ascendClassName", "");
-  const lvl = readNum(build, "level", 1);
-  const dpsKey = readStr(res, "primaryDpsKey", "CombinedDPS");
-  const dps = readNum(res, "primaryDps", 0);
-  const ehp = readNum(res, "totalEhp", 0);
-  const life = readNum(res, "life", 0);
-  const spirit = readNum(res, "spirit", 0);
-  const fRes = readNum(def, "FireResist", 0);
-  const cRes = readNum(def, "ColdResist", 0);
-  const lRes = readNum(def, "LightningResist", 0);
-  const chRes = readNum(def, "ChaosResist", 0);
+  const cls = readStringOr(build, "className", "Unknown");
+  const asc = readStringOr(build, "ascendClassName", "");
+  const lvl = readNumberOr(build, "level", 1);
+  const dpsKey = readStringOr(res, "primaryDpsKey", "CombinedDPS");
+  const dps = readNumberOr(res, "primaryDps", 0);
+  const ehp = readNumberOr(res, "totalEhp", 0);
+  const life = readNumberOr(res, "life", 0);
+  const spirit = readNumberOr(res, "spirit", 0);
+  const fRes = readNumberOr(def, "FireResist", 0);
+  const cRes = readNumberOr(def, "ColdResist", 0);
+  const lRes = readNumberOr(def, "LightningResist", 0);
+  const chRes = readNumberOr(def, "ChaosResist", 0);
 
   const lines = [
     `### PoE2 Build Summary — ${cls}${asc ? ` (${asc})` : ""} Lv${lvl}`,
@@ -63,16 +55,16 @@ export function formatSummaryMarkdown(res: Readonly<Record<string, unknown>>): s
 
 export function formatAuditMarkdown(res: Readonly<Record<string, unknown>>): string {
   const resAudit = isRecord(res.resistances) ? res.resistances : {};
-  const policy = readStr(resAudit, "policy", "cap_plus_overcap_buffer_no_equalization");
+  const policy = readStringOr(resAudit, "policy", "cap_plus_overcap_buffer_no_equalization");
   const findings: readonly unknown[] = isUnknownArray(res.findings) ? res.findings : [];
   const lines = [
     `### PoE2 Deep Audit | Resistance Policy: \`${policy}\` | Findings: ${findings.length}`,
   ];
   for (const item of findings.slice(0, 25)) {
     if (!isRecord(item)) continue;
-    const sev = readStr(item, "severity", "info").toUpperCase();
-    const cat = readStr(item, "category", "audit");
-    const msg = readStr(item, "message", "");
+    const sev = readStringOr(item, "severity", "info").toUpperCase();
+    const cat = readStringOr(item, "category", "audit");
+    const msg = readStringOr(item, "message", "");
     lines.push(`- [${sev} ${cat}] ${msg}`);
   }
   const quest = isRecord(res.questRewards) ? res.questRewards : null;
@@ -227,7 +219,7 @@ async function handleItemsCommand(ctx: CliCommandContext): Promise<number> {
   for (const it of items.slice(0, 30)) {
     if (!isRecord(it)) continue;
     lines.push(
-      `- #${String(it.id ?? "?")} ${readStr(it, "name", readStr(it, "baseName", "Item"))}`,
+      `- #${String(it.id ?? "?")} ${readStringOr(it, "name", readStringOr(it, "baseName", "Item"))}`,
     );
   }
   return emitCommandOutput(ctx, res, lines.join("\n"));
@@ -242,14 +234,14 @@ async function handleSkillsCommand(ctx: CliCommandContext): Promise<number> {
     { runtimeDir: ctx.runtimeDir, env: ctx.env, platform: ctx.options.platform },
   );
   const groups: readonly unknown[] = isUnknownArray(res.groups) ? res.groups : [];
-  const mainIdx = readNum(res, "mainSocketGroup", 1);
+  const mainIdx = readNumberOr(res, "mainSocketGroup", 1);
   const lines = [`### PoE2 Skill Groups (main=#${mainIdx}, total=${groups.length})`];
   for (let i = 0; i < groups.length; i += 1) {
     const g = groups[i];
     if (!isRecord(g)) continue;
     const marker = i + 1 === mainIdx ? "*" : " ";
     lines.push(
-      `- [${marker}#${i + 1}] ${readStr(g, "label", "Skill Group")} (enabled=${String(g.enabled ?? true)})`,
+      `- [${marker}#${i + 1}] ${readStringOr(g, "label", "Skill Group")} (enabled=${String(g.enabled ?? true)})`,
     );
   }
   return emitCommandOutput(ctx, res, lines.join("\n"));
@@ -264,7 +256,7 @@ async function handleConfigCommand(ctx: CliCommandContext): Promise<number> {
     { runtimeDir: ctx.runtimeDir, env: ctx.env, platform: ctx.options.platform },
   );
   const inputs = isRecord(res.inputs) ? res.inputs : {};
-  const customMods = readStr(res, "customMods");
+  const customMods = readStringOr(res, "customMods");
   const lines = [
     `### PoB2 Configuration (inputs=${Object.keys(inputs).length})`,
     ...(customMods.length > 0 ? [`- Custom Mods:\n${customMods}`] : ["- Custom Mods: (none)"]),

@@ -7,6 +7,7 @@ import {
   GAME_ID,
   isRecord,
   POB2_ENV_KEYS,
+  readOptionalString,
 } from "@pob4agents/core";
 import {
   type BridgeClient,
@@ -51,14 +52,6 @@ import {
   parseBuildInfoFromXml,
   resolveFullPoe2BuildSource,
 } from "./worker_bridge.js";
-
-function readOptionalString(
-  obj: Readonly<Record<string, unknown>>,
-  key: string,
-): string | undefined {
-  const val = obj[key];
-  return typeof val === "string" ? val : undefined;
-}
 
 export class DaemonManager implements DaemonRpcHost {
   readonly runtimeDir: string;

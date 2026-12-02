@@ -10,6 +10,8 @@ import {
   type FactCardProbeRunner,
   type GroundVerificationReport,
   isRecord,
+  readOptionalNumber,
+  readStringOr,
 } from "@pob4agents/core";
 import {
   createEngineDirFactProbeRunner,
@@ -40,11 +42,6 @@ const VALID_DATA_SUBCOMMANDS: ReadonlySet<string> = new Set([
 
 function isDataQueryKind(value: string): value is DataQueryKind {
   return VALID_DATA_SUBCOMMANDS.has(value);
-}
-
-function readStr(obj: Readonly<Record<string, unknown>>, key: string, fallback = ""): string {
-  const val = obj[key];
-  return typeof val === "string" ? val : fallback;
 }
 
 interface DaemonGroundProbeInfo {
@@ -83,7 +80,9 @@ async function buildDaemonAwareFactProbe(
       daemonProbed = true;
       const inner = isRecord(versionResp.result) ? versionResp.result : versionResp;
       const rawVer =
-        readStr(inner, "pobVersion") || readStr(inner, "dataVersion") || readStr(inner, "version");
+        readStringOr(inner, "pobVersion") ||
+        readStringOr(inner, "dataVersion") ||
+        readStringOr(inner, "version");
       if (rawVer.length > 0) {
         daemonPatch = rawVer;
       }
@@ -344,20 +343,15 @@ function readStrArray(obj: Readonly<Record<string, unknown>>, key: string): stri
   return raw.filter((v): v is string => typeof v === "string" && v.trim().length > 0);
 }
 
-function readNumOpt(obj: Readonly<Record<string, unknown>>, key: string): number | undefined {
-  const val = obj[key];
-  return typeof val === "number" && Number.isFinite(val) ? val : undefined;
-}
-
 function formatDataItemLines(
   kind: DataQueryKind,
   item: Readonly<Record<string, unknown>>,
 ): string[] {
   if (kind === "unique") {
-    const name = readStr(item, "name") || "Unique";
-    const baseType = readStr(item, "baseType");
-    const itemClass = readStr(item, "itemClass");
-    const local = readStr(item, "localizedName");
+    const name = readStringOr(item, "name") || "Unique";
+    const baseType = readStringOr(item, "baseType");
+    const itemClass = readStringOr(item, "itemClass");
+    const local = readStringOr(item, "localizedName");
     const header = `- **${name}**${local && local !== name ? ` (${local})` : ""}${baseType ? ` — ${baseType}` : ""}${itemClass ? ` [${itemClass}]` : ""}`;
     const lines = [header];
     const implicits = readStrArray(item, "implicits");
@@ -374,8 +368,8 @@ function formatDataItemLines(
   }
 
   if (kind === "gem") {
-    const name = readStr(item, "name") || "Gem";
-    const zh = readStr(item, "zhCn") || readStr(item, "zhTw");
+    const name = readStringOr(item, "name") || "Gem";
+    const zh = readStringOr(item, "zhCn") || readStringOr(item, "zhTw");
     const kindLabel = item.isSupport === true ? "Support" : "Active";
     const lines = [`- **${name}**${zh ? ` (${zh})` : ""} [${kindLabel}]`];
     const tags = readStrArray(item, "tags");
@@ -383,15 +377,15 @@ function formatDataItemLines(
       lines.push(`  - Tags: ${tags.join(", ")}`);
     }
     const metaParts: string[] = [];
-    const maxLv = readNumOpt(item, "naturalMaxLevel");
+    const maxLv = readOptionalNumber(item, "naturalMaxLevel");
     if (maxLv !== undefined) metaParts.push(`Max Lv ${maxLv}`);
-    const reqLv = readNumOpt(item, "levelRequirement");
+    const reqLv = readOptionalNumber(item, "levelRequirement");
     if (reqLv !== undefined && reqLv > 0) metaParts.push(`Req Lv ${reqLv}`);
-    const spiritCost = readNumOpt(item, "spiritCost");
+    const spiritCost = readOptionalNumber(item, "spiritCost");
     if (spiritCost !== undefined && spiritCost > 0) metaParts.push(`Spirit ${spiritCost}`);
-    const manaCost = readNumOpt(item, "manaCost");
+    const manaCost = readOptionalNumber(item, "manaCost");
     if (manaCost !== undefined && manaCost > 0) metaParts.push(`Mana ${manaCost}`);
-    const castTime = readNumOpt(item, "castTime");
+    const castTime = readOptionalNumber(item, "castTime");
     if (castTime !== undefined && castTime > 0) metaParts.push(`Cast ${castTime}s`);
     if (metaParts.length > 0) {
       lines.push(`  - Meta: ${metaParts.join(" | ")}`);
@@ -400,7 +394,7 @@ function formatDataItemLines(
     if (qualityStats.length > 0) {
       lines.push(`  - Quality: ${qualityStats.join("; ")}`);
     }
-    const desc = readStr(item, "description");
+    const desc = readStringOr(item, "description");
     if (desc.length > 0) {
       lines.push(`  - ${desc}`);
     }
@@ -411,32 +405,32 @@ function formatDataItemLines(
   }
 
   if (kind === "translate") {
-    const en = readStr(item, "en") || readStr(item, "name") || "term";
-    const domain = readStr(item, "kind") || readStr(item, "domain");
+    const en = readStringOr(item, "en") || readStringOr(item, "name") || "term";
+    const domain = readStringOr(item, "kind") || readStringOr(item, "domain");
     const targetVal =
-      readStr(item, "targetRealmValue") ||
-      readStr(item, "localized") ||
-      readStr(item, "cn") ||
-      readStr(item, "tw");
-    const cn = readStr(item, "cn");
-    const tw = readStr(item, "tw");
+      readStringOr(item, "targetRealmValue") ||
+      readStringOr(item, "localized") ||
+      readStringOr(item, "cn") ||
+      readStringOr(item, "tw");
+    const cn = readStringOr(item, "cn");
+    const tw = readStringOr(item, "tw");
     const detail = cn && tw && cn !== tw ? `${targetVal} (CN: ${cn} | TW: ${tw})` : targetVal || en;
     return [`- ${en}${domain ? ` [${domain}]` : ""} — ${detail}`];
   }
 
   const label =
-    readStr(item, "name") ||
-    readStr(item, "en") ||
-    readStr(item, "modId") ||
-    readStr(item, "id") ||
-    readStr(item, "entryType") ||
+    readStringOr(item, "name") ||
+    readStringOr(item, "en") ||
+    readStringOr(item, "modId") ||
+    readStringOr(item, "id") ||
+    readStringOr(item, "entryType") ||
     "entry";
   const extra =
-    readStr(item, "zhCn") ||
-    readStr(item, "localizedName") ||
-    readStr(item, "baseType") ||
-    readStr(item, "slug") ||
-    readStr(item, "text");
+    readStringOr(item, "zhCn") ||
+    readStringOr(item, "localizedName") ||
+    readStringOr(item, "baseType") ||
+    readStringOr(item, "slug") ||
+    readStringOr(item, "text");
   return [`- ${label}${extra ? ` — ${extra}` : ""}`];
 }
 

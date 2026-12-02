@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 import type { AnalyzerWorker } from "@pob4agents/analyzer";
-import { isRecord } from "@pob4agents/core";
+import { isRecord, readNonBlankString, readOptionalNumber } from "@pob4agents/core";
 import { BuildTransaction, captureDigest } from "@pob4agents/lua-bridge";
 import {
   type AttributeKey,
@@ -49,16 +49,6 @@ const GIANTS_BLOOD_RE = /giant'?s\s+blood/i;
 const RADIUS_JEWEL_RE =
   /(?:from nothing|controlled metamorphosis|against the darkness|time-lost|undying hate|heroic tragedy|radius:)/i;
 
-function readStr(obj: Readonly<Record<string, unknown>>, key: string): string | undefined {
-  const val = obj[key];
-  return typeof val === "string" && val.trim().length > 0 ? val : undefined;
-}
-
-function readNum(obj: Readonly<Record<string, unknown>>, key: string): number | undefined {
-  const val = obj[key];
-  return typeof val === "number" && Number.isFinite(val) ? val : undefined;
-}
-
 function parseOverrideAttr(rawOv: unknown): AttributeKey | null {
   if (typeof rawOv === "number") {
     if (rawOv === 1) return "str";
@@ -74,13 +64,14 @@ function parseOverrideAttr(rawOv: unknown): AttributeKey | null {
     return null;
   }
   if (isRecord(rawOv)) {
-    const name = `${readStr(rawOv, "name") ?? ""} ${readStr(rawOv, "attr") ?? ""}`.toLowerCase();
+    const name =
+      `${readNonBlankString(rawOv, "name") ?? ""} ${readNonBlankString(rawOv, "attr") ?? ""}`.toLowerCase();
     if (name.includes("str")) return "str";
     if (name.includes("dex")) return "dex";
     if (name.includes("int")) return "int";
-    if ((readNum(rawOv, "grantedStrength") ?? 0) > 0) return "str";
-    if ((readNum(rawOv, "grantedDexterity") ?? 0) > 0) return "dex";
-    if ((readNum(rawOv, "grantedIntelligence") ?? 0) > 0) return "int";
+    if ((readOptionalNumber(rawOv, "grantedStrength") ?? 0) > 0) return "str";
+    if ((readOptionalNumber(rawOv, "grantedDexterity") ?? 0) > 0) return "dex";
+    if ((readOptionalNumber(rawOv, "grantedIntelligence") ?? 0) > 0) return "int";
   }
   return null;
 }
@@ -133,8 +124,8 @@ function collectAttributeNodes(
   for (const jnid of radiusJewelNodes) {
     const jnd = nodesMap[String(jnid)];
     if (isRecord(jnd)) {
-      const x = readNum(jnd, "x");
-      const y = readNum(jnd, "y");
+      const x = readOptionalNumber(jnd, "x");
+      const y = readOptionalNumber(jnd, "y");
       if (x !== undefined && y !== undefined) {
         jewelCoords.push([x, y]);
       }
@@ -155,14 +146,14 @@ function collectAttributeNodes(
     if (curAttr === null) {
       continue;
     }
-    const rawMode = readNum(nodeModes, String(nid));
+    const rawMode = readOptionalNumber(nodeModes, String(nid));
     const modeNum =
       rawMode !== undefined ? Math.trunc(rawMode) : ws1Set.has(nid) ? 1 : ws2Set.has(nid) ? 2 : 0;
     const allocMode: 0 | 1 | 2 = modeNum === 1 ? 1 : modeNum === 2 ? 2 : 0;
 
     let inRadiusJewel = false;
-    const nx = readNum(nd, "x");
-    const ny = readNum(nd, "y");
+    const nx = readOptionalNumber(nd, "x");
+    const ny = readOptionalNumber(nd, "y");
     if (jewelCoords.length > 0 && nx !== undefined && ny !== undefined) {
       for (const [jx, jy] of jewelCoords) {
         if (Math.hypot(nx - jx, ny - jy) <= 1600.0) {
@@ -208,7 +199,7 @@ async function auditEquippedSlotsLive(
   if (isUnknownArray(listing.items)) {
     for (const it of listing.items) {
       if (isRecord(it)) {
-        const id = readNum(it, "id");
+        const id = readOptionalNumber(it, "id");
         if (id !== undefined) {
           itemsById.set(Math.trunc(id), it);
         }
@@ -224,9 +215,12 @@ async function auditEquippedSlotsLive(
   const rawSlots = isUnknownArray(listing.slots) ? listing.slots : [];
   for (const sl of rawSlots) {
     if (!isRecord(sl)) continue;
-    const slotName = readStr(sl, "name");
+    const slotName = readNonBlankString(sl, "name");
     const selId =
-      readNum(sl, "selItemId") ?? readNum(sl, "selectedId") ?? readNum(sl, "itemId") ?? 0;
+      readOptionalNumber(sl, "selItemId") ??
+      readOptionalNumber(sl, "selectedId") ??
+      readOptionalNumber(sl, "itemId") ??
+      0;
     if (slotName === undefined || selId <= 0) continue;
     const itemId = Math.trunc(selId);
     const meta = itemsById.get(itemId);
@@ -235,7 +229,7 @@ async function auditEquippedSlotsLive(
     const rawRes: Record<string, unknown> = await worker
       .call("item_raw", { id: itemId })
       .catch((): Record<string, unknown> => ({}));
-    const rawText = readStr(rawRes, "raw") ?? readStr(meta, "raw") ?? "";
+    const rawText = readNonBlankString(rawRes, "raw") ?? readNonBlankString(meta, "raw") ?? "";
 
     if (CHARM_SLOTS.has(slotName)) {
       if (sl.active === true) activeCharmSlots.push(slotName);
@@ -244,7 +238,7 @@ async function auditEquippedSlotsLive(
     if (FLASK_SLOTS.has(slotName)) {
       continue;
     }
-    const nodeId = readNum(sl, "nodeId");
+    const nodeId = readOptionalNumber(sl, "nodeId");
     if (nodeId !== undefined && nodeId > 0) {
       if (RADIUS_JEWEL_RE.test(rawText)) {
         radiusJewelNodes.push(Math.trunc(nodeId));
@@ -255,10 +249,10 @@ async function auditEquippedSlotsLive(
       hasWs2Equip = true;
     }
 
-    const itemType = readStr(meta, "type") ?? "";
-    const baseName = readStr(meta, "baseName") ?? "";
-    const name = readStr(meta, "name") ?? baseName;
-    const rarity = readStr(meta, "rarity") ?? "RARE";
+    const itemType = readNonBlankString(meta, "type") ?? "";
+    const baseName = readNonBlankString(meta, "baseName") ?? "";
+    const name = readNonBlankString(meta, "name") ?? baseName;
+    const rarity = readNonBlankString(meta, "rarity") ?? "RARE";
     const parity = resolveItemAugmentTypes({
       itemType,
       rawText,
@@ -498,8 +492,9 @@ export async function runLiveFixGaps(
   const warnings: string[] = [];
   const apply = options.apply === true;
   const info = await worker.call("get_build_info", {});
-  const level = Math.max(1, Math.min(100, Math.trunc(readNum(info, "level") ?? 90)));
-  const ascendancy = readStr(info, "ascendClassName") ?? readStr(info, "ascendancyName") ?? "";
+  const level = Math.max(1, Math.min(100, Math.trunc(readOptionalNumber(info, "level") ?? 90)));
+  const ascendancy =
+    readNonBlankString(info, "ascendClassName") ?? readNonBlankString(info, "ascendancyName") ?? "";
   const isShaman = ascendancy.toLowerCase() === "shaman";
 
   const listing = await worker.call("list_items", {});
@@ -515,7 +510,7 @@ export async function runLiveFixGaps(
   for (const rawNid of allocatedNodes) {
     if (typeof rawNid !== "number") continue;
     const nd = nodesMap[String(Math.trunc(rawNid))];
-    if (isRecord(nd) && GIANTS_BLOOD_RE.test(readStr(nd, "name") ?? "")) {
+    if (isRecord(nd) && GIANTS_BLOOD_RE.test(readNonBlankString(nd, "name") ?? "")) {
       giantsBlood = true;
     }
   }

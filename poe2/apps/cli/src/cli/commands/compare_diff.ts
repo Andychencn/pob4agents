@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import fs from "node:fs";
-import { AppError, EXIT_CODES, isRecord } from "@pob4agents/core";
+import { AppError, EXIT_CODES, isRecord, readNumberOr, readStringOr } from "@pob4agents/core";
 import { normalizeSlotName } from "@pob4agents/lua-bridge";
 import { callDaemon } from "../../daemon/index.js";
 import { parseSubFlags, resolveTargetSlot } from "../args.js";
@@ -8,26 +8,16 @@ import { resolveCliInput } from "../clipboard.js";
 import { emitCommandOutput } from "../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
 
-function readStr(obj: Readonly<Record<string, unknown>>, key: string, fallback = ""): string {
-  const val = obj[key];
-  return typeof val === "string" ? val : fallback;
-}
-
-function readNum(obj: Readonly<Record<string, unknown>>, key: string, fallback = 0): number {
-  const val = obj[key];
-  return typeof val === "number" && Number.isFinite(val) ? val : fallback;
-}
-
 function formatCompareMarkdown(res: Readonly<Record<string, unknown>>): string {
   const main = isRecord(res.main) ? res.main : {};
   const ref = isRecord(res.ref) ? res.ref : {};
   const gap = isRecord(res.gap) ? res.gap : {};
   const dims = Array.isArray(res.dimensions) ? res.dimensions : [];
   const lines = [
-    `### PoE2 5-Dimension Compare Report (vs \`${readStr(res, "reference", "ref")}\`)`,
-    `- Main: ${readStr(main, "className", "?")} Lv${readNum(main, "level", 1)} | DPS=${readNum(main, "primaryDps", 0).toFixed(1)} | EHP=${readNum(main, "totalEhp", 0).toFixed(1)}`,
-    `- Ref:  ${readStr(ref, "className", "?")} Lv${readNum(ref, "level", 1)} | DPS=${readNum(ref, "primaryDps", 0).toFixed(1)} | EHP=${readNum(ref, "totalEhp", 0).toFixed(1)}`,
-    `- Gap:  dDPS ${readNum(gap, "deltaDpsPct", 0) >= 0 ? "+" : ""}${readNum(gap, "deltaDpsPct", 0).toFixed(1)}% | dEHP ${readNum(gap, "deltaEhpPct", 0) >= 0 ? "+" : ""}${readNum(gap, "deltaEhpPct", 0).toFixed(1)}% | Top bottleneck: \`${readStr(res, "topBottleneck", "none")}\``,
+    `### PoE2 5-Dimension Compare Report (vs \`${readStringOr(res, "reference", "ref")}\`)`,
+    `- Main: ${readStringOr(main, "className", "?")} Lv${readNumberOr(main, "level", 1)} | DPS=${readNumberOr(main, "primaryDps", 0).toFixed(1)} | EHP=${readNumberOr(main, "totalEhp", 0).toFixed(1)}`,
+    `- Ref:  ${readStringOr(ref, "className", "?")} Lv${readNumberOr(ref, "level", 1)} | DPS=${readNumberOr(ref, "primaryDps", 0).toFixed(1)} | EHP=${readNumberOr(ref, "totalEhp", 0).toFixed(1)}`,
+    `- Gap:  dDPS ${readNumberOr(gap, "deltaDpsPct", 0) >= 0 ? "+" : ""}${readNumberOr(gap, "deltaDpsPct", 0).toFixed(1)}% | dEHP ${readNumberOr(gap, "deltaEhpPct", 0) >= 0 ? "+" : ""}${readNumberOr(gap, "deltaEhpPct", 0).toFixed(1)}% | Top bottleneck: \`${readStringOr(res, "topBottleneck", "none")}\``,
     "",
     "| Rank | Dimension | dDPS % | dEHP % | Impact |",
     "|---:|---|---:|---:|---:|",
@@ -35,13 +25,13 @@ function formatCompareMarkdown(res: Readonly<Record<string, unknown>>): string {
   for (const row of dims) {
     if (!isRecord(row)) continue;
     lines.push(
-      `| ${readNum(row, "rank", 0)} | ${readStr(row, "label", readStr(row, "dimension", ""))} | ${readNum(row, "deltaDpsPct", 0).toFixed(1)}% | ${readNum(row, "deltaEhpPct", 0).toFixed(1)}% | ${readNum(row, "impactScore", 0).toFixed(1)} |`,
+      `| ${readNumberOr(row, "rank", 0)} | ${readStringOr(row, "label", readStringOr(row, "dimension", ""))} | ${readNumberOr(row, "deltaDpsPct", 0).toFixed(1)}% | ${readNumberOr(row, "deltaEhpPct", 0).toFixed(1)}% | ${readNumberOr(row, "impactScore", 0).toFixed(1)} |`,
     );
   }
   const treeDiff = isRecord(res.treeDiff) ? res.treeDiff : null;
   if (treeDiff !== null) {
     lines.push(
-      `\n- Tree diff: +${readNum(treeDiff, "addedCount", 0)} / -${readNum(treeDiff, "removedCount", 0)} nodes | Gold respec: ${readNum(treeDiff, "goldRespecTotal", 0)}`,
+      `\n- Tree diff: +${readNumberOr(treeDiff, "addedCount", 0)} / -${readNumberOr(treeDiff, "removedCount", 0)} nodes | Gold respec: ${readNumberOr(treeDiff, "goldRespecTotal", 0)}`,
     );
   }
   return lines.join("\n");
@@ -52,10 +42,10 @@ function formatDiffMarkdown(res: Readonly<Record<string, unknown>>): string {
   const after = isRecord(res.after) ? res.after : {};
   const treeDiff = isRecord(res.treeDiff) ? res.treeDiff : {};
   const lines = [
-    `### PoE2 Build Diff (target=\`${readStr(res, "targetSource", "other")}\`)`,
-    `- Primary DPS (${readStr(before, "primaryDpsKey", "CombinedDPS")}): ${String(before.primaryDps ?? 0)} -> ${String(after.primaryDps ?? 0)}`,
+    `### PoE2 Build Diff (target=\`${readStringOr(res, "targetSource", "other")}\`)`,
+    `- Primary DPS (${readStringOr(before, "primaryDpsKey", "CombinedDPS")}): ${String(before.primaryDps ?? 0)} -> ${String(after.primaryDps ?? 0)}`,
     `- TotalEHP: ${String(before.totalEhp ?? 0)} -> ${String(after.totalEhp ?? 0)} | Life: ${String(before.life ?? 0)} -> ${String(after.life ?? 0)} | Spirit: ${String(before.spirit ?? 0)} -> ${String(after.spirit ?? 0)}`,
-    `- Passive Tree: +${readNum(treeDiff, "addedCount", 0)} / -${readNum(treeDiff, "removedCount", 0)} nodes | Gold respec: ${readNum(treeDiff, "goldRespecTotal", 0)}`,
+    `- Passive Tree: +${readNumberOr(treeDiff, "addedCount", 0)} / -${readNumberOr(treeDiff, "removedCount", 0)} nodes | Gold respec: ${readNumberOr(treeDiff, "goldRespecTotal", 0)}`,
   ];
   return lines.join("\n");
 }

@@ -7,7 +7,15 @@ import {
   inspectSkillGroups,
   optimizeCraftForSlot,
 } from "@pob4agents/analyzer";
-import { AppError, EXIT_CODES, GAME_ID, isRecord } from "@pob4agents/core";
+import {
+  AppError,
+  EXIT_CODES,
+  GAME_ID,
+  isRecord,
+  readNonBlankString,
+  readOptionalBoolean,
+  readOptionalNumber,
+} from "@pob4agents/core";
 import { normalizeSlotName } from "@pob4agents/lua-bridge";
 import {
   buildDeficitOptionsFromReservations,
@@ -25,21 +33,6 @@ import { loadCraftEngine, loadRuneInstillCatalog } from "../cli/data_loader.js";
 import { runLiveFixGaps } from "./live_rebalance.js";
 import type { DaemonRpcHost } from "./types.js";
 import { runKeepingRev, wrapBridgeClientAsAnalyzerWorker } from "./worker_bridge.js";
-
-function readStr(obj: Readonly<Record<string, unknown>>, key: string): string | undefined {
-  const val = obj[key];
-  return typeof val === "string" && val.trim().length > 0 ? val : undefined;
-}
-
-function readNum(obj: Readonly<Record<string, unknown>>, key: string): number | undefined {
-  const val = obj[key];
-  return typeof val === "number" && Number.isFinite(val) ? val : undefined;
-}
-
-function readBool(obj: Readonly<Record<string, unknown>>, key: string): boolean | undefined {
-  const val = obj[key];
-  return typeof val === "boolean" ? val : undefined;
-}
 
 function requirePool(host: DaemonRpcHost): NonNullable<ReturnType<DaemonRpcHost["getBridgePool"]>> {
   const pool = host.getBridgePool();
@@ -81,7 +74,7 @@ function parseCandidateBundles(raw: unknown): CraftSlotCandidateBundle[] {
     if (!isRecord(item)) {
       continue;
     }
-    const baseName = readStr(item, "baseName");
+    const baseName = readNonBlankString(item, "baseName");
     const rawTargets = isUnknownArray(item.targets)
       ? item.targets.filter((t): t is string => typeof t === "string" && t.trim().length > 0)
       : [];
@@ -89,12 +82,12 @@ function parseCandidateBundles(raw: unknown): CraftSlotCandidateBundle[] {
       continue;
     }
     out.push({
-      label: readStr(item, "label") ?? `${baseName} (${rawTargets.join(", ")})`,
+      label: readNonBlankString(item, "label") ?? `${baseName} (${rawTargets.join(", ")})`,
       baseName,
-      ilvl: readNum(item, "ilvl") ?? 82,
+      ilvl: readOptionalNumber(item, "ilvl") ?? 82,
       targets: rawTargets,
-      estimatedDpsGainPct: readNum(item, "estimatedDpsGainPct"),
-      estimatedEhpGainPct: readNum(item, "estimatedEhpGainPct"),
+      estimatedDpsGainPct: readOptionalNumber(item, "estimatedDpsGainPct"),
+      estimatedEhpGainPct: readOptionalNumber(item, "estimatedEhpGainPct"),
     });
   }
   return out;
@@ -104,10 +97,10 @@ async function handleLiveSpiritRpc(
   host: DaemonRpcHost,
   params: Readonly<Record<string, unknown>>,
 ): Promise<Record<string, unknown>> {
-  const target = readStr(params, "target");
+  const target = readNonBlankString(params, "target");
   host.requireLoadedSlot(target);
-  const metric = readStr(params, "metric") ?? "CombinedDPS";
-  const fullRepack = readBool(params, "full_repack") === true;
+  const metric = readNonBlankString(params, "metric") ?? "CombinedDPS";
+  const fullRepack = readOptionalBoolean(params, "full_repack") === true;
   const catalog = loadRuneInstillCatalog({ assetsDir: host.assetsDir, env: host.getEnv() });
 
   return runOnSlot(host, target, async (worker) => {
@@ -116,13 +109,13 @@ async function handleLiveSpiritRpc(
     const rawStats = isRecord(statsRes.stats) ? statsRes.stats : {};
     const skills = await inspectSkillGroups(worker).catch(() => null);
     const snap = statSnapshotFromPobStats(rawStats, {
-      level: readNum(info, "level") ?? 90,
-      ascendancy: readStr(info, "ascendClassName") ?? "",
+      level: readOptionalNumber(info, "level") ?? 90,
+      ascendancy: readNonBlankString(info, "ascendClassName") ?? "",
     });
 
-    const mana = readNum(rawStats, "Mana") ?? 0;
-    const life = readNum(rawStats, "Life") ?? 0;
-    const energyShield = readNum(rawStats, "EnergyShield") ?? 0;
+    const mana = readOptionalNumber(rawStats, "Mana") ?? 0;
+    const life = readOptionalNumber(rawStats, "Life") ?? 0;
+    const energyShield = readOptionalNumber(rawStats, "EnergyShield") ?? 0;
     const isCI = life <= 1 && energyShield > 0;
     const hasBloodMagic = mana <= 0;
 
@@ -144,7 +137,7 @@ async function handleLiveSpiritRpc(
       if (grp === undefined || grp.enabled === false) {
         continue;
       }
-      const grpLabel = readStr(grp, "label") ?? `Group #${i + 1}`;
+      const grpLabel = readNonBlankString(grp, "label") ?? `Group #${i + 1}`;
       const rawGems = isUnknownArray(grp.gems) ? grp.gems : [];
       let groupHasSpiritActive = false;
 
@@ -152,8 +145,8 @@ async function handleLiveSpiritRpc(
         if (!isRecord(g) || g.enabled === false) {
           continue;
         }
-        const gName = readStr(g, "name") ?? readStr(g, "nameSpec") ?? "";
-        const gSkillId = readStr(g, "skillId") ?? "";
+        const gName = readNonBlankString(g, "name") ?? readNonBlankString(g, "nameSpec") ?? "";
+        const gSkillId = readNonBlankString(g, "skillId") ?? "";
         if (gName.length === 0) {
           continue;
         }
@@ -267,48 +260,48 @@ export function registerRebalanceRuneRpcHandlers(host: DaemonRpcHost): void {
   });
 
   host.registerRpcHandler("rune_rank", async (params) => {
-    const target = readStr(params, "target");
+    const target = readNonBlankString(params, "target");
     host.requireLoadedSlot(target);
     const catalog = loadRuneInstillCatalog({ assetsDir: host.assetsDir, env: host.getEnv() });
     const report = await runOnSlot(host, target, (worker) =>
       evaluateRunesLive(worker, {
         catalog,
-        slot: readStr(params, "slot"),
-        itemType: readStr(params, "item_type"),
-        baseName: readStr(params, "base_name"),
-        charLevel: readNum(params, "level"),
-        isShaman: readBool(params, "shaman"),
-        metric: readStr(params, "metric") ?? "CombinedDPS",
-        maxBudgetEx: readNum(params, "budget"),
-        limit: readNum(params, "limit") ?? 12,
-        topLiveEval: readNum(params, "top_live_eval") ?? 28,
+        slot: readNonBlankString(params, "slot"),
+        itemType: readNonBlankString(params, "item_type"),
+        baseName: readNonBlankString(params, "base_name"),
+        charLevel: readOptionalNumber(params, "level"),
+        isShaman: readOptionalBoolean(params, "shaman"),
+        metric: readNonBlankString(params, "metric") ?? "CombinedDPS",
+        maxBudgetEx: readOptionalNumber(params, "budget"),
+        limit: readOptionalNumber(params, "limit") ?? 12,
+        topLiveEval: readOptionalNumber(params, "top_live_eval") ?? 28,
       }),
     );
     return { ...report, ok: true, game: GAME_ID, patch: catalog.version };
   });
 
   host.registerRpcHandler("rank_instill", async (params) => {
-    const target = readStr(params, "target");
+    const target = readNonBlankString(params, "target");
     host.requireLoadedSlot(target);
     const catalog = loadRuneInstillCatalog({ assetsDir: host.assetsDir, env: host.getEnv() });
     const report = await runOnSlot(host, target, (worker) =>
       evaluateInstillsLive(worker, {
         catalog,
-        metric: readStr(params, "metric") ?? "CombinedDPS",
-        maxBudgetEx: readNum(params, "budget"),
-        limit: readNum(params, "limit") ?? 15,
-        topLiveEval: readNum(params, "top_live_eval") ?? 20,
+        metric: readNonBlankString(params, "metric") ?? "CombinedDPS",
+        maxBudgetEx: readOptionalNumber(params, "budget"),
+        limit: readOptionalNumber(params, "limit") ?? 15,
+        topLiveEval: readOptionalNumber(params, "top_live_eval") ?? 20,
       }),
     );
     return { ...report, ok: true, game: GAME_ID, patch: catalog.version };
   });
 
   host.registerRpcHandler("fix_gaps", async (params) => {
-    const target = readStr(params, "target");
+    const target = readNonBlankString(params, "target");
     const rec = host.requireLoadedSlot(target);
-    const overcapTarget = readNum(params, "overcap") ?? 20;
-    const chaosTarget = readNum(params, "chaos_target") ?? 0;
-    const apply = readBool(params, "apply") === true;
+    const overcapTarget = readOptionalNumber(params, "overcap") ?? 20;
+    const chaosTarget = readOptionalNumber(params, "chaos_target") ?? 0;
+    const apply = readOptionalBoolean(params, "apply") === true;
     const catalog = loadRuneInstillCatalog({ assetsDir: host.assetsDir, env: host.getEnv() });
 
     return runOnSlot(host, target, (worker) => {
@@ -320,10 +313,10 @@ export function registerRebalanceRuneRpcHandlers(host: DaemonRpcHost): void {
   host.registerRpcHandler("spirit", (params) => handleLiveSpiritRpc(host, params));
 
   host.registerRpcHandler("craft_for_slot", async (params) => {
-    const target = readStr(params, "target");
+    const target = readNonBlankString(params, "target");
     host.requireLoadedSlot(target);
-    const slot = readStr(params, "slot");
-    const budgetEx = readNum(params, "budgetEx");
+    const slot = readNonBlankString(params, "slot");
+    const budgetEx = readOptionalNumber(params, "budgetEx");
     if (slot === undefined || budgetEx === undefined) {
       throw new AppError(
         "POE2-INVALID-ARGS",
@@ -334,7 +327,7 @@ export function registerRebalanceRuneRpcHandlers(host: DaemonRpcHost): void {
     }
     const candidates = parseCandidateBundles(params.candidates);
     const engine = loadCraftEngine({ assetsDir: host.assetsDir, env: host.getEnv() });
-    const rawRealm = readStr(params, "realm");
+    const rawRealm = readNonBlankString(params, "realm");
     const realm = rawRealm === "tw" || rawRealm === "cn" ? rawRealm : "intl";
 
     return runOnSlot(host, target, (worker) =>
@@ -345,8 +338,8 @@ export function registerRebalanceRuneRpcHandlers(host: DaemonRpcHost): void {
         candidates,
         worker,
         realm,
-        nSims: readNum(params, "nSims"),
-        seed: readNum(params, "seed"),
+        nSims: readOptionalNumber(params, "nSims"),
+        seed: readOptionalNumber(params, "seed"),
       }),
     );
   });

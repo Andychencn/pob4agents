@@ -5,6 +5,7 @@ import {
   AppError,
   EXIT_CODES,
   isRecord,
+  readStringOr,
   shareCodeToXml,
   validateBuildXml,
   validateUrl,
@@ -16,11 +17,6 @@ import { resolveCliInput } from "../clipboard.js";
 import { emitCommandOutput } from "../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
 
-function readStr(obj: Readonly<Record<string, unknown>>, key: string, fallback = ""): string {
-  const val = obj[key];
-  return typeof val === "string" ? val : fallback;
-}
-
 function resolveTargetSlotFlag(
   parsed: ReturnType<typeof parseSubFlags>,
   env: Readonly<NodeJS.ProcessEnv>,
@@ -31,10 +27,10 @@ function resolveTargetSlotFlag(
 
 function formatLoadMarkdown(res: Readonly<Record<string, unknown>>, target: string): string {
   const info = isRecord(res.buildInfo) ? res.buildInfo : {};
-  const cls = readStr(info, "className", "?");
-  const asc = readStr(info, "ascendClassName", "None") || "None";
+  const cls = readStringOr(info, "className", "?");
+  const asc = readStringOr(info, "ascendClassName", "None") || "None";
   const lvl = typeof info.level === "number" ? String(info.level) : "?";
-  const srcKind = readStr(res, "sourceKind", "build");
+  const srcKind = readStringOr(res, "sourceKind", "build");
   const lines: string[] = [
     `Loaded PoE2 build into slot \`${target}\` (${srcKind}): ${cls} / ${asc} Lv${lvl}`,
   ];
@@ -84,7 +80,7 @@ function formatNotesMarkdown(res: Readonly<Record<string, unknown>>): string {
   if (!hasNotes) {
     return "No author build notes found.";
   }
-  const text = readStr(res, "text");
+  const text = readStringOr(res, "text");
   const count = typeof res.lineCount === "number" ? res.lineCount : 0;
   return `### Author Build Notes (${count} lines)\n\n${text}`;
 }
@@ -209,7 +205,7 @@ async function handleExportCommand(ctx: CliCommandContext): Promise<number> {
     { runtimeDir: ctx.runtimeDir, env: ctx.env, platform: ctx.options.platform },
   );
 
-  const body = includeXml ? readStr(res, "xml") : readStr(res, "code");
+  const body = includeXml ? readStringOr(res, "xml") : readStringOr(res, "code");
   return emitCommandOutput(ctx, res, body);
 }
 
