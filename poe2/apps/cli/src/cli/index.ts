@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { AppError, createOutputValveTracker, EXIT_CODES, redactSecrets } from "@pob4agents/core";
 import { isRunningAsSea, runLuaHostCli } from "@pob4agents/lua-bridge";
 import { resolveRuntimeDir } from "@pob4agents/updater";
+import { CLI_VERSION } from "../version.js";
 import { parseGlobalArgs } from "./args.js";
 import { consumeStartupChangelogNotice, shouldRunStartupChangelogNotice } from "./changelog.js";
 import { createDefaultCommandRegistry } from "./commands/index.js";
@@ -34,7 +35,7 @@ const LEGACY_TOP_LEVEL_MIGRATIONS: Readonly<Record<string, LegacyMigrationRule>>
   },
 };
 
-export const CLI_VERSION = "0.1.0";
+export { CLI_VERSION };
 
 const DEFAULT_IO: CliIo = {
   stdout: (text) => {

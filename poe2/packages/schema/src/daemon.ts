@@ -2,6 +2,13 @@
 import { z } from "zod";
 import { GameIdSchema } from "./envelope.js";
 
+/**
+ * Version of the CLI <-> daemon RPC. Bump it whenever an action, its params or
+ * its result change shape: a CLI only talks to a daemon with the same
+ * protocol and CLI version, and restarts any other.
+ */
+export const DAEMON_PROTOCOL_VERSION = 1;
+
 export const DaemonStateFileSchema = z.object({
   game: GameIdSchema,
   pid: z.number().int().positive(),
@@ -10,6 +17,9 @@ export const DaemonStateFileSchema = z.object({
   token: z.string().min(1),
   started_at: z.string().min(1),
   pob_dir: z.string().min(1),
+  // Optional so a state file from an older daemon still parses (and mismatches).
+  protocol: z.number().int().positive().optional(),
+  cli_version: z.string().min(1).optional(),
 });
 
 export type DaemonStateFile = z.infer<typeof DaemonStateFileSchema>;
@@ -54,6 +64,8 @@ export const DaemonStatusOutputSchema = z.object({
   winLuaHost: z.boolean().optional(),
   stateFile: z.string().min(1),
   engineDir: z.string().min(1).optional(),
+  protocol: z.number().int().positive().optional(),
+  cliVersion: z.string().min(1).optional(),
   main: DaemonSlotStatusSchema.optional(),
   slots: z.record(z.string(), DaemonSlotStatusSchema).optional(),
 });

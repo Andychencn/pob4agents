@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import http from "node:http";
 import { AppError, EXIT_CODES, GAME_ID, TOKEN_HEADER } from "@pob4agents/core";
-import { type DaemonStateFile, ErrorCategorySchema, ErrorCodeSchema } from "@pob4agents/schema";
+import {
+  DAEMON_PROTOCOL_VERSION,
+  type DaemonStateFile,
+  ErrorCategorySchema,
+  ErrorCodeSchema,
+} from "@pob4agents/schema";
 import { resolveEngineRoot, resolveRuntimeDir } from "@pob4agents/updater";
+import { CLI_VERSION } from "../version.js";
 import {
   acquireDaemonStartLock,
   clearDaemonBootError,
@@ -125,6 +131,46 @@ async function probeDaemon(
   return null;
 }
 
+/** Whether a daemon speaks this CLI's RPC: same protocol and CLI version. */
+export function isCompatibleDaemon(state: DaemonStateFile): boolean {
+  return state.protocol === DAEMON_PROTOCOL_VERSION && state.cli_version === CLI_VERSION;
+}
+
+/**
+ * Ask a daemon from another CLI version (left running across an upgrade) to
+ * stop, and forget it. It is never killed: its pid may already belong to
+ * another process, and one still busy idles out on its own.
+ */
+async function retireDaemon(runtimeDir: string, state: DaemonStateFile): Promise<void> {
+  try {
+    await httpPostRpc(state.host, state.port, state.token, { action: "stop", params: {} }, 5_000);
+    const deadline = Date.now() + 5_000;
+    while (Date.now() < deadline && isPidAlive(state.pid)) {
+      await sleep(50);
+    }
+  } catch {
+    // Unreachable or refusing: nothing more to ask of it.
+  }
+  removeDaemonStateIfOwned(runtimeDir, state.pid);
+}
+
+/** The recorded daemon if it is alive and compatible; otherwise cleans up and returns null. */
+async function readUsableDaemonState(runtimeDir: string): Promise<DaemonStateFile | null> {
+  const state = readDaemonState(runtimeDir);
+  if (state === null) {
+    return null;
+  }
+  if (!isPidAlive(state.pid)) {
+    removeDaemonStateIfOwned(runtimeDir, state.pid);
+    return null;
+  }
+  if (isCompatibleDaemon(state)) {
+    return state;
+  }
+  await retireDaemon(runtimeDir, state);
+  return null;
+}
+
 function unwrapRpcReply(reply: HttpRpcReply): Record<string, unknown> {
   if (reply.statusCode === 200 && reply.body.ok === true && isRecord(reply.body.result)) {
     return reply.body.result;
@@ -198,7 +244,7 @@ async function ensureDaemonStarted(
         });
       }
       const state = readDaemonState(runtimeDir);
-      if (state !== null) {
+      if (state !== null && isCompatibleDaemon(state)) {
         const probed = await probeDaemon(state, 3_000);
         if (probed !== null) {
           return { state, statusResult: probed };
@@ -230,40 +276,32 @@ export async function callDaemon(
   const runtimeDir = resolveRuntimeDir(options.runtimeDir, { env, platform });
   const timeoutMs = options.timeoutMs ?? 60_000;
 
-  let state = readDaemonState(runtimeDir);
-  if (state !== null) {
-    const existingState = state;
-    if (!isPidAlive(existingState.pid)) {
-      removeDaemonStateIfOwned(runtimeDir, existingState.pid);
-      state = null;
-    } else {
-      try {
-        const reply = await httpPostRpc(
-          existingState.host,
-          existingState.port,
-          existingState.token,
-          { action, params },
-          timeoutMs,
-        );
-        if (reply.statusCode === 401 || reply.statusCode === 403 || reply.statusCode === 404) {
-          removeDaemonStateIfOwned(runtimeDir, existingState.pid);
-          state = null;
-        } else {
-          return unwrapRpcReply(reply);
-        }
-      } catch (err) {
-        if (err instanceof AppError) {
-          throw err;
-        }
-        // Only a refused connection proves the request never reached a daemon.
-        // A reset or hang-up can come after the daemon started the action, so
-        // starting another daemon and resending could run it twice.
-        if (!isConnectionRefused(err)) {
-          throw daemonTransportError(action, err);
-        }
+  const existingState = await readUsableDaemonState(runtimeDir);
+  if (existingState !== null) {
+    try {
+      const reply = await httpPostRpc(
+        existingState.host,
+        existingState.port,
+        existingState.token,
+        { action, params },
+        timeoutMs,
+      );
+      if (reply.statusCode === 401 || reply.statusCode === 403 || reply.statusCode === 404) {
         removeDaemonStateIfOwned(runtimeDir, existingState.pid);
-        state = null;
+      } else {
+        return unwrapRpcReply(reply);
       }
+    } catch (err) {
+      if (err instanceof AppError) {
+        throw err;
+      }
+      // Only a refused connection proves the request never reached a daemon.
+      // A reset or hang-up can come after the daemon started the action, so
+      // starting another daemon and resending could run it twice.
+      if (!isConnectionRefused(err)) {
+        throw daemonTransportError(action, err);
+      }
+      removeDaemonStateIfOwned(runtimeDir, existingState.pid);
     }
   }
 
@@ -322,7 +360,7 @@ export async function getDaemonStatus(
   const stateFile = resolveDaemonStatePath(runtimeDir);
   const engineDir = options.engineDir ?? resolveEngineRoot(runtimeDir, { env, platform });
 
-  const state = readDaemonState(runtimeDir);
+  const state = await readUsableDaemonState(runtimeDir);
   if (state !== null) {
     const probed = await probeDaemon(state, options.timeoutMs ?? 5_000);
     if (probed !== null) {
@@ -332,6 +370,8 @@ export async function getDaemonStatus(
         game: GAME_ID,
         alive: true,
         stateFile,
+        protocol: DAEMON_PROTOCOL_VERSION,
+        cliVersion: CLI_VERSION,
       };
     }
     if (!isPidAlive(state.pid)) {
@@ -365,6 +405,8 @@ export async function getDaemonStatus(
     game: GAME_ID,
     alive: true,
     stateFile,
+    protocol: DAEMON_PROTOCOL_VERSION,
+    cliVersion: CLI_VERSION,
   };
 }
 

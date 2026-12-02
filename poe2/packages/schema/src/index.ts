@@ -44,6 +44,7 @@ export {
   BuildInfoSchema,
   type BuildPoints,
   BuildPointsSchema,
+  DAEMON_PROTOCOL_VERSION,
   type DaemonSlotStatus,
   DaemonSlotStatusSchema,
   type DaemonStateFile,

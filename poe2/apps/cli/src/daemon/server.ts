@@ -9,8 +9,9 @@ import {
   TOKEN_HEADER,
   toAppError,
 } from "@pob4agents/core";
-import type { DaemonStateFile } from "@pob4agents/schema";
+import { DAEMON_PROTOCOL_VERSION, type DaemonStateFile } from "@pob4agents/schema";
 import { redactJsonValue } from "../cli/output.js";
+import { CLI_VERSION } from "../version.js";
 import { DaemonManager } from "./manager.js";
 import {
   clearDaemonBootError,
@@ -289,6 +290,8 @@ export async function startDaemonServer(
     token,
     started_at: manager.startedAt,
     pob_dir: manager.engineDir,
+    protocol: DAEMON_PROTOCOL_VERSION,
+    cli_version: CLI_VERSION,
   };
   const stateFile = writeDaemonState(options.runtimeDir, state);
 

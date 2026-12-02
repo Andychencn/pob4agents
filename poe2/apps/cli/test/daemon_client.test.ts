@@ -1,12 +1,79 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
+import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { AppError } from "@pob4agents/core";
-import { callDaemon, readDaemonState, writeDaemonState } from "@pob4agents/pob2-cli";
+import { CLI_VERSION, callDaemon, readDaemonState, writeDaemonState } from "@pob4agents/pob2-cli";
+import { DAEMON_PROTOCOL_VERSION } from "@pob4agents/schema";
+
+/** A daemon stand-in that records each RPC action; its process exits on `stop`. */
+function listenRecordingDaemon(): Promise<{
+  readonly port: number;
+  readonly pid: number;
+  readonly actions: string[];
+  close(): Promise<void>;
+}> {
+  const actions: string[] = [];
+  const proc = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore" });
+  const server = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (chunk: Buffer) => {
+      body += chunk.toString("utf8");
+    });
+    req.on("end", () => {
+      const parsed: unknown = JSON.parse(body);
+      const action =
+        typeof parsed === "object" && parsed !== null ? Reflect.get(parsed, "action") : undefined;
+      actions.push(String(action));
+      if (action === "stop") {
+        proc.kill();
+      }
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ ok: true, result: { ok: true, game: "poe2", action } }));
+    });
+  });
+  return new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", () => {
+      const addr = server.address();
+      const port = addr !== null && typeof addr === "object" ? addr.port : 0;
+      resolve({
+        port,
+        pid: proc.pid ?? 0,
+        actions,
+        close: () =>
+          new Promise<void>((done) => {
+            proc.kill();
+            server.close(() => done());
+          }),
+      });
+    });
+  });
+}
+
+function writeState(
+  runtimeDir: string,
+  port: number,
+  handshake: { readonly protocol?: number; readonly cli_version?: string },
+  pid: number = process.pid,
+): void {
+  writeDaemonState(runtimeDir, {
+    game: "poe2",
+    pid,
+    host: "127.0.0.1",
+    port,
+    token: "t".repeat(64),
+    started_at: new Date().toISOString(),
+    pob_dir: runtimeDir,
+    ...handshake,
+  });
+}
+
+const CURRENT = { protocol: DAEMON_PROTOCOL_VERSION, cli_version: CLI_VERSION };
 
 function listenDroppingServer(): Promise<{ readonly port: number; close(): Promise<void> }> {
   const server = net.createServer((socket) => {
@@ -34,15 +101,7 @@ describe("daemon client transport failures", () => {
     const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-daemon-client-"));
     const server = await listenDroppingServer();
     try {
-      writeDaemonState(runtimeDir, {
-        game: "poe2",
-        pid: process.pid,
-        host: "127.0.0.1",
-        port: server.port,
-        token: "t".repeat(64),
-        started_at: new Date().toISOString(),
-        pob_dir: runtimeDir,
-      });
+      writeState(runtimeDir, server.port, CURRENT);
 
       await assert.rejects(
         callDaemon("load", { source: "x" }, { runtimeDir, autoStart: false, timeoutMs: 5_000 }),
@@ -54,6 +113,43 @@ describe("daemon client transport failures", () => {
       assert.notEqual(readDaemonState(runtimeDir), null, "state of a live daemon must survive");
     } finally {
       await server.close();
+      fs.rmSync(runtimeDir, { recursive: true, force: true });
+    }
+  });
+
+  it("stops a daemon from another CLI version instead of sending it the request", async () => {
+    for (const handshake of [
+      {},
+      { ...CURRENT, cli_version: "0.0.1" },
+      { ...CURRENT, protocol: 99 },
+    ]) {
+      const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-daemon-client-"));
+      const daemon = await listenRecordingDaemon();
+      try {
+        writeState(runtimeDir, daemon.port, handshake, daemon.pid);
+        await assert.rejects(
+          callDaemon("load", { source: "x" }, { runtimeDir, autoStart: false, timeoutMs: 5_000 }),
+          (err: unknown) => err instanceof AppError && err.message.includes("not running"),
+        );
+        assert.deepEqual(daemon.actions, ["stop"], JSON.stringify(handshake));
+        assert.equal(readDaemonState(runtimeDir), null);
+      } finally {
+        await daemon.close();
+        fs.rmSync(runtimeDir, { recursive: true, force: true });
+      }
+    }
+  });
+
+  it("sends the request to a daemon of this CLI version", async () => {
+    const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-daemon-client-"));
+    const daemon = await listenRecordingDaemon();
+    try {
+      writeState(runtimeDir, daemon.port, CURRENT, daemon.pid);
+      const result = await callDaemon("load", {}, { runtimeDir, autoStart: false });
+      assert.equal(result.action, "load");
+      assert.deepEqual(daemon.actions, ["load"]);
+    } finally {
+      await daemon.close();
       fs.rmSync(runtimeDir, { recursive: true, force: true });
     }
   });
