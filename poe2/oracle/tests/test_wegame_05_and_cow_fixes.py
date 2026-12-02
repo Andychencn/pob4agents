@@ -143,8 +143,13 @@ def test_wegame_05_stat_templates_dynamic_gems_runes_and_frame14() -> None:
         ],
     }
     res = convert_wegame_bundle_to_pob2_xml(bundle, translator=tr)
-    assert res.stats.get("untranslated_mods", 0) == 0
-    assert res.stats.get("untranslated_runes", 0) == 0
+    assert [w for w in res.warnings if "untranslated" in w.lower()] == []
+    item_m = re.search(r"<Item\b[^>]*>([\s\S]*?)</Item>", res.xml)
+    assert item_m is not None
+    assert not _HAS_CJK.search(item_m.group(1)), f"residual CJK in <Item>: {item_m.group(1)}"
+    custom_m = re.search(r'name="customMods"\s+string="([^"]*)"', res.xml)
+    assert custom_m is not None and custom_m.group(1)
+    assert not _HAS_CJK.search(custom_m.group(1)), f"residual CJK in customMods: {custom_m.group(1)}"
     assert "Rarity: UNIQUE" in res.xml
     assert "Runemastered Pilgrim Vestments" in res.xml
     assert "LevelReq: 72" in res.xml

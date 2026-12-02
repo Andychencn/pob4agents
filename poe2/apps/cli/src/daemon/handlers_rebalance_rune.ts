@@ -11,6 +11,7 @@ import { AppError, EXIT_CODES, GAME_ID } from "@pob4agents/core";
 import { normalizeSlotName } from "@pob4agents/lua-bridge";
 import {
   buildOfflineSpiritPackOptions,
+  isUnknownArray,
   solveSpiritPlan,
   spiritDeficit,
   statSnapshotFromPobStats,
@@ -21,7 +22,7 @@ import type { DaemonRpcHost } from "./types.js";
 import { wrapBridgeClientAsAnalyzerWorker } from "./worker_bridge.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  return typeof value === "object" && value !== null && !isUnknownArray(value);
 }
 
 function readStr(obj: Readonly<Record<string, unknown>>, key: string): string | undefined {
@@ -68,7 +69,7 @@ async function runOnSlot<T extends object>(
 }
 
 function parseCandidateBundles(raw: unknown): CraftSlotCandidateBundle[] {
-  if (!Array.isArray(raw)) {
+  if (!isUnknownArray(raw)) {
     return [];
   }
   const out: CraftSlotCandidateBundle[] = [];
@@ -77,7 +78,7 @@ function parseCandidateBundles(raw: unknown): CraftSlotCandidateBundle[] {
       continue;
     }
     const baseName = readStr(item, "baseName");
-    const rawTargets = Array.isArray(item.targets)
+    const rawTargets = isUnknownArray(item.targets)
       ? item.targets.filter((t): t is string => typeof t === "string" && t.trim().length > 0)
       : [];
     if (baseName === undefined || rawTargets.length === 0) {
@@ -141,14 +142,26 @@ export function registerRebalanceRuneRpcHandlers(host: DaemonRpcHost): void {
 
   host.registerRpcHandler("fix_gaps", async (params) => {
     const target = readStr(params, "target");
-    host.requireLoadedSlot(target);
+    const rec = host.requireLoadedSlot(target);
+    const revBefore = rec.rev;
     const overcapTarget = readNum(params, "overcap") ?? 20;
     const chaosTarget = readNum(params, "chaos_target") ?? 0;
+    const apply = readBool(params, "apply") === true;
     const catalog = loadRuneInstillCatalog({ assetsDir: host.assetsDir, env: host.getEnv() });
 
-    return runOnSlot(host, target, (worker) =>
-      runLiveFixGaps(worker, catalog, { overcapTarget, chaosTarget }),
-    );
+    try {
+      const out = await runOnSlot(host, target, (worker) =>
+        runLiveFixGaps(worker, catalog, { overcapTarget, chaosTarget, apply }),
+      );
+      if (!apply) {
+        rec.rev = revBefore;
+      }
+      return out;
+    } finally {
+      if (!apply) {
+        rec.rev = revBefore;
+      }
+    }
   });
 
   host.registerRpcHandler("spirit", async (params) => {

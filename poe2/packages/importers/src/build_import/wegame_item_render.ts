@@ -2,6 +2,7 @@
 import { AppError, EXIT_CODES } from "@pob4agents/core";
 import {
   isRecord,
+  isUnknownArray,
   readOptionalBoolean,
   readOptionalNumber,
   readOptionalString,
@@ -75,7 +76,7 @@ export function extractWeGameItemMods(
   isShaman: boolean,
 ): ParsedWeGameMod[] {
   const rawList = item[fieldName];
-  if (!Array.isArray(rawList)) {
+  if (!isUnknownArray(rawList)) {
     return [];
   }
   const out: ParsedWeGameMod[] = [];
@@ -212,11 +213,11 @@ export function collectWeGameExplicitMods(
 }
 
 function firstNestedString(raw: unknown): string {
-  if (!Array.isArray(raw) || raw.length === 0) {
+  if (!isUnknownArray(raw) || raw.length === 0) {
     return "";
   }
   const first = raw[0];
-  if (!Array.isArray(first) || first.length === 0) {
+  if (!isUnknownArray(first) || first.length === 0) {
     return "";
   }
   const v = first[0];
@@ -225,7 +226,7 @@ function firstNestedString(raw: unknown): string {
 
 function formatRequirementLines(item: Readonly<Record<string, unknown>>): string[] {
   const reqs = item.requirements;
-  if (!Array.isArray(reqs)) {
+  if (!isUnknownArray(reqs)) {
     return [];
   }
   const lines: string[] = [];
@@ -288,7 +289,7 @@ export function renderWeGameItemText(
   }
   lines.push(baseRes.translated);
 
-  const props = Array.isArray(item.properties) ? item.properties : [];
+  const props = isUnknownArray(item.properties) ? item.properties : [];
   let qualityWritten = false;
   for (const prop of props) {
     if (!isRecord(prop)) {
@@ -313,8 +314,8 @@ export function renderWeGameItemText(
   }
   lines.push(...formatRequirementLines(item));
 
-  const sockets = Array.isArray(item.sockets) ? item.sockets : [];
-  const socketedItems = Array.isArray(item.socketedItems) ? item.socketedItems : [];
+  const sockets = isUnknownArray(item.sockets) ? item.sockets : [];
+  const socketedItems = isUnknownArray(item.socketedItems) ? item.socketedItems : [];
   if (sockets.length > 0) {
     const kinds = sockets.map((s) =>
       isRecord(s) && readOptionalString(s, "type") === "jewel" ? "J" : "S",

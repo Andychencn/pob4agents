@@ -193,8 +193,14 @@ describe("WeGame 0.5 CN->EN translation & Python parity", () => {
       { translator: tr },
     );
 
-    assert.equal(res.stats.untranslated_mods ?? 0, 0);
-    assert.equal(res.stats.untranslated_runes ?? 0, 0);
+    const untranslatedWarnings = res.warnings.filter((w) => /untranslated/i.test(w));
+    assert.deepEqual(untranslatedWarnings, []);
+    const itemBlock = /<Item\b[^>]*>([\s\S]*?)<\/Item>/.exec(res.xml)?.[1] ?? "";
+    assert.ok(itemBlock.length > 0, "expected <Item> block in rendered XML");
+    assert.equal(HAS_CJK_RE.test(itemBlock), false, `residual CJK in <Item>: ${itemBlock}`);
+    const customMods = /name="customMods"\s+string="([^"]*)"/.exec(res.xml)?.[1] ?? "";
+    assert.ok(customMods.length > 0, "expected customMods quest rewards in rendered XML");
+    assert.equal(HAS_CJK_RE.test(customMods), false, `residual CJK in customMods: ${customMods}`);
     assert.ok(res.xml.includes("Rarity: UNIQUE"));
     assert.ok(res.xml.includes("Enfolding Dawn"));
     assert.ok(res.xml.includes("Runemastered Pilgrim Vestments"));

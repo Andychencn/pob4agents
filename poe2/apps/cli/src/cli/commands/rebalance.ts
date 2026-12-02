@@ -3,6 +3,7 @@ import { AppError, EXIT_CODES } from "@pob4agents/core";
 import {
   buildOfflineSpiritPackOptions,
   type FixGapsReport,
+  isUnknownArray,
   type SpiritKnapsackPlan,
   type StatSnapshot,
   solveFixGaps,
@@ -17,7 +18,7 @@ import type { CliCommandContext, CliCommandRegistry } from "../types.js";
 import { extractOfflineFixGapsFromXml, loadOfflineBuildInput } from "./rebalance_xml.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  return typeof value === "object" && value !== null && !isUnknownArray(value);
 }
 
 function pickNum(
