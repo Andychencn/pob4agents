@@ -269,6 +269,7 @@ export {
   POSIX_SELF_TEST_LUA,
   type PosixRuntimeHealth,
   posixRuntimeIsCurrent,
+  resolveBundledPosixRuntimeDir,
   runtimeAssetName,
   runtimePin,
   selfTestPosixRuntime,
@@ -284,8 +285,13 @@ export {
   type HttpFetchResponse,
   isNewerReleaseVersion,
   latestReleaseTag,
+  RELEASE_PLATFORMS,
   type ReleaseFetchOptions,
+  type ReleasePlatformTag,
   releasePlatformTag,
+  seaArchiveAliasName,
+  seaArchiveExtension,
+  seaArchiveName,
   verifyFetchedPayloadSignature,
 } from "./releases.js";
 export {

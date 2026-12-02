@@ -560,4 +560,37 @@ describe("arch-lint all 8 rules", () => {
       },
     );
   });
+
+  it("Rule 6 (asset-ssot): enforces assets/{lua,data} SSOT and bans retired Python paths", () => {
+    const retiredSeg = ["ora", "cle"].join("");
+    const badPathA = ["poe2", retiredSeg].join("/");
+    const badPathB = [retiredSeg, "src", "pob2_cli", "data"].join("/");
+
+    withTempWorkspace(
+      {
+        "assets/lua/headless_runner.lua": "-- ok\n",
+        "assets/data/mechanics_facts.json": "[]\n",
+        "assets/data/modsview_weights.json.gz": "gz",
+        "packages/core/package.json": makeManifest("@pob4agents/core"),
+        "packages/core/src/stale.ts": `export const a = "${badPathA}";\nexport const b = "${badPathB}";\n`,
+        [`${retiredSeg}/README.md`]: "# retired\n",
+      },
+      (rootDir) => {
+        const report = runArchLint(rootDir);
+        const assetViolations = report.violations.filter((v) => v.rule === "asset-ssot");
+        assert.ok(
+          assetViolations.some((v) => v.file === retiredSeg),
+          "expected retired directory violation",
+        );
+        assert.ok(
+          assetViolations.some((v) => v.file === "packages/core/src/stale.ts" && v.line === 1),
+          "expected retired poe2 path string violation",
+        );
+        assert.ok(
+          assetViolations.some((v) => v.file === "packages/core/src/stale.ts" && v.line === 2),
+          "expected retired src/pob2_cli path string violation",
+        );
+      },
+    );
+  });
 });

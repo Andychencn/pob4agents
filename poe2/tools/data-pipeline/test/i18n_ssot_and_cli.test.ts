@@ -11,6 +11,7 @@ import {
   assertSafeOutDir,
   deterministicGzip,
   emitSsotBundle,
+  resolveDefaultSsotDataDir,
   verifyCrossAssetInvariants,
 } from "../src/emit_ssot.js";
 import {
@@ -160,11 +161,15 @@ describe("Duplicate stat_id string[], english_verbatim, P0/P1/P2 tiering, and wa
 });
 
 describe("Deterministic mtime:0 SSOT emission, <=1.50 MiB budget, safety guards, and unified CLI", () => {
-  it("emits byte-reproducible mtime:0 SSOT .json.gz + data_manifest.json into --out-dir and rejects oracle SSOT overwrite", () => {
+  it("emits byte-reproducible mtime:0 SSOT .json.gz + data_manifest.json, defaults SSOT target to assets/data, and rejects retired path overwrite", () => {
+    const retiredSeg = ["ora", "cle"].join("");
     assert.throws(
-      () => assertSafeOutDir(path.join("poe2", "oracle", "src", "pob2_cli", "data")),
+      () => assertSafeOutDir(path.join("poe2", retiredSeg, "src", "pob2_cli", "data")),
       /Refusing to write/,
     );
+    const defaultTarget = resolveDefaultSsotDataDir();
+    assert.match(defaultTarget.replaceAll("\\", "/"), /\/assets\/data$/);
+    assert.doesNotThrow(() => assertSafeOutDir(defaultTarget));
 
     const g1 = deterministicGzip({ b: 2, a: 1 });
     const g2 = deterministicGzip({ a: 1, b: 2 });

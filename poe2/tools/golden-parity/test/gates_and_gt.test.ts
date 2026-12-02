@@ -11,6 +11,7 @@ import {
   resolveCandidateTarget,
   resolveParityPaths,
 } from "../src/oracle.js";
+import { loadOracleSnapshots, missingOracleSnapshotKeys } from "../src/oracle_snapshots.js";
 import { runParityCli, runParitySuite } from "../src/run_parity.js";
 
 function writeFixtureFile(root: string, relPosix: string, content: string): void {
@@ -239,6 +240,48 @@ describe("golden-parity live Gates 1-3, Workloads S1-S4, #34-B1~B6, and GT fixtu
       assert.equal(cliRc, 0);
     } finally {
       removeDirSafe(tmpGtDir);
+    }
+  });
+
+  it("runs Python-free --suite smoke and --suite oracle against committed golden snapshots with zero skips", async () => {
+    const repoRoot = discoverRepoRoot();
+    const paths = resolveParityPaths(repoRoot);
+    const candidate = resolveCandidateTarget(paths);
+
+    const snapshots = loadOracleSnapshots(paths.oracleSnapshotsPath);
+    assert.ok(snapshots !== null, "committed oracle_snapshots.json must load");
+    assert.deepEqual(missingOracleSnapshotKeys(snapshots), []);
+    assert.ok(
+      snapshots.entries["oracle.about"]?.stdout.includes(
+        "https://github.com/lifan-builds/poe2brain",
+      ),
+      "oracle.about snapshot must preserve upstream attribution URL",
+    );
+
+    const smokeReport = await runParitySuite("smoke", { repoRoot, env: {} });
+    assert.equal(smokeReport.oracleReady, true);
+    assert.equal(smokeReport.ok, true, JSON.stringify(smokeReport.checks, null, 2));
+    assert.equal(smokeReport.failedCount, 0);
+    if (candidate.ready) {
+      assert.equal(smokeReport.skippedCount, 0);
+      assert.equal(smokeReport.passedCount, 2);
+    }
+
+    const oracleReport = await runParitySuite("oracle", { repoRoot, env: {} });
+    assert.equal(oracleReport.oracleReady, true);
+    assert.equal(
+      oracleReport.ok,
+      true,
+      JSON.stringify(
+        oracleReport.checks.filter((c) => !c.passed),
+        null,
+        2,
+      ),
+    );
+    assert.equal(oracleReport.failedCount, 0);
+    if (candidate.ready) {
+      assert.equal(oracleReport.skippedCount, 0);
+      assert.equal(oracleReport.passedCount, 14);
     }
   });
 

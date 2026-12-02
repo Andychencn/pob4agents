@@ -1,18 +1,19 @@
 # `@pob4agents/golden-parity`
 
-Golden contract & parity harness comparing the **Python Oracle (`oracle`)** against the **TypeScript CLI (`apps/cli`)**.
+Python-free golden contract & parity harness comparing committed **Golden Oracle Snapshots** (`fixtures/oracle_snapshots.json`, captured from the retired Phase 1 baseline) against the **TypeScript CLI (`apps/cli`)**.
 
 ## Contents
 
-- `CONTRACT.md`: Normative CLI flags, JSON envelope, error codes, Gate 1 daemon, Gate 2 tablet, Gate 3 regex, `#TG-TS1 ~ #TG-TS5` tightening, and `#34-B1 ~ #34-B6` empirical pitfall contracts.
+- `CONTRACT.md`: Normative CLI flags, JSON envelope, error codes, Gate 1 daemon, Gate 2 tablet, Gate 3 regex, `#TG-TS1 ~ #TG-TS7` tightening, and `#34-B1 ~ #34-B6` empirical pitfall contracts.
 - `WORKLOAD_SPEC.md`: Deterministic S1 Craft MDP, S2 Sekhema Relic 2D Exact-Cover, S3B Heavy Daemon, and S4 Chaos/Drift validation specifications.
+- `fixtures/oracle_snapshots.json`: Committed golden Oracle outputs enabling 100% standalone, Python-free parity verification.
 - `fixtures/builds/`: Risky build summary & 3-realm Waystone brick mod pool.
 - `fixtures/tablets/`: EN/TW/CN Ctrl+C tablet fixtures and `manifest.json` expected assertions.
 - `fixtures/workloads/`: `craft_cases.json`, `relic_pool_45.json`, and 23-case `chaos_payloads.json`.
-- `src/oracle.ts`: Python Oracle (`oracle`) and TypeScript CLI (`apps/cli`) discovery, isolated `POB2_*` env builder, dynamic engine discovery (`POB2_ENGINE_DIR` / `%LOCALAPPDATA%/pob4agents2/engine`), and process runners.
+- `src/oracle.ts` & `src/oracle_snapshots.ts`: Golden snapshot loader, TypeScript CLI (`apps/cli`) discovery, isolated `POB2_*` env builder, dynamic engine discovery (`POB2_ENGINE_DIR` / `%LOCALAPPDATA%/pob4agents2/engine`), and optional external `--record-oracle` runner.
 - `src/comparator.ts`: Structural JSON diff comparator (`compareParityJson` / `compareJsonValues` / `compareCommandResults`) with numeric tolerances, `IntentionalTighteningRule` support, and Gate 2/3 contract validators.
-- `src/gates_runner.ts`, `src/gates_tablet.ts`, `src/gates_regex.ts`, `src/gates_workloads.ts`: Live Candidate verification for Gate 1, Gate 2 (including loopback HTTP `401` CN L0 fallback zero-leak check), Gate 3 (`<=50`-rune regex), Workloads S1/S2/S4, `#TG-TS1~TS5`, and `#34-B1~B6`.
-- `src/oracle_parity.ts`, `src/oracle_normalizers.ts`: Python Oracle vs TypeScript Candidate black-box diff runner routed through `compareParityJson` + `IntentionalTighteningRule`.
+- `src/gates_runner.ts`, `src/gates_tablet.ts`, `src/gates_regex.ts`, `src/gates_workloads.ts`: Live Candidate verification for Gate 1, Gate 2 (including loopback HTTP `401` CN L0 fallback zero-leak check), Gate 3 (`<=50`-rune regex), Workloads S1/S2/S4, `#TG-TS1~TS6`, and `#34-B1~B6`.
+- `src/oracle_parity.ts`, `src/oracle_normalizers.ts`: Golden Oracle snapshot vs TypeScript Candidate black-box diff runner routed through `compareParityJson` + `IntentionalTighteningRule`.
 - `src/gt_fixtures_runner.ts`: Optional external `--gt-fixtures-dir <dir>` (or `POB2_GT_FIXTURES_DIR`) batch verifier across trilingual `clipboard/{en,cn,tw,negative}/**/*.txt` fixtures.
 - `src/run_parity.ts`: CLI parity runner (`--suite fixtures|smoke|gates|oracle|gt|all`).
 
@@ -25,9 +26,12 @@ node tools/golden-parity/dist/src/run_parity.js --suite fixtures
 # Live Candidate Gate 1-3 + Workloads S1/S2/S4 + #34-B1~B6 verification
 node tools/golden-parity/dist/src/run_parity.js --suite gates
 
-# Python Oracle vs TypeScript Candidate black-box parity diff
+# Python-free Golden Oracle snapshot vs TypeScript Candidate black-box parity diff
 node tools/golden-parity/dist/src/run_parity.js --suite oracle
 
 # Full suite + external trilingual GT fixtures directory
 node tools/golden-parity/dist/src/run_parity.js --suite all --gt-fixtures-dir <path-to-gt-fixtures>
+
+# Optional: re-record golden Oracle snapshots against an external archived Python checkout
+node tools/golden-parity/dist/src/run_parity.js --suite all --record-oracle --oracle-dir <path-to-archived-oracle>
 ```

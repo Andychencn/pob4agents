@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { AppError, EXIT_CODES } from "@pob4agents/core";
 import { locatePoe2Assets } from "./asset_locator.js";
-import { isRunningAsSea } from "./paths.js";
+import { isRunningAsSea, toPosixPath } from "./paths.js";
 
 export const ENGINE_SUBDIR = "PoE2" as const;
 export const POSIX_LUAJIT_COMMIT = "2460b3ff93a1c955de3d62cfc825de7d68dc272e" as const;
@@ -23,6 +23,7 @@ export interface EngineValidationOptions {
   readonly dataDir?: string | undefined;
   readonly platform?: NodeJS.Platform | undefined;
   readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
+  readonly execPath?: string | undefined;
 }
 
 export interface EngineLaunchOptions {
@@ -126,13 +127,14 @@ export function resolveBridgeLua(
 }
 
 /**
- * Locate pinned PoB2 LuaJIT binary on POSIX (ONLY `POB2_LUAJIT` or `<engine>/bin/luajit`).
- * Never falls back to stock `luajit` on `PATH` because PoB2 requires compound assignment
- * (`+=` / `..=`) from pinned commit `2460b3f`.
+ * Locate pinned PoB2 LuaJIT binary on POSIX (`POB2_LUAJIT`, `<engine>/bin/luajit`, or bundled
+ * standalone SEA `<execDir>/runtime/bin/luajit`). Never falls back to stock `luajit` on `PATH`
+ * because PoB2 requires compound assignment (`+=` / `..=`) from pinned commit `2460b3f`.
  */
 export function resolvePinnedLuajitBinary(
   engineDir?: string | undefined,
   env: Readonly<NodeJS.ProcessEnv> = process.env,
+  execPath?: string | undefined,
 ): string | null {
   const envLj = env.POB2_LUAJIT?.trim();
   if (envLj) {
@@ -142,16 +144,19 @@ export function resolvePinnedLuajitBinary(
     }
     return null;
   }
+  const candidates: string[] = [];
   if (engineDir) {
     const eng = path.resolve(engineDir);
-    const candidates = [
-      path.join(eng, "bin", "luajit"),
-      path.join(path.dirname(eng), "bin", "luajit"),
-    ];
-    for (const cand of candidates) {
-      if (isFile(cand)) {
-        return cand;
-      }
+    candidates.push(path.join(eng, "bin", "luajit"), path.join(path.dirname(eng), "bin", "luajit"));
+  }
+  const execDir = path.dirname(path.resolve(execPath ?? process.execPath));
+  candidates.push(
+    path.join(execDir, "runtime", "bin", "luajit"),
+    path.resolve(execDir, "..", "runtime", "bin", "luajit"),
+  );
+  for (const cand of candidates) {
+    if (isFile(cand)) {
+      return cand;
     }
   }
   return null;
@@ -181,7 +186,7 @@ export function isValidEngineDir(
   if (plat === "win32") {
     return isFile(path.join(gameDir, "lua51.dll")) && isFile(path.join(gameDir, "zlib1.dll"));
   }
-  return resolvePinnedLuajitBinary(eng, env) !== null;
+  return resolvePinnedLuajitBinary(eng, env, options.execPath) !== null;
 }
 
 export function stripSessionSecretsFromEnv(
@@ -404,15 +409,20 @@ export function buildEngineLaunchSpec(options: EngineLaunchOptions): EngineLaunc
     };
   }
 
-  const luajitBin = resolvePinnedLuajitBinary(eng, env);
+  const luajitBin = resolvePinnedLuajitBinary(eng, env, options.execPath);
   if (luajitBin === null) {
     throw new AppError(
       "POE2-ENGINE-NOT-FOUND",
       "EngineUnavailable",
-      `No pinned PoB2 LuaJIT runtime (${POSIX_LUAJIT_COMMIT.slice(0, 7)}) at ${path.join(eng, "bin", "luajit")} (stock luajit lacks += syntax). Run \`pob2 bootstrap\` or set POB2_LUAJIT.`,
+      `No pinned PoB2 LuaJIT runtime (${POSIX_LUAJIT_COMMIT.slice(0, 7)}) at ${path.join(eng, "bin", "luajit")} or bundled runtime/bin/luajit (stock luajit lacks += syntax). Run \`pob2 bootstrap\` or set POB2_LUAJIT.`,
       { exitCode: EXIT_CODES.ENGINE_UNAVAILABLE },
     );
   }
+  const luajitBinDir = toPosixPath(path.dirname(luajitBin));
+  const cpathPrefix = `${luajitBinDir}/?.so`;
+  const existingCpath = (childEnv.LUA_CPATH ?? "").trim();
+  childEnv.LUA_CPATH =
+    existingCpath.length > 0 ? `${cpathPrefix};${existingCpath}` : `${cpathPrefix};;`;
   return {
     exe: luajitBin,
     args: [runnerLua, gameDir, bridgeLua],

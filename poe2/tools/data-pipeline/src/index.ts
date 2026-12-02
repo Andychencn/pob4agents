@@ -74,9 +74,11 @@ export {
   type CrossAssetInvariantReport,
   canonicalizeJson,
   compileSsotArtifacts,
+  DEFAULT_SSOT_DATA_REL_DIR,
   deterministicGzip,
   type EmitSsotResult,
   emitSsotBundle,
+  resolveDefaultSsotDataDir,
   verifyCrossAssetInvariants,
   writeGzipAtomic,
 } from "./emit_ssot.js";

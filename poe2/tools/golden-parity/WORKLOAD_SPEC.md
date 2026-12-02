@@ -1,15 +1,15 @@
 # PoE2 Deep-Workload Parity Specification (S1, S2, S3B, S4)
 
-This document is the normative, bit-for-bit deterministic specification shared between the **Python Oracle (`oracle`)** and the **TypeScript CLI (`apps/cli` / `packages/{craft,solvers,schema}`)**. Both runtimes MUST implement the exact algorithms, tie-breaks, PRNG, and error paths below to produce identical golden outputs.
+This document is the normative, bit-for-bit deterministic specification for the **TypeScript CLI (`apps/cli` / `packages/{craft,solvers,schema}`)**, preserving exact algorithmic parity with the retired Phase 1 Python golden baseline. All algorithms, tie-breaks, PRNG, and error paths below MUST produce identical golden outputs.
 
-All paths below are relative to the repository root (`<repo>`).
+All paths below are relative to the `poe2/` workspace root (`<repo>`).
 
 ---
 
 ## S1 · Real Production Craft MDP Solver (`CraftMdpBench`) {#s1-craft-mdp}
 
 ### S1.1 Inputs
-- Weights bundle (SSOT): `<repo>/oracle/src/pob2_cli/data/modsview_weights.json.gz` (5.71 MiB uncompressed, 81 item classes, 23,641 mods, patch `0.5.5`).
+- Weights bundle (SSOT): `<repo>/assets/data/modsview_weights.json.gz` (5.71 MiB uncompressed, 81 item classes, 23,641 mods, patch `0.5.5`).
 - Benchmark cases & price table: `<repo>/tools/golden-parity/fixtures/workloads/craft_cases.json` (`wand_3t`, `wand_4t`, `ring_5t`).
 
 ### S1.2 Compact 8-Field `MdpState` Bit-Packing (`uint32`)

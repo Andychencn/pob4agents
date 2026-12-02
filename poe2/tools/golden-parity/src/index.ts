@@ -31,6 +31,7 @@ export {
   removeDirSafe,
   resolveCandidateTarget,
   resolveGtFixturesDir,
+  resolveLiveExternalOracleTarget,
   resolveOracleTarget,
   resolveParityPaths,
   runCommandAsync,
@@ -38,6 +39,18 @@ export {
   runWithConcurrency,
 } from "./oracle.js";
 export { runOracleParity } from "./oracle_parity.js";
+export {
+  createSnapshotEntryFromResult,
+  getOracleSnapshotResult,
+  loadOracleSnapshots,
+  missingOracleSnapshotKeys,
+  type OracleSnapshotEntry,
+  type OracleSnapshotKey,
+  type OracleSnapshotsFile,
+  REQUIRED_ORACLE_SNAPSHOT_KEYS,
+  snapshotEntryToRunResult,
+  writeOracleSnapshots,
+} from "./oracle_snapshots.js";
 export {
   runParityCli,
   runParitySuite,

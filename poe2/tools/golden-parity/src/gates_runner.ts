@@ -235,7 +235,17 @@ async function runGate1OfflineChecks(
     diffs: [],
   });
 
-  // 1d. PoE1 <PathOfBuilding> XML cross-game block (exit 1, POE2-CROSS-GAME-BLOCK)
+  checks.push(await runGate1CrossGameCheck(paths, candidate, registered));
+
+  return checks;
+}
+
+async function runGate1CrossGameCheck(
+  paths: ParityPaths,
+  candidate: ParityTarget,
+  registered: RegisteredCommandsMap,
+): Promise<ParityCheckRecord> {
+  // 1d. PoE1 <PathOfBuilding> XML cross-game block (exit 1, POE2-CROSS-GAME-BLOCK, #TG-TS6)
   const tmpXmlDir = createTempWorkDir("pob2-parity-poe1xml-");
   try {
     const poe1File = path.join(tmpXmlDir, "poe1_build.xml");
@@ -253,25 +263,32 @@ async function runGate1OfflineChecks(
       env: candidate.env,
       timeoutMs: 15_000,
     });
+    const details = isRecord(res.json) && isRecord(res.json.details) ? res.json.details : null;
+    const otherProduct =
+      details !== null && isRecord(details.otherProduct) ? details.otherProduct : null;
+    const tgTs6Ok =
+      isRecord(res.json) &&
+      res.json.equivalentCommand === undefined &&
+      otherProduct?.name === "pob4agents" &&
+      !res.stdout.includes("POB_");
     const ok =
       res.exitCode === 1 &&
       isRecord(res.json) &&
       res.json.ok === false &&
-      res.json.code === "POE2-CROSS-GAME-BLOCK";
-    checks.push({
+      res.json.code === "POE2-CROSS-GAME-BLOCK" &&
+      tgTs6Ok;
+    return {
       name: "gate1.cross_game_xml_block",
       passed: ok,
       skipped: false,
       detail: ok
-        ? `verified PoE1 <PathOfBuilding> XML blocked via '${useLoad ? "load" : "craft inspect"}' (exit 1, POE2-CROSS-GAME-BLOCK)`
-        : `exitCode=${res.exitCode}, code=${isRecord(res.json) ? String(res.json.code) : "null"}`,
+        ? `verified PoE1 <PathOfBuilding> XML blocked via '${useLoad ? "load" : "craft inspect"}' (exit 1, POE2-CROSS-GAME-BLOCK, #TG-TS6 clean redirect)`
+        : `exitCode=${res.exitCode}, code=${isRecord(res.json) ? String(res.json.code) : "null"}, tgTs6Ok=${tgTs6Ok}`,
       diffs: [],
-    });
+    };
   } finally {
     removeDirSafe(tmpXmlDir);
   }
-
-  return checks;
 }
 
 async function runGate1LiveEngineCheck(

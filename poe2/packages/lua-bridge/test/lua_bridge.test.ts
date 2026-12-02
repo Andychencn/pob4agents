@@ -6,9 +6,12 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { AppError } from "@pob4agents/core";
 import {
+  buildEngineLaunchSpec,
   buildWinCommandLine,
+  isValidEngineDir,
   locatePoe2Assets,
   quoteWinArg,
+  resolvePinnedLuajitBinary,
   runLuaHostCli,
   toPosixPath,
 } from "@pob4agents/lua-bridge";
@@ -20,7 +23,7 @@ describe("@pob4agents/lua-bridge", () => {
     assert.equal(fs.existsSync(assets.headlessRunnerPath), true);
     assert.equal(fs.existsSync(assets.mechanicsFactsPath), true);
     assert.equal(fs.existsSync(assets.weightsPath), true);
-    assert.match(toPosixPath(assets.assetsRoot), /oracle\/src\/pob2_cli$/);
+    assert.match(toPosixPath(assets.assetsRoot), /\/assets$/);
   });
 
   it("supports POB2_ASSETS_DIR override and fails cleanly on missing assets", () => {
@@ -97,5 +100,43 @@ describe("@pob4agents/lua-bridge", () => {
 
   it("returns usage exit code 2 when _lua-host is called without args", () => {
     assert.equal(runLuaHostCli([]), 2);
+  });
+
+  it("discovers bundled POSIX SEA runtime/bin/luajit and wires LUA_CPATH", () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-posix-sea-rt-"));
+    try {
+      const seaBin = path.join(tmpRoot, "sea", "pob2");
+      const rtBinDir = path.join(tmpRoot, "sea", "runtime", "bin");
+      const engDir = path.join(tmpRoot, "engine");
+      fs.mkdirSync(rtBinDir, { recursive: true });
+      fs.mkdirSync(path.join(engDir, "PoE2"), { recursive: true });
+      fs.mkdirSync(path.join(engDir, "Data", "bridge"), { recursive: true });
+      fs.writeFileSync(path.join(rtBinDir, "luajit"), "#!/bin/sh\n", "utf8");
+      fs.writeFileSync(path.join(rtBinDir, "lua-utf8.so"), "so", "utf8");
+      fs.writeFileSync(path.join(engDir, "PoE2", "Launch.lua"), "-- launch\n", "utf8");
+      fs.writeFileSync(path.join(engDir, "Data", "bridge", "bridge.lua"), "-- bridge\n", "utf8");
+
+      const found = resolvePinnedLuajitBinary(engDir, {}, seaBin);
+      assert.equal(found, path.join(rtBinDir, "luajit"));
+      assert.equal(
+        isValidEngineDir(engDir, { platform: "linux", env: {}, execPath: seaBin }),
+        true,
+      );
+
+      const assets = locatePoe2Assets({ env: {} });
+      const spec = buildEngineLaunchSpec({
+        engineDir: engDir,
+        runtimeDir: path.join(tmpRoot, "rt"),
+        assetsDir: assets.assetsRoot,
+        platform: "linux",
+        env: {},
+        execPath: seaBin,
+      });
+      assert.equal(spec.backend, "posix-pinned-luajit");
+      assert.equal(spec.exe, path.join(rtBinDir, "luajit"));
+      assert.equal(spec.env.LUA_CPATH, `${toPosixPath(rtBinDir)}/?.so;;`);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
   });
 });

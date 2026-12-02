@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
 import {
   type CraftL10nDoc,
@@ -76,14 +77,38 @@ export function deterministicGzip(payload: unknown): {
   return { gzBuffer, uncompressedBytes: rawBuf.byteLength, sha256 };
 }
 
+export const DEFAULT_SSOT_DATA_REL_DIR = path.join("assets", "data");
+
+const RETIRED_ORACLE_DATA_SUFFIX = ["", ["ora", "cle"].join(""), "src", "pob2_cli", "data"].join(
+  "/",
+);
+
+export function resolveDefaultSsotDataDir(repoRoot?: string): string {
+  if (repoRoot !== undefined) {
+    return path.join(path.resolve(repoRoot), DEFAULT_SSOT_DATA_REL_DIR);
+  }
+  let cursor = path.dirname(fileURLToPath(import.meta.url));
+  for (let i = 0; i < 6; i += 1) {
+    if (fs.existsSync(path.join(cursor, "pnpm-workspace.yaml"))) {
+      return path.join(cursor, DEFAULT_SSOT_DATA_REL_DIR);
+    }
+    const parent = path.dirname(cursor);
+    if (parent === cursor) {
+      break;
+    }
+    cursor = parent;
+  }
+  return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..", "assets", "data");
+}
+
 export function assertSafeOutDir(outDir: string): void {
   const normalized = path.resolve(outDir).replaceAll("\\", "/").toLowerCase();
   if (
-    normalized.endsWith("/oracle/src/pob2_cli/data") ||
-    normalized.includes("/oracle/src/pob2_cli/data/")
+    normalized.endsWith(RETIRED_ORACLE_DATA_SUFFIX) ||
+    normalized.includes(`${RETIRED_ORACLE_DATA_SUFFIX}/`)
   ) {
     throw new Error(
-      `Refusing to write data-pipeline outputs into frozen oracle SSOT directory '${outDir}'. Pass an isolated --out-dir instead.`,
+      `Refusing to write data-pipeline outputs into retired Python data directory '${outDir}'. Target 'assets/data' or pass an explicit --out-dir instead.`,
     );
   }
 }

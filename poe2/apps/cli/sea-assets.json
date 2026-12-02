@@ -6,8 +6,8 @@
     "skill/references/trade-and-tablets.md"
   ],
   "ssot": {
-    "lua": "oracle/src/pob2_cli/lua",
-    "data": "oracle/src/pob2_cli/data",
+    "lua": "assets/lua",
+    "data": "assets/data",
     "trade2_meta": "tools/data-pipeline/fixtures/trade2_meta",
     "files": [
       {

@@ -58,6 +58,13 @@ const CODE_SCAN_EXTENSIONS: ReadonlySet<string> = new Set([
 const LOCAL_PATH_RE =
   /(?<![A-Za-z0-9_\]])(?:[A-Za-z]:[/\\][A-Za-z0-9_.\u4e00-\u9fff]|(?<![A-Za-z0-9_.-])\/(?:Users|home)\/[A-Za-z0-9_.-]+\/)/;
 
+// Split literal so layout/retired-path scanners never self-match on this rule definition.
+const RETIRED_ORACLE_DIR = ["ora", "cle"].join("");
+const RETIRED_ORACLE_PATH_RE = new RegExp(
+  `(?:poe2[/\\\\]${RETIRED_ORACLE_DIR}(?![A-Za-z0-9_-])|(?<![A-Za-z0-9_.-])${RETIRED_ORACLE_DIR}[/\\\\]src[/\\\\]pob2_cli)`,
+  "i",
+);
+
 const PHASE2_SKILL_SEA_OPT_IN_RE = /["'`]skill\/|["']assets["']\s*:|\bassets\s*:\s*\{/;
 
 export { checkSkillMdBudget, SKILL_MD_BUDGET_LIMITS } from "./rules_skill.js";
@@ -87,7 +94,7 @@ function isDuplicateStaticDataBundle(relPosixPath: string): string | null {
   }
 
   if (KNOWN_POE2_STATIC_DATA_BASENAMES.has(baseName)) {
-    return `Duplicate PoE2 static data file '${baseName}' must stay in the Python SSOT directory.`;
+    return `Duplicate PoE2 static data file '${baseName}' must stay in the assets/data/ SSOT directory.`;
   }
 
   if (!isAllowedToolFixture(relPosixPath)) {
@@ -254,8 +261,126 @@ export function verifySeaSkillBundling(repoRoot: string): ArchViolation[] {
         });
       }
     }
+
+    if (isRecord(parsed) && isRecord(parsed.ssot)) {
+      const luaVal = typeof parsed.ssot.lua === "string" ? toPosixPath(parsed.ssot.lua) : undefined;
+      const dataVal =
+        typeof parsed.ssot.data === "string" ? toPosixPath(parsed.ssot.data) : undefined;
+      if (luaVal !== undefined && luaVal !== "assets/lua") {
+        violations.push({
+          rule: "asset-ssot",
+          file: manifestRel,
+          line: 1,
+          message: `SEA ssot.lua must point to 'assets/lua' (found '${luaVal}').`,
+          fix: "Set ssot.lua to 'assets/lua' in apps/cli/sea-assets.json.",
+        });
+      }
+      if (dataVal !== undefined && dataVal !== "assets/data") {
+        violations.push({
+          rule: "asset-ssot",
+          file: manifestRel,
+          line: 1,
+          message: `SEA ssot.data must point to 'assets/data' (found '${dataVal}').`,
+          fix: "Set ssot.data to 'assets/data' in apps/cli/sea-assets.json.",
+        });
+      }
+    }
   }
 
+  return violations;
+}
+
+export function verifyAssetsSsot(repoRoot: string): ArchViolation[] {
+  const violations: ArchViolation[] = [];
+  const retiredDir = path.join(repoRoot, RETIRED_ORACLE_DIR);
+  if (fs.existsSync(retiredDir)) {
+    violations.push({
+      rule: "asset-ssot",
+      file: RETIRED_ORACLE_DIR,
+      line: 1,
+      message: `Retired directory '${RETIRED_ORACLE_DIR}/' must not exist after Phase 2 cutover.`,
+      fix: "Keep PoE2 SSOT assets under 'assets/{lua,data}/' and remove the retired directory.",
+    });
+  }
+
+  const assetsDir = path.join(repoRoot, "assets");
+  if (!fs.existsSync(assetsDir)) {
+    return violations;
+  }
+  const rootStat = fs.lstatSync(assetsDir);
+  if (rootStat.isSymbolicLink()) {
+    violations.push({
+      rule: "asset-ssot",
+      file: "assets",
+      line: 1,
+      message: "Workspace-root 'assets' must not be a symlink.",
+      fix: "Store 'assets/{lua,data}' as real directories.",
+    });
+    return violations;
+  }
+  if (!rootStat.isDirectory()) {
+    return violations;
+  }
+
+  const requiredAssets = [
+    "assets/lua/headless_runner.lua",
+    "assets/data/mechanics_facts.json",
+    "assets/data/modsview_weights.json.gz",
+  ];
+  for (const rel of requiredAssets) {
+    const abs = path.join(repoRoot, ...rel.split("/"));
+    if (!fs.existsSync(abs)) {
+      violations.push({
+        rule: "asset-ssot",
+        file: rel,
+        line: 1,
+        message: `Missing required PoE2 SSOT asset '${rel}'.`,
+        fix: "Restore the SSOT asset under 'assets/{lua,data}/'.",
+      });
+    }
+  }
+
+  function walkAssets(dir: string): void {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const abs = path.join(dir, entry.name);
+      const rel = toPosixPath(path.relative(repoRoot, abs));
+      const st = fs.lstatSync(abs);
+      if (st.isSymbolicLink()) {
+        violations.push({
+          rule: "asset-ssot",
+          file: rel,
+          line: 1,
+          message: "Symlinks are forbidden inside 'assets/**'.",
+          fix: "Replace the symlink with a real file under 'assets/'.",
+        });
+      } else if (st.isDirectory()) {
+        walkAssets(abs);
+      }
+    }
+  }
+  walkAssets(assetsDir);
+  return violations;
+}
+
+export function checkNoRetiredOraclePaths(relPosixPath: string, text: string): ArchViolation[] {
+  const violations: ArchViolation[] = [];
+  const lines = text.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (line === undefined) {
+      continue;
+    }
+    const match = RETIRED_ORACLE_PATH_RE.exec(line);
+    if (match !== null) {
+      violations.push({
+        rule: "asset-ssot",
+        file: relPosixPath,
+        line: i + 1,
+        message: `Retired Python path reference '${match[0]}' is forbidden in poe2/.`,
+        fix: "Use 'assets/{lua,data}' or @pob4agents/lua-bridge locatePoe2Assets() instead.",
+      });
+    }
+  }
   return violations;
 }
 
@@ -305,7 +430,7 @@ export function scanWorkspaceTrees(repoRoot: string): {
           file: relPosixPath,
           line: 1,
           message: "Duplicate '.lua' files are forbidden inside packages/, apps/, and tools/.",
-          fix: "Keep Lua bridge scripts in oracle/src/pob2_cli/lua/ (transition SSOT).",
+          fix: "Keep Lua bridge scripts in assets/lua/ (SSOT).",
         });
       }
 
@@ -316,7 +441,7 @@ export function scanWorkspaceTrees(repoRoot: string): {
           file: relPosixPath,
           line: 1,
           message: bundleReason,
-          fix: "Resolve PoE2 static data from oracle/src/pob2_cli/data/ (or workspace-root skill/ for skills).",
+          fix: "Resolve PoE2 static data from assets/data/ (or workspace-root skill/ for skills).",
         });
       }
 
