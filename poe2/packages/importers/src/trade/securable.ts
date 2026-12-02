@@ -2,6 +2,7 @@
 import { AppError, EXIT_CODES, readOptionalNumber } from "@pob4agents/core";
 import {
   TRADE2_LOCKED_STATUS,
+  TRADE2_REALM_HOSTS,
   type Trade2Currency,
   type Trade2QueryBody,
   Trade2QueryBodySchema,
@@ -12,13 +13,9 @@ import {
 import { deepCloneJson, isRecord } from "../shared/guards.js";
 import { gzipDecodeBase64Url, gzipEncodeBase64UrlNoPad } from "../shared/gzip_pure.js";
 
-export const TRADE2_GAME_REALM = "poe2" as const;
+export { TRADE2_REALM_HOSTS };
 
-export const TRADE2_REALM_HOSTS: Readonly<Record<Trade2Realm, string>> = {
-  intl: "https://www.pathofexile.com",
-  tw: "https://pathofexile.tw",
-  cn: "https://poe.game.qq.com",
-};
+export const TRADE2_GAME_REALM = "poe2" as const;
 
 export const TRADE2_ALLOWED_CURRENCIES: readonly Trade2Currency[] = [
   "exalted",

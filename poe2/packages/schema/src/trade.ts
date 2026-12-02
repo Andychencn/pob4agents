@@ -7,6 +7,13 @@ export const TRADE2_LOCKED_STATUS = "securable" as const;
 export const Trade2RealmSchema = z.enum(["intl", "tw", "cn"]);
 export type Trade2Realm = z.infer<typeof Trade2RealmSchema>;
 
+/** The Trade2 site of each realm. */
+export const TRADE2_REALM_HOSTS: Readonly<Record<Trade2Realm, string>> = {
+  intl: "https://www.pathofexile.com",
+  tw: "https://pathofexile.tw",
+  cn: "https://poe.game.qq.com",
+};
+
 export const Trade2CurrencySchema = z.enum(["exalted", "chaos", "divine"]);
 export type Trade2Currency = z.infer<typeof Trade2CurrencySchema>;
 

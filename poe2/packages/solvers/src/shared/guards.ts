@@ -2,16 +2,11 @@
 export { isRecord, isUnknownArray } from "@pob4agents/core";
 
 import { AppError, EXIT_CODES, err, isUnknownArray, ok, type Result } from "@pob4agents/core";
+import { TRADE2_REALM_HOSTS, type Trade2Realm } from "@pob4agents/schema";
 
-export type Realm = "intl" | "tw" | "cn";
+export type Realm = Trade2Realm;
 
 export const REALMS = ["intl", "tw", "cn"] as const;
-
-export const REALM_URLS: Readonly<Record<Realm, string>> = {
-  intl: "https://www.pathofexile.com",
-  tw: "https://pathofexile.tw",
-  cn: "https://poe.game.qq.com",
-};
 
 export interface SecurableTrade2Status {
   readonly option: "securable";
@@ -94,7 +89,7 @@ export function encodeTrade2SearchUrl(
   league: string,
   payload: Readonly<Record<string, unknown>>,
 ): string {
-  const base = REALM_URLS[realm];
+  const base = TRADE2_REALM_HOSTS[realm];
   const leagueSeg = encodeURIComponent(league);
   const compact = JSON.stringify(payload);
   const q = encodeURIComponent(compact);

@@ -214,6 +214,7 @@ export {
 } from "./tablet.js";
 export {
   TRADE2_LOCKED_STATUS,
+  TRADE2_REALM_HOSTS,
   type Trade2AuthContext,
   Trade2AuthContextSchema,
   type Trade2AuthTier,

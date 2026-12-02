@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
+
 import type { Result } from "@pob4agents/core";
+import type { Trade2Realm } from "@pob4agents/schema";
 
 // ============================================================================
 // Phase 0 backward-compatible contracts
@@ -65,7 +67,7 @@ export type WeightConfidence =
   | "empirical_estimate"
   | "unmeasured";
 
-export type CraftRealm = "intl" | "tw" | "cn";
+export type CraftRealm = Trade2Realm;
 
 export type ItemCategory =
   | "equipment"
