@@ -168,7 +168,7 @@ function extractOrbitConstants(treeLuaText: string): {
 const CONNECTION_ID_RE = /(?:\[\s*"id"\s*\]|\bid\b)\s*=\s*(\d+)/g;
 
 function parseConnectionIds(block: string): number[] {
-  const connBody = extractLuaTableBody(block, "connections") ?? extractLuaTableBody(block, "out");
+  const connBody = extractLuaTableBody(block, "connections");
   if (connBody === null) return [];
   const ids = new Set<number>();
   for (const m of connBody.matchAll(CONNECTION_ID_RE)) {
@@ -176,6 +176,35 @@ function parseConnectionIds(block: string): number[] {
     if (Number.isFinite(n) && n > 0) ids.add(n);
   }
   return [...ids];
+}
+
+/**
+ * The node's own fields with every nested table emptied, so a key inside
+ * `connections`, `options` or `stats` (such as a connection's `orbit`) never
+ * shadows the node's key of the same name.
+ */
+function topLevelFields(block: string): string {
+  let out = "";
+  let depth = 0;
+  let inStr = false;
+  let escaped = false;
+  for (const ch of block) {
+    if (inStr) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inStr = false;
+    } else if (ch === '"') {
+      inStr = true;
+    } else if (ch === "{") {
+      depth += 1;
+      if (depth === 1) out += ch;
+      continue;
+    } else if (ch === "}") {
+      depth -= 1;
+    }
+    if (depth === 0) out += ch;
+  }
+  return out;
 }
 
 /**
@@ -192,12 +221,14 @@ export function parseTreeTopologyFromLua(
   const { radii, skillsPerOrbit } = extractOrbitConstants(treeLuaText);
 
   const nodes = new Map<number, TopologyNode>();
+  const neighborLists = new Map<number, number[]>();
   const jewelSockets: TopologyNode[] = [];
   const keystones: TopologyNode[] = [];
   const classStartNodeIds: number[] = [];
 
   if (nodesBody !== null) {
-    for (const { id: nodeId, block } of scanIndexedLuaBlocks(nodesBody)) {
+    for (const { id: nodeId, block: fullBlock } of scanIndexedLuaBlocks(nodesBody)) {
+      const block = topLevelFields(fullBlock);
       const name = RE_NAME.exec(block)?.[1]?.trim() ?? "";
       const ascName = RE_ASC_NAME.exec(block)?.[1]?.trim() ?? "";
       const isAscendancy = ascName.length > 0;
@@ -209,7 +240,7 @@ export function parseTreeTopologyFromLua(
           name.toLowerCase() === "jewel socket");
       const isKeystone = RE_IS_KEYSTONE.test(block);
       const isNotable = RE_IS_NOTABLE.test(block);
-      const classesStart = extractLuaTableBody(block, "classesStart");
+      const classesStart = extractLuaTableBody(fullBlock, "classesStart");
       const isClassStart =
         (classesStart !== null && classesStart.trim().length > 0) || RE_CLASS_START.test(block);
       const isAscStart = RE_IS_ASC_START.test(block);
@@ -233,6 +264,8 @@ export function parseTreeTopologyFromLua(
         }
       }
 
+      const neighbors = parseConnectionIds(fullBlock);
+      neighborLists.set(nodeId, neighbors);
       const node: TopologyNode = {
         nodeId,
         name,
@@ -245,12 +278,20 @@ export function parseTreeTopologyFromLua(
         isClassStart,
         isAscendancy,
         stats: [],
-        neighbors: parseConnectionIds(block),
+        neighbors,
       };
       nodes.set(nodeId, node);
       if (isJewelSocket) jewelSockets.push(node);
       if (isKeystone) keystones.push(node);
       if (isClassStart) classStartNodeIds.push(nodeId);
+    }
+  }
+
+  // tree.lua lists most edges on one end only; the solvers expect both.
+  for (const [nodeId, list] of neighborLists) {
+    for (const other of list) {
+      const back = neighborLists.get(other);
+      if (back !== undefined && !back.includes(nodeId)) back.push(nodeId);
     }
   }
 
