@@ -5,7 +5,7 @@ import {
   DEFAULT_CHAOS_RATE_EX,
   DEFAULT_DIVINE_RATE_EX,
   resolveCxCanonicalKey,
-} from "../http/cx_valuation.js";
+} from "../market/cx_valuation.js";
 import { roundTo } from "../shared/guards.js";
 import {
   buildWeightedQueryFromGradients,

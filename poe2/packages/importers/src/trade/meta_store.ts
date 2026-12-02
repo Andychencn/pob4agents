@@ -7,7 +7,7 @@ import type { RawTrade2RealmDocs, Trade2Realm } from "@pob4agents/schema";
 import { resolveCacheDir } from "@pob4agents/updater";
 import { createNetHttpClient, isOfflineEnv, type NetHttpClient } from "../http/net_http.js";
 import { isRecord } from "../shared/guards.js";
-import { TRADE2_REALM_HOSTS } from "../trade/securable.js";
+import { TRADE2_REALM_HOSTS } from "./securable.js";
 
 export const TRADE2_META_TTL_MS = 24 * 60 * 60 * 1000;
 const PERMANENT_LEAGUES: ReadonlySet<string> = new Set(["standard", "hardcore"]);

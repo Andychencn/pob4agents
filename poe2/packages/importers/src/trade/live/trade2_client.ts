@@ -6,9 +6,9 @@ import type {
   Trade2QueryBody,
   Trade2Realm,
 } from "@pob4agents/schema";
-import type { CxPriceBook } from "../../http/cx_valuation.js";
 import { createNetHttpClient, type NetHttpClient } from "../../http/net_http.js";
 import { type GGGRateLimiter, getGGGRateLimiter } from "../../http/rate_limiter.js";
+import type { CxPriceBook } from "../../market/cx_valuation.js";
 import { isRecord, isUnknownArray } from "../../shared/guards.js";
 import { type DualModePreparedQuery, prepareDualModeQuery } from "../complexity.js";
 import {

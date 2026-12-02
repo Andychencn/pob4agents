@@ -140,7 +140,7 @@ export {
   resolveCxCanonicalKey,
   type SecondaryPriceFeed,
   TIERED_CURRENCY_CHAINS,
-} from "./http/cx_valuation.js";
+} from "./market/cx_valuation.js";
 export {
   deflateGzipPure,
   encodeBase64UrlNoPad,

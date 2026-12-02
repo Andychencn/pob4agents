@@ -1,18 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-export {
-  findPackagedTrade2MetaDir,
-  findRepoTrade2MetaDir,
-  type LoadedTrade2MetaBundle,
-  type LoadTrade2MetaOptions,
-  loadTrade2MetaBundle,
-  pickCurrentSoftcoreLeague,
-  type RawTrade2RealmDocs,
-  REPO_TRADE2_META_REL,
-  readTrade2RealmDocs,
-  resolveTrade2MetaFixtureDir,
-  TRADE2_META_TTL_MS,
-  type Trade2MetaDirOptions,
-} from "../tablet/meta_store.js";
+
 export {
   COMPLEXITY_BUDGET_AUTH,
   COMPLEXITY_BUDGET_GUEST,
@@ -88,6 +75,20 @@ export {
   type Trade2LiveSearchOptions,
   type Trade2LiveSearchResult,
 } from "./live/trade2_client.js";
+export {
+  findPackagedTrade2MetaDir,
+  findRepoTrade2MetaDir,
+  type LoadedTrade2MetaBundle,
+  type LoadTrade2MetaOptions,
+  loadTrade2MetaBundle,
+  pickCurrentSoftcoreLeague,
+  type RawTrade2RealmDocs,
+  REPO_TRADE2_META_REL,
+  readTrade2RealmDocs,
+  resolveTrade2MetaFixtureDir,
+  TRADE2_META_TTL_MS,
+  type Trade2MetaDirOptions,
+} from "./meta_store.js";
 export {
   type ApplyTradeFiltersOptions,
   applyTradeFilters,

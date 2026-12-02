@@ -9,7 +9,7 @@ import {
   DEFAULT_CHAOS_RATE_EX,
   DEFAULT_DIVINE_RATE_EX,
   resolveCxCanonicalKey,
-} from "../../http/cx_valuation.js";
+} from "../../market/cx_valuation.js";
 import { isRecord, roundTo } from "../../shared/guards.js";
 
 const MARKUP_RE = /\[([^\]|]+)\|([^\]]+)\]|\[([^\]|]+)\]/g;

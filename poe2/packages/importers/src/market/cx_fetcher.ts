@@ -3,6 +3,12 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import { resolveCacheDir } from "@pob4agents/updater";
+import {
+  createNetHttpClient,
+  isOfflineEnv,
+  type NetHttpClient,
+  writeFileAtomic,
+} from "../http/net_http.js";
 import { isRecord, isUnknownArray } from "../shared/guards.js";
 import {
   buildCxPriceBook,
@@ -11,12 +17,6 @@ import {
   parsePoeNinjaExchangePayload,
   type SecondaryPriceFeed,
 } from "./cx_valuation.js";
-import {
-  createNetHttpClient,
-  isOfflineEnv,
-  type NetHttpClient,
-  writeFileAtomic,
-} from "./net_http.js";
 
 export const GGG_CX_API_BASE = "https://web.poecdn.com/api/currency-exchange/poe2" as const;
 export const POE_NINJA_EXCHANGE_URL =

@@ -8,7 +8,7 @@ import type {
   Trade2QueryBody,
   Trade2Realm,
 } from "@pob4agents/schema";
-import type { CxPriceBook } from "../../http/cx_valuation.js";
+import type { CxPriceBook } from "../../market/cx_valuation.js";
 
 import {
   type CompactListingRow,
