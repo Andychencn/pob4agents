@@ -146,12 +146,7 @@ export {
   parseWorkloadCraftCasesDoc,
 } from "./catalog_schemas.js";
 
-export {
-  expandZhLocalStatVariants,
-  foldHan,
-  hasCjk,
-  ZH_LOCAL_STAT_PREFIXES,
-} from "./han_fold.js";
+export { expandZhLocalStatVariants, ZH_LOCAL_STAT_PREFIXES } from "./han_fold.js";
 
 export {
   percentileSorted,

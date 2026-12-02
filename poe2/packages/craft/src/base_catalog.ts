@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { foldHan } from "@pob4agents/core";
 /**
  * Static PoE2 0.5.5+ base specs, tri-realm Tablet & Relic dictionaries (#34-B6),
  * stale 0.1 base prefix detection (#34-B3), and boundary disclosures (#34-B5).
  * Pure isomorphic module (0 node:* imports).
  */
 
-import { foldHan } from "./han_fold.js";
 import type {
   CraftBoundaryDisclosure,
   CraftRealm,

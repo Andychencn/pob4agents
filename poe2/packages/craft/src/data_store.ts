@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { foldHan, hasCjk } from "@pob4agents/core";
 /**
  * Pure isomorphic CraftDataStore: lazy per-slug ModsView compilation, lever registry,
  * inspector slug index, and tri-realm base resolution (#34-B3, #34-B6).
@@ -16,7 +17,7 @@ import {
   ZH_BASE_ALIASES,
 } from "./base_catalog.js";
 import type { CraftingDataCatalog } from "./catalog_schemas.js";
-import { foldHan, hasCjk } from "./han_fold.js";
+
 import { CraftL10nIndex } from "./l10n_index.js";
 import {
   collectForcedLevers,

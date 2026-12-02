@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { foldHan, hasCjk } from "@pob4agents/core";
 /**
  * Unified Trilingual (EN / TW / CN) PoE2 `ItemDocument` & Ctrl+C clipboard parser.
  * Supports equipment, jewels, flasks, charms, waystones, tablets, relics,
@@ -8,7 +9,7 @@
 
 import { classifyItemCategory } from "./base_catalog.js";
 import type { CraftDataStore } from "./data_store.js";
-import { foldHan, hasCjk } from "./han_fold.js";
+
 import type { AffixSide, CraftRealm, ItemCategory, ItemRarity, ModDomain } from "./types.js";
 
 const RICH_LINK_RE = /\[[^\]|]+\|([^\]]+)\]|\[([^\]]+)\]/g;

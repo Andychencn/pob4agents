@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { foldHan, hasCjk } from "@pob4agents/core";
 /**
  * Pure isomorphic tri-realm base whitelist and CN/TW stat template translator.
  * Fixes:
@@ -19,7 +20,7 @@ import {
   ZH_ACTIVE_BASE_PREFIXES,
 } from "./base_catalog.js";
 import type { CraftL10nRawData } from "./catalog_schemas.js";
-import { expandZhLocalStatVariants, foldHan, hasCjk } from "./han_fold.js";
+import { expandZhLocalStatVariants } from "./han_fold.js";
 import type { StaleBaseWarning } from "./types.js";
 
 const RICH_LINK_RE = /\[[^\]|]+\|([^\]]+)\]|\[([^\]]+)\]/g;

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { foldHan, hasCjk } from "@pob4agents/core";
 /**
  * PoE1-only base hallucination guard, removed 0.4/0.5 lever messages, and static 0.5.5 levers.
  * Pure isomorphic module (0 node:* imports).
  */
 
-import { foldHan, hasCjk } from "./han_fold.js";
 import { CrossGameBaseError } from "./state_helpers.js";
 import type { AffixSide, LeverEntry } from "./types.js";
 import { buildRemovedLeverMessages, CRAFT_VERSION_RULES } from "./version_rules.js";
