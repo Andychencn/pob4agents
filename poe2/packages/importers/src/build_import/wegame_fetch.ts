@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import fs from "node:fs";
+import path from "node:path";
 import { AppError, EXIT_CODES, validateUrl } from "@pob4agents/core";
 import {
   discoverLatestTreeVersion,
@@ -168,20 +170,111 @@ export async function fetchWeGameShare(
   return sanitizeWeGameResponses(responses);
 }
 
+function discoverOptionalL10nDir(engineDir?: string | undefined): string | null {
+  for (const envKey of ["POB2_DATA_DIR", "POB2_L10N_DIR"]) {
+    const raw = (process.env[envKey] ?? "").trim();
+    if (raw.length > 0) {
+      if (fs.existsSync(path.join(raw, "zh-rCN"))) {
+        return raw;
+      }
+      const nested = path.join(raw, "Data", "poe2");
+      if (fs.existsSync(path.join(nested, "zh-rCN"))) {
+        return nested;
+      }
+    }
+  }
+  const effEngine = engineDir?.trim() || (process.env.POB2_ENGINE_DIR ?? "").trim();
+  if (effEngine.length > 0) {
+    const cand = path.join(path.dirname(effEngine), "Data", "poe2");
+    if (fs.existsSync(path.join(cand, "zh-rCN"))) {
+      return cand;
+    }
+  }
+  return null;
+}
+
+function readL10nEntries(filePath: string): Readonly<Record<string, string>> {
+  if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+    return {};
+  }
+  try {
+    const parsed: unknown = JSON.parse(fs.readFileSync(filePath, "utf8"));
+    if (!isRecord(parsed) || !isRecord(parsed.entries)) {
+      return {};
+    }
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed.entries)) {
+      if (typeof v === "string") {
+        out[k] = v;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
 /**
- * Construct a `WeGameTranslator` enriched from the unified SSOT `GameDataStore`.
+ * Construct a `WeGameTranslator` enriched from the unified SSOT `GameDataStore`
+ * (including `poe2_craft_l10n.json.gz` stat templates) plus optional local `Data/poe2` l10n overlays.
  */
 export function createWeGameTranslatorFromStore(
   store?: GameDataStore | undefined,
+  engineDir?: string | undefined,
 ): WeGameTranslator {
   const s = store ?? getGameDataStore();
   const l10n = s.getCraftL10n();
   const runes = s.getRuneInstillData().runes;
   const gems = s.getGems();
+
+  const validBases = Object.keys(l10n.baseToSlug);
+  const validSet = new Set(validBases);
+  const zhToBase: Record<string, string> = { ...l10n.zhToBase };
+  const zhToUnique: Record<string, string> = {};
+  const zhStatsExact: Record<string, string> = {};
+  const extraRunes: Array<{
+    readonly name: string;
+    readonly zhCn?: string | undefined;
+    readonly zhTw?: string | undefined;
+  }> = [...runes];
+  const knownRuneNames = new Set(runes.map((r) => r.name));
+
+  const l10nDir = discoverOptionalL10nDir(engineDir ?? s.engineDir);
+  if (l10nDir !== null) {
+    for (const loc of ["zh-rTW", "zh-rCN"] as const) {
+      const locDir = path.join(l10nDir, loc);
+      if (!fs.existsSync(locDir)) {
+        continue;
+      }
+      const isCn = loc === "zh-rCN";
+      for (const [en, zh] of Object.entries(readL10nEntries(path.join(locDir, "items.json")))) {
+        if ((validSet.size === 0 || validSet.has(en)) && (isCn || zhToBase[zh] === undefined)) {
+          zhToBase[zh] = en;
+        }
+        if (knownRuneNames.has(en)) {
+          extraRunes.push(isCn ? { name: en, zhCn: zh } : { name: en, zhTw: zh });
+        }
+      }
+      for (const [en, zh] of Object.entries(readL10nEntries(path.join(locDir, "uniques.json")))) {
+        if (isCn || zhToUnique[zh] === undefined) {
+          zhToUnique[zh] = en;
+        }
+      }
+      for (const [en, zh] of Object.entries(readL10nEntries(path.join(locDir, "stats.json")))) {
+        if (!zh.includes("{") && !en.includes("{") && (isCn || zhStatsExact[zh] === undefined)) {
+          zhStatsExact[zh] = en;
+        }
+      }
+    }
+  }
+
   return new WeGameTranslator({
-    validBases: Object.keys(l10n.baseToSlug),
-    zhToBase: l10n.zhToBase,
-    runes,
+    validBases,
+    zhToBase,
+    zhToUnique,
+    zhStatsExact,
+    zhStatTemplates: l10n.zhStatTemplates,
+    runes: extraRunes,
     gems,
   });
 }
@@ -197,7 +290,7 @@ export function buildWeGameConvertOptionsFromEngine(
     readonly treeVersion?: string | undefined;
   } = {},
 ): WeGameConvertOptions {
-  const translator = createWeGameTranslatorFromStore(options.store);
+  const translator = createWeGameTranslatorFromStore(options.store, options.engineDir);
   if (options.engineDir === undefined || options.engineDir.trim().length === 0) {
     return {
       translator,

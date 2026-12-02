@@ -155,6 +155,51 @@ local function wrap_calcs_tab_class()
 	return true
 end
 
+local function sanitize_item_raw_headers(raw)
+	if type(raw) ~= "string" then return raw end
+	if not (raw:find("Str:", 1, true) or raw:find("Dex:", 1, true) or raw:find("Int:", 1, true)) then
+		return raw
+	end
+	local out, changed, seen_implicits = {}, false, false
+	for line in (raw:gsub("\r", "") .. "\n"):gmatch("([^\n]*)\n") do
+		local t = trim(line)
+		if not seen_implicits and t:match("^Implicits:%s*%d+") then
+			seen_implicits = true
+			out[#out + 1] = line
+		elseif not seen_implicits and (t:match("^Str:%s*%d+$") or t:match("^Dex:%s*%d+$") or t:match("^Int:%s*%d+$")) then
+			changed = true
+		else
+			out[#out + 1] = line
+		end
+	end
+	if not changed then return raw end
+	if out[#out] == "" and raw:sub(-1) ~= "\n" then out[#out] = nil end
+	return table.concat(out, "\n")
+end
+
+local function wrap_item_class()
+	local cls = (type(common) == "table" and type(common.classes) == "table" and common.classes["Item"])
+		or (type(ItemClass) == "table" and ItemClass)
+		or nil
+	if not cls then
+		local b = H.get_build({ rebuild = false, optional = true })
+		local items = b and b.itemsTab and b.itemsTab.items
+		if type(items) == "table" then
+			local _, first = next(items)
+			local mt = first and getmetatable(first)
+			cls = (type(mt) == "table" and type(mt.__index) == "table") and mt.__index or nil
+		end
+	end
+	if type(cls) ~= "table" or type(cls.ParseRaw) ~= "function" then return false end
+	if cls._pob2_header_sanitize_shield then return true end
+	local orig_parse = cls.ParseRaw
+	cls.ParseRaw = function(self, raw, ...)
+		return orig_parse(self, sanitize_item_raw_headers(raw), ...)
+	end
+	cls._pob2_header_sanitize_shield = true
+	return true
+end
+
 local function wrap_items_tab_class()
 	local cls = type(ItemsTabClass) == "table" and ItemsTabClass or nil
 	if not cls then
@@ -177,13 +222,18 @@ local function wrap_items_tab_class()
 			if type(node) == "table" and node.elem == "Item" and type(node.attrib) == "table" then
 				local iid = tonumber(node.attrib.id)
 				local raw_chunks = {}
-				for _, ch in ipairs(node) do
-					if type(ch) == "string" then raw_chunks[#raw_chunks + 1] = ch end
+				for idx, ch in ipairs(node) do
+					if type(ch) == "string" then
+						local clean = sanitize_item_raw_headers(ch)
+						node[idx] = clean
+						raw_chunks[#raw_chunks + 1] = clean
+					end
 				end
 				if iid then expected[#expected + 1] = { id = iid, raw = table.concat(raw_chunks, "\n") } end
 			end
 		end
 		local res = orig_load(self, xml, dbFileName)
+		wrap_item_class()
 		local loaded = type(self.items) == "table" and self.items or {}
 		for _, rec in ipairs(expected) do
 			if loaded[rec.id] == nil then
@@ -209,6 +259,7 @@ end
 function M.ensure_hooks()
 	local ok1 = wrap_calcs_tab_class()
 	local ok2 = wrap_items_tab_class()
+	wrap_item_class()
 	return ok1, ok2
 end
 

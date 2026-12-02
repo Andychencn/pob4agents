@@ -244,10 +244,11 @@ export function resolveItemAugmentTypes(opts: ResolveAugmentTypesOptions): Socke
 
   let runeSockets = 0;
   let jewelSockets = 0;
-  const existingRunes: string[] = [];
+  let existingRunes: string[] = [];
   let isMirrored = false;
   let isCorrupted = false;
   let isSanctified = false;
+  let inHeader = true;
 
   for (const line of rawText.split(/\r?\n/)) {
     const st = line.trim();
@@ -259,22 +260,32 @@ export function resolveItemAugmentTypes(opts: ResolveAugmentTypesOptions): Socke
     } else if (low === "sanctified") {
       isSanctified = true;
     }
-    const sm = SOCKETS_RE.exec(st);
-    if (sm !== null && sm[1] !== undefined) {
-      const toks = sm[1]
-        .split(/[\s-]+/)
-        .map((t) => t.trim().toUpperCase())
-        .filter((t) => t.length > 0);
-      runeSockets = toks.filter((t) => t === "S").length;
-      jewelSockets = toks.filter((t) => t === "J").length;
+    if (inHeader && IMPLICITS_RE.test(st)) {
+      inHeader = false;
+      continue;
     }
-    const rm = RUNE_HEADER_RE.exec(st);
-    if (rm !== null && rm[1] !== undefined) {
-      const rname = rm[1].trim();
-      if (rname.length > 0 && rname.toLowerCase() !== "none") {
-        existingRunes.push(rname);
+    if (inHeader) {
+      const sm = SOCKETS_RE.exec(st);
+      if (sm !== null && sm[1] !== undefined) {
+        const toks = sm[1]
+          .split(/[\s-]+/)
+          .map((t) => t.trim().toUpperCase())
+          .filter((t) => t.length > 0);
+        runeSockets = toks.filter((t) => t === "S").length;
+        jewelSockets = toks.filter((t) => t === "J").length;
+      }
+      const rm = RUNE_HEADER_RE.exec(st);
+      if (rm !== null && rm[1] !== undefined) {
+        const rname = rm[1].trim();
+        if (rname.length > 0 && rname.toLowerCase() !== "none") {
+          existingRunes.push(rname);
+        }
       }
     }
+  }
+
+  if (runeSockets > 0 && existingRunes.length > runeSockets) {
+    existingRunes = existingRunes.slice(0, runeSockets);
   }
 
   const locked: number[] = [];
@@ -294,7 +305,7 @@ export function resolveItemAugmentTypes(opts: ResolveAugmentTypesOptions): Socke
     specificType,
     overrideType: override,
     acceptedKeys: keys,
-    runeSocketCount: Math.max(runeSockets, existingRunes.length),
+    runeSocketCount: runeSockets > 0 ? runeSockets : existingRunes.length,
     jewelSocketCount: jewelSockets,
     isMirrored,
     isCorrupted,
@@ -519,10 +530,12 @@ export function applyRunesToItemRaw(
 
   const impStart = implicitCountIdx + 1;
   const impEnd = Math.min(outHeader.length, impStart + origImplicitCount);
-  const keptImplicits = outHeader
-    .slice(impStart, impEnd)
-    .filter((ln) => !ln.toLowerCase().includes("{rune}"));
-  const tailAfter = outHeader.slice(impEnd).filter((ln) => !ln.toLowerCase().includes("{rune}"));
+  const keepModLine = (ln: string): boolean => {
+    const st = ln.trim();
+    return !st.toLowerCase().includes("{rune}") && !SOCKETS_RE.test(st) && !IMPLICITS_RE.test(st);
+  };
+  const keptImplicits = outHeader.slice(impStart, impEnd).filter(keepModLine);
+  const tailAfter = outHeader.slice(impEnd).filter(keepModLine);
   const combined = [...newRuneModLines, ...keptImplicits];
   outHeader[implicitCountIdx] = `Implicits: ${combined.length}`;
   outHeader.splice(impStart, outHeader.length - impStart, ...combined, ...tailAfter);

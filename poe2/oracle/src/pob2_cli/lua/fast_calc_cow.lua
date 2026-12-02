@@ -84,7 +84,12 @@ local function restore_items(b, snap)
 	end
 	if not tbl_dirty then
 		for id, orig in pairs(snap.itemsRef) do
-			if itab.items[id] ~= orig or (type(orig) == "table" and orig.raw ~= snap.itemRaw[id]) then
+			local cur_sock = type(orig) == "table" and (orig.itemSocketCount or 0) or 0
+			local cur_runes = (type(orig) == "table" and type(orig.runes) == "table") and #orig.runes or 0
+			if itab.items[id] ~= orig
+				or (type(orig) == "table" and orig.raw ~= snap.itemRaw[id])
+				or cur_sock ~= (snap.itemSockCnt and snap.itemSockCnt[id] or cur_sock)
+				or cur_runes ~= (snap.itemRunesCnt and snap.itemRunesCnt[id] or cur_runes) then
 				dirty, tbl_dirty = true, true
 				if snap.jewelIds[id] then j_dirty = true end
 				break
@@ -117,7 +122,14 @@ local function restore_items(b, snap)
 		if snap.itemsRef[id] == nil then itab.items[id] = nil end
 	end
 	for id, orig in pairs(snap.itemsRef) do
-		if type(orig) == "table" and orig.raw ~= snap.itemRaw[id] and type(snap.itemRaw[id]) == "string" then
+		local cur_sock = type(orig) == "table" and (orig.itemSocketCount or 0) or 0
+		local cur_runes = (type(orig) == "table" and type(orig.runes) == "table") and #orig.runes or 0
+		local mutated_in_place = type(orig) == "table" and (
+			orig.raw ~= snap.itemRaw[id]
+			or cur_sock ~= (snap.itemSockCnt and snap.itemSockCnt[id] or cur_sock)
+			or cur_runes ~= (snap.itemRunesCnt and snap.itemRunesCnt[id] or cur_runes)
+		)
+		if mutated_in_place and type(snap.itemRaw[id]) == "string" then
 			local rb = H.make_obj("Item", snap.itemRaw[id])
 			rb.id = id; rb:BuildModList()
 			itab.items[id], snap.itemsRef[id] = rb, rb
@@ -228,7 +240,7 @@ local function rpc_cow_snapshot(_)
 	local b = get_build()
 	local sp, it, st, ct = b.spec, b.itemsTab, b.skillsTab, b.configTab
 	local cs = ct.configSets and ct.activeConfigSetId and ct.configSets[ct.activeConfigSetId]
-	local sl_s, sl_a, st_s, st_a, j_ids, i_ref, i_raw, grps = {}, {}, {}, {}, {}, {}, {}, {}
+	local sl_s, sl_a, st_s, st_a, j_ids, i_ref, i_raw, i_sc, i_rc, grps = {}, {}, {}, {}, {}, {}, {}, {}, {}, {}
 	for sn, sl in pairs(it.slots or {}) do
 		sl_s[sn], sl_a[sn] = sl.selItemId, sl.active
 		if sl.nodeId ~= nil and sl.selItemId and sl.selItemId ~= 0 then j_ids[sl.selItemId] = true end
@@ -236,7 +248,11 @@ local function rpc_cow_snapshot(_)
 	for sn, ss in pairs(it.activeItemSet or {}) do
 		if type(ss) == "table" and ss.selItemId ~= nil then st_s[sn], st_a[sn] = ss.selItemId, ss.active end
 	end
-	for id, o in pairs(it.items or {}) do i_ref[id], i_raw[id] = o, type(o) == "table" and o.raw or nil end
+	for id, o in pairs(it.items or {}) do
+		i_ref[id], i_raw[id] = o, type(o) == "table" and o.raw or nil
+		i_sc[id] = type(o) == "table" and (o.itemSocketCount or 0) or 0
+		i_rc[id] = (type(o) == "table" and type(o.runes) == "table") and #o.runes or 0
+	end
 	for gi, sg in ipairs(st.socketGroupList or {}) do grps[gi] = copy_sg(sg) end
 	next_seq = next_seq + 1
 	local sid = "cow_" .. next_seq
@@ -246,7 +262,8 @@ local function rpc_cow_snapshot(_)
 		mainSG = b.mainSocketGroup, calcsSkillNum = b.calcsTab and b.calcsTab.input and b.calcsTab.input.skill_number,
 		slotSel = sl_s, slotAct = sl_a, setSel = st_s, setAct = st_a,
 		weaponSwap = (it.activeItemSet or {}).useSecondWeaponSet and true or false,
-		jewelIds = j_ids, itemsRef = i_ref, itemRaw = i_raw, itemOrderList = copy_array(it.itemOrderList),
+		jewelIds = j_ids, itemsRef = i_ref, itemRaw = i_raw, itemSockCnt = i_sc, itemRunesCnt = i_rc,
+		itemOrderList = copy_array(it.itemOrderList),
 		groups = grps, cfgIn = shallow_copy((cs and cs.input) or ct.input),
 		cmods = clone_cmods(cs and cs.customModsList),
 	}
@@ -282,12 +299,18 @@ local function rpc_cow_restore(params)
 	if sw_d then aset.useSecondWeaponSet = snap.weaponSwap end
 	local sp_d = SP.restore_spec(b, snap, j_d)
 	local it = b.itemsTab
-	if (it_d or tb_d or j_d or sp_d) and type(it) == "table" then
+	if (it_d or tb_d or j_d or sp_d or sw_d) and type(it) == "table" then
 		if type(it.PopulateSlots) == "function" then it:PopulateSlots() end
 		sync_slots(it, snap)
 		if type(it.UpdateSockets) == "function" then it:UpdateSockets() end
 	end
 	local sk_d, cf_d = restore_skills(b, snap), restore_config(b, snap)
+	if sw_d and not sk_d and type(b.skillsTab) == "table" then
+		if type(b.skillsTab.weaponSetValidityCache) == "table" then b.skillsTab.weaponSetValidityCache = {} end
+		if type(b.skillsTab.ReconcileSocketGroupWeaponSets) == "function" then
+			pcall(b.skillsTab.ReconcileSocketGroupWeaponSets, b.skillsTab)
+		end
+	end
 	if sc_d and not cf_d and b.configTab and type(b.configTab.BuildModList) == "function" then
 		b.configTab:BuildModList()
 	end

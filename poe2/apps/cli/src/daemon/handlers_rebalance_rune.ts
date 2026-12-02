@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {
   type AnalyzerWorker,
-  buildSummary,
   type CraftSlotCandidateBundle,
   evaluateInstillsLive,
   evaluateRunesLive,
-  inspectEquippedItems,
   inspectSkillGroups,
   optimizeCraftForSlot,
 } from "@pob4agents/analyzer";
@@ -13,15 +11,12 @@ import { AppError, EXIT_CODES, GAME_ID } from "@pob4agents/core";
 import { normalizeSlotName } from "@pob4agents/lua-bridge";
 import {
   buildOfflineSpiritPackOptions,
-  type EquippedSlotAudit,
-  type RuneInstillCatalog,
-  resolveItemAugmentTypes,
-  type StatSnapshot,
-  solveFixGaps,
   solveSpiritPlan,
   spiritDeficit,
+  statSnapshotFromPobStats,
 } from "@pob4agents/solvers";
 import { loadCraftEngine, loadRuneInstillCatalog } from "../cli/data_loader.js";
+import { runLiveFixGaps } from "./live_rebalance.js";
 import type { DaemonRpcHost } from "./types.js";
 import { wrapBridgeClientAsAnalyzerWorker } from "./worker_bridge.js";
 
@@ -70,129 +65,6 @@ async function runOnSlot<T extends object>(
     const result = await fn(worker);
     return Object.fromEntries(Object.entries(result));
   });
-}
-
-function pickDefNum(
-  defence: Readonly<Record<string, number | null>>,
-  key: string,
-  fallback: number,
-): number {
-  const val = defence[key];
-  return typeof val === "number" && Number.isFinite(val) ? val : fallback;
-}
-
-function buildStatSnapshotFromLiveSummary(
-  summary: Awaited<ReturnType<typeof buildSummary>>,
-): StatSnapshot {
-  const def = summary.defence;
-  const fireRes = pickDefNum(def, "FireResist", 75);
-  const coldRes = pickDefNum(def, "ColdResist", 75);
-  const lightRes = pickDefNum(def, "LightningResist", 75);
-  const fireOver = Math.max(0, pickDefNum(def, "FireOvercap", 0));
-  const coldOver = Math.max(0, pickDefNum(def, "ColdOvercap", 0));
-  const lightOver = Math.max(0, pickDefNum(def, "LightningOvercap", 0));
-  const spiritTotal = pickDefNum(def, "Spirit", summary.spirit);
-  const spiritUnreserved = pickDefNum(def, "SpiritUnreserved", spiritTotal);
-  const spiritReserved = Math.max(0, spiritTotal - spiritUnreserved);
-
-  return {
-    level: summary.build.level,
-    ascendancy: summary.build.ascendClassName,
-    strVal: pickDefNum(def, "Str", 100),
-    reqStr: pickDefNum(def, "ReqStr", 0),
-    dexVal: pickDefNum(def, "Dex", 100),
-    reqDex: pickDefNum(def, "ReqDex", 0),
-    intVal: pickDefNum(def, "Int", 100),
-    reqInt: pickDefNum(def, "ReqInt", 0),
-    fireTotal: fireRes + fireOver,
-    fireMax: pickDefNum(def, "FireResistMax", 75),
-    coldTotal: coldRes + coldOver,
-    coldMax: pickDefNum(def, "ColdResistMax", 75),
-    lightningTotal: lightRes + lightOver,
-    lightningMax: pickDefNum(def, "LightningResistMax", 75),
-    chaosTotal: pickDefNum(def, "ChaosResist", 0),
-    chaosMax: pickDefNum(def, "ChaosResistMax", 75),
-    spiritTotal,
-    spiritReserved,
-    spiritUnreserved,
-    combinedDps: summary.primaryDps,
-    totalEhp: summary.totalEhp,
-    giantsBlood: false,
-    ws2ReqStr: 0,
-    ws2ReqDex: 0,
-    ws2ReqInt: 0,
-    ws2StrVal: null,
-    ws2DexVal: null,
-    ws2IntVal: null,
-  };
-}
-
-const CATALYST_SLOTS: ReadonlySet<string> = new Set(["amulet", "ring 1", "ring 2"]);
-const WEAPON_SLOT_NAMES: ReadonlySet<string> = new Set([
-  "weapon 1",
-  "weapon 2",
-  "weapon 1 swap",
-  "weapon 2 swap",
-]);
-
-function buildEquippedSlotAudits(
-  equipped: Awaited<ReturnType<typeof inspectEquippedItems>>,
-  catalog: RuneInstillCatalog,
-): EquippedSlotAudit[] {
-  const byId = new Map<number, Readonly<Record<string, unknown>>>();
-  for (const item of equipped.items) {
-    const id = readNum(item, "id");
-    if (id !== undefined) {
-      byId.set(Math.trunc(id), item);
-    }
-  }
-  const out: EquippedSlotAudit[] = [];
-  for (const slot of equipped.slots) {
-    const slotName = readStr(slot, "name");
-    const selId =
-      readNum(slot, "selItemId") ?? readNum(slot, "selectedId") ?? readNum(slot, "itemId") ?? 0;
-    if (slotName === undefined || selId <= 0) {
-      continue;
-    }
-    const itemId = Math.trunc(selId);
-    const item = byId.get(itemId);
-    if (item === undefined) {
-      continue;
-    }
-    const rawText = readStr(item, "raw") ?? "";
-    const itemType = readStr(item, "type") ?? "";
-    const baseName = readStr(item, "baseName") ?? "";
-    const name = readStr(item, "name") ?? baseName;
-    const rarity = readStr(item, "rarity") ?? "Rare";
-    const parity = resolveItemAugmentTypes({
-      itemType,
-      rawText,
-      baseName,
-      socketBoundNames: catalog.socketBoundNames,
-    });
-    const boundRunes = parity.lockedSocketIndices
-      .map((idx) => parity.existingRunes[idx])
-      .filter((rn): rn is string => typeof rn === "string" && rn.length > 0);
-    const editableSocketCount = parity.isMirrored
-      ? 0
-      : Math.max(0, parity.runeSocketCount - boundRunes.length);
-    const slotLow = slotName.toLowerCase();
-    out.push({
-      slotName,
-      itemId,
-      name,
-      baseName,
-      rarity,
-      itemType,
-      rawText,
-      parity,
-      editableSocketCount,
-      preservedBoundRunes: boundRunes,
-      catalystEligible: CATALYST_SLOTS.has(slotLow) && !parity.isMirrored,
-      isWeaponSlot: WEAPON_SLOT_NAMES.has(slotLow),
-    });
-  }
-  return out;
 }
 
 function parseCandidateBundles(raw: unknown): CraftSlotCandidateBundle[] {
@@ -274,28 +146,9 @@ export function registerRebalanceRuneRpcHandlers(host: DaemonRpcHost): void {
     const chaosTarget = readNum(params, "chaos_target") ?? 0;
     const catalog = loadRuneInstillCatalog({ assetsDir: host.assetsDir, env: host.getEnv() });
 
-    return runOnSlot(host, target, async (worker) => {
-      const summary = await buildSummary(worker);
-      const equipped = await inspectEquippedItems(worker, { includeRaw: true });
-      const snap = buildStatSnapshotFromLiveSummary(summary);
-      const slots = buildEquippedSlotAudits(equipped, catalog);
-      const report = solveFixGaps({
-        current: snap,
-        bareNet: snap,
-        slots,
-        attrNodes: [],
-        catalog,
-        overcapTarget,
-        chaosTarget,
-      });
-      return {
-        ...report,
-        ok: true,
-        game: GAME_ID,
-        evalMode: "live_daemon_slot",
-        applied: false,
-      };
-    });
+    return runOnSlot(host, target, (worker) =>
+      runLiveFixGaps(worker, catalog, { overcapTarget, chaosTarget }),
+    );
   });
 
   host.registerRpcHandler("spirit", async (params) => {
@@ -305,9 +158,14 @@ export function registerRebalanceRuneRpcHandlers(host: DaemonRpcHost): void {
     const catalog = loadRuneInstillCatalog({ assetsDir: host.assetsDir, env: host.getEnv() });
 
     return runOnSlot(host, target, async (worker) => {
-      const summary = await buildSummary(worker);
+      const info = await worker.call("get_build_info", {});
+      const statsRes = await worker.call("get_stats", {});
+      const rawStats = isRecord(statsRes.stats) ? statsRes.stats : {};
       const skills = await inspectSkillGroups(worker).catch(() => null);
-      const snap = buildStatSnapshotFromLiveSummary(summary);
+      const snap = statSnapshotFromPobStats(rawStats, {
+        level: readNum(info, "level") ?? 90,
+        ascendancy: readStr(info, "ascendClassName") ?? "",
+      });
       const deficit = spiritDeficit(snap);
       const options = buildOfflineSpiritPackOptions(catalog.spiritSupports, metric);
       const plan = solveSpiritPlan({

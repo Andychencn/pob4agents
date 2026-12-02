@@ -25,6 +25,9 @@ const RARITY_MAP: Readonly<Record<number, string>> = {
   0: "NORMAL",
   1: "MAGIC",
   3: "UNIQUE",
+  9: "UNIQUE",
+  10: "UNIQUE",
+  14: "UNIQUE",
 };
 
 const DEFENCE_PROP_TYPES: Readonly<Record<number, string>> = {
@@ -33,20 +36,14 @@ const DEFENCE_PROP_TYPES: Readonly<Record<number, string>> = {
   18: "Energy Shield",
 };
 
+// PoB2 `Item.lua:ParseRaw` only recognizes `LevelReq:` in the header and derives
+// Str/Dex/Int requirements from `self.base.req`; emitting raw `Str:`/`Dex:`/`Int:`
+// lines before `Sockets:`/`Rune:`/`Implicits:` triggers `foundExplicit = true` and
+// duplicates sockets/runes on every `BuildAndParseRaw()`.
 const REQ_LABEL_MAP: Readonly<Record<string, string>> = {
   Level: "LevelReq",
   等级: "LevelReq",
   等級: "LevelReq",
-  Str: "Str",
-  Strength: "Str",
-  力量: "Str",
-  Dex: "Dex",
-  Dexterity: "Dex",
-  敏捷: "Dex",
-  Int: "Int",
-  Intelligence: "Int",
-  智慧: "Int",
-  智力: "Int",
 };
 
 export interface ParsedWeGameMod {

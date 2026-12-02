@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -21,12 +22,14 @@ from ..guardrails import POE1_ZH_TO_POE2_ALIAS, ZH_MISTRANSLATION_TRAPS
 from .wegame_stat_patterns import (
     CATALYST_PAREN_RE,
     HAS_CJK_RE,
+    WeGameStatTemplateIndex,
     clean_wegame_text,
     has_shaman_bonded_marker,
     is_progress_counter_stat,
     match_builtin_stat_pattern,
     norm_wegame_key,
     parse_leading_int,
+    split_leading_mod_tags,
     strip_shaman_bonded_prefix,
 )
 from .wegame_tables import (
@@ -35,7 +38,15 @@ from .wegame_tables import (
     CATALYST_ZH_TO_EN,
     RUNE_CN_OVERRIDES,
     RUNE_CN_TO_TW_BRIDGES,
+    load_bundled_craft_l10n,
     load_bundled_runes_gems,
+)
+
+_SKILL_LEVEL_AFTER_RE = re.compile(r"^所有(.+?)技能等级\s*([+-]?\d+)$")
+_SKILL_LEVEL_BEFORE_RE = re.compile(r"^([+-]?\d+)\s*所有(.+?)技能等级$")
+_BASE_PREFIX_BRIDGES: tuple[tuple[str, str], ...] = (
+    ("符文师匠", "Runemastered "),
+    ("符文锻造", "Runeforged "),
 )
 
 
@@ -110,6 +121,7 @@ class WeGameTranslator:
         self._items_by_zh: dict[str, str] = {}
         self._uniques_by_zh: dict[str, str] = {}
         self._stats_exact: dict[str, str] = {}
+        self._stat_templates = WeGameStatTemplateIndex()
         self._gems_by_key: dict[tuple[str, bool], list[GemCandidate]] = {}
         self._known_en_runes: set[str] = set()
         self._valid_poe2_bases: frozenset[str] = frozenset()
@@ -151,6 +163,13 @@ class WeGameTranslator:
         for zh, en in BUNDLED_COMMON_BASES.items():
             if not self._valid_poe2_bases or en in self._valid_poe2_bases:
                 self._items_by_zh[_norm_key(zh)] = en
+        l10n = load_bundled_craft_l10n()
+        for zh, en in (l10n.get("zh_to_base") or {}).items():
+            if isinstance(zh, str) and isinstance(en, str) and (not self._valid_poe2_bases or en in self._valid_poe2_bases):
+                self._items_by_zh.setdefault(_norm_key(zh), en)
+        for zh_t, en_t in (l10n.get("zh_stat_templates") or {}).items():
+            if isinstance(zh_t, str) and isinstance(en_t, str):
+                self._stat_templates.register(zh_t, en_t, overwrite=True)
         for zh, en in BUNDLED_COMMON_UNIQUES.items():
             self._uniques_by_zh[_norm_key(zh)] = en
         for zh, en in RUNE_CN_OVERRIDES.items():
@@ -261,6 +280,14 @@ class WeGameTranslator:
             return self._uniques_by_zh[key], True
         if key in self._items_by_zh:
             return self._items_by_zh[key], True
+        for zh_pref, en_pref in _BASE_PREFIX_BRIDGES:
+            if key.startswith(zh_pref):
+                inner = self._items_by_zh.get(key[len(zh_pref) :].strip())
+                if inner:
+                    composed = f"{en_pref}{inner}"
+                    if not self._valid_poe2_bases or composed in self._valid_poe2_bases:
+                        return composed, True
+                    return inner, True
         if key in self._uniques_by_zh:
             return self._uniques_by_zh[key], True
         return cleaned, False
@@ -302,20 +329,45 @@ class WeGameTranslator:
             warning=f"Ambiguous gem ({'support' if is_support else 'active'}): {cleaned} -> {[c.skill_id for c in unique_cands]}",
         )
 
+    def _translate_specific_skill_level(self, folded_key: str) -> str | None:
+        m = _SKILL_LEVEL_AFTER_RE.match(folded_key)
+        if m is not None:
+            raw_skill, raw_delta = m.group(1).strip(), m.group(2)
+        else:
+            m2 = _SKILL_LEVEL_BEFORE_RE.match(folded_key)
+            if m2 is None:
+                return None
+            raw_delta, raw_skill = m2.group(1), m2.group(2).strip()
+        if not raw_skill:
+            return None
+        sign_d = raw_delta if raw_delta.startswith(("+", "-")) else f"+{raw_delta}"
+        for is_sup in (False, True):
+            res = self.translate_gem(raw_skill, is_support=is_sup)
+            if res.candidate is not None:
+                return f"{sign_d} to Level of all {res.candidate.name} Skills"
+        return None
+
     def translate_stat_line(self, raw_line: str) -> tuple[str, bool]:
-        """Reverse-translate a single modifier or quest_stat line; never silently drops unmatched text."""
-        cleaned = clean_wegame_text(raw_line)
+        """Reverse-translate a single modifier or quest_stat line; preserves leading PoB2 tags."""
+        tags, body = split_leading_mod_tags(raw_line)
+        cleaned = clean_wegame_text(body)
         if not cleaned:
-            return "", True
+            return tags, True
         if not HAS_CJK_RE.search(cleaned):
-            return cleaned, True
+            return f"{tags}{cleaned}", True
         key = _norm_key(cleaned)
         if key in self._stats_exact:
-            return self._stats_exact[key], True
+            return f"{tags}{self._stats_exact[key]}", True
         matched = match_builtin_stat_pattern(key)
         if matched is not None:
-            return matched, True
-        return cleaned, False
+            return f"{tags}{matched}", True
+        tmpl_hit = self._stat_templates.translate(key)
+        if tmpl_hit is not None:
+            return f"{tags}{tmpl_hit}", True
+        gem_lvl = self._translate_specific_skill_level(key)
+        if gem_lvl is not None:
+            return f"{tags}{gem_lvl}", True
+        return f"{tags}{cleaned}", False
 
     def format_quality_line(self, raw_name: str, raw_val: str) -> str | None:
         """Format normal quality (`[Quality|品质]`) or catalyst quality (`品质（火焰词缀）` / `品质(火焰词缀)`)."""

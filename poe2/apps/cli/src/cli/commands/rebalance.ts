@@ -53,30 +53,45 @@ function statSnapshotFromBuildSummary(raw: unknown): StatSnapshot {
   const build = isRecord(raw.build) ? raw.build : undefined;
   const def = isRecord(raw.defence) ? raw.defence : undefined;
   const off = isRecord(raw.offence) ? raw.offence : undefined;
+  const core = isRecord(raw.coreStats)
+    ? raw.coreStats
+    : isRecord(raw.stats)
+      ? raw.stats
+      : undefined;
+  const mergedDef: Record<string, unknown> = { ...(core ?? {}), ...(def ?? {}) };
 
-  const fireMax = pickNum(raw, def, ["fireMax", "FireResistMax"], 75);
-  const coldMax = pickNum(raw, def, ["coldMax", "ColdResistMax"], 75);
-  const lightningMax = pickNum(raw, def, ["lightningMax", "LightningResistMax"], 75);
-  const chaosMax = pickNum(raw, def, ["chaosMax", "ChaosResistMax"], 75);
+  const fireMax = pickNum(raw, mergedDef, ["fireMax", "FireResistMax"], 75);
+  const coldMax = pickNum(raw, mergedDef, ["coldMax", "ColdResistMax"], 75);
+  const lightningMax = pickNum(raw, mergedDef, ["lightningMax", "LightningResistMax"], 75);
+  const chaosMax = pickNum(raw, mergedDef, ["chaosMax", "ChaosResistMax"], 75);
 
-  const fireRes = pickNum(raw, def, ["fireTotal", "FireResist"], 75);
-  const fireOvercap = pickNum(raw, def, ["FireOvercap"], 0);
-  const coldRes = pickNum(raw, def, ["coldTotal", "ColdResist"], 75);
-  const coldOvercap = pickNum(raw, def, ["ColdOvercap"], 0);
-  const lightRes = pickNum(raw, def, ["lightningTotal", "LightningResist"], 75);
-  const lightOvercap = pickNum(raw, def, ["LightningOvercap"], 0);
+  const fireRes = pickNum(raw, mergedDef, ["fireTotal", "FireResistTotal", "FireResist"], 75);
+  const fireOvercap = pickNum(raw, mergedDef, ["FireResistOverCap", "FireOvercap"], 0);
+  const coldRes = pickNum(raw, mergedDef, ["coldTotal", "ColdResistTotal", "ColdResist"], 75);
+  const coldOvercap = pickNum(raw, mergedDef, ["ColdResistOverCap", "ColdOvercap"], 0);
+  const lightRes = pickNum(
+    raw,
+    mergedDef,
+    ["lightningTotal", "LightningResistTotal", "LightningResist"],
+    75,
+  );
+  const lightOvercap = pickNum(raw, mergedDef, ["LightningResistOverCap", "LightningOvercap"], 0);
 
-  const fireTotal = raw.fireTotal !== undefined ? fireRes : fireRes + Math.max(0, fireOvercap);
-  const coldTotal = raw.coldTotal !== undefined ? coldRes : coldRes + Math.max(0, coldOvercap);
-  const lightningTotal =
-    raw.lightningTotal !== undefined ? lightRes : lightRes + Math.max(0, lightOvercap);
-  const chaosTotal = pickNum(raw, def, ["chaosTotal", "ChaosResist"], 0);
+  const hasFireTotal = raw.fireTotal !== undefined || mergedDef.FireResistTotal !== undefined;
+  const hasColdTotal = raw.coldTotal !== undefined || mergedDef.ColdResistTotal !== undefined;
+  const hasLightTotal =
+    raw.lightningTotal !== undefined || mergedDef.LightningResistTotal !== undefined;
 
-  const spiritTotal = pickNum(raw, def, ["spiritTotal", "Spirit", "spirit"], 100);
-  const spiritReserved = pickNum(raw, def, ["spiritReserved", "SpiritReserved"], 0);
+  const fireTotal = hasFireTotal ? fireRes : fireRes + Math.max(0, fireOvercap);
+  const coldTotal = hasColdTotal ? coldRes : coldRes + Math.max(0, coldOvercap);
+  const lightningTotal = hasLightTotal ? lightRes : lightRes + Math.max(0, lightOvercap);
+  const chaosTotal = pickNum(raw, mergedDef, ["chaosTotal", "ChaosResistTotal", "ChaosResist"], 0);
+
+  const spiritTotal = pickNum(raw, mergedDef, ["spiritTotal", "Spirit", "spirit"], 100);
+  const spiritReserved = pickNum(raw, mergedDef, ["spiritReserved", "SpiritReserved"], 0);
   const spiritUnreserved = pickNum(
     raw,
-    def,
+    mergedDef,
     ["spiritUnreserved", "SpiritUnreserved"],
     spiritTotal - spiritReserved,
   );
@@ -92,12 +107,12 @@ function statSnapshotFromBuildSummary(raw: unknown): StatSnapshot {
   return {
     level,
     ascendancy,
-    strVal: pickNum(raw, def, ["strVal", "Str"], 100),
-    reqStr: pickNum(raw, def, ["reqStr", "ReqStr"], 0),
-    dexVal: pickNum(raw, def, ["dexVal", "Dex"], 100),
-    reqDex: pickNum(raw, def, ["reqDex", "ReqDex"], 0),
-    intVal: pickNum(raw, def, ["intVal", "Int"], 100),
-    reqInt: pickNum(raw, def, ["reqInt", "ReqInt"], 0),
+    strVal: pickNum(raw, mergedDef, ["strVal", "Str"], 100),
+    reqStr: pickNum(raw, mergedDef, ["reqStr", "ReqStr"], 0),
+    dexVal: pickNum(raw, mergedDef, ["dexVal", "Dex"], 100),
+    reqDex: pickNum(raw, mergedDef, ["reqDex", "ReqDex"], 0),
+    intVal: pickNum(raw, mergedDef, ["intVal", "Int"], 100),
+    reqInt: pickNum(raw, mergedDef, ["reqInt", "ReqInt"], 0),
     fireTotal,
     fireMax,
     coldTotal,
@@ -110,11 +125,11 @@ function statSnapshotFromBuildSummary(raw: unknown): StatSnapshot {
     spiritReserved,
     spiritUnreserved,
     combinedDps: pickNum(raw, off, ["combinedDps", "primaryDps", "CombinedDPS"], 0),
-    totalEhp: pickNum(raw, def, ["totalEhp", "TotalEHP"], 0),
+    totalEhp: pickNum(raw, mergedDef, ["totalEhp", "TotalEHP"], 0),
     giantsBlood: raw.giantsBlood === true,
-    ws2ReqStr: pickNum(raw, def, ["ws2ReqStr"], 0),
-    ws2ReqDex: pickNum(raw, def, ["ws2ReqDex"], 0),
-    ws2ReqInt: pickNum(raw, def, ["ws2ReqInt"], 0),
+    ws2ReqStr: pickNum(raw, mergedDef, ["ws2ReqStr"], 0),
+    ws2ReqDex: pickNum(raw, mergedDef, ["ws2ReqDex"], 0),
+    ws2ReqInt: pickNum(raw, mergedDef, ["ws2ReqInt"], 0),
     ws2StrVal: typeof raw.ws2StrVal === "number" ? raw.ws2StrVal : null,
     ws2DexVal: typeof raw.ws2DexVal === "number" ? raw.ws2DexVal : null,
     ws2IntVal: typeof raw.ws2IntVal === "number" ? raw.ws2IntVal : null,

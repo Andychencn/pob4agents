@@ -326,11 +326,27 @@ RUNE_CN_OVERRIDES: dict[str, str] = {
     "低级沙漠符文": "Lesser Desert Rune",
     "高级暴风符文": "Greater Storm Rune",
     "低级暴风符文": "Lesser Storm Rune",
+    "高级风暴符文": "Greater Storm Rune",
+    "低级风暴符文": "Lesser Storm Rune",
+    "风暴符文": "Storm Rune",
+    "完美风暴符文": "Perfect Storm Rune",
+    "高级坚毅符文": "Greater Resolve Rune",
+    "低级坚毅符文": "Lesser Resolve Rune",
+    "坚毅符文": "Resolve Rune",
+    "完美坚毅符文": "Perfect Resolve Rune",
     "高级锻铁符文": "Greater Iron Rune",
+    "高级钢铁符文": "Greater Iron Rune",
+    "低级钢铁符文": "Lesser Iron Rune",
+    "钢铁符文": "Iron Rune",
+    "完美钢铁符文": "Perfect Iron Rune",
     "高级铁符文": "Greater Iron Rune",
     "低级铁符文": "Lesser Iron Rune",
     "铁符文": "Iron Rune",
     "完美铁符文": "Perfect Iron Rune",
+    "巨狼之意志符文": "The Greatwolf's Rune of Willpower",
+    "提卡巴的灵核": "Soul Core of Ticaba",
+    "毒蛇雕像": "Snake Idol",
+    "雷尔德领主的春光符文": "Thane Leld's Rune of Spring",
     "法瑞尔的狩猎符文": "Farrul's Rune of the Hunt",
     "法瑞尔的优雅符文": "Farrul's Rune of Grace",
     "法瑞尔的追击符文": "Farrul's Rune of the Chase",
@@ -351,11 +367,23 @@ RUNE_CN_OVERRIDES: dict[str, str] = {
 RUNE_CN_TO_TW_BRIDGES: tuple[tuple[str, str], ...] = (
     ("高级", "高阶"),
     ("低级", "低阶"),
+    ("风暴", "暴风"),
+    ("坚毅", "决心"),
+    ("钢铁", "锻铁"),
+    ("铁符文", "锻铁符文"),
+    ("躯体", "肉体"),
+    ("稳健", "坚实"),
+    ("启迪", "启发"),
+    ("视界", "远见"),
+    ("磐石", "岩石"),
+    ("的灵核", "灵魂核心"),
+    ("灵核", "灵魂核心"),
+    ("雕像", "魔偶"),
+    ("毒蛇", "蝮蛇"),
+    ("提卡巴", "堤卡巴"),
     ("法瑞尔", "费尔罗"),
     ("萨奇沃", "斯卡沃"),
     ("苍空", "天空"),
-    ("灵核", "灵魂核心"),
-    ("铁符文", "锻铁符文"),
 )
 
 # Exact Metadata/Items/Jewels/* id -> PoE2 0.5.5 Bases/jewel.lua canonical base name.
@@ -483,6 +511,8 @@ BUNDLED_COMMON_BASES: dict[str, str] = {
     "潜行外套": "Swiftstalker Coat",
     "猎鹰外套": "Falconer's Jacket",
     "先祖长袍": "Vile Robe",
+    "朝圣者长衣": "Pilgrim Vestments",
+    "朝圣者法衣": "Pilgrim Vestments",
     # Incursion Limbs (PoE2/Data/Bases/incursionlimb.lua)
     "守护之臂": "Guarding Arm",
     "守卫之臂": "Guarding Arm",
@@ -503,9 +533,25 @@ BUNDLED_COMMON_UNIQUES: dict[str, str] = {
     "无尽之钻": "From Nothing",
     "虚无": "From Nothing",
     "独创": "Ingenuity",
+    "信念的棱镜": "Prism of Belief",
+    "拉维安加之灵": "Lavianga's Spirits",
+    "收缩指令": "Constricting Command",
+    "贝拉的苦楚": "Beira's Anguish",
+    "阿维尔之轮": "Arvil's Wheel",
+    "遍洒晨辉": "Enfolding Dawn",
+    "双生视界": "Double Vision",
+    "猎首": "Headhunter",
+    "掌控蜕变": "Controlled Metamorphosis",
+    "对抗黑暗": "Against the Darkness",
+    "永生之恨": "Undying Hate",
+    "莫里奥的不可战胜": "Morior Invictus",
+    "黑暗王座": "Darkness Enthroned",
+    "智行之手": "Hand of Wisdom and Action",
 }
 
-_BUNDLED_GZ_PATH = Path(__file__).resolve().parent.parent / "data" / "wegame_runes_gems.json.gz"
+_DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+_BUNDLED_GZ_PATH = _DATA_DIR / "wegame_runes_gems.json.gz"
+_BUNDLED_CRAFT_L10N_PATH = _DATA_DIR / "poe2_craft_l10n.json.gz"
 
 
 @lru_cache(maxsize=1)
@@ -516,6 +562,26 @@ def load_bundled_runes_gems() -> dict[str, Any]:
     raw = gzip.decompress(_BUNDLED_GZ_PATH.read_bytes()).decode("utf-8")
     data = json.loads(raw)
     return data if isinstance(data, dict) else {"version": "0.5.5", "bases": [], "runes": [], "gems": []}
+
+
+@lru_cache(maxsize=1)
+def load_bundled_craft_l10n() -> dict[str, dict[str, str]]:
+    """Load bundled PoE2 0.5.5 craft l10n (`zh_to_base` + `zh_stat_templates`) SSOT payload."""
+    empty: dict[str, dict[str, str]] = {"zh_to_base": {}, "zh_stat_templates": {}}
+    if not _BUNDLED_CRAFT_L10N_PATH.is_file():
+        return empty
+    raw = gzip.decompress(_BUNDLED_CRAFT_L10N_PATH.read_bytes()).decode("utf-8")
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        return empty
+    out: dict[str, dict[str, str]] = {}
+    for key in ("zh_to_base", "zh_stat_templates"):
+        sub = data.get(key)
+        if isinstance(sub, dict):
+            out[key] = {str(k): str(v) for k, v in sub.items() if isinstance(k, str) and isinstance(v, str)}
+        else:
+            out[key] = {}
+    return out
 
 
 __all__ = [
@@ -535,6 +601,7 @@ __all__ = [
     "get_class_specs",
     "get_passive_jewel_slots",
     "get_quest_config_keys",
+    "load_bundled_craft_l10n",
     "load_bundled_runes_gems",
     "resolve_class_spec",
     "resolve_jewel_base_from_metadata_id",

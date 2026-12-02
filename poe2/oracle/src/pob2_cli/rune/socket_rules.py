@@ -170,6 +170,7 @@ def resolve_item_augment_types(
     jewel_sockets = 0
     existing_runes: list[str] = []
     is_mirrored = is_corrupted = is_sanctified = False
+    in_header = True
     for line in (raw_text or "").splitlines():
         st = line.strip()
         low = st.lower()
@@ -179,16 +180,23 @@ def resolve_item_augment_types(
             is_corrupted = True
         elif low == "sanctified":
             is_sanctified = True
-        sm = _SOCKETS_RE.match(st)
-        if sm:
-            toks = [t.strip().upper() for t in re.split(r"[\s\-]+", sm.group(1)) if t.strip()]
-            rune_sockets = sum(1 for t in toks if t == "S")
-            jewel_sockets = sum(1 for t in toks if t == "J")
-        rm = _RUNE_HEADER_RE.match(st)
-        if rm:
-            rname = rm.group(1).strip()
-            if rname and rname.lower() != "none":
-                existing_runes.append(rname)
+        if in_header and _IMPLICITS_RE.match(st):
+            in_header = False
+            continue
+        if in_header:
+            sm = _SOCKETS_RE.match(st)
+            if sm:
+                toks = [t.strip().upper() for t in re.split(r"[\s\-]+", sm.group(1)) if t.strip()]
+                rune_sockets = sum(1 for t in toks if t == "S")
+                jewel_sockets = sum(1 for t in toks if t == "J")
+            rm = _RUNE_HEADER_RE.match(st)
+            if rm:
+                rname = rm.group(1).strip()
+                if rname and rname.lower() != "none":
+                    existing_runes.append(rname)
+
+    if rune_sockets > 0 and len(existing_runes) > rune_sockets:
+        existing_runes = existing_runes[:rune_sockets]
 
     cat = catalog or load_rune_instill_catalog()
     locked: list[int] = []
@@ -202,7 +210,7 @@ def resolve_item_augment_types(
         specific_type=specific_type,
         override_type=override,
         accepted_keys=tuple(keys),
-        rune_socket_count=max(rune_sockets, len(existing_runes)),
+        rune_socket_count=rune_sockets if rune_sockets > 0 else len(existing_runes),
         jewel_socket_count=jewel_sockets,
         is_mirrored=is_mirrored,
         is_corrupted=is_corrupted,
@@ -424,8 +432,13 @@ def apply_runes_to_item_raw(
 
     imp_start = implicit_count_idx + 1
     imp_end = min(len(out_header), imp_start + orig_implicit_count)
-    kept_implicits = [ln for ln in out_header[imp_start:imp_end] if "{rune}" not in ln.lower()]
-    tail_after = [ln for ln in out_header[imp_end:] if "{rune}" not in ln.lower()]
+
+    def _keep_mod_line(ln: str) -> bool:
+        st = ln.strip()
+        return "{rune}" not in st.lower() and not _SOCKETS_RE.match(st) and not _IMPLICITS_RE.match(st)
+
+    kept_implicits = [ln for ln in out_header[imp_start:imp_end] if _keep_mod_line(ln)]
+    tail_after = [ln for ln in out_header[imp_end:] if _keep_mod_line(ln)]
     combined_implicits = new_rune_mod_lines + kept_implicits
     out_header[implicit_count_idx] = f"Implicits: {len(combined_implicits)}"
     out_header[imp_start:] = [*combined_implicits, *tail_after]

@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { foldHan, POE1_ZH_TO_POE2_ALIAS } from "@pob4agents/core";
 import {
+  matchBuiltinStatPattern,
+  splitLeadingModTags,
+  WeGameStatTemplateIndex,
+} from "./wegame_stat_patterns.js";
+import {
   BUNDLED_COMMON_BASES,
   BUNDLED_COMMON_UNIQUES,
   CATALYST_ZH_TO_EN,
@@ -8,12 +13,21 @@ import {
   RUNE_CN_TO_TW_BRIDGES,
 } from "./wegame_tables.js";
 
+export { matchBuiltinStatPattern, splitLeadingModTags, WeGameStatTemplateIndex };
+
 export const HAS_CJK_RE = /[\u4e00-\u9fff]/;
 const CATALYST_PAREN_RE = /^品质\s*[（(]([^）)]+)[）)]$/;
 const ROLL_RANGE_RE = / \(([0-9.+-]+)\)/g;
 const LEADING_INT_RE = /^\s*\+?(\d+)/;
 const SHAMAN_PREFIX_RE = /^(?:羁绊|羈絆|Bonded)\s*[:：]\s*/i;
 const PROGRESS_COUNTER_RE = /(?:BrokenFace|毁面首领|毀面首領|Broken Boss Faces)/i;
+const SKILL_LEVEL_AFTER_RE = /^所有(.+?)技能等级\s*([+-]?\d+)$/;
+const SKILL_LEVEL_BEFORE_RE = /^([+-]?\d+)\s*所有(.+?)技能等级$/;
+
+const BASE_PREFIX_BRIDGES: ReadonlyArray<readonly [string, string]> = [
+  ["符文师匠", "Runemastered "],
+  ["符文锻造", "Runeforged "],
+];
 
 function signVal(val: string): string {
   return val.startsWith("+") || val.startsWith("-") ? val : `+${val}`;
@@ -63,7 +77,8 @@ export function hasShamanBondedMarker(raw: string): boolean {
   if (trimmed.includes("ShamanOnlyMods")) {
     return true;
   }
-  const cleaned = cleanWeGameText(trimmed);
+  const { body } = splitLeadingModTags(trimmed);
+  const cleaned = cleanWeGameText(body);
   return SHAMAN_PREFIX_RE.test(cleaned) || cleaned.startsWith("羁绊") || cleaned.startsWith("羈絆");
 }
 
@@ -81,87 +96,6 @@ export function parseLeadingInt(raw: string | null | undefined): number | null {
   }
   const m = LEADING_INT_RE.exec(raw.trim());
   return m?.[1] !== undefined ? Number.parseInt(m[1], 10) : null;
-}
-
-type StatPatternEntry = readonly [RegExp, (m: RegExpExecArray) => string];
-
-const BUILTIN_STAT_PATTERNS: readonly StatPatternEntry[] = [
-  [/^([+-]?\d+)\s*(?:最大生命|点最大生命)$/, (m) => `${signVal(m[1] ?? "0")} to maximum Life`],
-  [/^最大生命\s*([+-]?\d+)$/, (m) => `${signVal(m[1] ?? "0")} to maximum Life`],
-  [/^最大生命提高\s*(\d+)%$/, (m) => `${m[1] ?? "0"}% increased maximum Life`],
-  [/^([+-]?\d+)\s*(?:最大魔力|点最大魔力)$/, (m) => `${signVal(m[1] ?? "0")} to maximum Mana`],
-  [/^最大魔力\s*([+-]?\d+)$/, (m) => `${signVal(m[1] ?? "0")} to maximum Mana`],
-  [/^最大魔力提高\s*(\d+)%$/, (m) => `${m[1] ?? "0"}% increased maximum Mana`],
-  [/^([+-]?\d+)\s*(?:精魂|灵魂)$/, (m) => `${signVal(m[1] ?? "0")} to Spirit`],
-  [/^(?:精魂|灵魂)\s*([+-]?\d+)$/, (m) => `${signVal(m[1] ?? "0")} to Spirit`],
-  [/^([+-]?\d+)%\s*火焰抗性$/, (m) => `${signVal(m[1] ?? "0")}% to Fire Resistance`],
-  [/^火焰抗性\s*([+-]?\d+)%$/, (m) => `${signVal(m[1] ?? "0")}% to Fire Resistance`],
-  [/^([+-]?\d+)%\s*(?:冰霜|冰冷)抗性$/, (m) => `${signVal(m[1] ?? "0")}% to Cold Resistance`],
-  [/^(?:冰霜|冰冷)抗性\s*([+-]?\d+)%$/, (m) => `${signVal(m[1] ?? "0")}% to Cold Resistance`],
-  [/^([+-]?\d+)%\s*闪电抗性$/, (m) => `${signVal(m[1] ?? "0")}% to Lightning Resistance`],
-  [/^闪电抗性\s*([+-]?\d+)%$/, (m) => `${signVal(m[1] ?? "0")}% to Lightning Resistance`],
-  [/^([+-]?\d+)%\s*混沌抗性$/, (m) => `${signVal(m[1] ?? "0")}% to Chaos Resistance`],
-  [/^混沌抗性\s*([+-]?\d+)%$/, (m) => `${signVal(m[1] ?? "0")}% to Chaos Resistance`],
-  [/^([+-]?\d+)%\s*所有元素抗性$/, (m) => `${signVal(m[1] ?? "0")}% to all Elemental Resistances`],
-  [/^所有元素抗性\s*([+-]?\d+)%$/, (m) => `${signVal(m[1] ?? "0")}% to all Elemental Resistances`],
-  [/^([+-]?\d+)\s*力量$/, (m) => `${signVal(m[1] ?? "0")} to Strength`],
-  [/^力量\s*([+-]?\d+)$/, (m) => `${signVal(m[1] ?? "0")} to Strength`],
-  [/^([+-]?\d+)\s*敏捷$/, (m) => `${signVal(m[1] ?? "0")} to Dexterity`],
-  [/^敏捷\s*([+-]?\d+)$/, (m) => `${signVal(m[1] ?? "0")} to Dexterity`],
-  [/^([+-]?\d+)\s*(?:智慧|智力)$/, (m) => `${signVal(m[1] ?? "0")} to Intelligence`],
-  [/^(?:智慧|智力)\s*([+-]?\d+)$/, (m) => `${signVal(m[1] ?? "0")} to Intelligence`],
-  [/^([+-]?\d+)\s*所有属性$/, (m) => `${signVal(m[1] ?? "0")} to all Attributes`],
-  [/^所有属性\s*([+-]?\d+)$/, (m) => `${signVal(m[1] ?? "0")} to all Attributes`],
-  [/^(?:咒符|护符)栏\s*\+(\d+)$/, (m) => `+${m[1] ?? "1"} Charm Slot`],
-  [/^移动速度提高\s*(\d+)%$/, (m) => `${m[1] ?? "0"}% increased Movement Speed`],
-  [/^攻击速度提高\s*(\d+)%$/, (m) => `${m[1] ?? "0"}% increased Attack Speed`],
-  [/^施法速度提高\s*(\d+)%$/, (m) => `${m[1] ?? "0"}% increased Cast Speed`],
-  [/^法术伤害提高\s*(\d+)%$/, (m) => `${m[1] ?? "0"}% increased Spell Damage`],
-  [/^攻击伤害提高\s*(\d+)%$/, (m) => `${m[1] ?? "0"}% increased Attack Damage`],
-  [/^物理伤害提高\s*(\d+)%$/, (m) => `${m[1] ?? "0"}% increased Physical Damage`],
-  [/^护甲提高\s*(\d+)%$/, (m) => `${m[1] ?? "0"}% increased Armour`],
-  [/^闪避值提高\s*(\d+)%$/, (m) => `${m[1] ?? "0"}% increased Evasion Rating`],
-  [/^能量护盾提高\s*(\d+)%$/, (m) => `${m[1] ?? "0"}% increased Energy Shield`],
-  [/^所有攻击技能等级\s*\+(\d+)$/, (m) => `+${m[1] ?? "1"} to Level of all Attack Skills`],
-  [/^所有法术技能等级\s*\+(\d+)$/, (m) => `+${m[1] ?? "1"} to Level of all Spell Skills`],
-  [/^所有投射物技能等级\s*\+(\d+)$/, (m) => `+${m[1] ?? "1"} to Level of all Projectile Skills`],
-  [/^所有近战技能等级\s*\+(\d+)$/, (m) => `+${m[1] ?? "1"} to Level of all Melee Skills`],
-  [
-    /^所有闪电法术技能等级\s*\+(\d+)$/,
-    (m) => `+${m[1] ?? "1"} to Level of all Lightning Spell Skills`,
-  ],
-  [
-    /^攻击附加\s*(\d+)\s*[-–至到]\s*(\d+)\s*(?:点)?物理伤害$/,
-    (m) => `Adds ${m[1] ?? "0"} to ${m[2] ?? "0"} Physical Damage to Attacks`,
-  ],
-  [
-    /^攻击附加\s*(\d+)\s*[-–至到]\s*(\d+)\s*(?:点)?火焰伤害$/,
-    (m) => `Adds ${m[1] ?? "0"} to ${m[2] ?? "0"} Fire Damage to Attacks`,
-  ],
-  [
-    /^攻击附加\s*(\d+)\s*[-–至到]\s*(\d+)\s*(?:点)?(?:冰霜|冰冷)伤害$/,
-    (m) => `Adds ${m[1] ?? "0"} to ${m[2] ?? "0"} Cold Damage to Attacks`,
-  ],
-  [
-    /^攻击附加\s*(\d+)\s*[-–至到]\s*(\d+)\s*(?:点)?闪电伤害$/,
-    (m) => `Adds ${m[1] ?? "0"} to ${m[2] ?? "0"} Lightning Damage to Attacks`,
-  ],
-  [
-    /^附加\s*(\d+)\s*[-–至到]\s*(\d+)\s*(?:点)?物理伤害$/,
-    (m) => `Adds ${m[1] ?? "0"} to ${m[2] ?? "0"} Physical Damage`,
-  ],
-  [/^当你被感电时使用$/, () => "Used when you become Shocked"],
-  [/^当你中毒时使用$/, () => "Used when you become Poisoned"],
-];
-
-export function matchBuiltinStatPattern(foldedKey: string): string | null {
-  for (const [pattern, formatter] of BUILTIN_STAT_PATTERNS) {
-    const m = pattern.exec(foldedKey);
-    if (m !== null) {
-      return formatter(m);
-    }
-  }
-  return null;
 }
 
 export interface GemCandidate {
@@ -194,6 +128,7 @@ export interface WeGameTranslatorCatalog {
   readonly zhToBase?: Readonly<Record<string, string>> | undefined;
   readonly zhToUnique?: Readonly<Record<string, string>> | undefined;
   readonly zhStatsExact?: Readonly<Record<string, string>> | undefined;
+  readonly zhStatTemplates?: Readonly<Record<string, string>> | undefined;
 }
 
 /**
@@ -204,6 +139,7 @@ export class WeGameTranslator {
   private readonly itemsByZh = new Map<string, string>();
   private readonly uniquesByZh = new Map<string, string>();
   private readonly statsExact = new Map<string, string>();
+  private readonly statTemplates = new WeGameStatTemplateIndex();
   private readonly gemsByKey = new Map<string, GemCandidate[]>();
   readonly validPoe2Bases: ReadonlySet<string>;
 
@@ -243,6 +179,9 @@ export class WeGameTranslator {
     }
     for (const [zh, en] of Object.entries(catalog.zhStatsExact ?? {})) {
       this.statsExact.set(normWeGameKey(zh), en);
+    }
+    for (const [zhTmpl, enTmpl] of Object.entries(catalog.zhStatTemplates ?? {})) {
+      this.statTemplates.register(zhTmpl, enTmpl, true);
     }
     for (const r of catalog.runes ?? []) {
       this.runesByZh.set(r.name.toLowerCase(), r.name);
@@ -334,6 +273,18 @@ export class WeGameTranslator {
     if (base !== undefined) {
       return { translated: base, matched: true };
     }
+    for (const [zhPref, enPref] of BASE_PREFIX_BRIDGES) {
+      if (key.startsWith(zhPref)) {
+        const inner = this.itemsByZh.get(key.slice(zhPref.length).trim());
+        if (inner !== undefined) {
+          const composed = `${enPref}${inner}`;
+          if (this.validPoe2Bases.size === 0 || this.validPoe2Bases.has(composed)) {
+            return { translated: composed, matched: true };
+          }
+          return { translated: inner, matched: true };
+        }
+      }
+    }
     const uFallback = this.uniquesByZh.get(key);
     if (uFallback !== undefined) {
       return { translated: uFallback, matched: true };
@@ -393,24 +344,56 @@ export class WeGameTranslator {
     };
   }
 
+  private translateSpecificSkillLevel(foldedKey: string): string | null {
+    const mAfter = SKILL_LEVEL_AFTER_RE.exec(foldedKey);
+    const mBefore = mAfter === null ? SKILL_LEVEL_BEFORE_RE.exec(foldedKey) : null;
+    const rawSkill = mAfter?.[1] ?? mBefore?.[2];
+    const rawDelta = mAfter?.[2] ?? mBefore?.[1];
+    if (rawSkill === undefined || rawDelta === undefined) {
+      return null;
+    }
+    const skillName = rawSkill.trim();
+    if (skillName.length === 0) {
+      return null;
+    }
+    const active = this.translateGem(skillName, false);
+    if (active.candidate !== null) {
+      return `${signVal(rawDelta)} to Level of all ${active.candidate.name} Skills`;
+    }
+    const sup = this.translateGem(skillName, true);
+    if (sup.candidate !== null) {
+      return `${signVal(rawDelta)} to Level of all ${sup.candidate.name} Skills`;
+    }
+    return null;
+  }
+
   translateStatLine(rawLine: string): { readonly translated: string; readonly matched: boolean } {
-    const cleaned = cleanWeGameText(rawLine);
+    const { tags, body } = splitLeadingModTags(rawLine);
+    const cleaned = cleanWeGameText(body);
     if (cleaned.length === 0) {
-      return { translated: "", matched: true };
+      return { translated: tags, matched: true };
     }
     if (!HAS_CJK_RE.test(cleaned)) {
-      return { translated: cleaned, matched: true };
+      return { translated: `${tags}${cleaned}`, matched: true };
     }
     const key = normWeGameKey(cleaned);
     const exact = this.statsExact.get(key);
     if (exact !== undefined) {
-      return { translated: exact, matched: true };
+      return { translated: `${tags}${exact}`, matched: true };
     }
     const patternHit = matchBuiltinStatPattern(key);
     if (patternHit !== null) {
-      return { translated: patternHit, matched: true };
+      return { translated: `${tags}${patternHit}`, matched: true };
     }
-    return { translated: cleaned, matched: false };
+    const tmplHit = this.statTemplates.translate(key);
+    if (tmplHit !== null) {
+      return { translated: `${tags}${tmplHit}`, matched: true };
+    }
+    const gemLevelHit = this.translateSpecificSkillLevel(key);
+    if (gemLevelHit !== null) {
+      return { translated: `${tags}${gemLevelHit}`, matched: true };
+    }
+    return { translated: `${tags}${cleaned}`, matched: false };
   }
 
   formatQualityLine(rawName: string, rawVal: string): string | null {

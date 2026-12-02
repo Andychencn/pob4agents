@@ -5,6 +5,12 @@ import type { RelicPackRequest, RelicPlacement, RelicSolver } from "./types.js";
 
 export { type SolveFixGapsInput, solveFixGaps } from "./rebalance/fix_gaps.js";
 export {
+  type StatSnapshotFromPobStatsOptions,
+  type StrippedRunesResult,
+  statSnapshotFromPobStats,
+  stripReplaceableRunesFromItemRaw,
+} from "./rebalance/net_gap.js";
+export {
   type AugmentSideEffects,
   formatMaxResDeltas,
   formatMaxResDropWarning,

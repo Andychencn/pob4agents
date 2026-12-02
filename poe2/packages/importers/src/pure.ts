@@ -73,7 +73,9 @@ export {
   matchBuiltinStatPattern,
   normWeGameKey,
   parseLeadingInt,
+  splitLeadingModTags,
   stripShamanBondedPrefix,
+  WeGameStatTemplateIndex,
   WeGameTranslator,
   type WeGameTranslatorCatalog,
 } from "./build_import/wegame_translate.js";

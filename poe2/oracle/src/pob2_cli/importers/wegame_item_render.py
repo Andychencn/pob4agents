@@ -21,7 +21,7 @@ SPECIAL_MOD_FIELDS: tuple[tuple[str, str], ...] = (
     ("desecratedMods", "desecrated"),
     ("mutatedMods", "mutated"),
 )
-_RARITY_MAP: dict[int, str] = {0: "NORMAL", 1: "MAGIC", 3: "UNIQUE"}
+_RARITY_MAP: dict[int, str] = {0: "NORMAL", 1: "MAGIC", 3: "UNIQUE", 9: "UNIQUE", 10: "UNIQUE", 14: "UNIQUE"}
 _DEFENCE_PROP_TYPES: dict[int, str] = {16: "Armour", 17: "Evasion", 18: "Energy Shield"}
 
 
@@ -143,11 +143,11 @@ def _format_requirement_lines(item: dict[str, Any]) -> list[str]:
     reqs = item.get("requirements")
     if not isinstance(reqs, list):
         return []
+    # PoB2 Item.lua:ParseRaw only recognizes LevelReq in the header and computes Str/Dex/Int
+    # from self.base.req; emitting raw Str:/Dex:/Int: before Sockets:/Rune:/Implicits: triggers
+    # foundExplicit=true and duplicates sockets/runes on BuildAndParseRaw().
     label_map = {
         "Level": "LevelReq", "等级": "LevelReq", "等級": "LevelReq",
-        "Str": "Str", "Strength": "Str", "力量": "Str",
-        "Dex": "Dex", "Dexterity": "Dex", "敏捷": "Dex",
-        "Int": "Int", "Intelligence": "Int", "智慧": "Int", "智力": "Int",
     }
     lines: list[str] = []
     for req in reqs:
