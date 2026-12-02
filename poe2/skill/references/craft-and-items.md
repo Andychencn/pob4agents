@@ -41,4 +41,4 @@ pob2 craft next (--text "<txt>" | --file f) --want "<mod>" [--want ...] [--prote
   - Bases carrying removed `0.1` prefixes (`Expert ...`, `Advanced ...`, e.g., `Expert Hexer's Robe`) emit a structured `stale-base` warning and must not be treated as live `0.5.5+`/`1.0` bases.
 - **Tri-Realm Clipboard Parsing (`intl` / `tw` / `cn`)**:
   - CN/TW localized prefixes (`该装备的`, `此物品的`, `該裝備的`, `此裝備的`, `此物品的`) are normalized before tier matching, and numeric values determine exact `displayTier` / `modId`.
-  - Localized Map Device Tablet bases (`INTL: Tablet` / `TW: 碑牌` / `CN: 石板`, e.g., `驱灵仪式石板`) and Sekhema Relic bases are supported natively; inspect tablet charge/reforge boundaries in `references/trade-and-tablets.md`.
+  - Localized Map Device Tablet bases (`INTL: Tablet` / `TW: 碑牌` / `CN: 石板`, e.g., `驱灵仪式石板`) and Sekhema Relic bases are supported natively; inspect tablet charge boundaries and strategies in `references/trade-and-tablets.md`.

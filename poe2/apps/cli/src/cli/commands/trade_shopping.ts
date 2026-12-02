@@ -3,7 +3,6 @@ import { AppError, EXIT_CODES } from "@pob4agents/core";
 import {
   type AppraiseReportResult,
   buildAppraiseReport,
-  buildCxPriceBook,
   buildShoppingList,
   type GradDimEntry,
   type ShoppingGemInput,
@@ -12,17 +11,24 @@ import {
   type ShoppingListResult,
   type TradeFocusMode,
 } from "@pob4agents/importers";
-import { normalizeSlotName } from "@pob4agents/lua-bridge";
 import { callDaemon } from "../../daemon/index.js";
-import { parseFloatFlag, parseIntFlag, parseSubFlags } from "../args.js";
+import { parseFloatFlag, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../args.js";
 import { loadRuneInstillCatalog, parseJsonOrFile } from "../data_loader.js";
 import { emitCommandOutput } from "../output.js";
 import type { CliCommandContext } from "../types.js";
 import {
   parseTrade2CurrencyFlag,
   parseTrade2RealmFlag,
+  resolveCliCxPriceBook,
   resolveDefaultLeagueForRealm,
 } from "./trade_helpers.js";
+import {
+  extractDaemonBuildContext,
+  extractLoadBearingBySlot,
+  parseItemDefencesFromMetaAndRaw,
+  parseLoadBearingEntry,
+  parseOfflineBuildContextDoc,
+} from "./trade_shopping_context.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -89,14 +95,24 @@ function parseOfflineItems(rawList: unknown): ShoppingItemInput[] {
     if (!isRecord(entry)) continue;
     const slot = readStr(entry, "slot").trim();
     if (slot.length === 0) continue;
+    const rawText = readStr(entry, "rawText", readStr(entry, "raw", ""));
+    const defencesSource = isRecord(entry.currentEquipmentDefences)
+      ? entry.currentEquipmentDefences
+      : entry;
+    const currentEquipmentDefences = parseItemDefencesFromMetaAndRaw(defencesSource, rawText);
+    const loadBearing = parseLoadBearingEntry(
+      isRecord(entry.loadBearing) ? { slot, ...entry.loadBearing } : undefined,
+    );
     out.push({
       slot,
       name: readStr(entry, "name", slot),
       baseType: readStr(entry, "baseType", readStr(entry, "baseName", "")),
       rarity: normalizeItemRarity(readStr(entry, "rarity", "Rare")),
-      rawText: readStr(entry, "rawText", readStr(entry, "raw", "")),
+      rawText,
       category: readStr(entry, "category") || undefined,
       levelReq: readNum(entry, "levelReq"),
+      ...(currentEquipmentDefences !== undefined ? { currentEquipmentDefences } : {}),
+      ...(loadBearing !== undefined ? { loadBearing } : {}),
       cachedPriceEx: readNum(entry, "cachedPriceEx"),
     });
   }
@@ -166,7 +182,7 @@ async function resolveShoppingListInput(
     // Optional enrichment.
   }
 
-  const priceBook = buildCxPriceBook([]);
+  const priceBook = await resolveCliCxPriceBook(ctx, league);
   const buildFileRaw = parsed.strings.get("--build-file");
   if (buildFileRaw !== undefined) {
     const doc = parseJsonOrFile(buildFileRaw, ctx.cwd);
@@ -183,18 +199,13 @@ async function resolveShoppingListInput(
     const items = parseOfflineItems(doc.items);
     const gems = parseOfflineGems(doc.gems);
     const gradients = parseGradientsMap(doc.gradients);
-    const bctx = isRecord(doc.buildContext) ? doc.buildContext : {};
     return {
       realm,
       league,
       items,
       gems,
       gradients,
-      buildContext: {
-        isMinion: bctx.isMinion === true,
-        isSpell: bctx.isSpell === true,
-        isAttack: bctx.isAttack === true,
-      },
+      buildContext: parseOfflineBuildContextDoc(doc.buildContext),
       priceBook,
       socketBoundNames,
       instillRecipes,
@@ -206,23 +217,29 @@ async function resolveShoppingListInput(
     };
   }
 
-  const target = normalizeSlotName(parsed.strings.get("--target"));
-  const itemsRes = await callDaemon(
-    "items",
-    { target, include_raw: true },
-    { runtimeDir: ctx.runtimeDir, env: ctx.env, platform: ctx.options.platform },
-  );
-  const skillsRes = await callDaemon(
-    "skills",
-    { target },
-    { runtimeDir: ctx.runtimeDir, env: ctx.env, platform: ctx.options.platform },
-  ).catch(() => ({ groups: [] }));
-  const gradRes = await callDaemon(
-    "rpc",
-    { target, method: "compute_grad_build", params: { includeResists: true } },
-    { runtimeDir: ctx.runtimeDir, env: ctx.env, platform: ctx.options.platform },
-  ).catch(() => ({ weights: {} }));
+  const target = resolveTargetSlot(parsed.strings.get("--target"), ctx.env);
+  const daemonOpts = {
+    runtimeDir: ctx.runtimeDir,
+    env: ctx.env,
+    platform: ctx.options.platform,
+  };
+  const itemsRes = await callDaemon("items", { target, include_raw: true }, daemonOpts);
+  const [skillsRes, summaryRes, auditRes, gradRes, probeRes, statsRes] = await Promise.all([
+    callDaemon("skills", { target }, daemonOpts).catch(() => ({ groups: [] })),
+    callDaemon("summary", { target }, daemonOpts).catch(() => ({})),
+    callDaemon("audit", { target }, daemonOpts).catch(() => ({})),
+    callDaemon(
+      "rpc",
+      { target, method: "compute_grad_build", params: { includeResists: true } },
+      daemonOpts,
+    ).catch(() => ({ weights: {} })),
+    callDaemon("rpc", { target, method: "agent_probe_build", params: {} }, daemonOpts).catch(
+      () => ({}),
+    ),
+    callDaemon("rpc", { target, method: "get_stats", params: {} }, daemonOpts).catch(() => ({})),
+  ]);
 
+  const loadBearingBySlot = extractLoadBearingBySlot(probeRes);
   const byId = new Map<number, Record<string, unknown>>();
   if (Array.isArray(itemsRes.items)) {
     for (const it of itemsRes.items) {
@@ -237,18 +254,23 @@ async function resolveShoppingListInput(
   if (Array.isArray(itemsRes.slots)) {
     for (const sl of itemsRes.slots) {
       if (!isRecord(sl)) continue;
-      const slotName = readStr(sl, "name").trim();
+      const slotName = readStr(sl, "name", readStr(sl, "slot", "")).trim();
       const selId =
         readNum(sl, "selItemId") ?? readNum(sl, "selectedId") ?? readNum(sl, "itemId") ?? 0;
       const meta = byId.get(Math.trunc(selId));
       if (slotName.length === 0 || meta === undefined) continue;
+      const rawText = readStr(meta, "raw", "");
+      const currentEquipmentDefences = parseItemDefencesFromMetaAndRaw(meta, rawText);
+      const loadBearing = loadBearingBySlot.get(slotName.toLowerCase());
       items.push({
         slot: slotName,
         name: readStr(meta, "name", readStr(meta, "baseName", slotName)),
         baseType: readStr(meta, "baseName", ""),
         rarity: normalizeItemRarity(readStr(meta, "rarity", "Rare")),
-        rawText: readStr(meta, "raw", ""),
+        rawText,
         levelReq: readNum(meta, "reqLevel"),
+        ...(currentEquipmentDefences !== undefined ? { currentEquipmentDefences } : {}),
+        ...(loadBearing !== undefined ? { loadBearing } : {}),
       });
     }
   }
@@ -272,13 +294,22 @@ async function resolveShoppingListInput(
   }
 
   const gradients = parseGradientsMap(isRecord(gradRes) ? gradRes.weights : {});
+  const buildContext = extractDaemonBuildContext({
+    skillsRes,
+    summaryRes,
+    auditRes,
+    statsRes,
+    probeRes,
+    gradRes,
+    gradients,
+  });
   return {
     realm,
     league,
     items,
     gems,
     gradients,
-    buildContext: {},
+    buildContext,
     priceBook,
     socketBoundNames,
     instillRecipes,

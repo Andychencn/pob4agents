@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { AppError, EXIT_CODES } from "@pob4agents/core";
-import { normalizeSlotName } from "@pob4agents/lua-bridge";
 import {
   buildOfflineSpiritPackOptions,
   type FixGapsReport,
@@ -11,7 +10,7 @@ import {
   spiritDeficit,
 } from "@pob4agents/solvers";
 import { callDaemon } from "../../daemon/index.js";
-import { parseIntFlag, parseSubFlags } from "../args.js";
+import { parseIntFlag, parseSubFlags, resolveTargetSlot } from "../args.js";
 import { loadRuneInstillCatalog, parseJsonOrFile } from "../data_loader.js";
 import { emitCommandOutput } from "../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
@@ -272,7 +271,7 @@ async function handleFixGapsCommand(ctx: CliCommandContext): Promise<number> {
     );
   }
 
-  const target = normalizeSlotName(parsed.strings.get("--target"));
+  const target = resolveTargetSlot(parsed.strings.get("--target"), ctx.env);
   const res = await callDaemon(
     "fix_gaps",
     { target, overcap: overcapTarget, chaos_target: chaosTarget, apply: applyFlag },
@@ -357,7 +356,7 @@ async function handleSpiritCommand(ctx: CliCommandContext): Promise<number> {
     );
   }
 
-  const target = normalizeSlotName(parsed.strings.get("--target"));
+  const target = resolveTargetSlot(parsed.strings.get("--target"), ctx.env);
   const res = await callDaemon(
     "spirit",
     { target, metric, apply: applyFlag },

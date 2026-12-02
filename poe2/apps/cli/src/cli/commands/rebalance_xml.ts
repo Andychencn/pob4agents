@@ -254,6 +254,15 @@ export interface XmlFixGapsExtraction {
   readonly warning: string | null;
 }
 
+export function parsePlayerStatsFromXml(xml: string): Record<string, number> {
+  const map = parsePlayerStats(xml);
+  const out: Record<string, number> = {};
+  for (const [k, v] of map.entries()) {
+    out[k] = v;
+  }
+  return out;
+}
+
 export function extractOfflineFixGapsFromXml(
   xml: string,
   catalog: RuneInstillCatalog,

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { makeNoOpError, parseConfigValue } from "@pob4agents/analyzer";
 import { AppError, EXIT_CODES, normalizePoe2EquipmentSlot } from "@pob4agents/core";
-import { normalizeSlotName } from "@pob4agents/lua-bridge";
 import { callDaemon } from "../../daemon/index.js";
-import { parseIntFlag, parseSubFlags } from "../args.js";
+import { parseIntFlag, parseSubFlags, resolveTargetSlot } from "../args.js";
 import { resolveCliInput } from "../clipboard.js";
 import { parseJsonOrFile } from "../data_loader.js";
 import { emitCommandOutput } from "../output.js";
@@ -117,7 +116,7 @@ async function dispatchWhatIf(
 ): Promise<number> {
   const res = await callDaemon(
     "what_if",
-    { target: normalizeSlotName(target), apply, ...params },
+    { target: resolveTargetSlot(target, ctx.env), apply, ...params },
     { runtimeDir: ctx.runtimeDir, env: ctx.env, platform: ctx.options.platform, timeoutMs: 90_000 },
   );
   return emitCommandOutput(ctx, res, formatWhatIfMarkdown(res));
@@ -133,7 +132,7 @@ async function handleWhatIfEquip(ctx: CliCommandContext, args: readonly string[]
     },
     "what-if equip",
   );
-  const target = parsed.strings.get("--target") ?? "main";
+  const target = resolveTargetSlot(parsed.strings.get("--target"), ctx.env);
   const apply = parsed.booleans.get("--apply") === true;
   const rawSlot = parsed.strings.get("--slot");
   const itemText = parsed.strings.get("--item-text");
@@ -226,7 +225,7 @@ async function handleWhatIfTree(ctx: CliCommandContext, args: readonly string[])
     },
     "what-if tree",
   );
-  const target = parsed.strings.get("--target") ?? "main";
+  const target = resolveTargetSlot(parsed.strings.get("--target"), ctx.env);
   const apply = parsed.booleans.get("--apply") === true;
   const treeNode = parseIntFlag(parsed.strings.get("--tree-node"), "--tree-node", { min: 1 });
   const allocMode = parseIntFlag(parsed.strings.get("--alloc-mode"), "--alloc-mode", {
@@ -273,7 +272,7 @@ async function handleWhatIfSkill(ctx: CliCommandContext, args: readonly string[]
     },
     "what-if skill",
   );
-  const target = parsed.strings.get("--target") ?? "main";
+  const target = resolveTargetSlot(parsed.strings.get("--target"), ctx.env);
   const apply = parsed.booleans.get("--apply") === true;
   const gemGroup = parseIntFlag(parsed.strings.get("--gem-group"), "--gem-group", { min: 1 });
   const gemIndex = parseIntFlag(parsed.strings.get("--gem-index"), "--gem-index", { min: 1 });
@@ -333,7 +332,7 @@ async function handleWhatIfConfig(
     },
     "what-if config",
   );
-  const target = parsed.strings.get("--target") ?? "main";
+  const target = resolveTargetSlot(parsed.strings.get("--target"), ctx.env);
   const apply = parsed.booleans.get("--apply") === true;
   const level = parseIntFlag(parsed.strings.get("--level"), "--level", { min: 1, max: 100 });
   const configKey = parsed.strings.get("--config-key");
@@ -362,7 +361,7 @@ async function handleWhatIfApply(ctx: CliCommandContext, args: readonly string[]
     },
     "what-if apply",
   );
-  const target = parsed.strings.get("--target") ?? "main";
+  const target = resolveTargetSlot(parsed.strings.get("--target"), ctx.env);
   const doApply =
     parsed.booleans.get("--apply") === true || parsed.booleans.get("--commit") === true;
   const specRaw = parsed.strings.get("--spec") ?? parsed.strings.get("--spec-file");

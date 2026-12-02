@@ -27,7 +27,9 @@ import {
 import { runCraftBuyVsCraftCommand, runCraftForSlotCommand } from "./craft_m2_m3.js";
 import {
   createCliSecurableMarketPricer,
+  cxToCraftPriceBook,
   parseTrade2RealmFlag,
+  resolveCliCxPriceBook,
   resolveDefaultLeagueForRealm,
 } from "./trade_helpers.js";
 
@@ -340,8 +342,9 @@ async function handleCraftPlan(ctx: CliCommandContext, args: readonly string[]):
   if (compareMarket) {
     const realm = parseTrade2RealmFlag(parsed.strings.get("--realm"));
     const league = resolveDefaultLeagueForRealm(ctx, realm, parsed.strings.get("--league"));
-    const pricer = createCliSecurableMarketPricer(ctx, realm, league);
-    const pb = PriceBook.build(undefined, excluded.length > 0 ? { excluded } : undefined);
+    const cxBook = await resolveCliCxPriceBook(ctx, league);
+    const pricer = createCliSecurableMarketPricer(ctx, realm, league, cxBook);
+    const pb = cxToCraftPriceBook(cxBook, excluded);
     const bvc = await orchestrateBuyVsCraft({
       engine,
       baseName,

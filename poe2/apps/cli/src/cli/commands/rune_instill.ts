@@ -6,7 +6,6 @@ import {
   GAME_ID,
   normalizePoe2EquipmentSlot,
 } from "@pob4agents/core";
-import { normalizeSlotName } from "@pob4agents/lua-bridge";
 import {
   lookupInstillByRecipe,
   lookupRune,
@@ -18,7 +17,7 @@ import {
   searchInstills,
 } from "@pob4agents/solvers";
 import { callDaemon, readDaemonState } from "../../daemon/index.js";
-import { parseFloatFlag, parseIntFlag, parseSubFlags } from "../args.js";
+import { parseFloatFlag, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../args.js";
 import { loadRuneInstillCatalog } from "../data_loader.js";
 import { emitCommandOutput } from "../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
@@ -290,7 +289,7 @@ async function handleRuneRank(ctx: CliCommandContext, args: readonly string[]): 
       ctx,
       "rune_rank",
       {
-        target: normalizeSlotName(explicitTarget),
+        target: resolveTargetSlot(explicitTarget, ctx.env),
         slot: canonSlot,
         item_type: itemType,
         base_name: baseName,
@@ -490,7 +489,7 @@ async function handleInstillRank(ctx: CliCommandContext, args: readonly string[]
       ctx,
       "rank_instill",
       {
-        target: normalizeSlotName(explicitTarget),
+        target: resolveTargetSlot(explicitTarget, ctx.env),
         metric,
         ...(maxBudgetEx !== undefined ? { budget: maxBudgetEx } : {}),
         limit,

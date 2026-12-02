@@ -2,21 +2,26 @@
 import { performance } from "node:perf_hooks";
 import { AppError, EXIT_CODES, foldHan, GAME_ID, parseCsvTokens } from "@pob4agents/core";
 import {
+  buildRelicTradeQuery,
   compileStarterVendorRegex,
   compileWaystoneRegex,
   parseRealm,
+  parseRelicShapeKey,
+  parseRelicStatFilter,
   RELIC_R10_DISCLOSURE,
   type Realm,
+  type RelicShapeKey,
   reconstructRelicPlacements,
   type StarterCurrency,
   solveRelicPool,
   type WaystoneBrickEntry,
   type WaystoneBricksDoc,
 } from "@pob4agents/solvers";
-import { parseIntFlag, parseSubFlags } from "../args.js";
+import { parseFloatFlag, parseIntFlag, parseSubFlags } from "../args.js";
 import { loadRelicPoolDoc, loadWaystoneBricks } from "../data_loader.js";
 import { emitCommandOutput } from "../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
+import { parseTrade2CurrencyFlag, resolveDefaultLeagueForRealm } from "./trade_helpers.js";
 
 const WAYSTONE_BRICK_ALIAS_FALLBACKS: Readonly<Record<string, readonly string[]>> = {
   no_regen: ["无法回复", "无法再生", "不能回复", "不回", "無回", "cannot_regen", "no-regen"],
@@ -350,7 +355,17 @@ function handleRelicPlan(ctx: CliCommandContext, args: readonly string[]): numbe
   const parsed = parseSubFlags(
     args,
     {
-      strings: ["--pool", "--bench-iterations"],
+      strings: [
+        "--pool",
+        "--bench-iterations",
+        "--realm",
+        "--league",
+        "--shape",
+        "--budget",
+        "--currency",
+        "--meta-dir",
+      ],
+      multiples: ["--stat"],
     },
     "relic plan",
   );
@@ -359,6 +374,33 @@ function handleRelicPlan(ctx: CliCommandContext, args: readonly string[]): numbe
     "--bench-iterations",
     { min: 1, max: 50 },
   );
+  const realmRes = parseRealm(parsed.strings.get("--realm") ?? "intl");
+  if (!realmRes.ok) {
+    throw realmRes.error;
+  }
+  const league = resolveDefaultLeagueForRealm(
+    ctx,
+    realmRes.value,
+    parsed.strings.get("--league"),
+    parsed.strings.get("--meta-dir"),
+  );
+
+  let shapeKey: RelicShapeKey | undefined;
+  const shapeRaw = parsed.strings.get("--shape");
+  if (shapeRaw !== undefined) {
+    const shapeRes = parseRelicShapeKey(shapeRaw);
+    if (!shapeRes.ok) {
+      throw shapeRes.error;
+    }
+    shapeKey = shapeRes.value;
+  }
+
+  const budget = parseFloatFlag(parsed.strings.get("--budget"), "--budget", { min: 0.01 });
+  const currencyRaw = parsed.strings.get("--currency");
+  const currency = currencyRaw !== undefined ? parseTrade2CurrencyFlag(currencyRaw) : undefined;
+  const rawStatArgs = parsed.multiples.get("--stat") ?? [];
+  const statTokens = rawStatArgs.flatMap((raw) => parseCsvTokens(raw));
+  const statFilters = statTokens.map((tok) => parseRelicStatFilter(tok));
 
   const poolDoc = loadRelicPoolDoc(parsed.strings.get("--pool"), {
     cwd: ctx.cwd,
@@ -380,13 +422,27 @@ function handleRelicPlan(ctx: CliCommandContext, args: readonly string[]): numbe
       ? (reconstructRelicPlacements(poolDoc.board, poolDoc.relics, best.relicIds) ?? [])
       : [];
 
+  const tradeQuery = buildRelicTradeQuery({
+    realm: realmRes.value,
+    league,
+    ...(shapeKey !== undefined ? { shapeKey } : {}),
+    ...(statFilters.length > 0 ? { statFilters } : {}),
+    ...(budget !== undefined ? { maxPrice: budget } : {}),
+    ...(currency !== undefined ? { priceCurrency: currency } : {}),
+  });
+
   const payload: Record<string, unknown> = {
+    realm: tradeQuery.realm,
+    league: tradeQuery.league,
     board: poolDoc.board,
     poolCount: poolDoc.relics.length,
     bestScore: solved.bestScore,
     top5: solved.top5,
     bestPlacements,
     nodesExplored: solved.nodesExplored,
+    tradeUrl: tradeQuery.tradeUrl,
+    queryPayload: tradeQuery.queryPayload,
+    tradeQuery,
     weightDisclosure: RELIC_R10_DISCLOSURE,
     ...(benchIterations !== undefined
       ? {
@@ -400,7 +456,7 @@ function handleRelicPlan(ctx: CliCommandContext, args: readonly string[]): numbe
   };
 
   const lines = [
-    `### PoE2 Sekhema Relic 2D Exact-Cover Plan (${poolDoc.board.rows}x${poolDoc.board.cols}, ${poolDoc.board.legalCells} legal cells)`,
+    `### PoE2 Sekhema Relic 2D Exact-Cover Plan (${poolDoc.board.rows}x${poolDoc.board.cols}, ${poolDoc.board.legalCells} legal cells | realm=${tradeQuery.realm} | league=${tradeQuery.league})`,
     `- Pool size: ${poolDoc.relics.length} | Best score: **${solved.bestScore}** | Nodes explored: ${solved.nodesExplored}`,
   ];
   if (best !== undefined) {
@@ -408,6 +464,9 @@ function handleRelicPlan(ctx: CliCommandContext, args: readonly string[]): numbe
       `- Top layout (${best.cellsUsed}/${poolDoc.board.legalCells} cells): ${best.relicIds.join(", ")}`,
     );
   }
+  lines.push(
+    `- Instant Buyout URL (securable | sanctum.relic${tradeQuery.localBase !== null ? ` | ${tradeQuery.localBase}` : ""}): ${tradeQuery.tradeUrl}`,
+  );
   lines.push(`- ${RELIC_R10_DISCLOSURE}`);
   return emitCommandOutput(ctx, payload, lines.join("\n"));
 }
@@ -453,13 +512,17 @@ export function registerRegexAndRelicCommands(registry: CliCommandRegistry): voi
 
   registry.register({
     name: "relic",
-    summary: "Sekhema Trial 18-slot Relic 2D exact-cover planner (Workload S2).",
-    usage: "plan [--pool <path>] [--bench-iterations N]",
+    summary:
+      "Sekhema Trial 18-slot Relic 2D exact-cover planner (Workload S2) & tri-realm securable Trade2 links.",
+    usage:
+      "plan [--pool <path>] [--realm intl|tw|cn] [--league <L>] [--shape <S>] [--stat <filter>]... [--budget <N>] [--currency exalted|chaos|divine] [--bench-iterations N]",
     subcommands: [
       {
         name: "plan",
-        usage: "[--pool <path>] [--bench-iterations N]",
-        summary: "Solve 2D exact-cover relic board packing and reconstruct exact cell coordinates.",
+        usage:
+          "[--pool <path>] [--realm intl|tw|cn] [--league <L>] [--shape <S>] [--stat <filter>]... [--budget <N>] [--currency exalted|chaos|divine] [--bench-iterations N]",
+        summary:
+          "Solve 2D exact-cover relic board packing and emit tri-realm securable sanctum.relic Trade2 shortlink.",
       },
     ],
     handler: handleRelicGroup,

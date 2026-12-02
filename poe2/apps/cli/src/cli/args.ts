@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES } from "@pob4agents/core";
+import { AppError, EXIT_CODES, POB2_ENV_KEYS } from "@pob4agents/core";
+import { normalizeSlotName } from "@pob4agents/lua-bridge";
 import type { GlobalCliFlags } from "./types.js";
 
 const FORBIDDEN_SECRET_FLAGS: ReadonlySet<string> = new Set([
@@ -322,4 +323,22 @@ export function parseFloatFlag(
     );
   }
   return val;
+}
+
+/**
+ * Resolve daemon target build slot:
+ * explicit `--target` / `--slot` flag -> `POB2_SLOT` env var -> default `"main"`.
+ */
+export function resolveTargetSlot(
+  explicitSlot: string | undefined,
+  env: Readonly<NodeJS.ProcessEnv> = process.env,
+): string {
+  if (explicitSlot !== undefined && explicitSlot.trim().length > 0) {
+    return normalizeSlotName(explicitSlot);
+  }
+  const envSlot = env[POB2_ENV_KEYS.SLOT];
+  if (envSlot !== undefined && envSlot.trim().length > 0) {
+    return normalizeSlotName(envSlot);
+  }
+  return normalizeSlotName(undefined);
 }

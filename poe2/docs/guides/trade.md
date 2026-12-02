@@ -31,7 +31,7 @@ pob2 trade shopping-list                          # links for every equipped ite
 | `cn` | `https://poe.game.qq.com` | `POB2_CN_POESESSID` |
 
 - `--league` defaults to the current challenge league in the bundled Trade2 metadata for that realm (permanent, HC and SSF leagues are skipped), or `Standard` when the metadata cannot be read. `--meta-dir` reads the metadata from another directory.
-- `--currency exalted|chaos|divine` (default `exalted`) sets the budget's currency. Listing prices are converted to Exalted at fixed rates (`packages/importers/src/http/cx_tables.ts`), and `economyBasis` is `offline_baseline`.
+- `--currency exalted|chaos|divine` (default `exalted`) sets the budget's currency. Listing and craft currency valuations resolve in priority order: 1st GGG official CDN CX (`web.poecdn.com/api/currency-exchange/poe2/{hour_ts}`) -> 2nd `poe.ninja/poe2` -> 3rd `poe2scout.com` -> 4th `offline_baseline` (`packages/importers/src/http/cx_valuation.ts`), cached hourly as `.json.gz` under `<cache>/cx/`. `--offline` or `POB2_OFFLINE=1` (and any network error) falls back cleanly to `offline_baseline` without throwing.
 
 ## Sessions and tiers
 
@@ -40,10 +40,10 @@ All cookie handling is in one file, `packages/importers/src/trade/auth_guard.ts`
 - **Sources.** The environment variables above, or `~/.config/pob4agents2/secrets.json` (`poesessid`, `intlPoesessid`, `twPoesessid`, `cnPoesessid`), which is ignored on macOS and Linux when its group or others can read it.
 - **Lifetime.** The variables are deleted from the process environment as soon as they are read, so the daemon and the engine never inherit them. A cookie is sent only over https to the realm's official host, and is redacted from every message, warning and JSON answer.
 - **Tiers** (`authTier`):
-  - `auth`: a session is set. A live search may use a weighted stat group, within a query complexity of 160.
-  - `guest`: intl and tw without a session. No weighted group (the top six weights become a `count` group), complexity at most 45, and the results are re-ranked locally.
+  - `auth`: a session is set. Stage 1 pseudo-stat consolidation (`pseudo_total_elemental_resistance`, `pseudo_total_attributes`) runs ahead of the query complexity budget of 160 (`weight`).
+  - `guest`: intl and tw without a session. Stage 1 pseudo-stat consolidation runs ahead of the guest complexity budget of 45 (top six weights become a `count` group), and results are re-ranked locally on all 24 dimensions.
   - `none`: cn without a session. Only an L0 link.
-- **Degradation** (`degradedReason`): `intl_session_expired` (HTTP 401/403 or error code 2 "logging in" on intl/tw; the search is retried as guest), `cn_session_expired` (401/403 or error code 8 on cn), `missing_cookie`, `rate_limited`, `offline_blocked`, `host_rejected`, `http_error`. Each falls back to an L0 link.
+- **Degradation & Expired Cookie Notice** (`degradedReason`): `intl_session_expired` (HTTP 401/403 or error code 2 "logging in" on intl/tw; retried as guest), `cn_session_expired` (401/403 or error code 8 on cn), `missing_cookie`, `rate_limited`, `offline_blocked`, `host_rejected`, `http_error`. Each falls back to an L0 link. When a user-configured cookie (`POB2_POESESSID`, `POB2_POE_COOKIE`, or `POB2_CN_POESESSID`) expires, an explicit one-line warning is emitted in both `--json` `warnings[]` and Markdown (zero cookie echo); when no cookie was configured, zero cookie-expiry warning is emitted.
 - **Tests.** `POB2_CN_TRADE_BASE_URL` may point cn at `http://127.0.0.1:<port>` only. Any other value while a cn session is set blocks the request (`host_rejected`).
 
 ## Commands
@@ -87,12 +87,14 @@ pob2 trade shopping-list [--budget N] [--max-level N] [--focus dps|balanced|ehp]
 pob2 trade appraise      [same options]
 ```
 
-No Search request (`searchApiCalls: 0`). The build comes from the daemon (`items`, `skills`, `compute_grad_build`), or from `--build-file`. Uniques get an exact link, rares a weighted link from the build's stat gradients (`--focus` sets the EHP weight to 0, 0.5 or 1). Runes, soul cores and anoints are split off as consumables: socket-bound runes stay, other runes are removed, and an `Allocates <Notable>` anoint on an item that can still change is turned into its emotions. `appraise` totals the consumables and the uniques that `--build-file` prices; other uniques are listed as `unpriced_use_l0_link`. On tw and cn, names without a translation stay English and are listed in `missingTranslations`.
+No Search request (`searchApiCalls: 0`). The build comes from the daemon (`items`, `skills`, `summary`, `audit`, `compute_grad_build`, `agent_probe_build`, `get_stats`) — populating full `loadBearing`, `currentEquipmentDefences`, `damageShares`, `overcapSlack` and `skillTags` context — or from `--build-file`. Uniques get an exact link, rares a weighted link from the build's stat gradients (`--focus` sets the EHP weight to 0, 0.5 or 1). Runes, soul cores and anoints are split off as consumables: socket-bound runes stay, other runes are removed, and an `Allocates <Notable>` anoint on an item that can still change is turned into its emotions. `appraise` totals the consumables and the uniques that `--build-file` prices; other uniques are listed as `unpriced_use_l0_link`. On tw and cn, names without a translation stay English and are listed in `missingTranslations`.
 
 ### Trade in other commands
 
 - `pob2 tablet inspect --price` and `pob2 item inspect --price` (tablets only) price the item like `trade price`.
 - `pob2 craft buy-vs-craft` and `pob2 craft plan|next --compare-market` quote the base (item level and fractured filters) and return `medianEx`, `lowEx` and `sampleCount`.
+- `pob2 tree jewel-radar --trade` searches special jewel candidates on Trade2 (`securable` locked, Auth L1 / Guest L1 / L0 fallback, `1.0` stat-drift fallback).
+- `pob2 relic plan --realm intl|tw|cn [--shape <S>] [--stat <expr>] [--budget N] [--currency C]` generates tri-realm `securable` `sanctum.relic` Trade2 shortlinks.
 
 ---
 

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { AppError, EXIT_CODES } from "@pob4agents/core";
 import { normalizeSlotName } from "@pob4agents/lua-bridge";
 import { callDaemon } from "../../daemon/index.js";
-import { parseSubFlags } from "../args.js";
+import { parseSubFlags, resolveTargetSlot } from "../args.js";
 import { resolveCliInput } from "../clipboard.js";
 import { emitCommandOutput } from "../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
@@ -107,7 +107,10 @@ async function handleCompareCommand(ctx: CliCommandContext): Promise<number> {
     );
   }
 
-  let mainSlot = normalizeSlotName(parsed.strings.get("--target") ?? parsed.strings.get("--slot"));
+  let mainSlot = resolveTargetSlot(
+    parsed.strings.get("--target") ?? parsed.strings.get("--slot"),
+    ctx.env,
+  );
   let refTargetRaw = parsed.strings.get("--ref-target");
   let refInline = parsed.positionals[0];
   const extraPos = parsed.positionals[1];
@@ -173,7 +176,10 @@ async function handleDiffCommand(ctx: CliCommandContext): Promise<number> {
     );
   }
 
-  const target = normalizeSlotName(parsed.strings.get("--target") ?? parsed.strings.get("--slot"));
+  const target = resolveTargetSlot(
+    parsed.strings.get("--target") ?? parsed.strings.get("--slot"),
+    ctx.env,
+  );
   const source = resolveOptionalBuildSourceArg(
     ctx,
     parsed.positionals[0],

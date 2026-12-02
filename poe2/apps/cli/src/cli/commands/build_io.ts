@@ -8,9 +8,8 @@ import {
   validateBuildXml,
   validateUrl,
 } from "@pob4agents/core";
-import { normalizeSlotName } from "@pob4agents/lua-bridge";
 import { callDaemon } from "../../daemon/index.js";
-import { parseSubFlags } from "../args.js";
+import { parseSubFlags, resolveTargetSlot } from "../args.js";
 import { resolveCliInput } from "../clipboard.js";
 import { emitCommandOutput } from "../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
@@ -24,9 +23,12 @@ function readStr(obj: Readonly<Record<string, unknown>>, key: string, fallback =
   return typeof val === "string" ? val : fallback;
 }
 
-function resolveTargetSlotFlag(parsed: ReturnType<typeof parseSubFlags>): string {
+function resolveTargetSlotFlag(
+  parsed: ReturnType<typeof parseSubFlags>,
+  env: Readonly<NodeJS.ProcessEnv>,
+): string {
   const raw = parsed.strings.get("--target") ?? parsed.strings.get("--slot");
-  return normalizeSlotName(raw);
+  return resolveTargetSlot(raw, env);
 }
 
 function formatLoadMarkdown(res: Readonly<Record<string, unknown>>, target: string): string {
@@ -120,7 +122,7 @@ async function handleLoadCommand(ctx: CliCommandContext): Promise<number> {
     clipboardRunner: ctx.options.clipboardRunner,
   });
 
-  const target = resolveTargetSlotFlag(parsed);
+  const target = resolveTargetSlotFlag(parsed, ctx.env);
   const buildsDirRaw = parsed.strings.get("--builds-dir");
   const isJsonFile =
     !resolvedInput.fromClipboard &&
@@ -199,7 +201,7 @@ async function handleExportCommand(ctx: CliCommandContext): Promise<number> {
     );
   }
   const includeXml = parsed.booleans.get("--xml") === true || rawFmt === "xml";
-  const target = resolveTargetSlotFlag(parsed);
+  const target = resolveTargetSlotFlag(parsed, ctx.env);
 
   const res = await callDaemon(
     "export",
@@ -219,7 +221,7 @@ async function handleNotesCommand(ctx: CliCommandContext): Promise<number> {
     },
     "notes",
   );
-  const target = resolveTargetSlotFlag(parsed);
+  const target = resolveTargetSlotFlag(parsed, ctx.env);
   const res = await callDaemon(
     "notes",
     { target },
@@ -239,7 +241,7 @@ async function handleUndoRedoCommand(
     },
     direction,
   );
-  const target = resolveTargetSlotFlag(parsed);
+  const target = resolveTargetSlotFlag(parsed, ctx.env);
   const res = await callDaemon(
     direction,
     { target },

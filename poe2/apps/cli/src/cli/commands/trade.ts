@@ -7,11 +7,10 @@ import {
   lockSecurableQuery,
   priceSingleItem,
 } from "@pob4agents/importers";
-import { normalizeSlotName } from "@pob4agents/lua-bridge";
 import { TRADE2_LOCKED_STATUS, type Trade2QueryBody } from "@pob4agents/schema";
 import { inspectTablet, parseRealm } from "@pob4agents/solvers";
 import { callDaemon, readDaemonState } from "../../daemon/index.js";
-import { parseFloatFlag, parseIntFlag, parseSubFlags } from "../args.js";
+import { parseFloatFlag, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../args.js";
 import { resolveCliInput } from "../clipboard.js";
 import { loadTrade2MetaBundle, parseJsonOrFile } from "../data_loader.js";
 import { emitCommandOutput } from "../output.js";
@@ -19,10 +18,12 @@ import type { CliCommandContext, CliCommandRegistry } from "../types.js";
 import { looksLikeTabletItemText } from "./item.js";
 import {
   buildBasicSecurableQuery,
+  collectRedactedTradeWarnings,
   createCliTrade2Session,
   parseItemTextToSecurableQuery,
   parseTrade2CurrencyFlag,
   parseTrade2RealmFlag,
+  resolveCliCxPriceBook,
   resolveDefaultLeagueForRealm,
 } from "./trade_helpers.js";
 import { handleTradeRecommend } from "./trade_recommend.js";
@@ -123,7 +124,7 @@ async function handleTradeLink(ctx: CliCommandContext, args: readonly string[]):
     readDaemonState(ctx.runtimeDir) !== null
   ) {
     try {
-      const target = normalizeSlotName(parsed.strings.get("--target"));
+      const target = resolveTargetSlot(parsed.strings.get("--target"), ctx.env);
       const gen = await callDaemon(
         "rpc",
         {
@@ -261,16 +262,22 @@ async function handleTradeSearch(ctx: CliCommandContext, args: readonly string[]
       : buildBasicSecurableQuery({ slot: canonSlot, type: typeRaw, name: nameRaw });
   const finalQuery = applyTradeFilters(baseQuery, { budget, currency, maxLevel });
 
+  const priceBook = await resolveCliCxPriceBook(ctx, league);
   const res = await session.client.search({
     realm,
     league,
     queryBody: finalQuery,
     fetchLimit,
     offline: session.offline,
+    priceBook,
   });
-  const safeWarnings = res.warnings.map((w) => session.authProvider.redact(w));
+  const safeWarnings = collectRedactedTradeWarnings(session, res.warnings, {
+    authFallback: res.authFallback,
+    degradedReason: res.degradedReason,
+  });
   const payload = {
     ...res,
+    cxSource: priceBook.sourceSummary,
     warnings: safeWarnings,
   };
   const md = [
@@ -357,6 +364,7 @@ async function handleTradePrice(ctx: CliCommandContext, args: readonly string[])
     );
   }
 
+  const priceBook = await resolveCliCxPriceBook(ctx, league);
   const res = await priceSingleItem({
     realm,
     league,
@@ -364,7 +372,13 @@ async function handleTradePrice(ctx: CliCommandContext, args: readonly string[])
     currency,
     fetchLimit,
     offline: session.offline,
+    priceBook,
     client: session.client,
+  });
+  const safeWarnings = collectRedactedTradeWarnings(session, [], {
+    authFallback: res.authFallback,
+    degradedReason: res.degradedReason,
+    note: res.note,
   });
   const payload = {
     ok: true,
@@ -372,13 +386,16 @@ async function handleTradePrice(ctx: CliCommandContext, args: readonly string[])
     realm,
     league,
     statusOption: TRADE2_LOCKED_STATUS,
+    cxSource: priceBook.sourceSummary,
     ...res,
     ...(res.note !== undefined ? { note: session.authProvider.redact(res.note) } : {}),
+    warnings: safeWarnings,
   };
   const md = [
     `### PoE2 Single-Item Securable Price (${res.tier} | realm=${realm} | authTier=${res.authTier ?? "none"})`,
     `- Median: ${res.medianPrice ?? "N/A"} | Floor: ${res.minPrice ?? "N/A"} | Samples: ${res.sampleCount ?? 0}`,
     `- URL: ${res.tradeUrl}`,
+    ...safeWarnings.map((w) => `- [warning] ${w}`),
   ].join("\n");
   return emitCommandOutput(ctx, payload, md);
 }

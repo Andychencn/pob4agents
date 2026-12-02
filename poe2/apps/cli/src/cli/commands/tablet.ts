@@ -16,40 +16,18 @@ import {
   TABLET_UNIQUE_BASE_MAP,
   type TabletRegexPreset,
 } from "@pob4agents/solvers";
-import { parseIntFlag, parseSubFlags } from "../args.js";
+import { callDaemon, isPidAlive, readDaemonState } from "../../daemon/index.js";
+import { parseIntFlag, parseSubFlags, resolveTargetSlot } from "../args.js";
 import { resolveCliInput } from "../clipboard.js";
 import { loadTrade2MetaBundle, parseJsonOrFile } from "../data_loader.js";
 import { emitCommandOutput } from "../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
-import { createCliTrade2Session } from "./trade_helpers.js";
-
-function parseReforgeUsesCsv(raw: string): readonly [number, number, number] {
-  const parts = raw
-    .split(",")
-    .map((p) => p.trim())
-    .filter((p) => p.length > 0);
-  if (parts.length !== 3) {
-    throw new AppError(
-      "POE2-INVALID-ARGS",
-      "InvalidArgs",
-      `Option '--reforge-uses' expects 3 comma-separated integers (e.g. '3,3,4'), got '${raw}'.`,
-      { exitCode: EXIT_CODES.INVALID_ARGS },
-    );
-  }
-  const nums: number[] = [];
-  for (const part of parts) {
-    if (!/^\d+$/.test(part)) {
-      throw new AppError(
-        "POE2-INVALID-ARGS",
-        "InvalidArgs",
-        `Invalid integer '${part}' in '--reforge-uses=${raw}'.`,
-        { exitCode: EXIT_CODES.INVALID_ARGS },
-      );
-    }
-    nums.push(Number.parseInt(part, 10));
-  }
-  return [nums[0] ?? 0, nums[1] ?? 0, nums[2] ?? 0];
-}
+import { loadOfflineBuildInput, parsePlayerStatsFromXml } from "./rebalance_xml.js";
+import {
+  collectRedactedTradeWarnings,
+  createCliTrade2Session,
+  resolveCliCxPriceBook,
+} from "./trade_helpers.js";
 
 function parseTabletPreset(raw: string | undefined): TabletRegexPreset {
   if (raw === undefined) {
@@ -67,16 +45,85 @@ function parseTabletPreset(raw: string | undefined): TabletRegexPreset {
   );
 }
 
-function handleTabletPlan(ctx: CliCommandContext, args: readonly string[]): number {
+async function resolveTabletPlanBuildSnapshot(
+  ctx: CliCommandContext,
+  parsed: ReturnType<typeof parseSubFlags>,
+): Promise<BuildStatsSnapshot | undefined> {
+  const buildSummaryRaw = parsed.strings.get("--build-summary");
+  const buildFileRaw = parsed.strings.get("--build");
+  if (buildSummaryRaw !== undefined && buildFileRaw !== undefined) {
+    throw new AppError(
+      "POE2-INVALID-ARGS",
+      "InvalidArgs",
+      "Use either --build-summary or --build, not both.",
+      { exitCode: EXIT_CODES.INVALID_ARGS },
+    );
+  }
+  if (buildSummaryRaw !== undefined) {
+    const rawDoc = parseJsonOrFile(buildSummaryRaw, ctx.cwd);
+    const snapRes = extractBuildStatsSnapshot(rawDoc);
+    if (!snapRes.ok) {
+      throw snapRes.error;
+    }
+    return snapRes.value;
+  }
+  if (buildFileRaw !== undefined) {
+    const loaded = loadOfflineBuildInput(buildFileRaw, ctx.cwd);
+    const rawDoc: unknown =
+      loaded.kind === "json" ? JSON.parse(loaded.rawText) : parsePlayerStatsFromXml(loaded.rawText);
+    const snapRes = extractBuildStatsSnapshot(rawDoc);
+    if (!snapRes.ok) {
+      throw snapRes.error;
+    }
+    return snapRes.value;
+  }
+
+  const explicitTarget = parsed.strings.get("--target");
+  const state = readDaemonState(ctx.runtimeDir);
+  if (state === null || !isPidAlive(state.pid)) {
+    return undefined;
+  }
+  const target = resolveTargetSlot(explicitTarget, ctx.env);
+  try {
+    const summaryRes = await callDaemon(
+      "summary",
+      { target },
+      {
+        runtimeDir: ctx.runtimeDir,
+        env: ctx.env,
+        platform: ctx.options.platform,
+        autoStart: false,
+        timeoutMs: 15_000,
+      },
+    );
+    const snapRes = extractBuildStatsSnapshot(summaryRes);
+    return snapRes.ok ? snapRes.value : undefined;
+  } catch (err) {
+    if (
+      explicitTarget !== undefined &&
+      err instanceof AppError &&
+      (String(err.code) === "POE2-NO-BUILD" || err.details?.hasLoadedBuild === false)
+    ) {
+      throw err;
+    }
+    return undefined;
+  }
+}
+
+async function handleTabletPlan(ctx: CliCommandContext, args: readonly string[]): Promise<number> {
   const parsed = parseSubFlags(
     args,
     {
+      booleans: ["--unique-map", "--tower"],
       strings: [
         "--strategy",
         "--realm",
+        "--slots",
         "--waystone-mods",
         "--budget",
         "--build-summary",
+        "--build",
+        "--target",
         "--unique",
         "--min-uses",
         "--meta-dir",
@@ -107,28 +154,21 @@ function handleTabletPlan(ctx: CliCommandContext, args: readonly string[]): numb
     throw budgetRes.error;
   }
 
-  const waystoneMods =
-    parseIntFlag(parsed.strings.get("--waystone-mods"), "--waystone-mods", {
-      min: 0,
-      max: 12,
-      fallback: 6,
-    }) ?? 6;
+  const slots = parseIntFlag(parsed.strings.get("--slots"), "--slots", { min: 1, max: 6 });
+  const waystoneMods = parseIntFlag(parsed.strings.get("--waystone-mods"), "--waystone-mods", {
+    min: 0,
+    max: 12,
+    ...(slots === undefined ? { fallback: 6 } : {}),
+  });
   const minUses = parseIntFlag(parsed.strings.get("--min-uses"), "--min-uses", {
     min: 1,
     max: 10,
   });
   const uniqueName = parsed.strings.get("--unique");
+  const uniqueMap = parsed.booleans.get("--unique-map") === true;
+  const isTower = parsed.booleans.get("--tower") === true;
 
-  let buildSummarySnapshot: BuildStatsSnapshot | undefined;
-  const buildSummaryRaw = parsed.strings.get("--build-summary");
-  if (buildSummaryRaw !== undefined) {
-    const rawDoc = parseJsonOrFile(buildSummaryRaw, ctx.cwd);
-    const snapRes = extractBuildStatsSnapshot(rawDoc);
-    if (!snapRes.ok) {
-      throw snapRes.error;
-    }
-    buildSummarySnapshot = snapRes.value;
-  }
+  const buildSummarySnapshot = await resolveTabletPlanBuildSnapshot(ctx, parsed);
 
   const metaBundle = loadTrade2MetaBundle(realmRes.value, {
     metaDir: parsed.strings.get("--meta-dir") ?? ctx.options.metaDir,
@@ -141,10 +181,13 @@ function handleTabletPlan(ctx: CliCommandContext, args: readonly string[]): numb
     realm: realmRes.value,
     targetMeta: metaBundle.targetMeta,
     intlMeta: metaBundle.intlMeta,
-    waystoneMods,
+    ...(slots !== undefined ? { slots } : {}),
+    ...(waystoneMods !== undefined ? { waystoneMods } : {}),
     budget: budgetRes.value,
     buildSummary: buildSummarySnapshot,
     uniqueName: uniqueName ?? null,
+    ...(uniqueMap ? { uniqueMap: true } : {}),
+    ...(isTower ? { isTower: true } : {}),
     minUses,
   });
 
@@ -175,6 +218,9 @@ function handleTabletPlan(ctx: CliCommandContext, args: readonly string[]): numb
   if (plan.fallbackApplied) {
     lines.push(`- [1.0 Drift Fallback] ${plan.driftWarnings.join(" ; ")}`);
   }
+  for (const hint of plan.mapHints) {
+    lines.push(`- [hint] ${hint}`);
+  }
   for (const bw of plan.buildWarnings) {
     lines.push(`- [${bw.severity.toUpperCase()} ${bw.code}] ${bw.message}`);
   }
@@ -188,8 +234,8 @@ async function handleTabletInspect(
   const parsed = parseSubFlags(
     args,
     {
-      booleans: ["--reforge-mixed-base", "--price", "--clipboard"],
-      strings: ["--text", "--file", "--realm", "--reforge-uses", "--meta-dir"],
+      booleans: ["--price", "--clipboard"],
+      strings: ["--text", "--file", "--realm", "--meta-dir"],
     },
     "tablet inspect",
   );
@@ -210,10 +256,6 @@ async function handleTabletInspect(
     throw realmRes.error;
   }
 
-  const reforgeRaw = parsed.strings.get("--reforge-uses");
-  const reforgeUses = reforgeRaw !== undefined ? parseReforgeUsesCsv(reforgeRaw) : undefined;
-  const mixedBase = parsed.booleans.get("--reforge-mixed-base") === true;
-
   const metaBundle = loadTrade2MetaBundle(realmRes.value, {
     metaDir: parsed.strings.get("--meta-dir") ?? ctx.options.metaDir,
     cwd: ctx.cwd,
@@ -224,8 +266,6 @@ async function handleTabletInspect(
     text: resolvedInput.content,
     targetMeta: metaBundle.targetMeta,
     realm: explicitRealmRaw !== undefined ? realmRes.value : undefined,
-    reforgeUses,
-    reforgeMixedBase: mixedBase,
   });
 
   const payload: Record<string, unknown> = {
@@ -252,16 +292,10 @@ async function handleTabletInspect(
   if (inspected.reverseRollAudit !== null) {
     payload.reverseRollAudit = inspected.reverseRollAudit;
   }
-  if (inspected.reforgeAudit !== null) {
-    const u = inspected.reforgeAudit.inputUses;
-    payload.reforgeAudit = {
-      ...inspected.reforgeAudit,
-      ...(u.length === 3 ? { uses: [u[0] ?? 0, u[1] ?? 0, u[2] ?? 0] } : {}),
-      mixedBase,
-    };
-  }
+  let priceWarnings: string[] = [];
   if (parsed.booleans.get("--price") === true) {
     const session = createCliTrade2Session(ctx);
+    const priceBook = await resolveCliCxPriceBook(ctx, metaBundle.targetMeta.league);
     const lockedQuery = lockSecurableQuery(inspected.queryPayload);
     const priced = await priceSingleItem({
       realm: inspected.realm,
@@ -269,12 +303,21 @@ async function handleTabletInspect(
       queryBody: lockedQuery,
       currency: "exalted",
       offline: session.offline,
+      priceBook,
       client: session.client,
+    });
+    priceWarnings = collectRedactedTradeWarnings(session, [], {
+      authFallback: priced.authFallback,
+      degradedReason: priced.degradedReason,
+      note: priced.note,
     });
     payload.price = {
       ...priced,
       ...(priced.note !== undefined ? { note: session.authProvider.redact(priced.note) } : {}),
     };
+    if (priceWarnings.length > 0) {
+      payload.warnings = priceWarnings;
+    }
   }
 
   const lines = [
@@ -282,6 +325,7 @@ async function handleTabletInspect(
     `- Verdict: \`${inspected.verdict}\` | Slots: ${inspected.prefixCount}P+${inspected.suffixCount}S (open ${inspected.openSlots.openPrefix}P/${inspected.openSlots.openSuffix}S) | Corrupted=${inspected.corrupted}`,
     `- Trade2 (securable): ${inspected.tradeUrl}`,
     `- ${inspected.weightDisclosure}`,
+    ...priceWarnings.map((w) => `- [warning] ${w}`),
   ];
   return emitCommandOutput(ctx, payload, lines.join("\n"));
 }
@@ -415,16 +459,15 @@ export function registerTabletCommands(registry: CliCommandRegistry): void {
       {
         name: "plan",
         usage:
-          "--strategy <S> [--realm intl|tw|cn] [--waystone-mods N] [--budget starter|mid|endgame] [--build-summary <path|json>] [--unique <name>] [--min-uses N]",
+          "--strategy <S> [--realm intl|tw|cn] [--slots 1..6] [--waystone-mods N] [--budget starter|mid|endgame] [--build-summary <path|json> | --build <file> | --target <slot>] [--unique <name>] [--unique-map] [--tower] [--min-uses N]",
         summary:
-          "Plan tablet slots, build amplifier warnings, and securable Trade2 links (with 1.0 drift fallback).",
+          "Plan tablet slots, build conflict hints, and securable Trade2 links (with 1.0 drift fallback).",
       },
       {
         name: "inspect",
-        usage:
-          "(--text <txt> | --file <path> | --clipboard) [--realm intl|tw|cn] [--reforge-uses u1,u2,u3] [--reforge-mixed-base] [--price]",
+        usage: "(--text <txt> | --file <path> | --clipboard) [--realm intl|tw|cn] [--price]",
         summary:
-          "Parse EN/TW/CN tablet Ctrl+C text, reverse-roll audit, 3-to-1 reforge math, and R-10 disclosure.",
+          "Parse EN/TW/CN tablet Ctrl+C text, reverse-roll audit, optional L1 pricing, and R-10 disclosure.",
       },
       {
         name: "regex",

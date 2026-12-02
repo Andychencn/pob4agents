@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { AppError, EXIT_CODES, GAME_ID, parseCsvTokens } from "@pob4agents/core";
-import { normalizeSlotName } from "@pob4agents/lua-bridge";
 import {
   buildTreeGraph,
   type PassiveNodeKind,
@@ -14,10 +13,16 @@ import {
   type WeaponSetCandidateNode,
 } from "@pob4agents/solvers";
 import { callDaemon } from "../../daemon/index.js";
-import { parseIntFlag, parseSubFlags } from "../args.js";
+import { parseFloatFlag, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../args.js";
 import { parseJsonOrFile } from "../data_loader.js";
 import { emitCommandOutput } from "../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
+import {
+  parseTrade2CurrencyFlag,
+  parseTrade2RealmFlag,
+  resolveDefaultLeagueForRealm,
+} from "./trade_helpers.js";
+import { formatJewelRadarTradeMarkdown, runJewelRadarTradeSearch } from "./tree_jewel_trade.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -162,7 +167,10 @@ function parseOfflineGraphDoc(rawDoc: unknown): {
 
 async function handleTreeInspect(ctx: CliCommandContext, args: readonly string[]): Promise<number> {
   const parsed = parseSubFlags(args, { strings: ["--target", "--slot"] }, "tree inspect");
-  const target = normalizeSlotName(parsed.strings.get("--target") ?? parsed.strings.get("--slot"));
+  const target = resolveTargetSlot(
+    parsed.strings.get("--target") ?? parsed.strings.get("--slot"),
+    ctx.env,
+  );
   const res = await callDaemon(
     "tree",
     { target },
@@ -228,7 +236,10 @@ async function handleTreeRankWheels(
     return emitCommandOutput(ctx, payload, md);
   }
 
-  const target = normalizeSlotName(parsed.strings.get("--target") ?? parsed.strings.get("--slot"));
+  const target = resolveTargetSlot(
+    parsed.strings.get("--target") ?? parsed.strings.get("--slot"),
+    ctx.env,
+  );
   const res = await callDaemon(
     "tree_optimize",
     { mode: "rank-wheels", target, metric, maxPoints, limit },
@@ -310,7 +321,10 @@ async function handleTreePrune(ctx: CliCommandContext, args: readonly string[]):
     );
   }
 
-  const target = normalizeSlotName(parsed.strings.get("--target") ?? parsed.strings.get("--slot"));
+  const target = resolveTargetSlot(
+    parsed.strings.get("--target") ?? parsed.strings.get("--slot"),
+    ctx.env,
+  );
   const res = await callDaemon(
     "tree_optimize",
     { mode: "prune", target, metric, maxClusterSize, protectedNodeIds, limit },
@@ -364,7 +378,10 @@ async function handleTreeSteiner(ctx: CliCommandContext, args: readonly string[]
     );
   }
 
-  const target = normalizeSlotName(parsed.strings.get("--target") ?? parsed.strings.get("--slot"));
+  const target = resolveTargetSlot(
+    parsed.strings.get("--target") ?? parsed.strings.get("--slot"),
+    ctx.env,
+  );
   const res = await callDaemon(
     "tree_optimize",
     { mode: "steiner", target, targetNodeIds },
@@ -422,7 +439,10 @@ async function handleTreeWeaponSet(
     );
   }
 
-  const target = normalizeSlotName(parsed.strings.get("--target") ?? parsed.strings.get("--slot"));
+  const target = resolveTargetSlot(
+    parsed.strings.get("--target") ?? parsed.strings.get("--slot"),
+    ctx.env,
+  );
   const res = await callDaemon(
     "tree_optimize",
     { mode: "weapon-set", target, maxWeaponSetPoints, metric },
@@ -442,12 +462,28 @@ async function handleTreeJewelRadar(
   const parsed = parseSubFlags(
     args,
     {
-      booleans: ["--include-timeless"],
-      strings: ["--target", "--slot", "--families", "--radius", "--top-stage2", "--main-skill"],
+      booleans: ["--include-timeless", "--trade"],
+      strings: [
+        "--target",
+        "--slot",
+        "--families",
+        "--radius",
+        "--top-stage2",
+        "--main-skill",
+        "--realm",
+        "--league",
+        "--budget",
+        "--currency",
+        "--fetch",
+        "--meta-dir",
+      ],
     },
     "tree jewel-radar",
   );
-  const target = normalizeSlotName(parsed.strings.get("--target") ?? parsed.strings.get("--slot"));
+  const target = resolveTargetSlot(
+    parsed.strings.get("--target") ?? parsed.strings.get("--slot"),
+    ctx.env,
+  );
   const families = parseCsvTokens(parsed.strings.get("--families"));
   const topStage2 = parseIntFlag(parsed.strings.get("--top-stage2"), "--top-stage2", {
     min: 1,
@@ -472,12 +508,53 @@ async function handleTreeJewelRadar(
     { runtimeDir: ctx.runtimeDir, env: ctx.env, platform: ctx.options.platform, timeoutMs: 90_000 },
   );
   const cands = Array.isArray(res.candidates) ? res.candidates : [];
-  const md = [
+  const mdLines = [
     `### PoE2 Dynamic Special Jewel Radar (sockets=${readNum(res, "discoveredSocketCount", 0)}, source=${readStr(res, "topologySource", "bridge_runtime")})`,
     `- Candidates: ${cands.length} (Stage 2 evaluated: ${readNum(res, "stage2EvaluatedCount", 0)})`,
     `- ${readStr(res, "r01Disclosure", "")}`,
-  ].join("\n");
-  return emitCommandOutput(ctx, res, md);
+  ];
+
+  let payload: Record<string, unknown> = { ...res };
+  if (parsed.booleans.get("--trade") === true) {
+    const realm = parseTrade2RealmFlag(parsed.strings.get("--realm"));
+    const metaDir = parsed.strings.get("--meta-dir");
+    const league = resolveDefaultLeagueForRealm(
+      ctx,
+      realm,
+      parsed.strings.get("--league"),
+      metaDir,
+    );
+    const budget = parseFloatFlag(parsed.strings.get("--budget"), "--budget", { min: 0.01 });
+    const currency = parseTrade2CurrencyFlag(parsed.strings.get("--currency"));
+    const fetchLimit = parseIntFlag(parsed.strings.get("--fetch"), "--fetch", {
+      min: 0,
+      max: 50,
+      fallback: 10,
+    });
+    const tradeAtt = await runJewelRadarTradeSearch(ctx, res, {
+      realm,
+      league,
+      budget,
+      currency,
+      fetchLimit,
+      metaDir,
+    });
+    const baseWarnings = Array.isArray(res.warnings)
+      ? res.warnings.filter((w): w is string => typeof w === "string")
+      : [];
+    payload = {
+      ...res,
+      trade: {
+        ...tradeAtt.report,
+        statusOption: tradeAtt.statusOption,
+        cxSource: tradeAtt.cxSource,
+      },
+      warnings: [...baseWarnings, ...tradeAtt.warnings],
+    };
+    mdLines.push(...formatJewelRadarTradeMarkdown(tradeAtt));
+  }
+
+  return emitCommandOutput(ctx, payload, mdLines.join("\n"));
 }
 
 async function handleTreeGroup(ctx: CliCommandContext): Promise<number> {
@@ -543,8 +620,10 @@ export function registerTreeCommands(registry: CliCommandRegistry): void {
       },
       {
         name: "jewel-radar",
-        usage: "[--target main] [--families <csv>] [--radius large] [--include-timeless]",
-        summary: "Dynamic anti-1.0 Special Jewel Radar across runtime jewel sockets (#14).",
+        usage:
+          "[--target main] [--families <csv>] [--radius large] [--include-timeless] [--trade [--realm intl|tw|cn] [--league <L>] [--budget <N>] [--currency exalted|chaos|divine]]",
+        summary:
+          "Dynamic anti-1.0 Special Jewel Radar across runtime jewel sockets (#14) with optional --trade securable search (#21).",
       },
     ],
     handler: handleTreeGroup,

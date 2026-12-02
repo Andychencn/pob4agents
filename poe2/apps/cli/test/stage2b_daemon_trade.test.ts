@@ -438,6 +438,7 @@ describe("Stage 2B Loopback HTTP 401 Zero-Leak & Full Daemon Lifecycle", () => {
 
     const cnEnv: NodeJS.ProcessEnv = {
       POB2_NO_CHANGELOG_NOTICE: "1",
+      POB2_CACHE_DIR: path.join(tmpDir, "cache"),
       POB2_CN_POESESSID: secretToken,
       POB2_CN_TRADE_BASE_URL: `http://127.0.0.1:${addr.port}`,
       NO_PROXY: "127.0.0.1,localhost",

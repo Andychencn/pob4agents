@@ -4,7 +4,7 @@ Every subcommand of the TypeScript `pob2` (`apps/cli`) with its flags, in one pl
 
 ```text
 # Global options, anywhere on the line: --json (one JSON envelope on stdout) | --compact (one-line JSON) | --fields <a.b,c> (case-insensitive dot-path projection; list elements are traversed) | --section <s1,s2> (top-level section filter) | --out, -o <file> | --offline (no update or live market checks; same as POB2_OFFLINE=1) | --quiet, -q (no changelog notice) | -V, --version | -h, --help | -- (end of options)
-# Build slots: --target <slot> (default main; compare is the usual second slot; [a-zA-Z0-9._-], at most 48 characters). Commands without an equipment slot also take --slot as an alias of --target; items, item, craft, rune, tablet and trade use --slot for the equipment slot.
+# Build slots: --target <slot> (default POB2_SLOT, else main; compare is the usual second slot; [a-zA-Z0-9._-], at most 48 characters). Commands without an equipment slot also take --slot as an alias of --target; items, item, craft, rune, tablet and trade use --slot for the equipment slot.
 # Inline input guard (#TG-TS1): a bare argument longer than 4,096 characters exits 1 with POE2-INPUT-TOO-LARGE and is never echoed; pass --clipboard, @<file>, - (stdin), a URL or a file path.
 # Refused everywhere: --cookie / --poesessid / --cn-poesessid / --session-cookie (POE2-COOKIE-LEAK-BLOCK) and --status (Trade2 is locked to securable).
 # JSON envelope: {"ok": true, "game": "poe2", ...} or {"ok": false, "game": "poe2", "errorKind", "code": "POE2-...", "error", "hint"?, "remediation"?, "equivalentCommand"?, "ruleId"?, "details"?}; with --json an error goes to stdout too, otherwise stderr gets `[CODE] message` and `Hint:`.
@@ -37,7 +37,7 @@ pob2 tree rank-wheels [--target <slot>] [--metric CombinedDPS] [--max-points 12]
 pob2 tree prune [--target <slot>] [--metric CombinedDPS] [--level N] [--max-cluster 6] [--protect <ids>] [--limit N] [--graph-file <json>]   # Lowest-loss clusters with gold respec cost
 pob2 tree steiner --targets <id1,id2,...> [--allocated <ids>] [--target <slot>] [--graph-file <json>]   # Shortest path connecting the targets
 pob2 tree weapon-set [--target <slot>] [--max-points 24] [--level 90] [--metric M] [--graph-file <json>]   # 24-point WS1/WS2 split with connectivity and gold audit
-pob2 tree jewel-radar [--target <slot>] [--families <csv>] [--radius large] [--include-timeless] [--top-stage2 N] [--main-skill <name>]   # Special jewels across the build's sockets
+pob2 tree jewel-radar [--target <slot>] [--families <csv>] [--radius large] [--include-timeless] [--top-stage2 N] [--main-skill <name>] [--trade [--realm intl|tw|cn] [--league L] [--budget N] [--currency C] [--fetch 10] [--meta-dir <dir>]]   # Special jewels across the build's sockets (optional securable Trade2 search)
 pob2 what-if equip [--slot <S> (--item-text <T>|--item-file <F>|--clipboard)] [--mod-edit <edit>]... [--unequip [S]] [--weapon-swap true|false] [--target <slot>] [--apply]
 pob2 what-if tree [--tree-node <id>] [--alloc-mode 0|1|2] [--isolated-node] [--anoint-preview] [--attribute-node <id> --attribute str|dex|int] [--target <slot>] [--apply]
 pob2 what-if skill --gem-group <n> [--gem-index <n>] [--gem-level <n>] [--gem-quality <n>] [--gem-enabled true|false] [--set1 true|false] [--set2 true|false] [--target <slot>] [--apply]
@@ -47,7 +47,7 @@ pob2 what-if apply (--spec <json|@file> | --spec-file <path> | --variants <json|
 
 # Items, crafting, runes, instills & rebalance
 pob2 item inspect [SLOT] [--slot <S> | --text <T> | --file <F> | --clipboard] [--base <B>] [--ilvl N] [--no-implicits] [--ablate] [--target <slot>]   # Affixes and 0.5.5+ legality; --ablate (needs a slot) measures each affix in the engine
-pob2 item inspect (--text|--file|--clipboard) [--realm intl|tw|cn] [--reforge-uses u1,u2,u3] [--reforge-mixed-base] [--price] [--meta-dir <dir>]   # A tablet is handed to tablet inspect; --price works only there
+pob2 item inspect (--text|--file|--clipboard) [--realm intl|tw|cn] [--price] [--meta-dir <dir>]   # A tablet is handed to tablet inspect; --price works only there
 pob2 item db [--slot <S>] [--search <query>] [--sort <stat>] [--stat <stat>] [--limit 15] [--top N] [--realm intl|tw|cn] [--no-sanctified] [--offline-catalog] [--target <slot>]   # --slot without --search ranks uniques in the engine; otherwise the offline catalog
 pob2 craft inspect [--text <txt> | --file <path> | --clipboard | --base <Base> [--ilvl 82]] [--lever <L>] [--omen <O>]...   # Affixes, open slots, stale bases (POE2-STALE-BASE), legality
 pob2 craft odds (--base <Base> [--ilvl 82] | --text|--file|--clipboard) (--want <mod>... | --outcomes) [--exclude <mod>]... [--lever <L>] [--omen <O>]...   # One-step hit probability or the full mod-family breakdown
@@ -66,22 +66,22 @@ pob2 fix-gaps [--build <xml|json> | --build-summary <path|json> | --target <slot
 pob2 spirit [--budget <N>] [--build-summary <path|json>] [--target <slot>] [--metric CombinedDPS|TotalEHP] [--apply]   # Spirit knapsack
 
 # Endgame tablets, regex, relics & Trade2 (securable only)
-pob2 tablet plan --strategy <S> [--realm intl|tw|cn] [--waystone-mods N] [--budget starter|mid|endgame] [--build-summary <path|json>] [--unique <name>] [--min-uses N] [--meta-dir <dir>]
-pob2 tablet inspect (--text <txt> | --file <path> | --clipboard) [--realm intl|tw|cn] [--reforge-uses u1,u2,u3] [--reforge-mixed-base] [--price] [--meta-dir <dir>]
+pob2 tablet plan --strategy <S> [--realm intl|tw|cn] [--slots 1..6] [--waystone-mods N] [--budget starter|mid|endgame] [--build <xml|json>] [--build-summary <path|json>] [--target <slot>] [--unique <name>] [--unique-map] [--tower] [--min-uses N] [--meta-dir <dir>]
+pob2 tablet inspect (--text <txt> | --file <path> | --clipboard) [--realm intl|tw|cn] [--price] [--meta-dir <dir>]
 pob2 tablet regex --strategy <S> [--realm intl|tw|cn] [--preset strategy|full_charge|safe_exclude] [--max-chars 50] [--bench-iterations N] [--meta-dir <dir>]
 pob2 regex waystone [--list|--list-bricks] [--avoid <b1,b2,...>] [--min-quant N] [--min-pack N] [--realm intl|tw|cn] [--max-chars 50] [--bench-iterations N] [--bricks-file <json>]   # At most 50 characters, decoy-safe
 pob2 regex starter [--want <k1,k2,...>] [--avoid <k1,...>] [--max-level N] [--currency exalted|chaos|divine] [--realm intl|tw|cn] [--max-chars 50]   # Campaign vendor regex
-pob2 relic plan [--pool <path>] [--bench-iterations N]                           # Sekhema relic board exact cover
+pob2 relic plan [--pool <path>] [--bench-iterations N] [--realm intl|tw|cn] [--league L] [--shape <S>] [--stat <expr>]... [--budget N] [--currency C] [--meta-dir <dir>]   # Sekhema relic board exact cover + tri-realm securable Trade2 shortlinks
 pob2 trade link | search | price | recommend | shopping-list | appraise ...       # See trade.md
 
-# Offline grounding & encyclopedia (no daemon)
-pob2 ground <query...> [--category <cat>] [--limit 5] [--patch <ver>]            # PoE2 0.5.5+ mechanics cards, formulas and PoE1 traps
+# Offline grounding & encyclopedia (no daemon unless ground --verify probes a running one)
+pob2 ground [<query...>] [--verify] [--category <cat>] [--limit 5] [--patch <ver>] [--engine-dir <dir>] [--target <slot>]   # PoE2 mechanics cards, formulas, PoE1 traps, and --verify engine self-check
 pob2 data gem|unique|mod|base|rune|companion|translate|tree [<query...>] [--realm intl|tw|cn] [--limit 20]   # companion also takes --tameable, --max-spirit <N>, --engine-dir <dir>, --spectres-lua <file>
 
 # Core, locale & agent setup
 pob2 help [--brief|-b] [command [subcommand]]
 pob2 version | pob2 about | pob2 assets                                          # about adds the license, runtime profile and attribution; assets shows where lua/ and data/ were found
-pob2 lang [zh-CN|zh-TW|en]
+pob2 lang [zh-CN|zh-TW|en]                                                       # Saves config.json and best-effort live-switches an already-running daemon (never starts one)
 pob2 changelog [--since <ver>] [--lang zh-CN|zh-TW|en] [--limit <n>] [--announced-only] [--mark-seen]
 pob2 setup [--workspace <dir>] [--workspace-only | --global | --global-only | --all]   # Deploy the bundled skill to .claude/, .agents/ and .dsh/skills/pob2 (workspace by default; a differing global file is kept as .bak)
 ```

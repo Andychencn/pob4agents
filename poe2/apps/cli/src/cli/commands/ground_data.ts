@@ -1,9 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import fs from "node:fs";
 import path from "node:path";
-import { AppError, EXIT_CODES } from "@pob4agents/core";
-import { type DataQueryKind, groundQuery, queryGameData } from "@pob4agents/importers";
-import { resolveEngineRoot } from "@pob4agents/updater";
-import { parseIntFlag, parseSubFlags } from "../args.js";
+import {
+  AppError,
+  EXIT_CODES,
+  evaluateFactCardAssertionValue,
+  type FactCardProbeAssertion,
+  type FactCardProbeOutcome,
+  type FactCardProbeRunner,
+  type GroundVerificationReport,
+} from "@pob4agents/core";
+import {
+  createEngineDirFactProbeRunner,
+  type DataQueryKind,
+  detectInstalledEnginePatch,
+  groundQuery,
+  queryGameData,
+  verifyGroundFactCards,
+} from "@pob4agents/importers";
+import { detectLocalVersions, resolveEngineRoot } from "@pob4agents/updater";
+import { callDaemon, isPidAlive, readDaemonState } from "../../daemon/index.js";
+import { parseIntFlag, parseSubFlags, resolveTargetSlot } from "../args.js";
 import { emitCommandOutput } from "../output.js";
 import { resolveEffectiveAssetsDir } from "../ssot_assets.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
@@ -29,20 +46,167 @@ function readStr(obj: Readonly<Record<string, unknown>>, key: string, fallback =
   return typeof val === "string" ? val : fallback;
 }
 
-function handleGroundCommand(ctx: CliCommandContext): number {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+interface DaemonGroundProbeInfo {
+  readonly daemonProbed: boolean;
+  readonly daemonEngineDir: string | null;
+  readonly daemonPatch: string | null;
+  readonly runner: FactCardProbeRunner;
+}
+
+async function buildDaemonAwareFactProbe(
+  ctx: CliCommandContext,
+  initialEngineDir: string,
+  target: string,
+): Promise<DaemonGroundProbeInfo> {
+  let daemonEngineDir: string | null = null;
+  let daemonPatch: string | null = null;
+  let daemonProbed = false;
+
+  const state = readDaemonState(ctx.runtimeDir);
+  if (state !== null && isPidAlive(state.pid)) {
+    if (typeof state.pob_dir === "string" && state.pob_dir.trim().length > 0) {
+      daemonEngineDir = state.pob_dir.trim();
+    }
+    try {
+      const versionResp = await callDaemon(
+        "bridge_rpc",
+        { target, method: "version", params: {} },
+        {
+          runtimeDir: ctx.runtimeDir,
+          env: ctx.env,
+          platform: ctx.options.platform,
+          autoStart: false,
+          timeoutMs: 5_000,
+        },
+      );
+      daemonProbed = true;
+      const inner = isRecord(versionResp.result) ? versionResp.result : versionResp;
+      const rawVer =
+        readStr(inner, "pobVersion") || readStr(inner, "dataVersion") || readStr(inner, "version");
+      if (rawVer.length > 0) {
+        daemonPatch = rawVer;
+      }
+    } catch {
+      // Best-effort live daemon probe; degrade cleanly to engine_fs / offline_unprobed.
+    }
+  }
+
+  const effectiveEngineDir = fs.existsSync(initialEngineDir)
+    ? initialEngineDir
+    : (daemonEngineDir ?? initialEngineDir);
+  const fsRunner = createEngineDirFactProbeRunner(effectiveEngineDir);
+  let cachedDaemonStats: Record<string, unknown> | null | undefined;
+
+  const loadDaemonStats = async (): Promise<Record<string, unknown> | null> => {
+    if (cachedDaemonStats !== undefined) {
+      return cachedDaemonStats;
+    }
+    if (!daemonProbed) {
+      cachedDaemonStats = null;
+      return null;
+    }
+    try {
+      const statsResp = await callDaemon(
+        "bridge_rpc",
+        { target, method: "get_stats", params: {} },
+        {
+          runtimeDir: ctx.runtimeDir,
+          env: ctx.env,
+          platform: ctx.options.platform,
+          autoStart: false,
+          timeoutMs: 5_000,
+        },
+      );
+      const inner = isRecord(statsResp.result) ? statsResp.result : statsResp;
+      const statsObj = isRecord(inner.stats) ? inner.stats : inner;
+      cachedDaemonStats = statsObj;
+      return statsObj;
+    } catch {
+      // Fall back cleanly when slot has no loaded build or daemon closed mid-probe.
+    }
+    cachedDaemonStats = null;
+    return null;
+  };
+
+  const runner: FactCardProbeRunner = async (
+    assertion: FactCardProbeAssertion,
+    card,
+  ): Promise<FactCardProbeOutcome> => {
+    if (assertion.kind === "engine_stat") {
+      const stats = await loadDaemonStats();
+      if (stats === null) {
+        return {
+          assertionId: assertion.id,
+          passed: false,
+          skipped: true,
+          actual: null,
+          detail: "No active daemon build stats available for engine_stat probe; skipped.",
+        };
+      }
+      const rawVal = stats[assertion.key];
+      const normalized: number | boolean | string | null =
+        typeof rawVal === "number" || typeof rawVal === "boolean" || typeof rawVal === "string"
+          ? rawVal
+          : null;
+      return evaluateFactCardAssertionValue(assertion, normalized);
+    }
+    return fsRunner(assertion, card);
+  };
+
+  return { daemonProbed, daemonEngineDir, daemonPatch, runner };
+}
+
+function renderGroundVerifyMarkdown(
+  report: GroundVerificationReport,
+  probeMode: string,
+  query: string,
+): string {
+  const querySuffix = query.length > 0 ? `, query=\`${query}\`` : "";
+  const lines = [
+    `### PoE2 Mechanics Grounding Verification (enginePatch=\`${report.activeEnginePatch ?? "unknown"}\`, mode=${probeMode}${querySuffix})`,
+    `- **Summary**: total=${report.totalCards} | verified=${report.verifiedCount} | needs_review=${report.needsReviewCount} | unprobed=${report.unprobedCount}`,
+  ];
+  if (report.entries.length === 0) {
+    lines.push("- No mechanics fact cards matched the requested filter.");
+    return lines.join("\n");
+  }
+  const ordered = [
+    ...report.entries.filter((e) => e.status === "needs_review"),
+    ...report.entries.filter((e) => e.status === "verified"),
+    ...report.entries.filter((e) => e.status === "unprobed"),
+  ];
+  for (const entry of ordered) {
+    const riskTag = entry.riskLevel !== null ? ` [1.0:${entry.riskLevel}]` : "";
+    lines.push(
+      `- ${entry.badge} \`${entry.slug}\` — ${entry.title} (verified \`${entry.patchVerified}\`, assertions ${entry.assertionsPassed}/${entry.assertionsTotal} pass, ${entry.assertionsFailed} fail)${riskTag}`,
+    );
+    for (const reason of entry.reasons) {
+      lines.push(`  - ${reason}`);
+    }
+  }
+  return lines.join("\n");
+}
+
+async function handleGroundCommand(ctx: CliCommandContext): Promise<number> {
   const parsed = parseSubFlags(
     ctx.subArgs,
     {
-      strings: ["--category", "--limit", "--patch"],
+      booleans: ["--verify"],
+      strings: ["--category", "--limit", "--patch", "--engine-dir", "--target", "--slot"],
     },
     "ground",
   );
+  const verify = parsed.booleans.get("--verify") === true;
   const query = parsed.positionals.join(" ").trim();
-  if (query.length === 0) {
+  if (!verify && query.length === 0) {
     throw new AppError(
       "POE2-INVALID-ARGS",
       "InvalidArgs",
-      "ground requires a query string (e.g. `pob2 ground armour` or `pob2 ground spirit`).",
+      "ground requires a query string (e.g. `pob2 ground armour` or `pob2 ground spirit`) or `--verify`.",
       { exitCode: EXIT_CODES.INVALID_ARGS },
     );
   }
@@ -50,6 +214,11 @@ function handleGroundCommand(ctx: CliCommandContext): number {
     parseIntFlag(parsed.strings.get("--limit"), "--limit", { min: 1, max: 50, fallback: 5 }) ?? 5;
   const category = parsed.strings.get("--category");
   const patch = parsed.strings.get("--patch");
+  const engineDirRaw = parsed.strings.get("--engine-dir");
+  const engineDir =
+    engineDirRaw !== undefined
+      ? path.resolve(ctx.cwd, engineDirRaw)
+      : resolveEngineRoot(ctx.runtimeDir, { env: ctx.env, platform: ctx.options.platform });
 
   const effectiveAssetsDir = resolveEffectiveAssetsDir({
     assetsDir: ctx.options.assetsDir,
@@ -57,15 +226,93 @@ function handleGroundCommand(ctx: CliCommandContext): number {
     env: ctx.env,
   });
 
+  if (verify) {
+    const slot = resolveTargetSlot(
+      parsed.strings.get("--target") ?? parsed.strings.get("--slot"),
+      ctx.env,
+    );
+    const probe = await buildDaemonAwareFactProbe(ctx, engineDir, slot);
+    const effectiveEngineDir = fs.existsSync(engineDir)
+      ? engineDir
+      : (probe.daemonEngineDir ?? engineDir);
+    const localVersions = detectLocalVersions(effectiveEngineDir, ctx.runtimeDir, {
+      env: ctx.env,
+    });
+    const activeEnginePatch =
+      patch ??
+      detectInstalledEnginePatch(effectiveEngineDir) ??
+      probe.daemonPatch ??
+      localVersions.dataVersion ??
+      localVersions.localPobVersion ??
+      undefined;
+
+    let slugs: readonly string[] | undefined;
+    if (query.length > 0) {
+      const matched = groundQuery(query, {
+        assetsDir: effectiveAssetsDir,
+        engineDir: effectiveEngineDir,
+        category,
+        limit,
+        patch,
+        activeEnginePatch,
+      });
+      slugs = matched.cards.map((c) => c.slug);
+    }
+
+    const report: GroundVerificationReport =
+      slugs !== undefined && slugs.length === 0
+        ? {
+            ok: true,
+            game: "poe2",
+            activeEnginePatch: activeEnginePatch ?? null,
+            totalCards: 0,
+            verifiedCount: 0,
+            needsReviewCount: 0,
+            unprobedCount: 0,
+            entries: [],
+          }
+        : await verifyGroundFactCards(probe.runner, {
+            assetsDir: effectiveAssetsDir,
+            engineDir: effectiveEngineDir,
+            activeEnginePatch,
+            slugs,
+            category,
+          });
+
+    const hasLocalEngine = fs.existsSync(effectiveEngineDir);
+    const probeMode = probe.daemonProbed
+      ? "daemon+engine_fs"
+      : hasLocalEngine
+        ? "engine_fs"
+        : "offline_unprobed";
+    const md = renderGroundVerifyMarkdown(report, probeMode, query);
+    return emitCommandOutput(
+      ctx,
+      {
+        ...report,
+        probeMode,
+        daemonProbed: probe.daemonProbed,
+        ...(query.length > 0 ? { query } : {}),
+      },
+      md,
+    );
+  }
+
+  const detectedPatch = detectInstalledEnginePatch(engineDir);
+  const activeEnginePatch = patch ?? detectedPatch ?? undefined;
   const res = groundQuery(query, {
     assetsDir: effectiveAssetsDir,
+    engineDir,
     category,
     limit,
     patch,
+    activeEnginePatch,
   });
 
+  const enginePatchSuffix =
+    res.activeEnginePatch !== null ? `, enginePatch=${res.activeEnginePatch}` : "";
   const lines = [
-    `### PoE2 ${res.patch} Mechanics Grounding (\`${res.query}\`, ${res.elapsedMs.toFixed(2)} ms, ${res.count} card(s))`,
+    `### PoE2 ${res.patch} Mechanics Grounding (\`${res.query}\`, ${res.elapsedMs.toFixed(2)} ms, ${res.count} card(s)${enginePatchSuffix})`,
   ];
   for (const w of res.warnings) {
     lines.push(`> [WARN/${w.ruleId}] ${w.warning} (${w.sourceRef})`);
@@ -74,13 +321,19 @@ function handleGroundCommand(ctx: CliCommandContext): number {
     lines.push("- No verified mechanics fact card matched this query.");
   }
   for (const c of res.cards) {
-    lines.push(`\n#### ${c.title} (\`${c.slug}\` · ${c.category})`);
+    const badgePrefix = c.reviewBadge !== undefined ? `${c.reviewBadge} ` : "";
+    lines.push(`\n#### ${badgePrefix}${c.title} (\`${c.slug}\` · ${c.category})`);
     lines.push(`- **Live Rule**: ${c.poe2LiveRule}`);
     if (c.formulaExpr) {
       lines.push(`- **Formula**: \`${c.formulaExpr}\``);
     }
     lines.push(`- **PoE1 / Stale Trap**: ${c.poe1OrStaleTrap}`);
     lines.push(`- **Source**: \`${c.sourceRef}\` (patch \`${c.patchVerified}\`)`);
+    if (c.reviewBadge !== undefined && c.risk10 !== null) {
+      lines.push(
+        `- **1.0 Drift Notice**: ${c.reviewBadge} (${c.risk10.risk}) ${c.risk10.driftReason}`,
+      );
+    }
   }
 
   return emitCommandOutput(ctx, { ...res }, lines.join("\n"));
@@ -171,8 +424,9 @@ export function registerGroundAndDataCommands(registry: CliCommandRegistry): voi
   registry.register({
     name: "ground",
     summary:
-      "Fast (<15ms, daemon-free) PoE2 0.5.5+ mechanics grounding, formulas, and trap checks.",
-    usage: "<query...> [--category <cat>] [--limit 5]",
+      "Fast (<15ms, daemon-free) PoE2 mechanics grounding, formulas, trap checks, and `--verify` self-check.",
+    usage:
+      "[<query...>] [--verify] [--category <cat>] [--limit 5] [--patch <ver>] [--engine-dir <dir>]",
     handler: handleGroundCommand,
   });
 

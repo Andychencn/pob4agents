@@ -3,11 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { AppError, EXIT_CODES, GAME_ID } from "@pob4agents/core";
 import { scanLocalPob2Builds } from "@pob4agents/importers";
-import { normalizeSlotName } from "@pob4agents/lua-bridge";
 import { resolveEngineRoot } from "@pob4agents/updater";
 import { callDaemon } from "../../daemon/index.js";
 import { parseBuildInfoFromXml, resolveFullPoe2BuildSource } from "../../daemon/worker_bridge.js";
-import { parseFloatFlag, parseSubFlags } from "../args.js";
+import { parseFloatFlag, parseSubFlags, resolveTargetSlot } from "../args.js";
 import { resolveCliInput } from "../clipboard.js";
 import { emitCommandOutput } from "../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
@@ -138,8 +137,9 @@ async function handleImportCommand(ctx: CliCommandContext): Promise<number> {
 
   let loadedResult: Record<string, unknown> | undefined;
   if (parsed.booleans.get("--load") === true) {
-    const target = normalizeSlotName(
+    const target = resolveTargetSlot(
       parsed.strings.get("--target") ?? parsed.strings.get("--slot"),
+      ctx.env,
     );
     loadedResult = await callDaemon(
       "load",

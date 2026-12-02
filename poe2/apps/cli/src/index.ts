@@ -7,6 +7,7 @@ export {
   parseGlobalArgs,
   parseIntFlag,
   parseSubFlags,
+  resolveTargetSlot,
 } from "./cli/args.js";
 export {
   CHANGELOG_ASSET_FILENAME,
@@ -126,7 +127,6 @@ export {
   type DaemonSpawnCommandSpec,
   type DaemonStatus,
   getDaemonStatus,
-  getDaemonStubStatus,
   guardForeignDaemonState,
   type HttpRpcReply,
   httpPostRpc,

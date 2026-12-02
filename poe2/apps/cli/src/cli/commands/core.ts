@@ -13,6 +13,7 @@ import {
 } from "@pob4agents/core";
 import { locatePoe2Assets } from "@pob4agents/lua-bridge";
 import { getActiveLang, SUPPORTED_LANGS, setActiveLang } from "@pob4agents/updater";
+import { callDaemon, isPidAlive, readDaemonState } from "../../daemon/index.js";
 import { parseSubFlags } from "../args.js";
 import { executeChangelogCommand } from "../changelog.js";
 import { emitCommandOutput, emitPlainText } from "../output.js";
@@ -116,7 +117,7 @@ function handleAboutCommand(ctx: CliCommandContext): number {
   return emitCommandOutput(ctx, payload, md);
 }
 
-function handleLangCommand(ctx: CliCommandContext): number {
+async function handleLangCommand(ctx: CliCommandContext): Promise<number> {
   const parsed = parseSubFlags(ctx.subArgs, {}, "lang");
   if (parsed.positionals.length > 1) {
     throw new AppError(
@@ -141,6 +142,35 @@ function handleLangCommand(ctx: CliCommandContext): number {
   }
 
   const saved = setActiveLang(value, ctx.runtimeDir, ctx.env);
+  let daemonSwitched = false;
+  let slotsUpdated: Record<string, unknown> = {};
+  try {
+    const state = readDaemonState(ctx.runtimeDir);
+    if (state !== null && isPidAlive(state.pid)) {
+      const rpcRes = await callDaemon(
+        "lang",
+        { lang: saved.lang },
+        {
+          runtimeDir: ctx.runtimeDir,
+          env: ctx.env,
+          platform: ctx.options.platform,
+          autoStart: false,
+          timeoutMs: 10_000,
+        },
+      );
+      daemonSwitched = true;
+      if (
+        typeof rpcRes.slotsUpdated === "object" &&
+        rpcRes.slotsUpdated !== null &&
+        !Array.isArray(rpcRes.slotsUpdated)
+      ) {
+        slotsUpdated = Object.fromEntries(Object.entries(rpcRes.slotsUpdated));
+      }
+    }
+  } catch {
+    // Best-effort live switch: a stopped or unreachable daemon is not an error.
+  }
+
   return emitCommandOutput(
     ctx,
     {
@@ -148,8 +178,10 @@ function handleLangCommand(ctx: CliCommandContext): number {
       source: "config",
       configPath: saved.configPath,
       supported: [...SUPPORTED_LANGS],
+      daemonSwitched,
+      ...(daemonSwitched ? { slotsUpdated } : {}),
     },
-    `lang=${saved.lang} (source=config, path=${saved.configPath})`,
+    `lang=${saved.lang} (source=config, path=${saved.configPath}${daemonSwitched ? ", daemonSwitched=true" : ""})`,
   );
 }
 

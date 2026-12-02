@@ -115,7 +115,7 @@ describe("Stage-1 CLI command contracts (tablet, regex, relic, craft, fix-gaps, 
     assert.ok(parsedDrift.candidateStats.length > 0);
   });
 
-  it("tablet inspect parses EN/TW/CN fixtures, reforge math, reverse-roll audit, and R-10 disclosure", async () => {
+  it("tablet inspect parses EN/TW/CN fixtures, reverse-roll audit, and R-10 disclosure (no reforge)", async () => {
     const magicFile = path.join(TABLETS_DIR, "en_breach_magic_open.txt");
     const resMagic = await captureCli([
       "tablet",
@@ -141,16 +141,25 @@ describe("Stage-1 CLI command contracts (tablet, regex, relic, craft, fix-gaps, 
       twFile,
       "--realm",
       "tw",
-      "--reforge-uses",
-      "3,3,4",
       "--json",
     ]);
     assert.equal(resTw.code, 0, resTw.stdout);
     const parsedTw = TabletInspectOutputSchema.parse(JSON.parse(resTw.stdout));
     assert.equal(parsedTw.canonicalBase, "Ritual Tablet");
-    assert.equal(parsedTw.reforgeAudit?.classification, "GOLDEN_RECOVERY");
-    assert.equal(parsedTw.reforgeAudit?.outUses, 10);
-    assert.equal(parsedTw.reforgeAudit?.wastedUses, 0);
+    assert.equal(parsedTw.verdict, "LOW_VALUE");
+
+    // Deleted --reforge-uses flag must be rejected cleanly with POE2-INVALID-ARGS
+    const resReforge = await captureCli([
+      "tablet",
+      "inspect",
+      "--file",
+      twFile,
+      "--reforge-uses",
+      "3,3,4",
+      "--json",
+    ]);
+    assert.equal(resReforge.code, 1);
+    assert.match(resReforge.stdout, /POE2-INVALID-ARGS/);
   });
 
   it("tablet regex, regex waystone, regex starter, and relic plan satisfy Gate 3 & Workload S2", async () => {

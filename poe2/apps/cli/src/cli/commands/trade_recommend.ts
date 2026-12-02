@@ -7,18 +7,19 @@ import {
   lockSecurableQuery,
   recommendForSlot,
 } from "@pob4agents/importers";
-import { normalizeSlotName } from "@pob4agents/lua-bridge";
 import { TRADE2_LOCKED_STATUS, type Trade2QueryBody } from "@pob4agents/schema";
 import { callDaemon, readDaemonState } from "../../daemon/index.js";
-import { parseFloatFlag, parseIntFlag, parseSubFlags } from "../args.js";
+import { parseFloatFlag, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../args.js";
 import { parseJsonOrFile } from "../data_loader.js";
 import { emitCommandOutput } from "../output.js";
 import type { CliCommandContext } from "../types.js";
 import {
   buildBasicSecurableQuery,
+  collectRedactedTradeWarnings,
   createCliTrade2Session,
   parseTrade2CurrencyFlag,
   parseTrade2RealmFlag,
+  resolveCliCxPriceBook,
   resolveDefaultLeagueForRealm,
 } from "./trade_helpers.js";
 
@@ -91,7 +92,7 @@ export async function handleTradeRecommend(
   const limit =
     parseIntFlag(parsed.strings.get("--limit"), "--limit", { min: 1, max: 20, fallback: 5 }) ?? 5;
   const explicitTarget = parsed.strings.get("--target");
-  const target = normalizeSlotName(explicitTarget);
+  const target = resolveTargetSlot(explicitTarget, ctx.env);
 
   const queryRaw = parsed.strings.get("--query");
   let baseQuery: Trade2QueryBody;
@@ -171,6 +172,7 @@ export async function handleTradeRecommend(
       }
     : undefined;
 
+  const priceBook = await resolveCliCxPriceBook(ctx, league);
   const rec = await recommendForSlot({
     slot: canonSlot,
     realm,
@@ -179,12 +181,17 @@ export async function handleTradeRecommend(
     fetchLimit,
     limit,
     offline: session.offline,
+    priceBook,
     client: session.client,
     ...(evaluateItems !== undefined ? { evaluateItems } : {}),
   });
-  const safeWarnings = rec.warnings.map((w) => session.authProvider.redact(w));
+  const safeWarnings = collectRedactedTradeWarnings(session, rec.warnings, {
+    authFallback: rec.authFallback,
+    degradedReason: rec.degradedReason,
+  });
   const payload = {
     ...rec,
+    cxSource: priceBook.sourceSummary,
     statusOption: TRADE2_LOCKED_STATUS,
     warnings: safeWarnings,
   };

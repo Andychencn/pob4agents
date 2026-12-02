@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import type { DaemonStatus } from "./types.js";
-
 export {
   callDaemon,
   getDaemonStatus,
@@ -56,11 +54,3 @@ export {
   resolveFullPoe2BuildSource,
   wrapBridgeClientAsAnalyzerWorker,
 } from "./worker_bridge.js";
-
-export function getDaemonStubStatus(runtimeDir?: string | undefined): DaemonStatus {
-  return {
-    running: false,
-    mode: "stub",
-    runtimeDir,
-  };
-}

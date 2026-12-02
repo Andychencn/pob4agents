@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import path from "node:path";
-import { AppError, CrossGameError, EXIT_CODES, GAME_ID } from "@pob4agents/core";
+import { AppError, CrossGameError, EXIT_CODES, GAME_ID, POB2_ENV_KEYS } from "@pob4agents/core";
 import { applyPostLoadFixups } from "@pob4agents/importers";
 import {
   type BridgeClient,
@@ -342,7 +342,9 @@ export class DaemonManager implements DaemonRpcHost {
   private async handleLoad(
     params: Readonly<Record<string, unknown>>,
   ): Promise<Record<string, unknown>> {
-    const target = normalizeSlotName(readOptionalString(params, "target"));
+    const target = normalizeSlotName(
+      readOptionalString(params, "target") ?? this.env[POB2_ENV_KEYS.SLOT],
+    );
     const rawInput =
       readOptionalString(params, "code") ??
       readOptionalString(params, "xml") ??
@@ -435,7 +437,9 @@ export class DaemonManager implements DaemonRpcHost {
     direction: "undo" | "redo",
     params: Readonly<Record<string, unknown>>,
   ): Promise<Record<string, unknown>> {
-    const target = normalizeSlotName(readOptionalString(params, "target"));
+    const target = normalizeSlotName(
+      readOptionalString(params, "target") ?? this.env[POB2_ENV_KEYS.SLOT],
+    );
     const rec = this.requireLoadedSlot(target);
     const fromStack = direction === "undo" ? rec.undoStack : rec.redoStack;
     const toStack = direction === "undo" ? rec.redoStack : rec.undoStack;
@@ -514,7 +518,9 @@ export class DaemonManager implements DaemonRpcHost {
   private async handleBridgeRpc(
     params: Readonly<Record<string, unknown>>,
   ): Promise<Record<string, unknown>> {
-    const target = normalizeSlotName(readOptionalString(params, "target"));
+    const target = normalizeSlotName(
+      readOptionalString(params, "target") ?? this.env[POB2_ENV_KEYS.SLOT],
+    );
     const method = readOptionalString(params, "method");
     if (method === undefined || method.trim().length === 0) {
       throw new AppError("POE2-INVALID-ARGS", "InvalidArgs", "bridge_rpc requires 'method'.", {

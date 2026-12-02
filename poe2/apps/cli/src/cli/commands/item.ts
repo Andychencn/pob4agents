@@ -2,17 +2,21 @@
 import { AppError, EXIT_CODES, GAME_ID, normalizePoe2EquipmentSlot } from "@pob4agents/core";
 import { inspectBasePool, inspectItemText } from "@pob4agents/craft";
 import { lockSecurableQuery, priceSingleItem, queryGameData } from "@pob4agents/importers";
-import { normalizeSlotName } from "@pob4agents/lua-bridge";
 import { inspectTablet, parseRealm } from "@pob4agents/solvers";
 import { callDaemon, readDaemonState } from "../../daemon/index.js";
-import { parseIntFlag, parseSubFlags } from "../args.js";
+import { parseIntFlag, parseSubFlags, resolveTargetSlot } from "../args.js";
 import { resolveCliInput } from "../clipboard.js";
 import { loadCraftEngine, loadTrade2MetaBundle } from "../data_loader.js";
 import { emitCommandOutput } from "../output.js";
 import { resolveEffectiveAssetsDir } from "../ssot_assets.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
 import { formatInspectMarkdown, serializeInspectionReport } from "./craft_format.js";
-import { createCliTrade2Session, parseTrade2RealmFlag } from "./trade_helpers.js";
+import {
+  collectRedactedTradeWarnings,
+  createCliTrade2Session,
+  parseTrade2RealmFlag,
+  resolveCliCxPriceBook,
+} from "./trade_helpers.js";
 
 const TABLET_CLASS_OR_BASE_RE =
   /^(?:Item Class\s*:\s*.*Tablet|物品类别\s*[:：]\s*.*石板|物品種類\s*[:：]\s*.*碑牌|.*\b(?:Precursor\s+)?Tablet\s*$|.*(?:裂隙|驱灵仪式|惊悸迷雾|先祖秘藏|深渊|首领|神庙|辐照|照耀|祭祀|譫妄|探險|裂痕|頭目|神殿)(?:先驱)?(?:石板|碑牌)\s*$)/im;
@@ -36,26 +40,6 @@ export function looksLikeTabletItemText(rawText: string): boolean {
   return TABLET_CLASS_OR_BASE_RE.test(head);
 }
 
-function parseReforgeCsv(raw: string): readonly [number, number, number] {
-  const parts = raw
-    .split(",")
-    .map((p) => p.trim())
-    .filter((p) => p.length > 0);
-  if (parts.length !== 3 || !parts.every((p) => /^\d+$/.test(p))) {
-    throw new AppError(
-      "POE2-INVALID-ARGS",
-      "InvalidArgs",
-      `Option '--reforge-uses' expects 3 comma-separated integers (e.g. '3,3,4'), got '${raw}'.`,
-      { exitCode: EXIT_CODES.INVALID_ARGS },
-    );
-  }
-  return [
-    Number.parseInt(parts[0] ?? "0", 10),
-    Number.parseInt(parts[1] ?? "0", 10),
-    Number.parseInt(parts[2] ?? "0", 10),
-  ];
-}
-
 async function delegateToTabletInspect(
   ctx: CliCommandContext,
   rawText: string,
@@ -66,9 +50,6 @@ async function delegateToTabletInspect(
   if (!realmRes.ok) {
     throw realmRes.error;
   }
-  const reforgeRaw = parsed.strings.get("--reforge-uses");
-  const reforgeUses = reforgeRaw !== undefined ? parseReforgeCsv(reforgeRaw) : undefined;
-  const mixedBase = parsed.booleans.get("--reforge-mixed-base") === true;
   const metaBundle = loadTrade2MetaBundle(realmRes.value, {
     metaDir: parsed.strings.get("--meta-dir") ?? ctx.options.metaDir,
     cwd: ctx.cwd,
@@ -79,8 +60,6 @@ async function delegateToTabletInspect(
     text: rawText,
     targetMeta: metaBundle.targetMeta,
     realm: explicitRealmRaw !== undefined ? realmRes.value : undefined,
-    reforgeUses,
-    reforgeMixedBase: mixedBase,
   });
 
   const payload: Record<string, unknown> = {
@@ -106,45 +85,40 @@ async function delegateToTabletInspect(
     ...(inspected.reverseRollAudit !== null
       ? { reverseRollAudit: inspected.reverseRollAudit }
       : {}),
-    ...(inspected.reforgeAudit !== null
-      ? {
-          reforgeAudit: {
-            ...inspected.reforgeAudit,
-            ...(inspected.reforgeAudit.inputUses.length === 3
-              ? {
-                  uses: [
-                    inspected.reforgeAudit.inputUses[0] ?? 0,
-                    inspected.reforgeAudit.inputUses[1] ?? 0,
-                    inspected.reforgeAudit.inputUses[2] ?? 0,
-                  ],
-                }
-              : {}),
-            mixedBase,
-          },
-        }
-      : {}),
   };
 
+  let priceWarnings: string[] = [];
   if (parsed.booleans.get("--price") === true) {
     const session = createCliTrade2Session(ctx);
+    const priceBook = await resolveCliCxPriceBook(ctx, metaBundle.targetMeta.league);
     const priced = await priceSingleItem({
       realm: inspected.realm,
       league: metaBundle.targetMeta.league,
       queryBody: lockSecurableQuery(inspected.queryPayload),
       currency: "exalted",
       offline: session.offline,
+      priceBook,
       client: session.client,
+    });
+    priceWarnings = collectRedactedTradeWarnings(session, [], {
+      authFallback: priced.authFallback,
+      degradedReason: priced.degradedReason,
+      note: priced.note,
     });
     payload.price = {
       ...priced,
       ...(priced.note !== undefined ? { note: session.authProvider.redact(priced.note) } : {}),
     };
+    if (priceWarnings.length > 0) {
+      payload.warnings = priceWarnings;
+    }
   }
 
   const md = [
     `### PoE2 Item Inspect -> Delegated to Tablet Inspector (${inspected.canonicalBase})`,
     `- Verdict: \`${inspected.verdict}\` | Uses: ${inspected.usesRemaining}/${inspected.maxUses} | Trade2 (securable): ${inspected.tradeUrl}`,
     `- ${inspected.weightDisclosure}`,
+    ...priceWarnings.map((w) => `- [warning] ${w}`),
   ].join("\n");
   return emitCommandOutput(ctx, payload, md);
 }
@@ -169,7 +143,7 @@ async function handleItemInspect(ctx: CliCommandContext, args: readonly string[]
   const parsed = parseSubFlags(
     args,
     {
-      booleans: ["--clipboard", "--ablate", "--no-implicits", "--reforge-mixed-base", "--price"],
+      booleans: ["--clipboard", "--ablate", "--no-implicits", "--price"],
       strings: [
         "--slot",
         "--text",
@@ -178,7 +152,6 @@ async function handleItemInspect(ctx: CliCommandContext, args: readonly string[]
         "--ilvl",
         "--target",
         "--realm",
-        "--reforge-uses",
         "--meta-dir",
       ],
     },
@@ -193,7 +166,7 @@ async function handleItemInspect(ctx: CliCommandContext, args: readonly string[]
   const useClipboard = parsed.booleans.get("--clipboard") === true;
   const baseOverride = parsed.strings.get("--base");
   const ilvlOverride = parseIntFlag(parsed.strings.get("--ilvl"), "--ilvl", { min: 1, max: 100 });
-  const target = normalizeSlotName(parsed.strings.get("--target"));
+  const target = resolveTargetSlot(parsed.strings.get("--target"), ctx.env);
   const doAblate = parsed.booleans.get("--ablate") === true;
 
   if (doAblate) {
@@ -361,7 +334,7 @@ async function handleItemDb(ctx: CliCommandContext, args: readonly string[]): Pr
 
   if (canTryLive && rawSlot !== undefined) {
     const canonSlot = normalizePoe2EquipmentSlot(rawSlot, { command: "item db" });
-    const target = normalizeSlotName(parsed.strings.get("--target"));
+    const target = resolveTargetSlot(parsed.strings.get("--target"), ctx.env);
     const sortStat = parsed.strings.get("--sort") ?? parsed.strings.get("--stat");
     const res = await callDaemon(
       "uniques",
@@ -400,7 +373,7 @@ async function handleItemDb(ctx: CliCommandContext, args: readonly string[]): Pr
   ) {
     // Explicit live slot ranking requested with no running daemon -> auto-start daemon or error cleanly.
     const canonSlot = normalizePoe2EquipmentSlot(rawSlot, { command: "item db" });
-    const target = normalizeSlotName(parsed.strings.get("--target"));
+    const target = resolveTargetSlot(parsed.strings.get("--target"), ctx.env);
     const sortStat = parsed.strings.get("--sort") ?? parsed.strings.get("--stat");
     const res = await callDaemon(
       "uniques",

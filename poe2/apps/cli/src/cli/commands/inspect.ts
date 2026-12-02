@@ -2,9 +2,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { AppError, EXIT_CODES, normalizePoe2EquipmentSlot } from "@pob4agents/core";
-import { normalizeSlotName } from "@pob4agents/lua-bridge";
 import { callDaemon } from "../../daemon/index.js";
-import { parseIntFlag, parseSubFlags } from "../args.js";
+import { parseIntFlag, parseSubFlags, resolveTargetSlot } from "../args.js";
 import { resolveCliInput } from "../clipboard.js";
 import { emitCommandOutput } from "../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
@@ -23,8 +22,11 @@ function readNum(obj: Readonly<Record<string, unknown>>, key: string, fallback =
   return typeof val === "number" && Number.isFinite(val) ? val : fallback;
 }
 
-function resolveTarget(parsed: ReturnType<typeof parseSubFlags>): string {
-  return normalizeSlotName(parsed.strings.get("--target") ?? parsed.strings.get("--slot"));
+function resolveTarget(
+  parsed: ReturnType<typeof parseSubFlags>,
+  env: Readonly<NodeJS.ProcessEnv>,
+): string {
+  return resolveTargetSlot(parsed.strings.get("--target") ?? parsed.strings.get("--slot"), env);
 }
 
 export function formatSummaryMarkdown(res: Readonly<Record<string, unknown>>): string {
@@ -84,7 +86,7 @@ export function formatAuditMarkdown(res: Readonly<Record<string, unknown>>): str
 
 async function handleSummaryCommand(ctx: CliCommandContext): Promise<number> {
   const parsed = parseSubFlags(ctx.subArgs, { strings: ["--target", "--slot"] }, "summary");
-  const target = resolveTarget(parsed);
+  const target = resolveTarget(parsed, ctx.env);
   const res = await callDaemon(
     "summary",
     { target },
@@ -99,7 +101,7 @@ async function handleAuditCommand(ctx: CliCommandContext): Promise<number> {
     { strings: ["--target", "--slot", "--overcap", "--chaos-floor"] },
     "audit",
   );
-  const target = resolveTarget(parsed);
+  const target = resolveTarget(parsed, ctx.env);
   const overcap = parseIntFlag(parsed.strings.get("--overcap"), "--overcap", {
     min: 0,
     max: 100,
@@ -136,7 +138,7 @@ async function handleDiagnoseCommand(ctx: CliCommandContext): Promise<number> {
     );
   }
 
-  const target = resolveTarget(parsed);
+  const target = resolveTarget(parsed, ctx.env);
   const overcap = parseIntFlag(parsed.strings.get("--overcap"), "--overcap", {
     min: 0,
     max: 100,
@@ -208,7 +210,7 @@ async function handleItemsCommand(ctx: CliCommandContext): Promise<number> {
     rawSlot !== undefined && rawSlot.trim().length > 0
       ? normalizePoe2EquipmentSlot(rawSlot, { command: "items" })
       : undefined;
-  const target = normalizeSlotName(parsed.strings.get("--target"));
+  const target = resolveTargetSlot(parsed.strings.get("--target"), ctx.env);
   const res = await callDaemon(
     "items",
     {
@@ -231,7 +233,7 @@ async function handleItemsCommand(ctx: CliCommandContext): Promise<number> {
 
 async function handleSkillsCommand(ctx: CliCommandContext): Promise<number> {
   const parsed = parseSubFlags(ctx.subArgs, { strings: ["--target", "--slot"] }, "skills");
-  const target = resolveTarget(parsed);
+  const target = resolveTarget(parsed, ctx.env);
   const res = await callDaemon(
     "skills",
     { target },
@@ -253,7 +255,7 @@ async function handleSkillsCommand(ctx: CliCommandContext): Promise<number> {
 
 async function handleConfigCommand(ctx: CliCommandContext): Promise<number> {
   const parsed = parseSubFlags(ctx.subArgs, { strings: ["--target", "--slot"] }, "config");
-  const target = resolveTarget(parsed);
+  const target = resolveTarget(parsed, ctx.env);
   const res = await callDaemon(
     "config_list",
     { target },

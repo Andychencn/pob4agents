@@ -7,16 +7,16 @@ import {
   orchestrateBuyVsCraft,
 } from "@pob4agents/analyzer";
 import { AppError, EXIT_CODES, normalizePoe2EquipmentSlot } from "@pob4agents/core";
-import { PriceBook } from "@pob4agents/craft";
-import { normalizeSlotName } from "@pob4agents/lua-bridge";
 import { callDaemon, readDaemonState } from "../../daemon/index.js";
-import { parseFloatFlag, parseIntFlag, parseSubFlags } from "../args.js";
+import { parseFloatFlag, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../args.js";
 import { loadCraftEngine, parseJsonOrFile } from "../data_loader.js";
 import { emitCommandOutput } from "../output.js";
 import type { CliCommandContext } from "../types.js";
 import {
   createCliSecurableMarketPricer,
+  cxToCraftPriceBook,
   parseTrade2RealmFlag,
+  resolveCliCxPriceBook,
   resolveDefaultLeagueForRealm,
 } from "./trade_helpers.js";
 
@@ -120,8 +120,9 @@ export async function runCraftBuyVsCraftCommand(
     cwd: ctx.cwd,
     env: ctx.env,
   });
-  const pricer = createCliSecurableMarketPricer(ctx, realm, league);
-  const priceBook = PriceBook.build(undefined, excluded.length > 0 ? { excluded } : undefined);
+  const cxBook = await resolveCliCxPriceBook(ctx, league);
+  const pricer = createCliSecurableMarketPricer(ctx, realm, league, cxBook);
+  const priceBook = cxToCraftPriceBook(cxBook, excluded);
 
   const report = await orchestrateBuyVsCraft({
     engine,
@@ -137,7 +138,11 @@ export async function runCraftBuyVsCraftCommand(
     seed,
   });
 
-  return emitCommandOutput(ctx, { ...report }, formatBuyVsCraftMarkdown(report));
+  return emitCommandOutput(
+    ctx,
+    { ...report, cxSource: cxBook.sourceSummary },
+    formatBuyVsCraftMarkdown(report),
+  );
 }
 
 function parseCandidatesJson(raw: unknown): CraftSlotCandidateBundle[] {
@@ -255,7 +260,7 @@ export async function runCraftForSlotCommand(
   // Prefer live daemon gradient optimization when a daemon is already running and online/build loaded.
   if (!ctx.flags.offline && readDaemonState(ctx.runtimeDir) !== null) {
     try {
-      const target = normalizeSlotName(explicitTarget);
+      const target = resolveTargetSlot(explicitTarget, ctx.env);
       const liveRes = await callDaemon(
         "craft_for_slot",
         {
@@ -297,8 +302,9 @@ export async function runCraftForSlotCommand(
     cwd: ctx.cwd,
     env: ctx.env,
   });
-  const pricer = createCliSecurableMarketPricer(ctx, realm, league);
-  const priceBook = PriceBook.build(undefined, excluded.length > 0 ? { excluded } : undefined);
+  const cxBook = await resolveCliCxPriceBook(ctx, league);
+  const pricer = createCliSecurableMarketPricer(ctx, realm, league, cxBook);
+  const priceBook = cxToCraftPriceBook(cxBook, excluded);
 
   const report = await optimizeCraftForSlot({
     slot: canonSlot,
@@ -311,5 +317,9 @@ export async function runCraftForSlotCommand(
     nSims,
     seed,
   });
-  return emitCommandOutput(ctx, { ...report }, formatCraftForSlotMarkdown(report));
+  return emitCommandOutput(
+    ctx,
+    { ...report, cxSource: cxBook.sourceSummary },
+    formatCraftForSlotMarkdown(report),
+  );
 }
