@@ -226,8 +226,9 @@ jobs:
               except urllib.error.HTTPError as exc:
                   raise SystemExit(f"Multipart upload failed for {file_name}: HTTP {exc.code}") from exc
 
-          # 3. Sync every GitHub release asset (including SHA256SUMS.txt & SHA256SUMS.txt.sig)
+          # 3. Sync every GitHub release asset (including 5-platform SEA archives, SHA256SUMS.txt & SHA256SUMS.txt.sig)
           assets = gh_rel.get("assets") or []
+          synced_names: set[str] = set()
           with tempfile.TemporaryDirectory(prefix="gc-mirror-") as tmp:
               for asset in assets:
                   name = str(asset.get("name") or "").strip()
@@ -247,6 +248,24 @@ jobs:
                   tmp_file.write_bytes(payload)
                   if not upload_via_presigned(name, tmp_file.read_bytes()):
                       upload_via_multipart(name, tmp_file.read_bytes())
+                  synced_names.add(name)
                   print(f"Synced asset: {name} ({len(payload)} bytes)")
-          print(f"GitCode release sync complete for {tag} ({len(assets)} assets).")
+          if tag.startswith("poe2-v"):
+              ver = tag[len("poe2-v"):]
+              required_poe2 = {
+                  "SHA256SUMS.txt",
+                  "SHA256SUMS.txt.sig",
+                  f"pob4agents2-{ver}-windows-x64.zip",
+                  f"pob4agents2-{ver}-macos-arm64.tar.gz",
+                  f"pob4agents2-{ver}-macos-x64.tar.gz",
+                  f"pob4agents2-{ver}-linux-x64.tar.gz",
+                  f"pob4agents2-{ver}-linux-arm64.tar.gz",
+              }
+              missing = sorted(required_poe2 - synced_names)
+              if missing:
+                  raise SystemExit(
+                      f"PoE2 release {tag} is missing required SEA/checksum asset(s) on GitCode mirror: {', '.join(missing)}"
+                  )
+              print(f"Verified 5-platform PoE2 SEA archives + SHA256SUMS.txt(.sig) mirrored for {tag}.")
+          print(f"GitCode release sync complete for {tag} ({len(synced_names)} assets).")
           PY
