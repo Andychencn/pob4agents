@@ -248,6 +248,20 @@ describe("daemon client transport failures", () => {
       await dropping.close();
       writeState(runtimeDir, refusedPort, CURRENT);
       assert.equal(await hasRunningDaemon({ runtimeDir }), false);
+
+      // Another runtime dir's daemon on the recorded port turns the token down.
+      const other = http.createServer((_req, res) => {
+        res.writeHead(401, { "content-type": "application/json" });
+        res.end(JSON.stringify({ ok: false, game: "poe2", error: "unauthorized" }));
+      });
+      await new Promise<void>((resolve) => other.listen(0, "127.0.0.1", resolve));
+      const addr = other.address();
+      writeState(runtimeDir, addr !== null && typeof addr === "object" ? addr.port : 0, CURRENT);
+      try {
+        assert.equal(await hasRunningDaemon({ runtimeDir }), false);
+      } finally {
+        await new Promise<void>((resolve) => other.close(() => resolve()));
+      }
     } finally {
       await dropping.close().catch(() => undefined);
       fs.rmSync(runtimeDir, { recursive: true, force: true });

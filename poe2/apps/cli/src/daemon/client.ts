@@ -185,7 +185,8 @@ export async function hasRunningDaemon(options: DaemonClientOptions = {}): Promi
       { action: "ping", params: {} },
       5_000,
     );
-    return reply.body.game === GAME_ID;
+    // 401/403: a PoB2 daemon of another runtime dir now holds the port.
+    return reply.body.game === GAME_ID && reply.statusCode !== 401 && reply.statusCode !== 403;
   } catch (err) {
     if (isConnectionRefused(err)) {
       return false;
