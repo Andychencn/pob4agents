@@ -150,7 +150,7 @@ From repo root (`python3 .github/scripts/check_layout.py`) and `poe2/` (`pnpm -C
 - `pnpm typecheck`: `tsc -b` with `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `NodeNext`.
 - `pnpm test`: `tsc -b`, then `node --test` in every package. No TypeScript test needs a real engine.
 - `pnpm data-pipeline`: fingerprints the `intl` / `tw` / `cn` Trade2 snapshots and checks that drift is detected (`--expect-drift`, `--fail-on-drift`). `--write-ssot` regenerates into `assets/data` and refreshes `assets/manifest.json`.
-- `pnpm golden-parity`: the `fixtures` suite. `parity:smoke`, `parity:gates`, `parity:oracle`, `parity:all` add the live suites against the built CLI or the SEA, with an isolated runtime dir and `POB2_OFFLINE=1`. The oracle side replays `tools/golden-parity/fixtures/oracle_snapshots.json`; `--record-oracle --oracle-dir <absolute dir>` (or `POB2_EXTERNAL_ORACLE_DIR`) re-records them from a runnable oracle such as `poe2/deprecated/oracle/`; a relative path resolves against the golden-parity package, not the repo root. `gt` needs `POB2_GT_FIXTURES_DIR`.
+- `pnpm golden-parity`: the `fixtures` suite. `parity:smoke`, `parity:gates`, `parity:oracle`, `parity:all` add the live suites against the built CLI or the SEA, with an isolated runtime dir and `POB2_OFFLINE=1`. The oracle side replays `tools/golden-parity/fixtures/oracle_snapshots.json`; `--record-oracle --oracle-dir <absolute dir>` (or `POB2_EXTERNAL_ORACLE_DIR`) re-records them from a runnable oracle such as `poe2/deprecated/oracle/`; a relative path resolves against the current directory, which under `pnpm --filter` is the golden-parity package. `gt` needs `POB2_GT_FIXTURES_DIR`.
 
 ## CI and releases
 
