@@ -305,7 +305,7 @@ export function registerRebalanceRuneRpcHandlers(host: DaemonRpcHost): void {
     host.requireLoadedSlot(target);
     const slot = readNonBlankString(params, "slot");
     const budgetEx = readOptionalNumber(params, "budgetEx");
-    if (slot === undefined || budgetEx === undefined) {
+    if (slot === undefined || budgetEx === undefined || budgetEx <= 0) {
       throw new AppError(
         "POE2-INVALID-ARGS",
         "InvalidArgs",
