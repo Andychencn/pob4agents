@@ -12,8 +12,8 @@ import {
   emitSsotBundle,
   verifyCrossAssetInvariants,
 } from "../src/assets/emit_ssot.js";
-import { EMPTY_POBTOOLS_ZH_PACK } from "../src/assets/pobtools_zh.js";
 import { runRegenerateCli } from "../src/cli.js";
+import { EMPTY_POBTOOLS_ZH_PACK } from "../src/common/pobtools_zh.js";
 import { runRegeneratePipeline } from "../src/pipeline_runner.js";
 import {
   loadSnapshotBundles,

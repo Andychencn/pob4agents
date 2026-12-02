@@ -13,7 +13,7 @@ import {
   resolveTabletOrRelicBase,
   resolveTabletUnique,
   TRI_REALM_TABLET_RELIC_DICT,
-} from "../src/assets/tablet_relic_dict.js";
+} from "../src/common/tablet_relic_dict.js";
 import { runRegenerateCli, runRegeneratePipeline } from "../src/regenerate.js";
 import { SchemaValidationError } from "../src/schemas.js";
 import { loadSnapshotBundles } from "../src/trade2/fingerprint.js";

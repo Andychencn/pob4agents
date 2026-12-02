@@ -24,7 +24,7 @@ import {
   EMPTY_POBTOOLS_ZH_PACK,
   loadPobToolsZhDir,
   type PobToolsZhPack,
-} from "./assets/pobtools_zh.js";
+} from "./common/pobtools_zh.js";
 import type {
   DataManifestDoc,
   MechanicsFactsDoc,
@@ -35,8 +35,8 @@ import type {
   Pob2TreeSummary,
   Trade2StatI18nDoc,
   WeightsOverridesDoc,
-} from "./assets/schemas.js";
-import { buildTriRealmTabletRelicDict } from "./assets/tablet_relic_dict.js";
+} from "./common/schemas.js";
+import { buildTriRealmTabletRelicDict } from "./common/tablet_relic_dict.js";
 import { TOTAL_BUNDLE_BUDGET_BYTES } from "./guards.js";
 import {
   parseBasesLua,

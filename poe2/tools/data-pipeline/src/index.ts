@@ -36,12 +36,14 @@ export {
   probeCdnCx,
   REPOE2_BASE_URL,
 } from "./assets/ingress_external.js";
+export { runDriftCli } from "./check_drift.js";
+export { runRegenerateCli } from "./cli.js";
 export {
   EMPTY_POBTOOLS_ZH_PACK,
   foldHanLite,
   loadPobToolsZhDir,
   type PobToolsZhPack,
-} from "./assets/pobtools_zh.js";
+} from "./common/pobtools_zh.js";
 export {
   type BetterDirection,
   BetterDirectionSchema,
@@ -100,7 +102,7 @@ export {
   WegameRunesGemsDocSchema,
   type WeightsOverridesDoc,
   WeightsOverridesDocSchema,
-} from "./assets/schemas.js";
+} from "./common/schemas.js";
 export {
   buildTriRealmTabletRelicDict,
   buildZhToBaseOverlay,
@@ -110,9 +112,7 @@ export {
   resolveTabletOrRelicBase,
   resolveTabletUnique,
   TRI_REALM_TABLET_RELIC_DICT,
-} from "./assets/tablet_relic_dict.js";
-export { runDriftCli } from "./check_drift.js";
-export { runRegenerateCli } from "./cli.js";
+} from "./common/tablet_relic_dict.js";
 export {
   assertJsonDepth,
   DepthGuardError,

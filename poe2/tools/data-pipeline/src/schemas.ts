@@ -5,7 +5,7 @@ import {
   Pob2SkillQualityStatSchema,
   RealmTranslationStatusSchema,
   StatI18nTierSchema,
-} from "./assets/schemas.js";
+} from "./common/schemas.js";
 import { TRADE2_REALMS } from "./types.js";
 
 export const Trade2RealmSchema = z.enum(TRADE2_REALMS);

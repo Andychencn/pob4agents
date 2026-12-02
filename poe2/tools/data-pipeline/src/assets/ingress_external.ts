@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import fs from "node:fs";
 import path from "node:path";
-import { isDntItem, MAX_PAYLOAD_BYTES, parseJsonSafely } from "../guards.js";
-import { parseWithSchema } from "../schemas.js";
-import { type FetchJsonResult, fetchJson } from "../trade2/snapshot.js";
 import {
   type BetterDirection,
   type CdnCxSnapshot,
   CdnCxSnapshotSchema,
   Ee2ItemLineSchema,
   Ee2StatLineSchema,
-} from "./schemas.js";
+} from "../common/schemas.js";
+import { isDntItem, MAX_PAYLOAD_BYTES, parseJsonSafely } from "../guards.js";
+import { parseWithSchema } from "../schemas.js";
+import { type FetchJsonResult, fetchJson } from "../trade2/snapshot.js";
 
 export const CDN_CX_BASE_URL = "https://web.poecdn.com/api/currency-exchange/poe2";
 export const EE2_RAW_BASE_URL = "https://raw.githubusercontent.com/Kvan7/Exiled-Exchange-2";

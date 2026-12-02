@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-import type { PobToolsZhPack } from "../assets/pobtools_zh.js";
+import type { PobToolsZhPack } from "../common/pobtools_zh.js";
 import {
   type BetterDirection,
   type RealmTranslationStatus,
@@ -8,8 +8,8 @@ import {
   type StatI18nTier,
   type Trade2StatI18nDoc,
   Trade2StatI18nDocSchema,
-} from "../assets/schemas.js";
-import { buildZhToBaseOverlay, TRI_REALM_TABLET_RELIC_DICT } from "../assets/tablet_relic_dict.js";
+} from "../common/schemas.js";
+import { buildZhToBaseOverlay, TRI_REALM_TABLET_RELIC_DICT } from "../common/tablet_relic_dict.js";
 import {
   type CrossRealmStatEntry,
   type CrossRealmStatMap,

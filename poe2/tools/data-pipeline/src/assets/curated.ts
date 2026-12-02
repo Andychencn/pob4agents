@@ -1,15 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import fs from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { MAX_PAYLOAD_BYTES, parseJsonSafely } from "../guards.js";
-import {
-  computeDisplayTiers,
-  isPoE1DormantCurrency,
-  isRemovedLeverInPatch,
-  POE1_DORMANT_CURRENCY_BLACKLIST,
-  REMOVED_LEVERS_IN_PATCH,
-} from "../lua/parsers.js";
-import { parseWithSchema } from "../schemas.js";
 import {
   type MechanicsFactsDoc,
   MechanicsFactsDocSchema,
@@ -19,7 +10,16 @@ import {
   ModsviewWeightsDocSchema,
   type WeightsOverridesDoc,
   WeightsOverridesDocSchema,
-} from "./schemas.js";
+} from "../common/schemas.js";
+import { MAX_PAYLOAD_BYTES, parseJsonSafely } from "../guards.js";
+import {
+  computeDisplayTiers,
+  isPoE1DormantCurrency,
+  isRemovedLeverInPatch,
+  POE1_DORMANT_CURRENCY_BLACKLIST,
+  REMOVED_LEVERS_IN_PATCH,
+} from "../lua/parsers.js";
+import { parseWithSchema } from "../schemas.js";
 
 const COMPOSITE_LADDER_POOLS: ReadonlySet<string> = new Set([
   "essence",

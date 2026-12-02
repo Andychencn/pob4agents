@@ -13,7 +13,7 @@ import {
   type Pob2TreeInstillNode,
   type Pob2TreeSummary,
   Pob2TreeSummarySchema,
-} from "../assets/schemas.js";
+} from "../common/schemas.js";
 import { assertJsonDepth, parseJsonSafely } from "../guards.js";
 import {
   type Pob2Gem,

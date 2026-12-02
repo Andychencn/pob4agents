@@ -16,7 +16,7 @@ import {
   floorToUtcHourSeconds,
   probeCdnCx,
 } from "../src/assets/ingress_external.js";
-import { foldHanLite, loadPobToolsZhDir } from "../src/assets/pobtools_zh.js";
+import { foldHanLite, loadPobToolsZhDir } from "../src/common/pobtools_zh.js";
 import {
   assertJsonDepth,
   DepthGuardError,

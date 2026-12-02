@@ -3,19 +3,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { TOTAL_BUNDLE_BUDGET_BYTES } from "../guards.js";
-import type { SpiritSupportRecord } from "../lua/parsers_extended.js";
-import {
-  type Pob2BaseItem,
-  type Pob2Gem,
-  type Pob2QuestReward,
-  type Pob2Rune,
-  type Pob2Spectre,
-  parseWithSchema,
-  type TriRealmTabletRelicDict,
-} from "../schemas.js";
-import { isRecord, isUnknownArray } from "../types.js";
-import { EMPTY_POBTOOLS_ZH_PACK, foldHanLite, type PobToolsZhPack } from "./pobtools_zh.js";
+import { EMPTY_POBTOOLS_ZH_PACK, foldHanLite, type PobToolsZhPack } from "../common/pobtools_zh.js";
 import {
   type CraftL10nDoc,
   CraftL10nDocSchema,
@@ -34,8 +22,20 @@ import {
   type Trade2StatI18nDoc,
   type WegameRunesGemsDoc,
   WegameRunesGemsDocSchema,
-} from "./schemas.js";
-import { buildZhToBaseOverlay, TRI_REALM_TABLET_RELIC_DICT } from "./tablet_relic_dict.js";
+} from "../common/schemas.js";
+import { buildZhToBaseOverlay, TRI_REALM_TABLET_RELIC_DICT } from "../common/tablet_relic_dict.js";
+import { TOTAL_BUNDLE_BUDGET_BYTES } from "../guards.js";
+import type { SpiritSupportRecord } from "../lua/parsers_extended.js";
+import {
+  type Pob2BaseItem,
+  type Pob2Gem,
+  type Pob2QuestReward,
+  type Pob2Rune,
+  type Pob2Spectre,
+  parseWithSchema,
+  type TriRealmTabletRelicDict,
+} from "../schemas.js";
+import { isRecord, isUnknownArray } from "../types.js";
 
 export function canonicalizeJson(value: unknown): unknown {
   if (isUnknownArray(value)) {
