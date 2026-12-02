@@ -15,6 +15,12 @@ parentPort.on("message", (req) => {
   if (req.payload === "crash") process.exit(3);
   if (req.payload === "hang") for (;;) {}
   if (req.payload === "garbage") return parentPort.postMessage({ nonsense: true });
+  const reply = {
+    type: "result", id: req.id, op: "ping", ok: true,
+    result: { echo: req.payload, workerId: threadId },
+  };
+  if (req.payload === "twice") return parentPort.postMessage(reply), parentPort.postMessage(reply);
+  if (req.payload === "garbage-then-ok") return parentPort.postMessage({}), parentPort.postMessage(reply);
   parentPort.postMessage({
     type: "result", id: req.id, op: "ping", ok: true,
     result: { echo: req.payload, workerId: threadId },
@@ -40,12 +46,40 @@ describe("@pob4agents/pob2-cli CpuWorkerPool", () => {
       const pool = new CpuWorkerPool(1, {}, { workerScriptPath, taskTimeoutMs: 500 });
       await pool.init();
       try {
+        const crash = pool.ping("crash");
         const queued = pool.ping("after-crash");
-        await assert.rejects(() => pool.ping("crash"), /exited \(code=3\)/);
+        await assert.rejects(crash, /exited \(code=3\)/);
         await assert.rejects(pool.ping("hang"), isWorkerError(/timed out after 500 ms/));
         await assert.rejects(pool.ping("garbage"), isWorkerError(/Invalid worker_threads message/));
         assert.equal((await pool.ping("ok")).echo, "ok");
         assert.equal((await queued).echo, "after-crash");
+      } finally {
+        await pool.close();
+      }
+    });
+  });
+
+  it("retires a worker that answers out of step and gives its work to no one else", async () => {
+    await withWorkerScript(UNRULY_WORKER, async (workerScriptPath) => {
+      const pool = new CpuWorkerPool(1, {}, { workerScriptPath, taskTimeoutMs: 2_000 });
+      await pool.init();
+      try {
+        // The second answer belongs to no task: the worker is retired, failing
+        // whatever it was running then, and every task still settles.
+        assert.equal((await pool.ping("twice")).echo, "twice");
+        const settled = await Promise.allSettled([pool.ping("x1"), pool.ping("x2")]);
+        for (const r of settled) {
+          assert.ok(
+            r.status === "fulfilled" || isWorkerError(/was not running/)(r.reason),
+            JSON.stringify(r),
+          );
+        }
+        assert.equal((await pool.ping("x3")).echo, "x3");
+        // A worker retired for garbage neither resolves its task nor takes the next one.
+        const bad = pool.ping("garbage-then-ok");
+        const next = pool.ping("next");
+        await assert.rejects(bad, isWorkerError(/Invalid worker_threads message/));
+        assert.equal((await next).echo, "next");
       } finally {
         await pool.close();
       }

@@ -518,10 +518,9 @@ export class DaemonManager implements DaemonRpcHost {
     if (this.bridgePool !== null) {
       await this.bridgePool.closeAll();
     }
-    if (this.cpuPoolReady) {
-      await this.cpuPool.close();
-      this.cpuPoolReady = false;
-    }
+    // Even a pool whose init failed may have respawned a live worker.
+    await this.cpuPool.close();
+    this.cpuPoolReady = false;
     if (this.onShutdownCallback !== null) {
       await this.onShutdownCallback();
     }

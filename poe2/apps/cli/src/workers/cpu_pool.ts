@@ -83,7 +83,8 @@ interface WorkerSlot {
   ready: boolean;
   task: QueuedTask | null;
   timer: ReturnType<typeof setTimeout> | null;
-  // Why the worker is going away, reported to its task when it exits.
+  // Why the worker is going away, reported to its task when it exits. Once
+  // set, the worker gets no more work and its messages are ignored.
   failure: Error | null;
 }
 
@@ -145,8 +146,15 @@ export class CpuWorkerPool {
     });
     const slot: WorkerSlot = { worker, ready: false, task: null, timer: null, failure: null };
     this.workers.add(slot);
+    slot.timer = setTimeout(() => {
+      this.retire(slot, workerError(`CPU worker did not start within ${this.taskTimeoutMs} ms`));
+    }, this.taskTimeoutMs);
+    slot.timer.unref();
     return new Promise<void>((resolve, reject) => {
       worker.on("message", (raw: unknown) => {
+        if (slot.failure !== null) {
+          return;
+        }
         const parsed = WorkerOutMsgSchema.safeParse(raw);
         if (!parsed.success) {
           this.retire(
@@ -160,6 +168,7 @@ export class CpuWorkerPool {
         const msg = parsed.data;
         if (msg.type === "ready") {
           if (!slot.ready) {
+            this.clearTimer(slot);
             slot.ready = true;
             this.startFailures = 0;
             this.loadedCases = msg.loadedCases;
@@ -184,21 +193,37 @@ export class CpuWorkerPool {
     });
   }
 
-  /** Terminate a worker; its exit handler fails its task and replaces it. */
+  private clearTimer(slot: WorkerSlot): void {
+    if (slot.timer !== null) {
+      clearTimeout(slot.timer);
+      slot.timer = null;
+    }
+  }
+
+  private removeIdle(slot: WorkerSlot): void {
+    const idleAt = this.idle.indexOf(slot);
+    if (idleAt >= 0) {
+      this.idle.splice(idleAt, 1);
+    }
+  }
+
+  /**
+   * Terminate a worker. It takes no more work from now on, and its exit
+   * handler fails its task and starts a replacement.
+   */
   private retire(slot: WorkerSlot, failure: Error): void {
-    slot.failure ??= failure;
+    if (slot.failure === null) {
+      slot.failure = failure;
+      this.removeIdle(slot);
+      this.clearTimer(slot);
+    }
     void slot.worker.terminate();
   }
 
   private onExit(slot: WorkerSlot, failure: Error): void {
     this.workers.delete(slot);
-    const idleAt = this.idle.indexOf(slot);
-    if (idleAt >= 0) {
-      this.idle.splice(idleAt, 1);
-    }
-    if (slot.timer !== null) {
-      clearTimeout(slot.timer);
-    }
+    this.removeIdle(slot);
+    this.clearTimer(slot);
     const task = slot.task;
     slot.task = null;
     task?.reject(failure);
@@ -224,12 +249,14 @@ export class CpuWorkerPool {
   }
 
   private dispatch(slot: WorkerSlot): void {
-    if (this.closed || !slot.ready || slot.task !== null) {
+    if (this.closed || !slot.ready || slot.task !== null || slot.failure !== null) {
       return;
     }
     const task = this.queue.shift();
     if (task === undefined) {
-      this.idle.push(slot);
+      if (!this.idle.includes(slot)) {
+        this.idle.push(slot);
+      }
       return;
     }
     slot.task = task;
@@ -247,27 +274,30 @@ export class CpuWorkerPool {
   }
 
   private finishTask(slot: WorkerSlot, msg: Exclude<WorkerOutMsg, { type: "ready" }>): void {
-    if (slot.timer !== null) {
-      clearTimeout(slot.timer);
-      slot.timer = null;
-    }
     const task = slot.task;
+    if (task === null || msg.id !== task.req.id) {
+      // A reply to nothing it was asked: the worker is out of step.
+      this.retire(
+        slot,
+        workerError(`CPU worker sent a result for task ${msg.id} it was not running`),
+      );
+      return;
+    }
+    this.clearTimer(slot);
     slot.task = null;
-    if (task !== null) {
-      if (!msg.ok) {
-        const code =
-          msg.code === "POE2-NOT-IMPLEMENTED" ? "POE2-NOT-IMPLEMENTED" : "POE2-WORKER-ERROR";
-        const category = code === "POE2-NOT-IMPLEMENTED" ? "NotImplemented" : "InvalidArgs";
-        task.reject(new AppError(code, category, msg.error, { exitCode: EXIT_CODES.INVALID_ARGS }));
-      } else if (msg.op === "ping" && task.resolvePing !== undefined) {
-        task.resolvePing(msg.result);
-      } else if (msg.op === "craft_mdp" && task.resolveCraft !== undefined) {
-        task.resolveCraft(msg.result);
-      } else if (msg.op === "relic_2d" && task.resolveRelic !== undefined) {
-        task.resolveRelic(msg.result);
-      } else {
-        task.reject(workerError("Worker response op mismatch"));
-      }
+    if (!msg.ok) {
+      const code =
+        msg.code === "POE2-NOT-IMPLEMENTED" ? "POE2-NOT-IMPLEMENTED" : "POE2-WORKER-ERROR";
+      const category = code === "POE2-NOT-IMPLEMENTED" ? "NotImplemented" : "InvalidArgs";
+      task.reject(new AppError(code, category, msg.error, { exitCode: EXIT_CODES.INVALID_ARGS }));
+    } else if (msg.op === "ping" && task.resolvePing !== undefined) {
+      task.resolvePing(msg.result);
+    } else if (msg.op === "craft_mdp" && task.resolveCraft !== undefined) {
+      task.resolveCraft(msg.result);
+    } else if (msg.op === "relic_2d" && task.resolveRelic !== undefined) {
+      task.resolveRelic(msg.result);
+    } else {
+      task.reject(workerError("Worker response op mismatch"));
     }
     this.dispatch(slot);
   }
