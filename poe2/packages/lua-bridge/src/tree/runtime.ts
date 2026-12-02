@@ -2,20 +2,14 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { ownValue } from "@pob4agents/core";
-import { resolveGameDir } from "../engine_command.js";
 import {
   extractLuaTableBody,
+  ownValue,
   parseLuaIntTable,
   splitTopLevelLuaEntries,
-} from "./lua_table_parser.js";
+} from "@pob4agents/core";
+import { resolveGameDir } from "../engine_command.js";
 import { readTreeLuaNodes } from "./nodes.js";
-
-export {
-  extractLuaTableBody,
-  parseLuaIntTable,
-  splitTopLevelLuaEntries,
-} from "./lua_table_parser.js";
 
 const TREE_DIR_VER_RE = /^(\d+)_(\d+)$/;
 const LUA_INT_ID_RE = /(?:\[\s*"integerId"\s*\]|\bintegerId\b)\s*=\s*(\d+)/;

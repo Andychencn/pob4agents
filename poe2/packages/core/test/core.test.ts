@@ -10,6 +10,7 @@ import {
   isTruthyEnv,
   LegacyPatchError,
   mapResult,
+  matchingBraceEnd,
   ok,
   ownValue,
   parseCsvTokens,
@@ -180,5 +181,13 @@ describe("ownValue", () => {
     for (const key of ["constructor", "__proto__", "toString", "b"]) {
       assert.equal(ownValue(table, key), undefined, key);
     }
+  });
+});
+
+describe("@pob4agents/core matchingBraceEnd", () => {
+  it("skips braces inside strings and comments", () => {
+    const text = `{ a = "}", b = '{', -- stray } in a comment\n c = { d = 1 } } tail`;
+    assert.equal(matchingBraceEnd(text, 0), text.lastIndexOf("}"));
+    assert.equal(matchingBraceEnd("{ open", 0), -1);
   });
 });

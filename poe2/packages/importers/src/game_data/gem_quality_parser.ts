@@ -1,5 +1,5 @@
-import { matchingBraceEnd } from "@pob4agents/lua-bridge";
 // SPDX-License-Identifier: GPL-3.0-only
+import { matchingBraceEnd } from "@pob4agents/core";
 export interface ParsedGemLuaEntry {
   readonly gemId: string;
   readonly name: string;

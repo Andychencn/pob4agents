@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { luaTopLevelFields } from "@pob4agents/core";
 import {
   discoverLatestTreeVersion,
   type EngineCaps,
@@ -15,7 +16,6 @@ import {
   loadJewelSocketsFromTree,
   loadQuestKeysFromLua,
   loadTreeNodeCatalog,
-  luaTopLevelFields,
   parseGoldRespecPricesFromLua,
   parseTreeGraphFromLua,
   parseTreeNodesFromLua,

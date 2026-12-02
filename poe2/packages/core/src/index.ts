@@ -34,7 +34,6 @@ export {
   DEFAULT_DAEMON_HOST,
   DEFAULT_DAEMON_IDLE_SEC,
   ENGINE_SUBDIR,
-  extractLuaTableBody,
   GAME_ID,
   GAME_NAME,
   getValidPoe2ClassNames,
@@ -46,7 +45,6 @@ export {
   parseClassesFromTreeLua,
   parseJewelSocketsFromTreeLua,
   selectLatestTreeVersion,
-  splitTopLevelLuaEntries,
   TOKEN_HEADER,
 } from "./game_profile.js";
 export {
@@ -114,6 +112,14 @@ export {
   sliceCodepoints,
 } from "./io/output_valve.js";
 export { redactJsonValue, redactSecrets, redactUrlCredentials } from "./io/redact.js";
+export {
+  extractLuaTableBody,
+  forEachLuaIdBlock,
+  luaTopLevelFields,
+  matchingBraceEnd,
+  parseLuaIntTable,
+  splitTopLevelLuaEntries,
+} from "./lua_table.js";
 export {
   parseCsvTokens,
   projectFields,

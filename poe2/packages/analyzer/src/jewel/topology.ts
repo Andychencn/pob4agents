@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 import fs from "node:fs";
-import { readBooleanOr, readStringOr } from "@pob4agents/core";
 import {
   extractLuaTableBody,
-  findTreeLua,
   forEachLuaIdBlock,
-  parseJewelSlotsFromLua,
   parseLuaIntTable,
-  readTreeLuaNodes,
-} from "@pob4agents/lua-bridge";
+  readBooleanOr,
+  readStringOr,
+} from "@pob4agents/core";
+import { findTreeLua, parseJewelSlotsFromLua, readTreeLuaNodes } from "@pob4agents/lua-bridge";
 import {
   type AnalyzerWorker,
   readFiniteNumber,

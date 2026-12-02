@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { escapeRegExp } from "@pob4agents/core";
+import { escapeRegExp } from "./text.js";
 
 const LUA_SCAN_RE = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|--[^\n]*|[{}]/g;
 const LUA_RETURN_RE = /\breturn\s*\{/;
+
+/** A fresh global scanner over Lua text yielding strings, `--` comments, `{` and `}` as tokens. */
+export function luaTokenScanner(): RegExp {
+  return new RegExp(LUA_SCAN_RE.source, "g");
+}
 const KEYED_INT_RE = /\[\s*(\d+)\s*\]\s*=\s*(\d+)/g;
 const BARE_INT_RE = /\b(\d+)\b/g;
 const LUA_ID_ENTRY_RE = /\[\s*(\d+)\s*\]\s*=\s*\{/g;

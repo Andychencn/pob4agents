@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { extractLuaTableBody, forEachLuaIdBlock, luaTopLevelFields } from "./lua_table_parser.js";
+import { extractLuaTableBody, forEachLuaIdBlock, luaTopLevelFields } from "@pob4agents/core";
 
 /** `name = value` or `["name"] = value` at the top level of a node block. */
 function luaField(name: string, value: string): RegExp {

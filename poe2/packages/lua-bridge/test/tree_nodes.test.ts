@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { matchingBraceEnd, readTreeLuaNodes } from "@pob4agents/lua-bridge";
+import { readTreeLuaNodes } from "@pob4agents/lua-bridge";
 
 const TREE_LUA = `return {
   nodes = {
@@ -61,13 +61,5 @@ describe("@pob4agents/lua-bridge readTreeLuaNodes", () => {
 
   it("returns no nodes for text without a nodes table", () => {
     assert.deepEqual(readTreeLuaNodes("return { groups = {} }"), []);
-  });
-});
-
-describe("@pob4agents/lua-bridge matchingBraceEnd", () => {
-  it("skips braces inside strings and comments", () => {
-    const text = `{ a = "}", b = '{', -- stray } in a comment\n c = { d = 1 } } tail`;
-    assert.equal(matchingBraceEnd(text, 0), text.lastIndexOf("}"));
-    assert.equal(matchingBraceEnd("{ open", 0), -1);
   });
 });

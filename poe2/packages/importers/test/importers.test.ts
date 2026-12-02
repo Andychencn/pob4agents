@@ -42,7 +42,9 @@ describe("@pob4agents/importers", () => {
   it("enforces zero node:* imports and zero Node globals across ./pure transitive graph", () => {
     const visited = new Set<string>();
     const violations: string[] = [];
-    const importRe = /(?:import|export)[\s\S]*?from\s+["'](\.[^"']+)["']/g;
+    const importRe = /(?:import|export)[\s\S]*?from\s+["']([^"']+)["']/g;
+    // Workspace packages that arch-lint keeps free of Node (`ISOMORPHIC_PACKAGE_DIRS`).
+    const purePackages = new Set(["schema", "core", "craft", "solvers"]);
 
     const walk = (filePath: string): void => {
       const norm = path.resolve(filePath);
@@ -51,24 +53,23 @@ describe("@pob4agents/importers", () => {
       }
       visited.add(norm);
       const source = fs.readFileSync(norm, "utf8");
+      const where = path.relative(PKG_SRC_DIR, norm);
       if (/from\s+["']node:/.test(source)) {
-        violations.push(`node:* import in ${path.relative(PKG_SRC_DIR, norm)}`);
+        violations.push(`node:* import in ${where}`);
       }
       if (/\bprocess\b|\bBuffer\b|\b__dirname\b|\b__filename\b/.test(source)) {
-        violations.push(`Node global in ${path.relative(PKG_SRC_DIR, norm)}`);
+        violations.push(`Node global in ${where}`);
       }
-      let m = importRe.exec(source);
-      while (m !== null) {
-        const rel = m[1];
-        if (rel !== undefined) {
-          const target = path.resolve(path.dirname(norm), rel.replace(/\.js$/, ".ts"));
-          if (fs.existsSync(target)) {
-            walk(target);
-          }
+      for (const [, spec] of source.matchAll(importRe)) {
+        if (spec === undefined) continue;
+        const pkg = /^@pob4agents\/([^/]+)/.exec(spec)?.[1];
+        if (pkg !== undefined) {
+          if (!purePackages.has(pkg)) violations.push(`@pob4agents/${pkg} import in ${where}`);
+        } else if (spec.startsWith(".")) {
+          const target = path.resolve(path.dirname(norm), spec.replace(/\.js$/, ".ts"));
+          if (fs.existsSync(target)) walk(target);
         }
-        m = importRe.exec(source);
       }
-      importRe.lastIndex = 0;
     };
 
     walk(path.join(PKG_SRC_DIR, "pure.ts"));

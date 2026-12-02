@@ -57,14 +57,6 @@ export {
   parseTreeGraphFromLua,
   type TreeGraphData,
 } from "./tree/graph.js";
-export {
-  extractLuaTableBody,
-  forEachLuaIdBlock,
-  luaTopLevelFields,
-  matchingBraceEnd,
-  parseLuaIntTable,
-  splitTopLevelLuaEntries,
-} from "./tree/lua_table_parser.js";
 export { readTreeLuaNodes } from "./tree/nodes.js";
 export {
   discoverLatestTreeVersion,

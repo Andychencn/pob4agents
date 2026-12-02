@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 import { GAME_ID } from "@pob4agents/schema";
-import { escapeRegExp } from "./text.js";
+import { extractLuaTableBody, luaTokenScanner, splitTopLevelLuaEntries } from "./lua_table.js";
 
 export { GAME_ID };
 
@@ -85,8 +85,6 @@ export const POE2_FALLBACK_CLASS_NAMES: Readonly<Record<number, string>> = {
 } as const;
 
 const TREE_DIR_VER_RE = /^(\d+)_(\d+)$/;
-const LUA_SCAN_RE = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|--[^\n]*|[{}]/g;
-const LUA_RETURN_RE = /\breturn\s*\{/;
 const LUA_CLASS_HEADER_RE = /(?:\[\s*"name"\s*\]|\bname)\s*=\s*"([^"]+)"/;
 const LUA_INT_ID_RE = /(?:\[\s*"integerId"\s*\]|\bintegerId)\s*=\s*(\d+)/;
 const LUA_NODE_ENTRY_RE = /(?:\[\s*(\d+)\s*\]|\[\s*"(\d+)"\s*\])\s*=\s*$/;
@@ -142,93 +140,6 @@ export function selectLatestTreeVersion(
 }
 
 /**
- * Extract a direct child Lua table `key = { ... }` without descending into nested subtables.
- * When `topLevelReturn` is true, enters the file's outer `return { ... }` first so depth-1 keys
- * like `nodes`, `classes`, and `jewelSlots` match instead of nested `groups[N].nodes`.
- */
-export function extractLuaTableBody(
-  text: string,
-  key: string,
-  options: { readonly topLevelReturn?: boolean } = {},
-): string | null {
-  let scope = text;
-  if (options.topLevelReturn === true) {
-    const retMatch = LUA_RETURN_RE.exec(text);
-    if (retMatch === null) {
-      return null;
-    }
-    scope = text.slice(retMatch.index + retMatch[0].length);
-  }
-
-  const escapedKey = escapeRegExp(key);
-  const keyPat = new RegExp(`(?:\\[\\s*"${escapedKey}"\\s*\\]|\\b${escapedKey}\\b)\\s*=\\s*$`);
-  const windowSize = key.length + 24;
-  let depth = 0;
-  let matchStart: number | null = null;
-  let prevBraceEnd = 0;
-
-  LUA_SCAN_RE.lastIndex = 0;
-  let match = LUA_SCAN_RE.exec(scope);
-  while (match !== null) {
-    const tok = match[0];
-    if (tok === "{") {
-      if (depth === 0 && matchStart === null) {
-        const prefix = scope.slice(Math.max(prevBraceEnd, match.index - windowSize), match.index);
-        if (keyPat.test(prefix)) {
-          matchStart = match.index + 1;
-        }
-      }
-      depth += 1;
-    } else if (tok === "}") {
-      if (depth === 0) {
-        if (options.topLevelReturn === true) {
-          return null;
-        }
-      } else {
-        depth -= 1;
-        if (depth === 0) {
-          if (matchStart !== null) {
-            return scope.slice(matchStart, match.index);
-          }
-          prevBraceEnd = match.index + 1;
-        }
-      }
-    }
-    match = LUA_SCAN_RE.exec(scope);
-  }
-  return null;
-}
-
-export function splitTopLevelLuaEntries(tableBody: string): string[] {
-  const entries: string[] = [];
-  let depth = 0;
-  let entryStart: number | null = null;
-
-  LUA_SCAN_RE.lastIndex = 0;
-  let match = LUA_SCAN_RE.exec(tableBody);
-  while (match !== null) {
-    const tok = match[0];
-    if (tok === "{") {
-      if (depth === 0) {
-        entryStart = match.index + 1;
-      }
-      depth += 1;
-    } else if (tok === "}") {
-      if (depth === 0) {
-        break;
-      }
-      depth -= 1;
-      if (depth === 0 && entryStart !== null) {
-        entries.push(tableBody.slice(entryStart, match.index));
-        entryStart = null;
-      }
-    }
-    match = LUA_SCAN_RE.exec(tableBody);
-  }
-  return entries;
-}
-
-/**
  * Dynamically parse `integerId -> className` from PoB2 `TreeData/<ver>/tree.lua` text.
  */
 export function parseClassesFromTreeLua(luaText: string): Record<number, string> {
@@ -270,8 +181,8 @@ export function parseJewelSocketsFromTreeLua(luaText: string): number[] {
   let currentKeyId: number | null = null;
   let prevBraceEnd = 0;
 
-  LUA_SCAN_RE.lastIndex = 0;
-  let match = LUA_SCAN_RE.exec(nodesBody);
+  const scan = luaTokenScanner();
+  let match = scan.exec(nodesBody);
   while (match !== null) {
     const tok = match[0];
     if (tok === "{") {
@@ -309,7 +220,7 @@ export function parseJewelSocketsFromTreeLua(luaText: string): number[] {
         prevBraceEnd = match.index + 1;
       }
     }
-    match = LUA_SCAN_RE.exec(nodesBody);
+    match = scan.exec(nodesBody);
   }
 
   return [...socketIds].sort((a, b) => a - b);
