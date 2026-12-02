@@ -59,6 +59,10 @@ export class DefaultCommandRegistry implements CliCommandRegistry {
   private readonly commands = new Map<string, CliCommandDef>();
 
   register(def: CliCommandDef): void {
+    // A second definition under one name would silently replace the first.
+    if (this.commands.has(def.name)) {
+      throw new Error(`CLI command '${def.name}' is registered twice.`);
+    }
     this.commands.set(def.name, def);
   }
 

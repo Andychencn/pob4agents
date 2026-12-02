@@ -15,6 +15,15 @@ import { CliErrorEnvelopeSchema } from "@pob4agents/schema";
 import { captureCli } from "./support/cli.js";
 
 describe("@pob4agents/pob2-cli unified CLI kernel", () => {
+  it("lists every command under a help group and refuses a second registration", () => {
+    const registry = createDefaultCommandRegistry();
+    const help = registry.formatFullHelp(CLI_VERSION);
+    assert.doesNotMatch(help, /Other Commands:/);
+    const first = registry.list(true)[0];
+    assert.ok(first !== undefined);
+    assert.throws(() => registry.register(first), /registered twice/);
+  });
+
   it("prints help, help --brief, version, about (GPL-3.0-only & poe2brain), and lang", async () => {
     const tmpRuntime = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-cli-core-"));
     try {
