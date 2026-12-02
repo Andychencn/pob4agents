@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { z } from "zod";
+import {
+  BetterDirectionSchema,
+  Pob2SkillQualityStatSchema,
+  RealmTranslationStatusSchema,
+  StatI18nTierSchema,
+} from "./asset_schemas.js";
 import { TRADE2_REALMS } from "./types.js";
 
 export const Trade2RealmSchema = z.enum(TRADE2_REALMS);
@@ -93,6 +99,7 @@ export const Pob2GemSchema = z.object({
   gemKind: Pob2GemKindSchema,
   isSupport: z.boolean(),
   isLineage: z.boolean(),
+  supportTier: z.number().int().min(1).max(5).optional(),
   gemFamily: z.string().optional(),
   tags: z.array(z.string().min(1)),
   naturalMaxLevel: z.number().int().positive(),
@@ -100,6 +107,7 @@ export const Pob2GemSchema = z.object({
   reqDex: z.number().int().nonnegative(),
   reqInt: z.number().int().nonnegative(),
   spiritCost: z.number().int().nonnegative().optional(),
+  qualityStats: z.array(Pob2SkillQualityStatSchema).optional(),
 });
 export type Pob2Gem = z.infer<typeof Pob2GemSchema>;
 
@@ -113,7 +121,14 @@ export const Pob2EssenceSchema = z.object({
 });
 export type Pob2Essence = z.infer<typeof Pob2EssenceSchema>;
 
-export const Pob2RuneKindSchema = z.enum(["Rune", "SoulCore", "Idol", "Talisman"]);
+export const Pob2RuneKindSchema = z.enum([
+  "Rune",
+  "SoulCore",
+  "Idol",
+  "Talisman",
+  "AbyssalEye",
+  "CongealedMist",
+]);
 export type Pob2RuneKind = z.infer<typeof Pob2RuneKindSchema>;
 
 export const Pob2RuneSchema = z.object({
@@ -123,6 +138,7 @@ export const Pob2RuneSchema = z.object({
   reqLevel: z.number().int().nonnegative(),
   isSocketBound: z.boolean(),
   slots: z.record(z.string(), z.array(z.string())),
+  bondedSlots: z.record(z.string(), z.array(z.string())).optional(),
 });
 export type Pob2Rune = z.infer<typeof Pob2RuneSchema>;
 
@@ -131,12 +147,18 @@ export const Pob2QuestRewardFormatSchema = z.enum(["legacy", "act_type_area_1_0"
 export const Pob2QuestRewardSchema = z.object({
   id: z.string().min(1),
   act: z.number().int().min(1).max(6),
+  description: z.string().min(1).optional(),
   rewardType: z.string().min(1),
   area: z.string().min(1),
+  info: z.string().min(1).optional(),
   quest: z.string().min(1),
   reward: z.string().min(1),
   stat: z.string().optional(),
   amount: z.number().optional(),
+  questPoints: z.number().int().nonnegative().optional(),
+  options: z.array(z.string().min(1)).optional(),
+  areaLevel: z.number().int().nonnegative().optional(),
+  useConfig: z.boolean().optional(),
   isPermanent: z.boolean(),
   formatVersion: Pob2QuestRewardFormatSchema,
 });
@@ -146,11 +168,14 @@ export const Pob2SpectreSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   monsterTypeId: z.string().min(1),
-  spiritCost: z.number().int().nonnegative(),
-  lifeMultiplier: z.number().positive(),
-  damageMultiplier: z.number().positive(),
+  spiritCost: z.number().nonnegative(),
+  companionCost: z.number().nonnegative().optional(),
+  monsterCategory: z.string().optional(),
+  monsterTags: z.array(z.string().min(1)).optional(),
+  lifeMultiplier: z.number().nonnegative(),
+  damageMultiplier: z.number().nonnegative(),
   damageSpread: z.number().nonnegative(),
-  attackTime: z.number().positive(),
+  attackTime: z.number().nonnegative(),
   areas: z.array(z.string().min(1)),
   skills: z.array(z.string().min(1)),
   tameable: z.boolean(),
@@ -220,28 +245,47 @@ export const CrossRealmStatEntrySchema = z.object({
   intl: z.string().min(1),
   tw: z.string().min(1),
   cn: z.string().min(1),
+  intlTexts: z.array(z.string().min(1)).min(1),
+  twTexts: z.array(z.string().min(1)).min(1),
+  cnTexts: z.array(z.string().min(1)).min(1),
   twFallback: z.boolean(),
   cnFallback: z.boolean(),
+  twStatus: RealmTranslationStatusSchema,
+  cnStatus: RealmTranslationStatusSchema,
+  tier: StatI18nTierSchema,
+  better: BetterDirectionSchema.optional(),
 });
 export type CrossRealmStatEntry = z.infer<typeof CrossRealmStatEntrySchema>;
 
 export const MissingTranslationEntrySchema = z.object({
   statId: z.string().min(1),
   group: z.string().min(1),
+  tier: StatI18nTierSchema,
   intlText: z.string().min(1),
   missingRealms: z.array(z.enum(["tw", "cn"])).min(1),
+  twStatus: RealmTranslationStatusSchema,
+  cnStatus: RealmTranslationStatusSchema,
+  suggestedPobtoolsZh: z.string().min(1).optional(),
+  suggestedEe2Tw: z.string().min(1).optional(),
 });
 export type MissingTranslationEntry = z.infer<typeof MissingTranslationEntrySchema>;
 
 export const CrossRealmStatMapSchema = z.object({
   poe2Patch: z.string().min(1),
   totalStats: z.number().int().nonnegative(),
+  duplicateStatIdCount: z.number().int().nonnegative(),
   twTranslatedCount: z.number().int().nonnegative(),
   cnTranslatedCount: z.number().int().nonnegative(),
+  twVerbatimCount: z.number().int().nonnegative(),
+  cnVerbatimCount: z.number().int().nonnegative(),
   twCoveragePct: z.number().min(0).max(100),
   cnCoveragePct: z.number().min(0).max(100),
   entries: z.array(CrossRealmStatEntrySchema),
   missingTranslations: z.array(MissingTranslationEntrySchema),
+  realmOnlyStats: z.object({
+    tw: z.record(z.string().min(1), z.array(z.string().min(1))),
+    cn: z.record(z.string().min(1), z.array(z.string().min(1))),
+  }),
 });
 export type CrossRealmStatMap = z.infer<typeof CrossRealmStatMapSchema>;
 

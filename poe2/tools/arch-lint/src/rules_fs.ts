@@ -60,6 +60,8 @@ const LOCAL_PATH_RE =
 
 const PHASE2_SKILL_SEA_OPT_IN_RE = /["'`]skill\/|["']assets["']\s*:|\bassets\s*:\s*\{/;
 
+export { checkSkillMdBudget, SKILL_MD_BUDGET_LIMITS } from "./rules_skill.js";
+
 export interface DiscoveredFile {
   readonly absPath: string;
   readonly relPosixPath: string;

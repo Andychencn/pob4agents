@@ -32,7 +32,19 @@ function makeManifest(
   return `${JSON.stringify({ name, version: "0.1.0", dependencies: deps, devDependencies: devDeps }, null, 2)}\n`;
 }
 
-describe("arch-lint all 7 rules", () => {
+const MINIMAL_VALID_SKILL_MD = [
+  "---",
+  "name: pob-poe2",
+  "description: PoE2 headless PoB2 skill for testing.",
+  "---",
+  "",
+  "# PoE2 Skill",
+  "> 1. Inline export ban: >4,096 chars forbidden, use --clipboard or @file.",
+  "> 2. Set POB2_RUNTIME_DIR=<workspace>/.pob2-runtime on permission errors.",
+  "",
+].join("\n");
+
+describe("arch-lint all 8 rules", () => {
   it("passes on a clean compliant monorepo fixture", () => {
     withTempWorkspace(
       {
@@ -394,7 +406,7 @@ describe("arch-lint all 7 rules", () => {
     // Phase 1: build-sea.mjs does not bundle skills yet -> 0 violations
     withTempWorkspace(
       {
-        "skill/SKILL.md": "# PoE2 Skill\n",
+        "skill/SKILL.md": MINIMAL_VALID_SKILL_MD,
         "apps/cli/package.json": makeManifest("@pob4agents/pob2-cli"),
         "apps/cli/scripts/build-sea.mjs": 'export const cfg = { main: "cli.cjs" };\n',
       },
@@ -407,7 +419,7 @@ describe("arch-lint all 7 rules", () => {
     // Phase 2: sea-assets.json enabled with omitted reference + duplicate SKILL.md inside apps/
     withTempWorkspace(
       {
-        "skill/SKILL.md": "# PoE2 Skill\n",
+        "skill/SKILL.md": MINIMAL_VALID_SKILL_MD,
         "skill/references/trade.md": "# Trade\n",
         "apps/cli/package.json": makeManifest("@pob4agents/pob2-cli"),
         "apps/cli/sea-assets.json": JSON.stringify({
@@ -457,6 +469,93 @@ describe("arch-lint all 7 rules", () => {
         assert.deepEqual(
           pathViolations.map((v) => v.line),
           [1, 2, 3],
+        );
+      },
+    );
+  });
+
+  it("Rule 8 (skill-budget): enforces SKILL.md CRLF/LF bytes, line count, single-line length, frontmatter description, and top guardrails", () => {
+    // Compliant minimal SKILL.md with valid reference link passes
+    withTempWorkspace(
+      {
+        "skill/SKILL.md": `${MINIMAL_VALID_SKILL_MD}\nSee \`references/guide.md\`.\n`,
+        "skill/references/guide.md": "# Guide\n",
+      },
+      (rootDir) => {
+        const report = runArchLint(rootDir);
+        assert.equal(report.ok, true, JSON.stringify(report.violations, null, 2));
+      },
+    );
+
+    // Oversized CRLF/LF bytes, >160 lines, >220 code points, >420 description, missing guardrails, missing ref
+    const longDesc = "d".repeat(425);
+    const longLine = "汉".repeat(225);
+    const fillerLines = Array.from({ length: 165 }, (_, i) => `line ${i}: ${"x".repeat(32)}`);
+    const badSkill = [
+      "---",
+      "name: pob-poe2",
+      `description: ${longDesc}`,
+      "---",
+      "# Missing Guardrails",
+      longLine,
+      "See `references/missing.md`.",
+      ...fillerLines,
+      "",
+    ].join("\n");
+
+    withTempWorkspace(
+      {
+        "skill/SKILL.md": badSkill,
+      },
+      (rootDir) => {
+        const report = runArchLint(rootDir);
+        const skillViolations = report.violations.filter((v) => v.rule === "skill-budget");
+        assert.ok(
+          skillViolations.some((v) => v.message.includes("CRLF byte size")),
+          `expected CRLF byte budget violation: ${JSON.stringify(skillViolations)}`,
+        );
+        assert.ok(
+          skillViolations.some((v) => v.message.includes("LF byte size")),
+          "expected LF byte budget violation",
+        );
+        assert.ok(
+          skillViolations.some((v) => v.message.includes("160")),
+          "expected line-count violation",
+        );
+        assert.ok(
+          skillViolations.some((v) => v.message.includes("code points")),
+          "expected single-line code-point violation",
+        );
+        assert.ok(
+          skillViolations.some((v) => v.message.includes("description length")),
+          "expected frontmatter description budget violation",
+        );
+        assert.ok(
+          skillViolations.some((v) => v.message.includes("POB2_RUNTIME_DIR")),
+          "expected missing POB2_RUNTIME_DIR top guardrail violation",
+        );
+        assert.ok(
+          skillViolations.some((v) => v.message.includes("inline long export-code")),
+          "expected missing inline code paste ban violation",
+        );
+        assert.ok(
+          skillViolations.some((v) => v.message.includes("references/missing.md")),
+          "expected missing reference link violation",
+        );
+      },
+    );
+
+    // Missing frontmatter fails cleanly
+    withTempWorkspace(
+      {
+        "skill/SKILL.md": "# No frontmatter\nPOB2_RUNTIME_DIR\n>4,096 chars banned\n",
+      },
+      (rootDir) => {
+        const report = runArchLint(rootDir);
+        assert.ok(
+          report.violations.some(
+            (v) => v.rule === "skill-budget" && v.message.includes("YAML frontmatter"),
+          ),
         );
       },
     );

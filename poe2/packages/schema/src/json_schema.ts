@@ -18,6 +18,16 @@ import {
   StopOutputSchema,
   SummaryOutputSchema,
 } from "./daemon.js";
+import {
+  CraftL10nDocSchema,
+  DataManifestSchema,
+  ModsviewWeightsDocSchema,
+  QuestSpectreCatalogSchema,
+  RuneInstillCatalogSchema,
+  Trade2StatI18nDocSchema,
+  WegameRunesGemsSchema,
+  WeightsOverridesSchema,
+} from "./data_assets.js";
 import { ErrorEnvelopeSchema } from "./envelope.js";
 import { CliErrorEnvelopeSchema } from "./error.js";
 import { DataFingerprintSchema, SchemaDriftReportSchema } from "./fingerprint.js";
@@ -85,6 +95,14 @@ export const SCHEMA_REGISTRY = {
   WhatIfOutput: WhatIfOutputSchema,
   HallucinationWarning: HallucinationWarningSchema,
   FactCard: FactCardSchema,
+  CraftL10nDoc: CraftL10nDocSchema,
+  RuneInstillCatalog: RuneInstillCatalogSchema,
+  WegameRunesGems: WegameRunesGemsSchema,
+  ModsviewWeightsDoc: ModsviewWeightsDocSchema,
+  WeightsOverrides: WeightsOverridesSchema,
+  Trade2StatI18nDoc: Trade2StatI18nDocSchema,
+  QuestSpectreCatalog: QuestSpectreCatalogSchema,
+  DataManifest: DataManifestSchema,
 } as const;
 
 export type SchemaRegistryName = keyof typeof SCHEMA_REGISTRY;

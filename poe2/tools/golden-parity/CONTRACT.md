@@ -135,11 +135,11 @@ Exit codes: `0` success; `1` usage / validation / field / cross-game / token-gua
 ### 4.2 `tablet plan`
 ```text
 tablet plan --strategy <breach|ritual|abyss|delirium|expedition|boss|temple|xp|safe>
-            [--realm intl|tw|cn] [--waystone-mods N] [--budget starter|mid|endgame]
+            [--realm intl|tw|cn] [--waystone-mods N] [--slots N] [--budget starter|mid|endgame]
             [--build-summary <path-or-json>] [--unique <name>] [--min-uses N]
             [--offline] [--json] [--fields ...]
 ```
-- **Slot Unlock Rule**: `waystoneMods <= 2 -> 1`, `3..5 -> 2`, `>= 6 -> 3`. Default `waystoneMods = 6`.
+- **Elastic Slot Rule (`1.0`-ready)**: optional `--slots <N>` (`1..6`) overrides slot count directly; when omitted, derives from configurable `waystoneMods` thresholds (`<= 2 -> 1`, `3..5 -> 2`, `>= 6 -> 3`, default `waystoneMods = 6`). Optional non-blocking contextual hints are emitted in `mapHints[]` (never hard-throwing on unique/tower flags).
 - **Full-Charge Protection (`pseudo.pseudo_number_of_uses_remaining`)**:
   - Default `minUsesApplied = 10` for normal bases and 6 normal uniques (`Clear Skies`, `Cruel Hegemony`, `Forgotten By Time`, `Freedom of Faith`, `Season of the Hunt`, `Wraeclast Besieged`).
   - **4 1-use full-charge uniques** (`Mastered Domain`, `The Grand Project`, `Visions of Paradise`, `Unforeseen Consequences`) auto-lock `minUsesApplied = 1` (unless `--min-uses` explicitly overrides).
@@ -147,19 +147,18 @@ tablet plan --strategy <breach|ritual|abyss|delirium|expedition|boss|temple|xp|s
   - `queryPayload.query.status.option = "securable"`.
   - `queryPayload.query.stats` ALWAYS includes `{"type":"and","filters":[{"id":"pseudo.pseudo_number_of_uses_remaining","value":{"min":minUsesApplied}}]}` plus resolved strategy stat filters.
   - `tradeUrl`: `<realmBase>/trade2/search/poe2/<urlEncode(league)>?q=<urlEncode(compactJSON(queryPayload))>`.
-- **Build Amplifier Warnings (`--build-summary`)**:
-  - `RANDOM_MODS_BRICK_RISK` (`critical`), `ABYSS_LOW_CHAOS_RES` (`critical`), `BOSS_LOW_MAX_HIT` (`critical`), `BREACH_EFFECTIVENESS_SURGE` (`warning`), `XP_UNSAFE_AMPLIFIERS` (`warning`).
+- **Deterministic Build Conflict Warnings (`--build-summary`)**:
+  - `RANDOM_MODS_BRICK_RISK`, `CI_MECHANICAL_CONFLICT`, `EXPEDITION_IMMUNITY_RISK`, `BOSS_DOUBLE_MOD_COMBO`, `XP_UNSAFE_AMPLIFIERS` (pure deterministic mechanical conflicts; zero invented numeric `%` cutoffs).
 
 ### 4.3 `tablet inspect`
 ```text
 tablet inspect (--text "<ctrl+c>" | --file <path>)
-               [--realm intl|tw|cn] [--reforge-uses u1,u2,u3] [--reforge-mixed-base]
+               [--realm intl|tw|cn]
                [--price] [--offline] [--json] [--fields ...]
 ```
 - **Ctrl+C Parsing (EN / TW / CN + Legacy `* Precursor Tablet`)**: normalize `* Precursor Tablet` -> `* Tablet` and map localized TW/CN base names.
 - **Reverse-Roll Audit (`reverseRollAudit`)**: `Wraeclast Besieged`, `Clear Skies`, `Freedom of Faith`.
-- **3-to-1 Reforge Math (`reforgeAudit`)**: `sumUses = u1 + u2 + u3`, `outUses = min(10, sumUses)`, `wastedUses = max(0, sumUses - 10)`. Classifications: `<8 -> UNDERFILLED`, `9..11 -> GOLDEN_RECOVERY`, `>=15 -> WASTED_CHARGES`, `8 | 12..14 -> ACCEPTABLE`.
-- **Verdict Enum**: `KEEP_OR_SELL` | `UPGRADE_CANDIDATE` | `REFORGE_FODDER` | `RUN_TO_DRAIN`.
+- **Verdict Enum**: `KEEP_OR_SELL` | `UPGRADE_CANDIDATE` | `LOW_VALUE` | `RUN_TO_DRAIN` (tablet 3-to-1 reforge `--reforge-uses` / `reforgeAudit` was intentionally removed by owner ruling).
 - **R-10 Weight Disclosure**: `weightDisclosure` MUST explicitly note `DropChance=1` weights are undisclosed and zero crafting probabilities are fabricated whenever `verdict == "UPGRADE_CANDIDATE"`.
 - **CN L1 Pricing (`--price`)**: on HTTP `401`/`403` or `error.code === 8`, auto-degrade to `{tier:"L0", authFallback:true, httpStatus:401, degradedReason:"cn_session_expired", tradeUrl, note:"..."}` and NEVER echo `POB2_CN_POESESSID` in logs, errors, or JSON.
 
@@ -231,8 +230,9 @@ The Python Oracle (`oracle`) is frozen for stability during Phase 1. The TypeScr
 | **`#TG-TS2`** | `packages/core`, `packages/updater`, `packages/schema` | Python may raise unhandled permission/URL parse errors or stall on dead mirrors. TS enforces structured fail-fast diagnostics and crash-proof redaction. | 1) Catch `EACCES`/`EPERM`/`WinError 5` on `%LOCALAPPDATA%` / POSIX data dir and emit `POE2-RUNTIME-DIR-PERMISSION` directing `POB2_RUNTIME_DIR=<workspace-writable-dir>`.<br>2) `pob2 bootstrap` runs a `<= 5s` connectivity precheck before manifest fetches; failures emit `POE2-BOOTSTRAP-PRECHECK-FAILED` directing `POB2_PROXY`, `POB2_SOURCE=gitcode`, `POB2_GITHUB_MIRROR`, or `--from-dir`, explicitly forbidding agent-written downloaders or forged SHA-1.<br>3) `redactSecrets(text)` / `redactUrlCredentials(text)` uses `try/catch` + regex (`://[^/@\s]+@` -> `://***@`, `POESESSID=[A-Za-z0-9]+` -> `POESESSID=<REDACTED>`) and **NEVER calls bare `new URL()`**, so malformed ports (`:notaport`, `:99999`) never throw `TypeError`. |
 | **`#TG-TS3`** | `packages/analyzer`, `packages/core`, `packages/schema` | Frozen Python still returns `rc=0` on some no-op `what-if` paths (e.g. `set_skill_weapon_set` with `noOp: true`). TS intentionally tightens ALL silent no-op mutations to `exit 1`. | `what-if` empty `ops`, empty `variants`, 0-match mod edits, duplicate `equip` of an already-equipped item (normalized text / canonical `BuildRaw()` equality), duplicate `tree` allocation of already-allocated nodes (never silently toggling into a deallocation cascade unless explicit remove was requested) or removal of unallocated nodes, same-state `skill` / `config` / `customMods` / `weaponSwap` / `allocMode` edits, and any `noOp: true` bridge result MUST fail-fast with `exit 1` and `code: "POE2-NO-OP"`. Valid read-only baseline queries (`inspectBaseline`) remain `exit 0`. |
 | **`#TG-TS4`** | `packages/core`, `apps/cli` | Frozen Python prints unbounded human-readable text. TS adds an in-memory text output safety valve. | Human-readable text `>= 48,000` Unicode codepoints emits bounded preview + guidance to narrow with `--fields`/`--section`/`--slot`; 3rd repeat `> 8,000` codepoints on the same `(rev, commandKey)` folds to summary. **Three absolute invariants**: (1) count Unicode codepoints strictly (never split UTF-8 bytes or UTF-16 surrogates); (2) **NEVER alter `--json` output**; (3) **NEVER write spill files to disk or `%LOCALAPPDATA%`**. |
-| **`#TG-TS5`** | `apps/cli`, `tools/arch-lint` | Phase 2 SEA bundling & `pob2 setup` (not in frozen Python). | `apps/cli/scripts/build-sea.mjs` bundles repo-root `skill/` (`SKILL.md` + `references/*.md`) plus all 4 SSOT asset groups under `assets/ssot/`, verified by `tools/arch-lint` `asset-ssot`. Default `pob2 setup --workspace <dir>` deploys workspace-only (`<workspace>/.dsh/skill`, `<workspace>/.agents/skill`), leaving `HOME`/`USERPROFILE` untouched; passing `--all` deploys all 4 workspace + global paths (backing up differing existing global files to `.bak`). |
+| **`#TG-TS5`** | `apps/cli`, `tools/arch-lint` | Phase 2 SEA bundling & `pob2 setup` (not in frozen Python). | `apps/cli/scripts/build-sea.mjs` bundles `poe2/skill/` (`SKILL.md` + `references/*.md`) plus all 4 SSOT asset groups under `assets/ssot/`, verified by `tools/arch-lint` `asset-ssot`. Default `pob2 setup [--workspace <dir>]` deploys workspace-only to 3 targets (`<workspace>/.claude/skills/pob2`, `<workspace>/.dsh/skills/pob2`, `<workspace>/.agents/skills/pob2`), leaving `HOME`/`USERPROFILE` untouched; passing `--all` deploys all 6 workspace + global paths (backing up differing existing global files to `.bak`). |
 | **`#TG-TS6`** | `packages/core`, `apps/cli` | Frozen Python refusals of PoE1 input suggest `pob ...` commands (`equivalentCommand`) and PoE1 runtime dirs. | A refusal of PoE1 input (`details.detectedGame: "poe1"`) never names a `pob` command or a `POB_*` variable and carries no `equivalentCommand`; it adds `details.otherProduct` `{name: "pob4agents", installUrl}` and, in human output, `poe1Redirect()` in the display language. `apps/cli/test/cross_game_redirect.test.ts` scans the sources. Exit code and `code` (`POE2-CROSS-GAME-BLOCK`) are unchanged. |
+| **`#TG-TS7`** | `packages/schema`, `packages/solvers`, `apps/cli`, `tools/golden-parity` | Earlier tablet prototypes exposed 3-to-1 charge reforge math (`--reforge-uses` / `reforgeAudit` / `REFORGE_FODDER`) and hardcoded 0.x slot/tower caps. | By owner decision, tablet 3-to-1 reforge (`--reforge-uses` / `reforgeAudit`) is permanently removed (verdict enum uses `LOW_VALUE`), `tablet plan` accepts elastic `--slots <N>` (`1..6`) with non-blocking `mapHints[]`, and Scenario C build warnings report only deterministic mechanical conflicts (`RANDOM_MODS_BRICK_RISK`, `CI_MECHANICAL_CONFLICT`, `EXPEDITION_IMMUNITY_RISK`, `BOSS_DOUBLE_MOD_COMBO`, `XP_UNSAFE_AMPLIFIERS`). |
 
 ---
 

@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { parseJsonSafely } from "./guards.js";
 import {
   parseWithSchema,
   Trade2ItemsDocSchema,
@@ -60,13 +61,35 @@ export const NORMATIVE_TABLET_INTENTS: Readonly<Record<string, RegExp>> = {
   safe_strongbox: /contains an additional strongbox/i,
 } as const;
 
+export const NORMATIVE_WAYSTONE_INTENTS: Readonly<Record<string, RegExp>> = {
+  less_recovery: /players have #% less recovery rate of life and energy shield/i,
+  extra_fire: /monsters deal #% of damage as extra fire/i,
+  extra_cold: /monsters deal #% of damage as extra cold/i,
+  extra_lightning: /monsters deal #% of damage as extra lightning/i,
+  extra_chaos: /monsters deal #% of damage as extra chaos/i,
+  monster_penetration: /monster damage penetrates #% elemental resistances/i,
+  curse_temporal_chains: /players are periodically cursed with temporal chains/i,
+  curse_elemental_weakness: /players are periodically cursed with elemental weakness/i,
+} as const;
+
+export const NORMATIVE_CRAFT_CORE_INTENTS: Readonly<Record<string, RegExp>> = {
+  fire_resistance: /^#% to fire resistance$/i,
+  cold_resistance: /^#% to cold resistance$/i,
+  lightning_resistance: /^#% to lightning resistance$/i,
+  chaos_resistance: /^#% to chaos resistance$/i,
+  all_elemental_resistances: /^#% to all elemental resistances$/i,
+  crit_hit_chance: /^#% increased critical hit chance$/i,
+  crit_damage_bonus: /^#% increased critical damage bonus$/i,
+  local_evasion_rating: /^#% increased evasion rating \(local\)$/i,
+} as const;
+
 function sha256Hex(payload: unknown): string {
   return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
 }
 
 function readJsonFile(filePath: string): unknown {
   const text = fs.readFileSync(filePath, "utf8");
-  return JSON.parse(text);
+  return parseJsonSafely(text, filePath);
 }
 
 function parseLeaguesDoc(raw: unknown, filePath: string): Trade2LeaguesDoc {
@@ -176,6 +199,35 @@ function collectStatIds(stats: Trade2StatsDoc): {
   return { uniqueIds, groupCounts, totalEntries };
 }
 
+function resolveIntentTable(
+  explicitEntries: readonly { readonly id: string; readonly text: string }[],
+  patterns: Readonly<Record<string, RegExp>>,
+): {
+  resolvedIntents: Record<string, string | null>;
+  resolvedIdsByIntent: Record<string, string[]>;
+  brokenIntents: string[];
+} {
+  const resolvedIntents: Record<string, string | null> = {};
+  const resolvedIdsByIntent: Record<string, string[]> = {};
+  const brokenIntents: string[] = [];
+
+  for (const [intent, pattern] of Object.entries(patterns)) {
+    const matches = explicitEntries.filter((entry) => pattern.test(entry.text));
+    if (matches.length > 0) {
+      const ids = [...new Set(matches.map((m) => m.id))];
+      resolvedIntents[intent] = ids[0] ?? null;
+      resolvedIdsByIntent[intent] = ids;
+    } else {
+      resolvedIntents[intent] = null;
+      resolvedIdsByIntent[intent] = [];
+      brokenIntents.push(intent);
+    }
+  }
+
+  brokenIntents.sort();
+  return { resolvedIntents, resolvedIdsByIntent, brokenIntents };
+}
+
 export function resolveNormativeIntents(intlStats: Trade2StatsDoc): {
   resolvedIntents: Record<string, string | null>;
   brokenIntents: string[];
@@ -183,22 +235,55 @@ export function resolveNormativeIntents(intlStats: Trade2StatsDoc): {
   const explicitEntries = intlStats.result
     .filter((g) => g.id === "explicit")
     .flatMap((g) => g.entries);
+  const { resolvedIntents, brokenIntents } = resolveIntentTable(
+    explicitEntries,
+    NORMATIVE_TABLET_INTENTS,
+  );
+  return { resolvedIntents, brokenIntents };
+}
 
-  const resolvedIntents: Record<string, string | null> = {};
-  const brokenIntents: string[] = [];
+export interface AllNormativeIntentsResult {
+  readonly tablet: {
+    readonly resolvedIntents: Readonly<Record<string, string | null>>;
+    readonly resolvedIdsByIntent: Readonly<Record<string, readonly string[]>>;
+    readonly brokenIntents: readonly string[];
+  };
+  readonly waystone: {
+    readonly resolvedIntents: Readonly<Record<string, string | null>>;
+    readonly resolvedIdsByIntent: Readonly<Record<string, readonly string[]>>;
+    readonly brokenIntents: readonly string[];
+  };
+  readonly craftCore: {
+    readonly resolvedIntents: Readonly<Record<string, string | null>>;
+    readonly resolvedIdsByIntent: Readonly<Record<string, readonly string[]>>;
+    readonly brokenIntents: readonly string[];
+  };
+  readonly allResolvedStatIds: ReadonlySet<string>;
+  readonly totalBrokenCount: number;
+}
 
-  for (const [intent, pattern] of Object.entries(NORMATIVE_TABLET_INTENTS)) {
-    const match = explicitEntries.find((entry) => pattern.test(entry.text));
-    if (match !== undefined) {
-      resolvedIntents[intent] = match.id;
-    } else {
-      resolvedIntents[intent] = null;
-      brokenIntents.push(intent);
+export function resolveAllNormativeIntents(intlStats: Trade2StatsDoc): AllNormativeIntentsResult {
+  const explicitEntries = intlStats.result
+    .filter((g) => g.id === "explicit")
+    .flatMap((g) => g.entries);
+
+  const tablet = resolveIntentTable(explicitEntries, NORMATIVE_TABLET_INTENTS);
+  const waystone = resolveIntentTable(explicitEntries, NORMATIVE_WAYSTONE_INTENTS);
+  const craftCore = resolveIntentTable(explicitEntries, NORMATIVE_CRAFT_CORE_INTENTS);
+
+  const allResolvedStatIds = new Set<string>();
+  for (const table of [tablet, waystone, craftCore]) {
+    for (const ids of Object.values(table.resolvedIdsByIntent)) {
+      for (const id of ids) {
+        allResolvedStatIds.add(id);
+      }
     }
   }
 
-  brokenIntents.sort();
-  return { resolvedIntents, brokenIntents };
+  const totalBrokenCount =
+    tablet.brokenIntents.length + waystone.brokenIntents.length + craftCore.brokenIntents.length;
+
+  return { tablet, waystone, craftCore, allResolvedStatIds, totalBrokenCount };
 }
 
 function computeRealmFingerprint(bundle: RealmMetadataBundle): {
@@ -239,7 +324,7 @@ export function computeSnapshotFingerprint(metaDir: string): SnapshotFingerprint
   const twResult = computeRealmFingerprint(bundles.tw);
   const cnResult = computeRealmFingerprint(bundles.cn);
 
-  const { resolvedIntents, brokenIntents } = resolveNormativeIntents(bundles.intl.stats);
+  const allIntents = resolveAllNormativeIntents(bundles.intl.stats);
   const overallSha256 = sha256Hex({
     intl: intlResult.fingerprint.sha256,
     tw: twResult.fingerprint.sha256,
@@ -254,8 +339,12 @@ export function computeSnapshotFingerprint(metaDir: string): SnapshotFingerprint
       tw: twResult.fingerprint,
       cn: cnResult.fingerprint,
     },
-    resolvedIntents,
-    brokenIntents,
+    resolvedIntents: allIntents.tablet.resolvedIntents,
+    brokenIntents: allIntents.tablet.brokenIntents,
+    resolvedWaystoneIntents: allIntents.waystone.resolvedIntents,
+    brokenWaystoneIntents: allIntents.waystone.brokenIntents,
+    resolvedCraftCoreIntents: allIntents.craftCore.resolvedIntents,
+    brokenCraftCoreIntents: allIntents.craftCore.brokenIntents,
   };
 }
 
@@ -308,8 +397,22 @@ export function compareSnapshots(baselineDir: string, candidateDir: string): Sna
   const candBroken = new Set(candFp.brokenIntents);
   const { added: newlyBrokenIntents, removed: recoveredIntents } = diffSets(baseBroken, candBroken);
 
+  const { added: newlyBrokenWaystoneIntents } = diffSets(
+    new Set(baseFp.brokenWaystoneIntents ?? []),
+    new Set(candFp.brokenWaystoneIntents ?? []),
+  );
+  const { added: newlyBrokenCraftCoreIntents } = diffSets(
+    new Set(baseFp.brokenCraftCoreIntents ?? []),
+    new Set(candFp.brokenCraftCoreIntents ?? []),
+  );
+
   const anyRealmChanged = TRADE2_REALMS.some((r) => realmDiffs[r].changed);
-  const drifted = anyRealmChanged || newlyBrokenIntents.length > 0 || recoveredIntents.length > 0;
+  const drifted =
+    anyRealmChanged ||
+    newlyBrokenIntents.length > 0 ||
+    recoveredIntents.length > 0 ||
+    newlyBrokenWaystoneIntents.length > 0 ||
+    newlyBrokenCraftCoreIntents.length > 0;
 
   return {
     drifted,
@@ -321,6 +424,8 @@ export function compareSnapshots(baselineDir: string, candidateDir: string): Sna
     newlyBrokenIntents,
     recoveredIntents,
     candidateBrokenIntents: candFp.brokenIntents,
+    newlyBrokenWaystoneIntents,
+    newlyBrokenCraftCoreIntents,
   };
 }
 

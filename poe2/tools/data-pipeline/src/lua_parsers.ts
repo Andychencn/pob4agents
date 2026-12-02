@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { parseQuestRewardsLua, parseSpectresLua } from "./lua_parsers_quests_spectres.js";
 import {
   isLuaTable,
   type LuaTableValue,
@@ -19,37 +20,70 @@ import {
   type Pob2Gem,
   type Pob2GemKind,
   Pob2GemSchema,
-  type Pob2QuestReward,
-  Pob2QuestRewardSchema,
   type Pob2Rune,
   type Pob2RuneKind,
   Pob2RuneSchema,
-  type Pob2Spectre,
-  Pob2SpectreSchema,
   type Pob2UniqueItem,
   Pob2UniqueItemSchema,
   parseWithSchema,
 } from "./schemas.js";
 
+export { parseQuestRewardsLua, parseSpectresLua };
+
+/**
+ * Exact 32 PoE1 dormant currency items from `weights_overrides.json`
+ * (`dormant_poe1_currencies_blacklist`) that must never leak into PoE2 craft pools.
+ */
 export const POE1_DORMANT_CURRENCY_BLACKLIST: ReadonlySet<string> = new Set([
   "Orb of Scouring",
   "Orb of Alteration",
-  "Orb of Regret",
   "Orb of Fusing",
-  "Jeweller's Orb",
   "Chromatic Orb",
-  "Blessed Orb",
-  "Cartographer's Chisel",
+  "Orb of Binding",
+  "Orb of Regret",
+  "Orb of Unmaking",
   "Orb of Horizons",
   "Harbinger's Orb",
+  "Unshaping Orb",
   "Ancient Orb",
-  "Orb of Binding",
+  "Blessed Orb",
+  "Sacred Orb",
+  "Eternal Orb",
+  "Imprint",
+  "Awakener's Orb",
+  "Orb of Dominance",
+  "Orb of Conflict",
+  "Crusader's Exalted Orb",
+  "Hunter's Exalted Orb",
+  "Redeemer's Exalted Orb",
+  "Warlord's Exalted Orb",
+  "Eldritch Chaos Orb",
+  "Eldritch Exalted Orb",
+  "Eldritch Orb of Annulment",
   "Enkindling Orb",
   "Instilling Orb",
+  "Engineer's Orb",
+  "Infused Engineer's Orb",
+  "Tailoring Orb",
+  "Tempering Orb",
+  "Bestiary Orb",
+]);
+
+/**
+ * Crafting levers removed in the active patch (`weights_overrides.json.removed_levers_in_patch`).
+ * Kept as soft-marked (`is_active_drop_in_patch: false`) rather than silently deleted.
+ */
+export const REMOVED_LEVERS_IN_PATCH: ReadonlySet<string> = new Set([
+  "Omen of Homogenising Exaltation",
+  "Omen of Homogenising Coronation",
+  "Omen of Recombination",
+]);
+
+const LEGACY_DORMANT_ALIASES: ReadonlySet<string> = new Set([
+  "Jeweller's Orb",
+  "Cartographer's Chisel",
   "Veiled Chaos Orb",
-  "Awakener's Orb",
   "Maven's Orb",
-  "Sacred Orb",
   "Hinekora's Lock",
   "Essence of Horror",
   "Essence of Delirium",
@@ -65,44 +99,110 @@ const POE1_DORMANT_PREFIX_RE = /^(?:Tainted |Awakened Sextant|Eldritch (?:Ember|
 
 export function isPoE1DormantCurrency(name: string): boolean {
   const trimmed = name.trim();
-  if (POE1_DORMANT_CURRENCY_BLACKLIST.has(trimmed)) {
+  if (POE1_DORMANT_CURRENCY_BLACKLIST.has(trimmed) || LEGACY_DORMANT_ALIASES.has(trimmed)) {
     return true;
   }
   return POE1_DORMANT_PREFIX_RE.test(trimmed);
 }
 
+export function isRemovedLeverInPatch(
+  name: string,
+  extraRemoved: ReadonlySet<string> = REMOVED_LEVERS_IN_PATCH,
+): boolean {
+  const trimmed = name.trim();
+  return REMOVED_LEVERS_IN_PATCH.has(trimmed) || extraRemoved.has(trimmed);
+}
+
 export interface TierRankedItem<T> {
   readonly item: T;
   readonly rawTier: number;
+  readonly internalRankAsc: number;
   readonly displayTier: number;
+  readonly groupKey: string;
 }
 
 /**
- * Reverse-maps raw ascending internal tier numbers (1 = lowest, N = highest)
- * into PoE2 player-facing `display_tier` ordering (1 = T1 best, N = lowest).
+ * Reverse-maps ascending internal tier numbers per `(side, ladder_key)` group
+ * into PoE2 player-facing `display_tier` ordering (`1` = T1 best, `N` = lowest).
+ *
+ * When `getTieBreakKey` is provided (e.g. `mod_id` in modsview pools), entries within
+ * each group are sorted strictly ascending by `(rawTier, tieBreakKey)` and assigned
+ * `internalRankAsc = zeroIdx + 1`, `displayTier = groupLen - zeroIdx`.
+ * Without `getTieBreakKey`, distinct `rawTier` values per group are ranked cleanly.
  */
 export function computeDisplayTiers<T>(
   items: readonly T[],
   getRawTier: (item: T) => number,
+  getGroupKey?: (item: T) => string,
+  getTieBreakKey?: (item: T) => string,
 ): TierRankedItem<T>[] {
-  const distinctAscending = [...new Set(items.map((item) => getRawTier(item)))].sort(
-    (a, b) => a - b,
-  );
-  const rankMap = new Map<number, number>();
-  const totalTiers = distinctAscending.length;
-  for (let i = 0; i < totalTiers; i += 1) {
-    const raw = distinctAscending[i];
-    if (raw !== undefined) {
-      rankMap.set(raw, totalTiers - i);
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const key = getGroupKey !== undefined ? getGroupKey(item) : "default";
+    const bucket = groups.get(key);
+    if (bucket !== undefined) {
+      bucket.push(item);
+    } else {
+      groups.set(key, [item]);
     }
   }
-  return items
-    .map((item) => {
-      const rawTier = getRawTier(item);
-      const displayTier = rankMap.get(rawTier) ?? 1;
-      return { item, rawTier, displayTier };
-    })
-    .sort((a, b) => a.displayTier - b.displayTier);
+
+  const out: TierRankedItem<T>[] = [];
+  const sortedGroupKeys = [...groups.keys()].sort();
+
+  for (const groupKey of sortedGroupKeys) {
+    const bucket = groups.get(groupKey) ?? [];
+    if (getTieBreakKey !== undefined) {
+      const sorted = [...bucket].sort(
+        (a, b) =>
+          getRawTier(a) - getRawTier(b) || getTieBreakKey(a).localeCompare(getTieBreakKey(b)),
+      );
+      const total = sorted.length;
+      const rankedGroup: TierRankedItem<T>[] = [];
+      for (let i = 0; i < total; i += 1) {
+        const entry = sorted[i];
+        if (entry !== undefined) {
+          rankedGroup.push({
+            item: entry,
+            rawTier: getRawTier(entry),
+            internalRankAsc: i + 1,
+            displayTier: total - i,
+            groupKey,
+          });
+        }
+      }
+      rankedGroup.sort((a, b) => a.displayTier - b.displayTier);
+      out.push(...rankedGroup);
+    } else {
+      const distinctAsc = [...new Set(bucket.map((item) => getRawTier(item)))].sort(
+        (a, b) => a - b,
+      );
+      const rankMap = new Map<number, { asc: number; display: number }>();
+      const totalTiers = distinctAsc.length;
+      for (let i = 0; i < totalTiers; i += 1) {
+        const raw = distinctAsc[i];
+        if (raw !== undefined) {
+          rankMap.set(raw, { asc: i + 1, display: totalTiers - i });
+        }
+      }
+      const rankedGroup = bucket
+        .map((item) => {
+          const rawTier = getRawTier(item);
+          const mapped = rankMap.get(rawTier) ?? { asc: 1, display: 1 };
+          return {
+            item,
+            rawTier,
+            internalRankAsc: mapped.asc,
+            displayTier: mapped.display,
+            groupKey,
+          };
+        })
+        .sort((a, b) => a.displayTier - b.displayTier);
+      out.push(...rankedGroup);
+    }
+  }
+
+  return out;
 }
 
 function deriveBaseSlug(
@@ -323,7 +423,7 @@ export function parseEssencesLua(source: string): ParsedEssencesResult {
 
   for (const [id, rawVal] of Object.entries(tbl.entries)) {
     if (!isLuaTable(rawVal)) {
-      throw new Error(`Invalid Essences.lua entry '${id}': expected Lua table`);
+      throw new Error(`Invalid Essence.lua entry '${id}': expected Lua table`);
     }
     const e = rawVal.entries;
     const name = luaString(e.name) ?? "";
@@ -331,7 +431,7 @@ export function parseEssencesLua(source: string): ParsedEssencesResult {
       skippedDormant.push(name);
       continue;
     }
-    const rawTier = luaNumber(e.tier) ?? luaNumber(e.typeTier) ?? 1;
+    const rawTier = luaNumber(e.tierLevel) ?? luaNumber(e.tier) ?? luaNumber(e.typeTier) ?? 1;
     const essenceType = luaString(e.type) ?? luaString(e.essenceType) ?? "General";
     const modsBySlot: Record<string, string> = {};
     if (isLuaTable(e.mods)) {
@@ -344,7 +444,12 @@ export function parseEssencesLua(source: string): ParsedEssencesResult {
     rawItems.push({ id, name, rawTier, essenceType, modsBySlot });
   }
 
-  const ranked = computeDisplayTiers(rawItems, (item) => item.rawTier);
+  // Rank display tiers per (side, ladder_key) = essence:<essenceType> rather than globally
+  const ranked = computeDisplayTiers(
+    rawItems,
+    (item) => item.rawTier,
+    (item) => `essence:${item.essenceType}`,
+  );
   const essences = ranked.map(({ item, displayTier }) =>
     parseWithSchema(
       Pob2EssenceSchema,
@@ -356,7 +461,7 @@ export function parseEssencesLua(source: string): ParsedEssencesResult {
         essenceType: item.essenceType,
         modsBySlot: item.modsBySlot,
       },
-      `Essences.lua[${item.name || item.id}]`,
+      `Essence.lua[${item.name || item.id}]`,
     ),
   );
 
@@ -366,6 +471,12 @@ export function parseEssencesLua(source: string): ParsedEssencesResult {
 
 function classifyRuneKind(name: string, explicitKind: string | undefined): Pob2RuneKind {
   const hay = `${explicitKind ?? ""} ${name}`.toLowerCase();
+  if (hay.includes("abyssaleye") || hay.includes("abyssal eye")) {
+    return "AbyssalEye";
+  }
+  if (hay.includes("congealedmist") || hay.includes("congealed mist")) {
+    return "CongealedMist";
+  }
   if (hay.includes("soul core") || hay.includes("soulcore")) {
     return "SoulCore";
   }
@@ -378,6 +489,19 @@ function classifyRuneKind(name: string, explicitKind: string | undefined): Pob2R
   return "Rune";
 }
 
+function firstNumericElem(val: LuaValue | undefined): number | undefined {
+  if (typeof val === "number") {
+    return val;
+  }
+  if (isLuaTable(val)) {
+    const first = val.array[0];
+    if (typeof first === "number") {
+      return first;
+    }
+  }
+  return undefined;
+}
+
 export function parseModRunesLua(source: string): Pob2Rune[] {
   const tbl = parseLuaReturnTable(source);
   const out: Pob2Rune[] = [];
@@ -388,10 +512,11 @@ export function parseModRunesLua(source: string): Pob2Rune[] {
     }
     const e = rawVal.entries;
     const name = luaString(e.name) ?? key;
-    const kind = classifyRuneKind(name, luaString(e.kind) ?? luaString(e.type));
-    const reqLevel = luaNumber(e.reqLevel) ?? luaNumber(e.level) ?? 0;
-    const isSocketBound = luaBoolean(e.isSocketBound) ?? luaBoolean(e.socketBound) ?? false;
+    let explicitKind = luaString(e.kind) ?? luaString(e.type);
+    let reqLevel = luaNumber(e.reqLevel) ?? luaNumber(e.level) ?? firstNumericElem(e.rank) ?? 0;
+    let isSocketBound = luaBoolean(e.isSocketBound) ?? luaBoolean(e.socketBound) ?? false;
     const slots: Record<string, string[]> = {};
+    const bondedSlots: Record<string, string[]> = {};
 
     const slotSource: LuaTableValue = isLuaTable(e.slots) ? e.slots : rawVal;
     for (const [slotName, slotVal] of Object.entries(slotSource.entries)) {
@@ -408,221 +533,56 @@ export function parseModRunesLua(source: string): Pob2Rune[] {
         continue;
       }
       if (isLuaTable(slotVal)) {
+        const slotType = luaString(slotVal.entries.type) ?? luaString(slotVal.entries.kind);
+        if (explicitKind === undefined && slotType !== undefined) {
+          explicitKind = slotType;
+        }
+        const slotRank = firstNumericElem(slotVal.entries.rank);
+        if (reqLevel === 0 && slotRank !== undefined) {
+          reqLevel = slotRank;
+        }
+        if (!isSocketBound && luaBoolean(slotVal.entries.isSocketBound) === true) {
+          isSocketBound = true;
+        }
         const lines = luaStringArray(slotVal);
-        if (lines.length > 0) {
-          slots[slotName] = lines;
+        const normalLines: string[] = [];
+        const bondedLines: string[] = [];
+        for (const line of lines) {
+          if (/^Bonded:\s*/i.test(line)) {
+            bondedLines.push(line.replace(/^Bonded:\s*/i, "").trim());
+          } else {
+            normalLines.push(line);
+          }
+        }
+        if (normalLines.length > 0) {
+          slots[slotName] = normalLines;
+        }
+        if (bondedLines.length > 0) {
+          bondedSlots[slotName] = bondedLines;
         }
       } else if (typeof slotVal === "string" && slotVal.length > 0) {
         slots[slotName] = [slotVal];
       }
     }
 
+    const kind = classifyRuneKind(name, explicitKind);
     out.push(
       parseWithSchema(
         Pob2RuneSchema,
-        { id: key, name, kind, reqLevel, isSocketBound, slots },
+        {
+          id: key,
+          name,
+          kind,
+          reqLevel,
+          isSocketBound,
+          slots,
+          ...(Object.keys(bondedSlots).length > 0 ? { bondedSlots } : {}),
+        },
         `ModRunes.lua[${name}]`,
       ),
     );
   }
 
   out.sort((a, b) => a.name.localeCompare(b.name));
-  return out;
-}
-
-function parseActNumber(raw: LuaValue | string | undefined): number {
-  if (typeof raw === "number" && Number.isInteger(raw)) {
-    return raw;
-  }
-  if (typeof raw === "string") {
-    const match = /(\d+)/.exec(raw);
-    if (match?.[1] !== undefined) {
-      return Number.parseInt(match[1], 10);
-    }
-  }
-  return 0;
-}
-
-function inferRewardType(rewardText: string): string {
-  const lower = rewardText.toLowerCase();
-  if (lower.includes("spirit")) {
-    return "Spirit";
-  }
-  if (lower.includes("passive") || lower.includes("skill point")) {
-    return "Passive";
-  }
-  if (lower.includes("resistance")) {
-    return "Resistance";
-  }
-  if (lower.includes("life") || lower.includes("mana")) {
-    return "LifeMana";
-  }
-  return "Attribute";
-}
-
-function buildQuestRewardRow(
-  entries: Readonly<Record<string, LuaValue>>,
-  fallbackAct: number,
-  fallbackType: string | undefined,
-  fallbackArea: string | undefined,
-  formatVersion: "legacy" | "act_type_area_1_0",
-  indexHint: string,
-): Pob2QuestReward {
-  const act = parseActNumber(entries.Act ?? entries.act ?? fallbackAct);
-  const area = luaString(entries.Area) ?? luaString(entries.area) ?? fallbackArea ?? "";
-  const reward = luaString(entries.Reward) ?? luaString(entries.reward) ?? "";
-  const quest = luaString(entries.Quest) ?? luaString(entries.quest) ?? area;
-  const rewardType =
-    luaString(entries.Type) ?? luaString(entries.type) ?? fallbackType ?? inferRewardType(reward);
-  const stat = luaString(entries.Stat) ?? luaString(entries.stat);
-  const amount = luaNumber(entries.Amount) ?? luaNumber(entries.amount);
-  const isPermanent = luaBoolean(entries.Permanent) ?? luaBoolean(entries.permanent) ?? true;
-  const id = luaString(entries.id) ?? `act${act}:${rewardType}:${area}:${quest}`;
-
-  return parseWithSchema(
-    Pob2QuestRewardSchema,
-    {
-      id,
-      act,
-      rewardType,
-      area,
-      quest,
-      reward,
-      isPermanent,
-      formatVersion,
-      ...(stat !== undefined ? { stat } : {}),
-      ...(amount !== undefined ? { amount } : {}),
-    },
-    `QuestRewards.lua[${indexHint}]`,
-  );
-}
-
-export function parseQuestRewardsLua(source: string): Pob2QuestReward[] {
-  const tbl = parseLuaReturnTable(source);
-  const out: Pob2QuestReward[] = [];
-
-  // Array of flat rows (supports both legacy lowercase and 1.0 Act+Type+Area format)
-  for (let i = 0; i < tbl.array.length; i += 1) {
-    const row = tbl.array[i];
-    if (!isLuaTable(row)) {
-      throw new Error(`Invalid QuestRewards.lua array row at index ${i}`);
-    }
-    const has10Shape =
-      row.entries.Act !== undefined ||
-      row.entries.Type !== undefined ||
-      row.entries.Area !== undefined;
-    out.push(
-      buildQuestRewardRow(
-        row.entries,
-        0,
-        undefined,
-        undefined,
-        has10Shape ? "act_type_area_1_0" : "legacy",
-        `row#${i}`,
-      ),
-    );
-  }
-
-  // Nested 1.0 Acts 1-6 Act -> Type -> Area table format
-  for (const [actKey, actVal] of Object.entries(tbl.entries)) {
-    const actNum = parseActNumber(actKey);
-    if (!isLuaTable(actVal)) {
-      continue;
-    }
-    for (const [typeKey, typeVal] of Object.entries(actVal.entries)) {
-      if (!isLuaTable(typeVal)) {
-        continue;
-      }
-      for (const [areaKey, areaVal] of Object.entries(typeVal.entries)) {
-        if (!isLuaTable(areaVal)) {
-          continue;
-        }
-        if (areaVal.array.length > 0) {
-          for (let j = 0; j < areaVal.array.length; j += 1) {
-            const sub = areaVal.array[j];
-            if (isLuaTable(sub)) {
-              out.push(
-                buildQuestRewardRow(
-                  sub.entries,
-                  actNum,
-                  typeKey,
-                  areaKey,
-                  "act_type_area_1_0",
-                  `${actKey}.${typeKey}.${areaKey}#${j}`,
-                ),
-              );
-            }
-          }
-        } else {
-          out.push(
-            buildQuestRewardRow(
-              areaVal.entries,
-              actNum,
-              typeKey,
-              areaKey,
-              "act_type_area_1_0",
-              `${actKey}.${typeKey}.${areaKey}`,
-            ),
-          );
-        }
-      }
-    }
-  }
-
-  out.sort((a, b) => a.act - b.act || a.id.localeCompare(b.id));
-  return out;
-}
-
-export function parseSpectresLua(source: string): Pob2Spectre[] {
-  const rawMap = extractEntriesMap(source, "minions");
-  const out: Pob2Spectre[] = [];
-
-  for (const [monsterTypeId, rawVal] of Object.entries(rawMap)) {
-    if (!isLuaTable(rawVal)) {
-      throw new Error(`Invalid Spectres.lua entry '${monsterTypeId}': expected Lua table`);
-    }
-    const e = rawVal.entries;
-    const spiritCost =
-      luaNumber(e.spiritCost) ??
-      luaNumber(e.spectreReservation) ??
-      luaNumber(e.reservation) ??
-      luaNumber(e.cost);
-    if (spiritCost === undefined) {
-      throw new Error(`Spectres.lua entry '${monsterTypeId}' is missing numeric spiritCost`);
-    }
-
-    const areas = [
-      ...luaStringArray(e.areas),
-      ...luaStringArray(e.spawnAreas),
-      ...luaStringArray(e.areaList),
-    ];
-    const skills = [...luaStringArray(e.skillList), ...luaStringArray(e.skills)];
-    const category = (luaString(e.monsterCategory) ?? "").toLowerCase();
-    const tameable = luaBoolean(e.tameable) ?? luaBoolean(e.isBeast) ?? category.includes("beast");
-    const bindable = luaBoolean(e.bindable) ?? true;
-
-    out.push(
-      parseWithSchema(
-        Pob2SpectreSchema,
-        {
-          id: monsterTypeId,
-          name: luaString(e.name) ?? "",
-          monsterTypeId,
-          spiritCost,
-          lifeMultiplier: luaNumber(e.life) ?? 1,
-          damageMultiplier: luaNumber(e.damage) ?? 1,
-          damageSpread: luaNumber(e.damageSpread) ?? 0.2,
-          attackTime: luaNumber(e.attackTime) ?? 1,
-          areas: [...new Set(areas)].sort(),
-          skills: [...new Set(skills)],
-          tameable,
-          bindable,
-        },
-        `Spectres.lua[${monsterTypeId}]`,
-      ),
-    );
-  }
-
-  out.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   return out;
 }

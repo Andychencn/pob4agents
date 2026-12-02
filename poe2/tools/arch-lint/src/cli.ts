@@ -69,6 +69,7 @@ function printHelp(): void {
       "  5. code-budget   Source <=650L/24KB, tests <=1000L/38KB, functions <=200L",
       "  6. asset-ssot    No symlinks, .lua files, or duplicate PoE2 static data bundles",
       "  7. no-local-paths Zero hardcoded Windows/POSIX personal machine paths",
+      "  8. skill-budget  skill/SKILL.md <=6500B CRLF / <=6250B LF, <=160L, <=220cp, desc<=420, top guardrails",
     ].join("\n"),
   );
 }

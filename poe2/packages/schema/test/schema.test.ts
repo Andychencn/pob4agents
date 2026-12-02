@@ -2,20 +2,28 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  BuildAmplifierWarningCodeSchema,
   CliErrorEnvelopeSchema,
   CraftInspectOutputSchema,
+  CraftL10nDocSchema,
   CraftPlanOutputSchema,
+  checkJsonDepth,
   createEnvelopeSchema,
   DaemonStatusOutputSchema,
   DataFingerprintSchema,
+  DataManifestSchema,
+  DepthGuardSchema,
   DiagnoseOutputSchema,
   ERROR_CATEGORIES,
   ERROR_CODES,
   ErrorEnvelopeSchema,
   exportAllJsonSchemas,
   LoadOutputSchema,
+  MechanicsFactsDocSchema,
+  QuestSpectreCatalogSchema,
   RESISTANCE_POLICY,
   ResistanceAuditSchema,
+  RuneInstillCatalogSchema,
   SCHEMA_REGISTRY,
   SCHEMA_VERSION,
   SchemaDriftReportSchema,
@@ -23,12 +31,15 @@ import {
   StopOutputSchema,
   SummaryOutputSchema,
   TabletInspectOutputSchema,
+  TabletPlanInputSchema,
   TabletPlanOutputSchema,
   TabletRegexOutputSchema,
   Trade2AuthContextSchema,
   Trade2QueryBodySchema,
+  Trade2StatI18nDocSchema,
   toJsonSchema,
   WaystoneRegexOutputSchema,
+  WegameRunesGemsSchema,
   WhatIfOutputSchema,
 } from "@pob4agents/schema";
 import { z } from "zod";
@@ -409,5 +420,197 @@ describe("@pob4agents/schema", () => {
     for (const [name, exported] of Object.entries(all)) {
       assert.equal(exported.type, "object", `${name} JSON Schema should have type=object`);
     }
+  });
+
+  it("validates expanded tablet amplifier/guard schemas and isomorphic data-asset schemas", () => {
+    for (const code of [
+      "RANDOM_MODS_BRICK_RISK",
+      "CI_MECHANICAL_CONFLICT",
+      "EXPEDITION_IMMUNITY_RISK",
+      "BOSS_DOUBLE_MOD_COMBO",
+      "XP_UNSAFE_AMPLIFIERS",
+    ]) {
+      assert.equal(BuildAmplifierWarningCodeSchema.parse(code), code);
+    }
+
+    const planIn = TabletPlanInputSchema.parse({
+      strategy: "breach",
+      slots: 4,
+    });
+    assert.equal(planIn.slots, 4);
+
+    const planOut = TabletPlanOutputSchema.parse({
+      ok: true,
+      game: "poe2",
+      realm: "intl",
+      league: "Standard",
+      strategy: "breach",
+      budget: "mid",
+      waystoneMods: 6,
+      unlockedSlots: 5,
+      canonicalBase: "Breach Tablet",
+      minUsesApplied: 10,
+      queryPayload: { query: { status: { option: "securable" } } },
+      tradeUrl: "https://www.pathofexile.com/trade2/search/poe2/Standard",
+      fallbackApplied: false,
+      driftWarnings: [],
+      candidateStats: [],
+      mapHints: ["The Grand Project applies only to Tower maps."],
+    });
+    assert.equal(planOut.unlockedSlots, 5);
+    assert.equal(planOut.mapHints?.length, 1);
+
+    // DepthGuard rejects >32 levels without stack overflow
+    let deep: Record<string, unknown> = { leaf: 1 };
+    for (let i = 0; i < 40; i += 1) {
+      deep = { nested: deep };
+    }
+    assert.equal(checkJsonDepth(deep), false);
+    assert.equal(DepthGuardSchema.safeParse(deep).success, false);
+    assert.equal(DepthGuardSchema.safeParse({ ok: [1, 2, 3] }).success, true);
+
+    const l10n = CraftL10nDocSchema.parse({
+      version: "0.5.5",
+      source: "test",
+      base_to_slug: { "Warmonger Bow": "Bows" },
+      zh_to_base: { 驱灵仪式石板: "Ritual Tablet" },
+      zh_stat_templates: {},
+    });
+    assert.equal(l10n.base_to_slug["Warmonger Bow"], "Bows");
+
+    const catalog = RuneInstillCatalogSchema.parse({
+      version: "0.5.5",
+      source: "test",
+      runes: [
+        {
+          name: "Abyssal Eye",
+          zh_cn: "",
+          zh_tw: "",
+          kind: "AbyssalEye",
+          is_socket_bound: false,
+          req_level: 50,
+          slots: {
+            weapon: {
+              kind: "AbyssalEye",
+              req_level: 50,
+              is_socket_bound: false,
+              stats: ["+10% Crit"],
+              bonded: [],
+            },
+          },
+        },
+      ],
+      emotions: [],
+      excluded_jewel_emotions: ["Ancient Diluted Liquid Ire"],
+      instills: [
+        { node_id: 1, name: "Abasement", zh_cn: "", recipe: ["Ire", "Guilt", "Greed"], stats: [] },
+      ],
+      gold_respec_prices: [15],
+      spirit_supports: [
+        {
+          name: "Clarity I",
+          skill_id: "SupportClarityPlayer",
+          spirit_cost: 10,
+          zh_cn: "",
+          downgrade_to: null,
+        },
+      ],
+    });
+    assert.equal(catalog.runes[0]?.kind, "AbyssalEye");
+
+    const wegame = WegameRunesGemsSchema.parse({
+      version: "0.5.5",
+      source: "test",
+      bases: ["Warmonger Bow"],
+      runes: [["Iron Rune", "铁符文", "铁符文"]],
+      gems: [
+        [
+          "Ice Nova",
+          0,
+          "Metadata/Items/Gems/SkillGemIceNova",
+          "IceNovaPlayer",
+          "IceNova",
+          0,
+          "冰霜新星",
+          "冰霜新星",
+        ],
+      ],
+    });
+    assert.equal(wegame.gems[0]?.length, 8);
+
+    const i18n = Trade2StatI18nDocSchema.parse({
+      schema_version: 1,
+      patch: "0.5.5",
+      generated_at: "2026-12-01T00:00:00Z",
+      leagues: { intl: [{ id: "Standard" }], tw: [{ id: "標準模式" }], cn: [{ id: "永久" }] },
+      tablet_bases: {},
+      normative_bindings: {},
+      stats: {
+        "explicit.stat_1": {
+          g: "explicit",
+          en: ["#+% Gold in Area", "#+% Gold in Map"],
+          tw_st: "english_verbatim",
+          cn_st: "missing_id",
+          better: 1,
+          tier: "P0",
+        },
+      },
+      realm_only_stats: { tw: {}, cn: {} },
+      summary: {
+        intl_unique_ids: 1,
+        tw_translated: 0,
+        tw_fallback_en: 1,
+        cn_translated: 0,
+        cn_fallback_en: 1,
+      },
+    });
+    assert.equal(i18n.stats["explicit.stat_1"]?.en.length, 2);
+
+    const qs = QuestSpectreCatalogSchema.parse({
+      schema_version: 1,
+      patch: "0.5.5",
+      tree_version: "0_5",
+      generated_at: "2026-12-01T00:00:00Z",
+      classes: [{ name: "Ranger", ascendancies: ["Deadeye", "Pathfinder"] }],
+      jewel_slots: [100],
+      quest_rewards: [],
+      spectres: [],
+    });
+    assert.equal(qs.tree_version, "0_5");
+
+    const manifest = DataManifestSchema.parse({
+      schema_version: 1,
+      patch: "0.5.5",
+      tree_version: "0_5",
+      generated_at: "2026-12-01T00:00:00Z",
+      total_disk_bytes: 1024,
+      budget_bytes: 1_572_864,
+      within_budget: true,
+      files: {
+        "poe2_en_bases.json.gz": {
+          sha256: "a".repeat(64),
+          disk_bytes: 1024,
+          uncompressed_bytes: 4096,
+        },
+      },
+    });
+    assert.equal(manifest.within_budget, true);
+
+    assert.equal(
+      MechanicsFactsDocSchema.safeParse([
+        {
+          slug: "bad_card",
+          title: "Unsourced",
+          category: "combat",
+          tags: ["test"],
+          poe1_or_stale_trap: "trap",
+          poe2_live_rule: "rule",
+          formula_expr: "x",
+          source_ref: "trust me bro",
+          patch_verified: "0.5.5",
+        },
+      ]).success,
+      false,
+    );
   });
 });

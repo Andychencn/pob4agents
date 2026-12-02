@@ -83,6 +83,10 @@ export interface SnapshotFingerprint {
   readonly realms: Readonly<Record<Trade2Realm, RealmFingerprint>>;
   readonly resolvedIntents: Readonly<Record<string, string | null>>;
   readonly brokenIntents: readonly string[];
+  readonly resolvedWaystoneIntents?: Readonly<Record<string, string | null>>;
+  readonly brokenWaystoneIntents?: readonly string[];
+  readonly resolvedCraftCoreIntents?: Readonly<Record<string, string | null>>;
+  readonly brokenCraftCoreIntents?: readonly string[];
 }
 
 export interface RealmDriftDiff {
@@ -106,6 +110,8 @@ export interface SnapshotDriftReport {
   readonly newlyBrokenIntents: readonly string[];
   readonly recoveredIntents: readonly string[];
   readonly candidateBrokenIntents: readonly string[];
+  readonly newlyBrokenWaystoneIntents?: readonly string[];
+  readonly newlyBrokenCraftCoreIntents?: readonly string[];
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {

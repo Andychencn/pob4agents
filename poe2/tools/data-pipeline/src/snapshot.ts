@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { isDntItem, MAX_JSON_DEPTH, MAX_PAYLOAD_BYTES, parseJsonSafely } from "./guards.js";
 import {
   asOptionalString,
   isRecord,
@@ -122,12 +123,25 @@ export const DRIFT_REMOVE_BASES: ReadonlySet<string> = new Set([
 
 export const ITEM_KEEP_RE = /tablet|waystone|碑牌|石板|引路石|換界石|换界石/i;
 
+export interface FetchJsonOptions {
+  readonly timeoutMs?: number;
+  readonly ifModifiedSince?: string;
+  readonly maxBytes?: number;
+  readonly maxDepth?: number;
+}
+
 export interface FetchJsonResult {
   readonly ok: boolean;
   readonly status: number;
   readonly bytes: number;
   readonly data: unknown;
   readonly error: string | null;
+  readonly notModified?: boolean;
+  readonly lastModified?: string | null;
+}
+
+export interface SanitizedCounts {
+  readonly dntItemsDropped: number;
 }
 
 export interface RealmFetchSummary {
@@ -137,11 +151,13 @@ export interface RealmFetchSummary {
   readonly driftedItems?: number;
   readonly stats?: number;
   readonly driftedStats?: number;
+  readonly dntItemsDropped?: number;
 }
 
 export interface SnapshotRunSummary {
   readonly selectedStatIds: number;
   readonly driftRemovedStatIds: number;
+  readonly sanitizedCounts: SanitizedCounts;
   readonly realms: Readonly<Record<Trade2Realm, RealmFetchSummary>>;
 }
 
@@ -152,24 +168,59 @@ function getRawResultArray(raw: unknown): unknown[] {
   return raw.result;
 }
 
-export async function fetchJson(url: string, timeoutMs = 20_000): Promise<FetchJsonResult> {
+export async function fetchJson(
+  url: string,
+  optionsOrTimeoutMs: number | FetchJsonOptions = 20_000,
+): Promise<FetchJsonResult> {
+  const opts: FetchJsonOptions =
+    typeof optionsOrTimeoutMs === "number" ? { timeoutMs: optionsOrTimeoutMs } : optionsOrTimeoutMs;
+  const timeoutMs = opts.timeoutMs ?? 20_000;
+  const maxBytes = opts.maxBytes ?? MAX_PAYLOAD_BYTES;
+  const maxDepth = opts.maxDepth ?? MAX_JSON_DEPTH;
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
+    const headers: Record<string, string> = {
+      "User-Agent": USER_AGENT,
+      Accept: "application/json",
+    };
+    if (opts.ifModifiedSince !== undefined && opts.ifModifiedSince.trim().length > 0) {
+      headers["If-Modified-Since"] = opts.ifModifiedSince.trim();
+    }
+
     const res = await fetch(url, {
       method: "GET",
-      headers: {
-        "User-Agent": USER_AGENT,
-        Accept: "application/json",
-      },
+      headers,
       signal: controller.signal,
     });
+    const lastModified = res.headers.get("last-modified");
+    if (res.status === 304) {
+      return {
+        ok: true,
+        status: 304,
+        bytes: 0,
+        data: null,
+        error: null,
+        notModified: true,
+        lastModified,
+      };
+    }
     const text = await res.text();
+    const bytes = Buffer.byteLength(text, "utf8");
     let data: unknown = null;
     if (res.ok) {
-      data = JSON.parse(text);
+      data = parseJsonSafely(text, url, maxBytes, maxDepth);
     }
-    return { ok: res.ok, status: res.status, bytes: text.length, data, error: null };
+    return {
+      ok: res.ok,
+      status: res.status,
+      bytes,
+      data,
+      error: null,
+      notModified: false,
+      lastModified,
+    };
   } catch (err) {
     return { ok: false, status: 0, bytes: 0, data: null, error: String(err) };
   } finally {
@@ -196,8 +247,15 @@ export function trimLeagues(raw: unknown): Trade2LeaguesDoc {
   return { result: poe2.length > 0 ? poe2 : entries.slice(0, 10) };
 }
 
-export function trimItems(raw: unknown): Trade2ItemsDoc {
+export interface TrimItemsResult {
+  readonly doc: Trade2ItemsDoc;
+  readonly sanitizedCounts: SanitizedCounts;
+}
+
+export function trimItemsWithStats(raw: unknown): TrimItemsResult {
   const outGroups: Trade2ItemGroup[] = [];
+  let dntItemsDropped = 0;
+
   for (const group of getRawResultArray(raw)) {
     if (!isRecord(group) || typeof group.id !== "string" || typeof group.label !== "string") {
       continue;
@@ -210,6 +268,10 @@ export function trimItems(raw: unknown): Trade2ItemsDoc {
       }
       const text = asOptionalString(entry.text);
       const name = asOptionalString(entry.name);
+      if (isDntItem({ type: entry.type, text, name })) {
+        dntItemsDropped += 1;
+        continue;
+      }
       const hay = `${entry.type} ${text ?? ""} ${name ?? ""}`;
       if (!ITEM_KEEP_RE.test(hay)) {
         continue;
@@ -227,7 +289,14 @@ export function trimItems(raw: unknown): Trade2ItemsDoc {
       outGroups.push({ id: group.id, label: group.label, entries: matched });
     }
   }
-  return { result: outGroups };
+  return {
+    doc: { result: outGroups },
+    sanitizedCounts: { dntItemsDropped },
+  };
+}
+
+export function trimItems(raw: unknown): Trade2ItemsDoc {
+  return trimItemsWithStats(raw).doc;
 }
 
 export function selectStatIdsFromIntl(intlStatsRaw: unknown): {
@@ -382,6 +451,8 @@ export async function fetchTrade2Snapshot(
     cn: { status: "MISSING_LIVE_DATA" },
   };
 
+  let totalDntDropped = 0;
+
   for (const realm of TRADE2_REALMS) {
     const rawLeagues = fetched[realm].leagues;
     const rawItems = fetched[realm].items;
@@ -391,7 +462,9 @@ export async function fetchTrade2Snapshot(
     }
 
     const leagues = trimLeagues(rawLeagues);
-    const items = trimItems(rawItems);
+    const trimmedItemsRes = trimItemsWithStats(rawItems);
+    const items = trimmedItemsRes.doc;
+    totalDntDropped += trimmedItemsRes.sanitizedCounts.dntItemsDropped;
     const stats = trimStats(rawStats, keepIds);
     const driftedItems = makeDriftedItems(items);
     const driftedStats = trimStats(rawStats, keepIds, driftRemoveIds);
@@ -411,12 +484,14 @@ export async function fetchTrade2Snapshot(
       driftedItems: countGroupedEntries(driftedItems),
       stats: countGroupedEntries(stats),
       driftedStats: countGroupedEntries(driftedStats),
+      dntItemsDropped: trimmedItemsRes.sanitizedCounts.dntItemsDropped,
     };
   }
 
   return {
     selectedStatIds: keepIds.size,
     driftRemovedStatIds: driftRemoveIds.size,
+    sanitizedCounts: { dntItemsDropped: totalDntDropped },
     realms: realmSummaries,
   };
 }

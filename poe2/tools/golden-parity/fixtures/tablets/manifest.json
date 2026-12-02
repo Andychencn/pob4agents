@@ -44,15 +44,6 @@
       "id": "tw_ritual_fodder",
       "file": "tw_ritual_fodder.txt",
       "realm": "tw",
-      "reforgeTests": [
-        {
-          "uses": "3,3,4",
-          "outUses": 10,
-          "wastedUses": 0,
-          "classification": "GOLDEN_RECOVERY",
-          "blocked": false
-        }
-      ],
       "expected": {
         "canonicalBase": "Ritual Tablet",
         "rarity": "Magic",
@@ -62,29 +53,13 @@
         "corrupted": false,
         "prefixCount": 1,
         "suffixCount": 1,
-        "verdict": "REFORGE_FODDER"
+        "verdict": "LOW_VALUE"
       }
     },
     {
       "id": "cn_abyss_drain",
       "file": "cn_abyss_drain.txt",
       "realm": "cn",
-      "reforgeTests": [
-        {
-          "uses": "10,10,10",
-          "outUses": 10,
-          "wastedUses": 20,
-          "classification": "WASTED_CHARGES",
-          "blocked": false
-        },
-        {
-          "uses": "2,2,3",
-          "outUses": 7,
-          "wastedUses": 0,
-          "classification": "UNDERFILLED",
-          "blocked": false
-        }
-      ],
       "expected": {
         "canonicalBase": "Abyss Tablet",
         "rarity": "Magic",
@@ -181,16 +156,6 @@
       "id": "en_corrupted_tablet",
       "file": "en_corrupted_tablet.txt",
       "realm": "intl",
-      "reforgeTests": [
-        {
-          "uses": "4,3,3",
-          "outUses": 10,
-          "wastedUses": 0,
-          "classification": "GOLDEN_RECOVERY",
-          "blocked": true,
-          "blockReasonContains": "corrupted"
-        }
-      ],
       "expected": {
         "canonicalBase": "Breach Tablet",
         "rarity": "Magic",

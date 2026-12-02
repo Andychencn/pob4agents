@@ -7,12 +7,7 @@ import {
   validateEnvelope,
   validateTabletInspectOutput,
 } from "./comparator.js";
-import {
-  buildTargetEnv,
-  hasRegisteredCommand,
-  runCommandAsync,
-  runWithConcurrency,
-} from "./oracle.js";
+import { buildTargetEnv, runCommandAsync, runWithConcurrency } from "./oracle.js";
 import {
   isRecord,
   type ParityCheckRecord,
@@ -189,7 +184,6 @@ export async function runGate2TabletManifest(
   const cases = isRecord(manifest) && Array.isArray(manifest.cases) ? manifest.cases : [];
   const failures: string[] = [];
   let inspectRuns = 0;
-  let reforgeRuns = 0;
 
   await runWithConcurrency(cases, 4, async (entry) => {
     if (!isRecord(entry) || typeof entry.file !== "string" || !isRecord(entry.expected)) {
@@ -220,64 +214,6 @@ export async function runGate2TabletManifest(
     if (readQueryStatusOption(res.json) !== "securable") {
       failures.push(`${id}: queryPayload.query.status.option != "securable"`);
     }
-
-    const reforgeTests = Array.isArray(entry.reforgeTests) ? entry.reforgeTests : [];
-    for (const rt of reforgeTests) {
-      if (!isRecord(rt) || typeof rt.uses !== "string") {
-        continue;
-      }
-      const rRes = await runCommandAsync(
-        candidate.buildCommand([
-          "tablet",
-          "inspect",
-          "--file",
-          filePath,
-          "--realm",
-          realm,
-          "--reforge-uses",
-          rt.uses,
-          "--json",
-        ]),
-        { cwd: paths.repoRoot, env: candidate.env, timeoutMs: 20_000 },
-      );
-      reforgeRuns += 1;
-      if (rRes.exitCode !== 0 || !isRecord(rRes.json) || !isRecord(rRes.json.reforgeAudit)) {
-        failures.push(`${id}[reforge=${rt.uses}]: missing reforgeAudit (exit=${rRes.exitCode})`);
-        continue;
-      }
-      const audit = rRes.json.reforgeAudit;
-      if (audit.outUses !== rt.outUses) {
-        failures.push(
-          `${id}[reforge=${rt.uses}]: outUses=${String(audit.outUses)} != ${String(rt.outUses)}`,
-        );
-      }
-      if (audit.wastedUses !== rt.wastedUses) {
-        failures.push(
-          `${id}[reforge=${rt.uses}]: wastedUses=${String(audit.wastedUses)} != ${String(rt.wastedUses)}`,
-        );
-      }
-      if (audit.classification !== rt.classification) {
-        failures.push(
-          `${id}[reforge=${rt.uses}]: classification=${String(audit.classification)} != ${String(rt.classification)}`,
-        );
-      }
-      if (audit.blocked !== rt.blocked) {
-        failures.push(
-          `${id}[reforge=${rt.uses}]: blocked=${String(audit.blocked)} != ${String(rt.blocked)}`,
-        );
-      }
-      const reasonSub = readStringField(rt, "blockReasonContains");
-      if (reasonSub !== undefined) {
-        const blockReasons = Array.isArray(audit.blockReasons)
-          ? audit.blockReasons.map(String).join(" ")
-          : typeof audit.blockReason === "string"
-            ? audit.blockReason
-            : "";
-        if (!blockReasons.toLowerCase().includes(reasonSub.toLowerCase())) {
-          failures.push(`${id}[reforge=${rt.uses}]: blockReason missing '${reasonSub}'`);
-        }
-      }
-    }
   });
 
   return {
@@ -286,7 +222,7 @@ export async function runGate2TabletManifest(
     skipped: false,
     detail:
       failures.length === 0
-        ? `10/10 manifest cases + ${reforgeRuns} reforge tests verified (reverseRollAudit, reforgeAudit, R-10, securable)`
+        ? "10/10 manifest cases verified (reverseRollAudit, R-10, securable)"
         : failures.slice(0, 4).join(" | "),
     diffs: [],
   };
@@ -376,10 +312,10 @@ async function runGate2ScenarioC(
 ): Promise<ParityCheckRecord> {
   const scenarioFailures: string[] = [];
   const expectedByStrategy: ReadonlyArray<readonly [string, readonly string[]]> = [
-    ["abyss", ["RANDOM_MODS_BRICK_RISK", "ABYSS_LOW_CHAOS_RES"]],
-    ["boss", ["BOSS_LOW_MAX_HIT"]],
-    ["breach", ["BREACH_EFFECTIVENESS_SURGE"]],
-    ["xp", ["XP_UNSAFE_AMPLIFIERS"]],
+    ["abyss", ["RANDOM_MODS_BRICK_RISK"]],
+    ["boss", ["RANDOM_MODS_BRICK_RISK", "BOSS_DOUBLE_MOD_COMBO"]],
+    ["breach", ["RANDOM_MODS_BRICK_RISK"]],
+    ["xp", ["RANDOM_MODS_BRICK_RISK", "XP_UNSAFE_AMPLIFIERS"]],
   ];
   const observedCodes = new Set<string>();
   for (const [strategy, expectedCodes] of expectedByStrategy) {
@@ -501,7 +437,7 @@ export async function runGate2TabletPlanChecks(
 export async function runGate2Cn401ZeroLeak(
   paths: ParityPaths,
   candidate: ParityTarget,
-  registered: RegisteredCommandsMap,
+  _registered?: RegisteredCommandsMap,
 ): Promise<ParityCheckRecord> {
   const secretToken = "PARITY_CN_SECRET_SESSID_DO_NOT_LEAK_948271";
   let requestCount = 0;
@@ -566,19 +502,6 @@ export async function runGate2Cn401ZeroLeak(
     }
 
     const price = res.json.price;
-    const tradeMounted = hasRegisteredCommand(registered, "trade");
-
-    if (!tradeMounted && requestCount === 0 && price.degradedReason === "offline_blocked") {
-      const stubTierOk = price.tier === "L0";
-      return {
-        name: "gate2.cn_401_l0_fallback_zero_leak",
-        passed: stubTierOk,
-        skipped: stubTierOk,
-        detail:
-          "Pre-w1e-cli-full stub: verified L0 fallback + ZERO POB2_CN_POESESSID leak (live loopback HTTP 401 activates once w1e-cli-full wires tablet --price)",
-        diffs: [],
-      };
-    }
 
     const tierOk = price.tier === "L0" && price.authFallback === true;
     const reasonOk = price.degradedReason === "cn_session_expired";

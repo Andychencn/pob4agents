@@ -2,7 +2,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { checkCodeFileAst } from "./rules_ast.js";
-import { checkNoLocalPaths, scanWorkspaceTrees, verifySeaSkillBundling } from "./rules_fs.js";
+import {
+  checkNoLocalPaths,
+  checkSkillMdBudget,
+  scanWorkspaceTrees,
+  verifySeaSkillBundling,
+} from "./rules_fs.js";
 import { checkWorkspaceManifests, discoverWorkspaces } from "./rules_manifest.js";
 import {
   type ArchLintReport,
@@ -56,6 +61,7 @@ export function runArchLint(rootDir: string): ArchLintReport {
   const { files, violations: treeViolations } = scanWorkspaceTrees(resolvedRoot);
   violations.push(...treeViolations);
   violations.push(...verifySeaSkillBundling(resolvedRoot));
+  violations.push(...checkSkillMdBudget(resolvedRoot));
 
   for (const file of files) {
     if (!file.isText && !file.isCode) {

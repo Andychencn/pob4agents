@@ -6,7 +6,8 @@ export type ArchRuleId =
   | "type-safety"
   | "code-budget"
   | "asset-ssot"
-  | "no-local-paths";
+  | "no-local-paths"
+  | "skill-budget";
 
 export interface ArchViolation {
   readonly rule: ArchRuleId;

@@ -295,7 +295,7 @@
           "uniqueName": null,
           "usesRemaining": -3,
           "maxUses": 10,
-          "verdict": "REFORGE_FODDER"
+          "verdict": "LOW_VALUE"
         }
       }
     },

@@ -22,24 +22,16 @@ export type TabletBudget = z.infer<typeof TabletBudgetSchema>;
 export const TabletVerdictSchema = z.enum([
   "KEEP_OR_SELL",
   "UPGRADE_CANDIDATE",
-  "REFORGE_FODDER",
+  "LOW_VALUE",
   "RUN_TO_DRAIN",
 ]);
 export type TabletVerdict = z.infer<typeof TabletVerdictSchema>;
 
-export const ReforgeClassificationSchema = z.enum([
-  "UNDERFILLED",
-  "GOLDEN_RECOVERY",
-  "ACCEPTABLE",
-  "WASTED_CHARGES",
-]);
-export type ReforgeClassification = z.infer<typeof ReforgeClassificationSchema>;
-
 export const BuildAmplifierWarningCodeSchema = z.enum([
   "RANDOM_MODS_BRICK_RISK",
-  "ABYSS_LOW_CHAOS_RES",
-  "BOSS_LOW_MAX_HIT",
-  "BREACH_EFFECTIVENESS_SURGE",
+  "CI_MECHANICAL_CONFLICT",
+  "EXPEDITION_IMMUNITY_RISK",
+  "BOSS_DOUBLE_MOD_COMBO",
   "XP_UNSAFE_AMPLIFIERS",
 ]);
 export type BuildAmplifierWarningCode = z.infer<typeof BuildAmplifierWarningCodeSchema>;
@@ -61,6 +53,7 @@ export const TabletPlanInputSchema = z.object({
   strategy: TabletStrategySchema,
   realm: Trade2RealmSchema.default("intl"),
   waystoneMods: z.number().int().min(0).max(12).default(6),
+  slots: z.number().int().min(1).max(6).optional(),
   budget: TabletBudgetSchema.default("mid"),
   unique: z.string().min(1).optional(),
   minUses: z.number().int().min(1).max(10).optional(),
@@ -76,7 +69,7 @@ export const TabletPlanOutputSchema = z.object({
   strategy: TabletStrategySchema,
   budget: TabletBudgetSchema,
   waystoneMods: z.number().int().nonnegative(),
-  unlockedSlots: z.number().int().min(1).max(4),
+  unlockedSlots: z.number().int().min(1).max(6),
   canonicalBase: z.string().min(1).nullable(),
   localizedBase: z.string().min(1).nullable().optional(),
   uniqueName: z.string().min(1).nullable().optional(),
@@ -87,6 +80,7 @@ export const TabletPlanOutputSchema = z.object({
   driftWarnings: z.array(z.string()),
   candidateStats: z.array(CandidateStatSchema),
   buildWarnings: z.array(BuildAmplifierWarningSchema).optional(),
+  mapHints: z.array(z.string()).optional(),
 });
 export type TabletPlanOutput = z.infer<typeof TabletPlanOutputSchema>;
 
@@ -105,18 +99,6 @@ export const ReverseRollAuditSchema = z.object({
 });
 export type ReverseRollAudit = z.infer<typeof ReverseRollAuditSchema>;
 
-export const ReforgeAuditSchema = z.object({
-  uses: z.tuple([z.number().int().min(0), z.number().int().min(0), z.number().int().min(0)]),
-  sumUses: z.number().int().min(0),
-  outUses: z.number().int().min(0).max(10),
-  wastedUses: z.number().int().min(0),
-  classification: ReforgeClassificationSchema,
-  mixedBase: z.boolean().optional(),
-  blocked: z.boolean().optional(),
-  reason: z.string().min(1).optional(),
-});
-export type ReforgeAudit = z.infer<typeof ReforgeAuditSchema>;
-
 export const TabletInspectOutputSchema = z.object({
   ok: z.literal(true),
   game: GameIdSchema,
@@ -134,7 +116,6 @@ export const TabletInspectOutputSchema = z.object({
   verdict: TabletVerdictSchema,
   synergyTags: z.array(z.string()),
   reverseRollAudit: ReverseRollAuditSchema.optional(),
-  reforgeAudit: ReforgeAuditSchema.optional(),
   weightDisclosure: z.string().optional(),
   price: Trade2PriceResultSchema.optional(),
   tradeUrl: z.string().min(1).optional(),

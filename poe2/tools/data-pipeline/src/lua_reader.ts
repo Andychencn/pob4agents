@@ -16,9 +16,12 @@ type TokenKind =
   | "rbrace"
   | "lbracket"
   | "rbracket"
+  | "lparen"
+  | "rparen"
   | "equals"
   | "comma"
   | "semi"
+  | "op"
   | "string"
   | "number"
   | "ident"
@@ -140,7 +143,22 @@ function tokenizeLua(src: string): Token[] {
       i += 1;
       continue;
     }
-    if (ch === "=") {
+    if (ch === "(") {
+      tokens.push({ kind: "lparen", value: "(", pos: i });
+      i += 1;
+      continue;
+    }
+    if (ch === ")") {
+      tokens.push({ kind: "rparen", value: ")", pos: i });
+      i += 1;
+      continue;
+    }
+    if (ch === "." && src[i + 1] === ".") {
+      tokens.push({ kind: "op", value: "..", pos: i });
+      i += 2;
+      continue;
+    }
+    if (ch === "=" && src[i + 1] !== "=") {
       tokens.push({ kind: "equals", value: "=", pos: i });
       i += 1;
       continue;
@@ -152,6 +170,11 @@ function tokenizeLua(src: string): Token[] {
     }
     if (ch === ";") {
       tokens.push({ kind: "semi", value: ";", pos: i });
+      i += 1;
+      continue;
+    }
+    if (ch === "+" || ch === "*" || ch === "/" || ch === "%") {
+      tokens.push({ kind: "op", value: ch, pos: i });
       i += 1;
       continue;
     }
@@ -226,10 +249,45 @@ class LuaParser {
     return tok;
   }
 
-  parseValue(): LuaValue {
+  private skipBalancedParens(): void {
+    this.expect("lparen");
+    let depth = 1;
+    while (depth > 0 && this.peek().kind !== "eof") {
+      const tok = this.consume();
+      if (tok.kind === "lparen") {
+        depth += 1;
+      } else if (tok.kind === "rparen") {
+        depth -= 1;
+      }
+    }
+  }
+
+  private skipLuaFunction(): void {
+    if (this.peek().kind === "lparen") {
+      this.skipBalancedParens();
+    }
+    let blockDepth = 1;
+    while (blockDepth > 0 && this.peek().kind !== "eof") {
+      const tok = this.consume();
+      if (tok.kind === "ident") {
+        // In Lua, `for ... do` and `while ... do` share one `end` with their `do` keyword.
+        if (tok.value === "function" || tok.value === "if" || tok.value === "do") {
+          blockDepth += 1;
+        } else if (tok.value === "end") {
+          blockDepth -= 1;
+        }
+      }
+    }
+  }
+
+  private parsePrimaryValue(): LuaValue {
     const tok = this.peek();
     if (tok.kind === "lbrace") {
       return this.parseTable();
+    }
+    if (tok.kind === "lparen") {
+      this.skipBalancedParens();
+      return null;
     }
     if (tok.kind === "string") {
       this.consume();
@@ -245,6 +303,14 @@ class LuaParser {
     }
     if (tok.kind === "ident") {
       this.consume();
+      if (tok.value === "function") {
+        this.skipLuaFunction();
+        return null;
+      }
+      if (this.peek().kind === "lparen") {
+        this.skipBalancedParens();
+        return null;
+      }
       if (tok.value === "true") {
         return true;
       }
@@ -257,6 +323,18 @@ class LuaParser {
       return tok.value;
     }
     throw new Error(`Unexpected Lua token '${tok.kind}' (${tok.value}) at ${tok.pos}`);
+  }
+
+  parseValue(): LuaValue {
+    let val = this.parsePrimaryValue();
+    while (this.peek().kind === "op") {
+      const op = this.consume();
+      const rhs = this.parsePrimaryValue();
+      if (op.value === ".." && typeof val === "string" && typeof rhs === "string") {
+        val = `${val}${rhs}`;
+      }
+    }
+    return val;
   }
 
   parseTable(): LuaTableValue {
@@ -329,6 +407,25 @@ class LuaParser {
     }
     return out;
   }
+
+  parsePropertyAssignments(objectPrefix: string): Readonly<Record<string, LuaValue>> {
+    const out: Record<string, LuaValue> = {};
+    const prefix = `${objectPrefix}.`;
+    while (this.peek().kind !== "eof") {
+      const tok = this.peek();
+      if (tok.kind === "ident" && tok.value.startsWith(prefix) && this.peek(1).kind === "equals") {
+        const propName = tok.value.slice(prefix.length);
+        this.consume();
+        this.consume();
+        if (propName.length > 0) {
+          out[propName] = this.parseValue();
+        }
+        continue;
+      }
+      this.consume();
+    }
+    return out;
+  }
 }
 
 export function parseLuaReturnTable(source: string): LuaTableValue {
@@ -342,6 +439,14 @@ export function parseLuaIndexedTable(
 ): Readonly<Record<string, LuaValue>> {
   const parser = new LuaParser(tokenizeLua(source));
   return parser.parseIndexedAssignments(targetTableName);
+}
+
+export function parseLuaPropertyAssignments(
+  source: string,
+  objectPrefix: string,
+): Readonly<Record<string, LuaValue>> {
+  const parser = new LuaParser(tokenizeLua(source));
+  return parser.parsePropertyAssignments(objectPrefix);
 }
 
 export function luaString(val: LuaValue | undefined): string | undefined {
