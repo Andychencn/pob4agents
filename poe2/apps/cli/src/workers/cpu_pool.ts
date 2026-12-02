@@ -185,9 +185,10 @@ export class CpuWorkerPool {
         }
         this.finishTask(slot, msg);
       });
-      worker.on("error", (err: Error) => {
+      worker.on("error", (err: unknown) => {
         // The worker is exiting with an uncaught error: its exit handler fails the task with this.
-        this.retire(slot, workerError(`CPU worker failed: ${err.message}`));
+        const detail = err instanceof Error ? err.message : String(err);
+        this.retire(slot, workerError(`CPU worker failed: ${detail}`));
       });
       worker.on("exit", (code: number) => {
         const failure = slot.failure ?? workerError(`CPU worker exited (code=${code})`);

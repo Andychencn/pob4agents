@@ -75,7 +75,7 @@ Only `POB2_*` names (and the standard proxy and OS variables); never `POB_*`.
 | `POB2_ENGINE_DIR` / `POB2_ROOT` | Explicit engine root |
 | `POB2_LEGACY_DIR` | Fallback engine, used only when valid |
 | `POB2_DATA_DIR` | The engine's `Data/` directory; never the asset data |
-| `POB2_L10N_DIR` | Fallback for the `zh-rCN` / `zh-rTW` translation data when `POB2_DATA_DIR` has none |
+| `POB2_L10N_DIR` | Fallback directory holding PoB2's `zh-rCN` translation data (as `zh-rCN/` or `Data/poe2/zh-rCN/`) when `POB2_DATA_DIR` has none; read by the WeGame import |
 | `POB2_CACHE_DIR` | HTTP, exchange-rate, metadata and rate-limit cache |
 | `POB2_ASSETS_DIR` | Asset root holding `lua/` and `data/` |
 | `POB2_META_FIXTURE_DIR` | Trade2 metadata directory (`{intl,tw,cn}_{leagues,items,stats}.json`) |
