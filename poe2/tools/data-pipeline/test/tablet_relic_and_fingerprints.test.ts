@@ -5,21 +5,6 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { loadSnapshotBundles } from "../src/fingerprint.js";
-import {
-  buildBilingualBaseIndex,
-  buildCrossRealmStatMap,
-  formatMissingTranslationReportMd,
-} from "../src/localization.js";
-import { runRegenerateCli, runRegeneratePipeline } from "../src/regenerate.js";
-import {
-  buildSchemaFingerprintsFile,
-  formatVersionDiffMarkdown,
-  generateVersionDiffReport,
-  readSchemaFingerprintsFile,
-  verifySchemaFingerprints,
-} from "../src/schema_fingerprints.js";
-import { SchemaValidationError } from "../src/schemas.js";
 import {
   buildTriRealmTabletRelicDict,
   buildZhToBaseOverlay,
@@ -28,7 +13,22 @@ import {
   resolveTabletOrRelicBase,
   resolveTabletUnique,
   TRI_REALM_TABLET_RELIC_DICT,
-} from "../src/tablet_relic_dict.js";
+} from "../src/assets/tablet_relic_dict.js";
+import { runRegenerateCli, runRegeneratePipeline } from "../src/regenerate.js";
+import { SchemaValidationError } from "../src/schemas.js";
+import { loadSnapshotBundles } from "../src/trade2/fingerprint.js";
+import {
+  buildBilingualBaseIndex,
+  buildCrossRealmStatMap,
+  formatMissingTranslationReportMd,
+} from "../src/trade2/localization.js";
+import {
+  buildSchemaFingerprintsFile,
+  formatVersionDiffMarkdown,
+  generateVersionDiffReport,
+  readSchemaFingerprintsFile,
+  verifySchemaFingerprints,
+} from "../src/trade2/schema_fingerprints.js";
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
 const TOOL_ROOT = path.resolve(TEST_DIR, "..");

@@ -186,7 +186,7 @@ TS 侧严禁手写相对路径硬拼，统一调用 `@pob4agents/lua-bridge` 导
    - 读入内存后立即清除进程环境变量（`delete process.env.POB2_POESESSID`、`POB2_POE_COOKIE`、`POB2_CN_POESESSID`，对齐 Python `drop_session_env()`），防止子进程 LuaJIT 或后台 Daemon 继承。
    - 日志、异常与 JSON 序列化器必须正则脱敏（`POESESSID=[A-Za-z0-9]+` -> `POESESSID=<REDACTED>`），零明文泄露。
 5. **可插拔单文件退场边界（`auth_guard.ts`）**：
-   - 全部 Cookie 读取、按服宿主白名单校验、环境变量清理与 Header 注入**必须唯一收口**在 `@pob4agents/importers/src/trade/auth_guard.ts`（`Trade2AuthProvider` 抽象接口）内。
+   - 全部 Cookie 读取、按服宿主白名单校验、环境变量清理与 Header 注入**必须唯一收口**在 `@pob4agents/importers/src/trade/live/auth_guard.ts`（`Trade2AuthProvider` 抽象接口）内。
    - 上层（`trade2_client`、`single_pricer`、`poe2/apps/cli` 等）严禁直接读取 `POB2_POESESSID`，仅感知 `authTier: "auth" | "guest" | "none"`，确保未来撤除国际服临时 `POB2_POESESSID` 仅改单文件、零波及查询构造/限流/估值。
 
 ### 防 Agent 烧爆 Token 契约（`#TG-TS1 ~ #TG-TS5` · 相对冻结 Python Oracle 的主动收紧）

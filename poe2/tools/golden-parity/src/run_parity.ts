@@ -3,8 +3,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { runGatesVerification } from "./gates_runner.js";
+import { runGatesVerification } from "./gates/runner.js";
 import { runGtFixturesVerification } from "./gt_fixtures_runner.js";
+import { runOracleParity } from "./oracle/parity.js";
 import {
   discoverRepoRoot,
   resolveCandidateTarget,
@@ -12,8 +13,7 @@ import {
   resolveOracleTarget,
   resolveParityPaths,
   runCommandSync,
-} from "./oracle.js";
-import { runOracleParity } from "./oracle_parity.js";
+} from "./oracle/targets.js";
 import {
   type GtConsistencySummary,
   isRecord,

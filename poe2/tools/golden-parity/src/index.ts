@@ -11,15 +11,16 @@ export {
   validateTabletRegexOutput,
   validateWaystoneRegexOutput,
 } from "./comparator.js";
-export { runGatesVerification } from "./gates_runner.js";
+export { runGatesVerification } from "./gates/runner.js";
 export {
   runGate3WaystoneChineseCheck,
   runStage3LiveWhatIfNoOpCheck,
   runStage3NoBuildSlotCheck,
   runStage3SetupCheck,
   type Stage3SetupCheckResult,
-} from "./gates_stage3.js";
+} from "./gates/stage3.js";
 export { runGtFixturesVerification } from "./gt_fixtures_runner.js";
+export { runOracleParity } from "./oracle/parity.js";
 export {
   buildTargetEnv,
   createTempWorkDir,
@@ -36,8 +37,7 @@ export {
   runCommandAsync,
   runCommandSync,
   runWithConcurrency,
-} from "./oracle.js";
-export { runOracleParity } from "./oracle_parity.js";
+} from "./oracle/targets.js";
 export {
   runParityCli,
   runParitySuite,

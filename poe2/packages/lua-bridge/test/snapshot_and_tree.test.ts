@@ -263,7 +263,7 @@ describe("@pob4agents/lua-bridge CoW Snapshot Transactions (#34-B4)", () => {
   });
 });
 
-describe("@pob4agents/lua-bridge 1.0 Anti-Rot tree_runtime.ts", () => {
+describe("@pob4agents/lua-bridge 1.0 Anti-Rot tree/runtime.ts", () => {
   it("parses top-level tree.lua nodes (ignoring groups[N].nodes), skips class/asc starts, enumerates 32+ jewel sockets, and prices respec 1x/5x", () => {
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-tree-10-"));
     try {

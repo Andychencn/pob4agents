@@ -171,6 +171,14 @@ export {
 // ============================================================================
 
 export {
+  type DeepAuditOptions,
+  type DeepAuditResult,
+  type DiagnoseOptions,
+  type DiagnoseResult,
+  diagnoseBuild,
+  runDeepAudit,
+} from "./audit/deep_audit.js";
+export {
   type AuditQuestRewardsOptions,
   auditCampaignQuestRewards,
   auditLineageSupportConflicts,
@@ -185,7 +193,7 @@ export {
   scanUnparsedMods,
   type UnparsedModEntry,
   type UnparsedModsAudit,
-} from "./audit_l2_quest_lineage.js";
+} from "./audit/l2_quest_lineage.js";
 export {
   auditIncursionLimbs,
   BUILTIN_INTEGER_QUALITY_RULES,
@@ -208,7 +216,8 @@ export {
   type QualityBreakpointRule,
   type QualityBreakpointsAudit,
   qualityRulesFromGemRecords,
-} from "./audit_mana_limbs.js";
+} from "./audit/mana_limbs.js";
+export { detectWorkerResOverrideLines } from "./audit/res_override.js";
 export {
   auditDirtyConfigAttribution,
   auditPaddingEhpSupports,
@@ -223,18 +232,7 @@ export {
   type PaddingEhpSupportSpec,
   type PaddingEhpSupportWarning,
   type WeaponSetSwapFinding,
-} from "./audit_rules.js";
-
-export {
-  type DeepAuditOptions,
-  type DeepAuditResult,
-  type DiagnoseOptions,
-  type DiagnoseResult,
-  diagnoseBuild,
-  runDeepAudit,
-} from "./deep_audit.js";
-
-export { detectWorkerResOverrideLines } from "./res_override.js";
+} from "./audit/rules.js";
 
 // ============================================================================
 // 5-Dim Compare, Tree Diff, Unique Ranker, #37 Ablation & Live Rune/Instill Eval
@@ -253,7 +251,16 @@ export {
   diffBuildXmls,
   type ResolvedBuildSource,
   resolveLocalBuildSource,
-} from "./compare.js";
+} from "./compare/compare.js";
+export {
+  type AllocModeChangeEntry,
+  type ComputeTreeDiffOptions,
+  computeTreeDiff,
+  type TreeDiffReport,
+  type TreeNodeDiffEntry,
+  type WeaponSetDiffSection,
+  type WeaponSetsDiff,
+} from "./compare/tree_diff.js";
 export {
   type AblateItemAffixesOptions,
   type AblateItemAffixesResult,
@@ -264,7 +271,7 @@ export {
   type RankUniquesOptions,
   type RankUniquesResult,
   rankUniquesForBuild,
-} from "./items_eval.js";
+} from "./eval/items_eval.js";
 export {
   type BuildProfile,
   type EvaluateInstillsLiveOptions,
@@ -277,16 +284,7 @@ export {
   type LiveParetoRankingReport,
   parseTooltipMetricDelta,
   readMetricValue,
-} from "./live_eval.js";
-export {
-  type AllocModeChangeEntry,
-  type ComputeTreeDiffOptions,
-  computeTreeDiff,
-  type TreeDiffReport,
-  type TreeNodeDiffEntry,
-  type WeaponSetDiffSection,
-  type WeaponSetsDiff,
-} from "./tree_diff.js";
+} from "./eval/live_eval.js";
 export {
   type CompareDimensionKey,
   type ParsedXmlTreeSpec,
@@ -298,6 +296,10 @@ export {
 // CoW `what-if` (`equip | tree | skill | config | apply`) + #TG-TS3 `POE2-NO-OP`
 // ============================================================================
 
+export {
+  normalizeCanonicalBuildRaw,
+  normalizeItemTextForCompare,
+} from "./what_if/helpers.js";
 export {
   normalizeWhatIfSpec,
   parseConfigValue,
@@ -312,11 +314,7 @@ export {
   whatIfEquip,
   whatIfSkill,
   whatIfTree,
-} from "./what_if.js";
-export {
-  normalizeCanonicalBuildRaw,
-  normalizeItemTextForCompare,
-} from "./what_if_helpers.js";
+} from "./what_if/what_if.js";
 
 // ============================================================================
 // #14 Anti-1.0 Special Jewel Radar & #23/#18 Buy-vs-Craft / Craft For-Slot
@@ -356,4 +354,4 @@ export {
   type SpecialJewelTradeKind,
   scanSpecialJewelRadar,
   type TopologyNode,
-} from "./jewel_radar.js";
+} from "./jewel/radar.js";

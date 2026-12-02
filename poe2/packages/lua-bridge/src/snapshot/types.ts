@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import type { BatchCallItem } from "../bridge_protocol.js";
+import type { BatchCallItem } from "../bridge/protocol.js";
 
 export type BuildScope = "ACTIVE_SETS" | "SETS" | "REPLACES_BUILD";
 

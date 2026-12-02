@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { compareSnapshots, computeSnapshotFingerprint } from "./fingerprint.js";
+import { compareSnapshots, computeSnapshotFingerprint } from "./trade2/fingerprint.js";
 import { TRADE2_REALMS } from "./types.js";
 
 interface DriftCliArgs {

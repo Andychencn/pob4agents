@@ -19,15 +19,21 @@ import {
 import { getActiveLang, resolveEngineRoot } from "@pob4agents/updater";
 import { resolveEffectiveAssetsDir, resolveSchemaErrorCode } from "../cli/ssot_assets.js";
 import { CpuWorkerPool } from "../workers/cpu_pool.js";
-import { registerAnalysisRpcHandlers } from "./handlers_analysis.js";
-import { handleBridgeRpc, registerEngineRpcHandlers } from "./handlers_engine.js";
-import { registerRebalanceRuneRpcHandlers } from "./handlers_rebalance_rune.js";
+import { registerAnalysisRpcHandlers } from "./handlers/analysis.js";
+import { handleBridgeRpc, registerEngineRpcHandlers } from "./handlers/engine.js";
 import {
   augmentPostLoadFixups,
   buildLoadFixupExtras,
   mergeUniqueWarnings,
   runBridgeLoadWithFixups,
-} from "./load_fixups.js";
+} from "./handlers/load_fixups.js";
+import { registerRebalanceRuneRpcHandlers } from "./handlers/rebalance_rune.js";
+import {
+  ensureCodeAndXml,
+  extractNotesFromXmlFallback,
+  parseBuildInfoFromXml,
+  resolveFullPoe2BuildSource,
+} from "./handlers/worker_bridge.js";
 import {
   removeDaemonStateIfOwned,
   resolveDaemonIdleSec,
@@ -46,12 +52,6 @@ import type {
   DaemonRpcHost,
   DaemonSlotRecord,
 } from "./types.js";
-import {
-  ensureCodeAndXml,
-  extractNotesFromXmlFallback,
-  parseBuildInfoFromXml,
-  resolveFullPoe2BuildSource,
-} from "./worker_bridge.js";
 
 export class DaemonManager implements DaemonRpcHost {
   readonly runtimeDir: string;

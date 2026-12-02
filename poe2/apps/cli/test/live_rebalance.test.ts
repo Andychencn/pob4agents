@@ -11,7 +11,7 @@ import {
   parseRuneInstillCatalog,
   type RuneInstillCatalog,
 } from "@pob4agents/solvers";
-import { runLiveFixGaps } from "../src/daemon/live_rebalance.js";
+import { runLiveFixGaps } from "../src/daemon/handlers/live_rebalance.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CATALOG_PATH = path.resolve(

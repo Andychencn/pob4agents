@@ -27,7 +27,7 @@ import { parseIntFlag, parseSubFlags, resolveTargetSlot } from "../args.js";
 import { emitCommandOutput } from "../output.js";
 import { resolveEffectiveAssetsDir } from "../ssot_assets.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
-import { parseTrade2RealmFlag } from "./trade_helpers.js";
+import { parseTrade2RealmFlag } from "./trade/helpers.js";
 
 const VALID_DATA_SUBCOMMANDS: ReadonlySet<string> = new Set([
   "gem",

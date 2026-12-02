@@ -14,7 +14,7 @@ export {
   type BridgeChildSpawner,
   BridgeClient,
   type BridgeClientOptions,
-} from "./bridge_client.js";
+} from "./bridge/client.js";
 export {
   AsyncMutex,
   type BridgeClientFactory,
@@ -22,7 +22,7 @@ export {
   type BridgePoolOptions,
   normalizeSlotName,
   type PooledWorkerLease,
-} from "./bridge_pool.js";
+} from "./bridge/pool.js";
 export {
   buildEngineLaunchSpec,
   ENGINE_SUBDIR,
@@ -56,18 +56,6 @@ export {
   validateRpcMethod,
   type XmlItemBaseRecord,
 } from "./guards.js";
-export {
-  type KoffiApi,
-  type KoffiLibrary,
-  type KoffiNativeFn,
-  loadKoffi,
-  resolveKoffiAddonPath,
-} from "./koffi_loader.js";
-export {
-  extractLuaTableBody,
-  parseLuaIntTable,
-  splitTopLevelLuaEntries,
-} from "./lua_table_parser.js";
 export { findUpDir, isRunningAsSea, toPosixPath } from "./paths.js";
 export {
   BUILD_SCOPE_RANK,
@@ -119,7 +107,12 @@ export {
   loadTreeGraphFromTree,
   parseTreeGraphFromLua,
   type TreeGraphData,
-} from "./tree_graph.js";
+} from "./tree/graph.js";
+export {
+  extractLuaTableBody,
+  parseLuaIntTable,
+  splitTopLevelLuaEntries,
+} from "./tree/lua_table_parser.js";
 export {
   discoverLatestTreeVersion,
   enumerateJewelSocketsFromLua,
@@ -141,14 +134,21 @@ export {
   type RuntimeClassEntry,
   type TreeLuaLocation,
   type TreeNodeMeta,
-} from "./tree_runtime.js";
+} from "./tree/runtime.js";
+export {
+  type KoffiApi,
+  type KoffiLibrary,
+  type KoffiNativeFn,
+  loadKoffi,
+  resolveKoffiAddonPath,
+} from "./win/koffi_loader.js";
 export {
   LUA_GLOBALSINDEX,
   LUA_TSTRING,
   LUA_TTABLE,
   runLuaHostCli,
   runLuaScript,
-} from "./win_lua_host.js";
+} from "./win/lua_host.js";
 export {
   buildWinCommandLine,
   CREATE_BREAKAWAY_FROM_JOB,
@@ -163,4 +163,4 @@ export {
   STARTF_USESHOWWINDOW,
   SW_HIDE,
   spawnHiddenWinProcess,
-} from "./win_spawn.js";
+} from "./win/spawn.js";

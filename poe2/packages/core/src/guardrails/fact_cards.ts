@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { FactCardSchema, type HallucinationWarning } from "@pob4agents/schema";
 import { AppError, EXIT_CODES } from "../errors.js";
-import { foldHan } from "../han_fold.js";
+import { foldHan } from "../i18n/han_fold.js";
 import { checkInput, resolvePoe1ZhAlias } from "./rules.js";
 
 export {

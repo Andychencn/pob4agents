@@ -187,7 +187,7 @@ Applies to all Trade2 surfaces (`pob2 trade link|recommend|shopping-list|apprais
    - Immediately after reading cookies into memory, purge process environment (`delete process.env.POB2_POESESSID`, `POB2_POE_COOKIE`, `POB2_CN_POESESSID`, matching Python `drop_session_env()`) so spawned LuaJIT workers and background daemons cannot inherit them.
    - Logs, exceptions, and JSON serializers MUST redact cookie patterns (`POESESSID=[A-Za-z0-9]+` -> `POESESSID=<REDACTED>`), with zero plaintext leaks.
 5. **Pluggable Single-File Exit Boundary (`auth_guard.ts`)**:
-   - All cookie loading, per-realm host whitelist enforcement, env purging, and header injection MUST live exclusively in `@pob4agents/importers/src/trade/auth_guard.ts` behind a `Trade2AuthProvider` interface.
+   - All cookie loading, per-realm host whitelist enforcement, env purging, and header injection MUST live exclusively in `@pob4agents/importers/src/trade/live/auth_guard.ts` behind a `Trade2AuthProvider` interface.
    - Upper layers (`trade2_client`, `single_pricer`, `apps/cli`, etc.) MUST NOT read `POB2_POESESSID` directly and MUST only observe `authTier: "auth" | "guest" | "none"`, guaranteeing that future removal of temporary INTL `POB2_POESESSID` is a single-file edit with zero ripple into query building, rate limiting, or valuation.
 
 ---

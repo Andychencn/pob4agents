@@ -6,29 +6,29 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
-import { runRegenerateCli } from "../src/cli.js";
 import {
   assertSafeOutDir,
   deterministicGzip,
   emitSsotBundle,
   verifyCrossAssetInvariants,
-} from "../src/emit_ssot.js";
+} from "../src/assets/emit_ssot.js";
+import { EMPTY_POBTOOLS_ZH_PACK } from "../src/assets/pobtools_zh.js";
+import { runRegenerateCli } from "../src/cli.js";
+import { runRegeneratePipeline } from "../src/pipeline_runner.js";
 import {
   loadSnapshotBundles,
   NORMATIVE_CRAFT_CORE_INTENTS,
   NORMATIVE_WAYSTONE_INTENTS,
   resolveAllNormativeIntents,
-} from "../src/fingerprint.js";
+} from "../src/trade2/fingerprint.js";
 import {
   buildCrossRealmStatMap,
   compileTrade2StatI18nDoc,
   formatMissingTranslationReportMd,
   isEnglishVerbatim,
   resolveStatText,
-} from "../src/localization.js";
-import { runRegeneratePipeline } from "../src/pipeline_runner.js";
-import { EMPTY_POBTOOLS_ZH_PACK } from "../src/pobtools_zh.js";
-import { readSchemaFingerprintsFile } from "../src/schema_fingerprints.js";
+} from "../src/trade2/localization.js";
+import { readSchemaFingerprintsFile } from "../src/trade2/schema_fingerprints.js";
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
 const TOOL_ROOT = path.resolve(TEST_DIR, "..");

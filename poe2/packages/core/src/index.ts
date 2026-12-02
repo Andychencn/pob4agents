@@ -142,6 +142,12 @@ export {
   readStringOr,
 } from "./guards.js";
 export {
+  POE2_CLASSES_AND_ASCENDANCIES_I18N,
+  type Poe2ClassI18nEntry,
+  searchPoe2ClassOrAscendancyI18n,
+  translatePoe2ClassOrAscendancy,
+} from "./i18n/classes.js";
+export {
   foldHan,
   foldSearchText,
   HAN_FOLD_MAP,
@@ -149,12 +155,12 @@ export {
   normalizeClipboardModLine,
   stripLocalModPrefixes,
   TENCENT_TW_LOCAL_MOD_PREFIXES,
-} from "./han_fold.js";
+} from "./i18n/han_fold.js";
 export {
   checkInlineInputGuard,
   type InlineInputGuardOptions,
   MAX_INLINE_INPUT_CHARS,
-} from "./input_guard.js";
+} from "./io/input_guard.js";
 export {
   applyTextOutputValve,
   countCodepoints,
@@ -169,13 +175,8 @@ export {
   sliceCodepoints,
   type TextOutputValveOptions,
   type TextOutputValveResult,
-} from "./output_valve.js";
-export {
-  POE2_CLASSES_AND_ASCENDANCIES_I18N,
-  type Poe2ClassI18nEntry,
-  searchPoe2ClassOrAscendancyI18n,
-  translatePoe2ClassOrAscendancy,
-} from "./poe2_classes_i18n.js";
+} from "./io/output_valve.js";
+export { redactSecrets, redactUrlCredentials } from "./io/redact.js";
 export {
   type ProjectFieldsOptions,
   type ProjectPayloadOptions,
@@ -184,7 +185,6 @@ export {
   projectPayload,
   renderProjectedMarkdown,
 } from "./projection.js";
-export { redactSecrets, redactUrlCredentials } from "./redact.js";
 export {
   type ErrResult,
   err,
@@ -212,11 +212,11 @@ export type {
   BridgeResponse,
   BridgeTransport,
 } from "./transport.js";
-export { deflateRaw, deflateZlib } from "./zlib_deflate.js";
+export { deflateRaw, deflateZlib } from "./zlib/deflate.js";
 export {
   computeAdler32,
   computeCrc32,
   inflateGzip,
   inflateRaw,
   inflateZlib,
-} from "./zlib_inflate.js";
+} from "./zlib/inflate.js";

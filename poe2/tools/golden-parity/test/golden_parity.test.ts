@@ -13,7 +13,8 @@ import {
   validateTabletRegexOutput,
   validateWaystoneRegexOutput,
 } from "../src/comparator.js";
-import { runStage3NoBuildSlotCheck, runStage3SetupCheck } from "../src/gates_stage3.js";
+import { runStage3NoBuildSlotCheck, runStage3SetupCheck } from "../src/gates/stage3.js";
+import { normalizeCraftInspect } from "../src/oracle/normalizers.js";
 import {
   buildTargetEnv,
   createTempWorkDir,
@@ -27,8 +28,7 @@ import {
   resolveParityPaths,
   runCommandAsync,
   runCommandSync,
-} from "../src/oracle.js";
-import { normalizeCraftInspect } from "../src/oracle_normalizers.js";
+} from "../src/oracle/targets.js";
 import { runParityCli, runParitySuite, verifyGoldenFixtures } from "../src/run_parity.js";
 import {
   DPS_TOLERANCE_RATIO,

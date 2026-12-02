@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { AppError, EXIT_CODES, err, ok, type Result } from "@pob4agents/core";
 import { locatePoe2Assets, type Poe2AssetLocations } from "@pob4agents/lua-bridge";
-import { checkAndApplyUpdates, type IncrementalUpdateOptions } from "./bootstrap.js";
 import { STATE_UP_TO_DATE } from "./constants.js";
+import { checkAndApplyUpdates, type IncrementalUpdateOptions } from "./engine/bootstrap.js";
 
 export interface EngineManifest {
   readonly version: string;
@@ -126,19 +126,6 @@ export function createEngineUpdater(): EngineUpdater {
 }
 
 export {
-  type ApplyStagedResult,
-  applyStagedFilesWithGate,
-  type BootstrapEngineOptions,
-  type BootstrapPrecheckOptions,
-  type BootstrapPrecheckResult,
-  bootstrapEngine,
-  checkAndApplyUpdates,
-  type EngineProbeFn,
-  type EngineProbeResult,
-  type IncrementalUpdateOptions,
-  runBootstrapPrecheck,
-} from "./bootstrap.js";
-export {
   APP_DIR_NAME,
   BOOTSTRAP_PRECHECK_TIMEOUT_MS,
   GITHUB_MIRROR_PREFIXES,
@@ -182,6 +169,19 @@ export {
   validateProxyUrl,
 } from "./constants.js";
 export {
+  type ApplyStagedResult,
+  applyStagedFilesWithGate,
+  type BootstrapEngineOptions,
+  type BootstrapPrecheckOptions,
+  type BootstrapPrecheckResult,
+  bootstrapEngine,
+  checkAndApplyUpdates,
+  type EngineProbeFn,
+  type EngineProbeResult,
+  type IncrementalUpdateOptions,
+  runBootstrapPrecheck,
+} from "./engine/bootstrap.js";
+export {
   BACKUP_DIRNAME,
   backupFile,
   backupInTheWay,
@@ -192,7 +192,45 @@ export {
   STAGING_DIRNAME,
   unrestoredSwap,
   withEngineUpdateLock,
-} from "./engine_lock.js";
+} from "./engine/engine_lock.js";
+export {
+  buildManifestFileUrl,
+  diffPobManifest,
+  isSlimManifestEntry,
+  type ManifestDiffResult,
+  type ManifestFileEntry,
+  type ParseManifestOptions,
+  type PobManifest,
+  parsePobManifest,
+  SLIM_IMAGE_EXTS,
+  SLIM_WIN32_RUNTIME_DLLS,
+  verifyPobSha1,
+} from "./engine/manifest.js";
+export {
+  checkPosixRuntimeHealth,
+  ensurePosixPermissions,
+  POSIX_RUNTIME_FILES,
+  POSIX_RUNTIME_STAMP,
+  POSIX_SELF_TEST_LUA,
+  type PosixRuntimeHealth,
+  posixRuntimeIsCurrent,
+  runtimeAssetName,
+  runtimePin,
+  selfTestPosixRuntime,
+} from "./engine/posix_runtime.js";
+export { defaultEngineGateProbe } from "./engine/staging.js";
+export {
+  buildUserHint,
+  detectLocalVersions,
+  formatStderrUpdateAlert,
+  getUpdateStatePath,
+  getUpdateWarning,
+  type LocalEngineVersions,
+  loadUpdateState,
+  saveUpdateState,
+  seedFromLocalDir,
+  type UpdateStateSnapshot,
+} from "./engine/state.js";
 export {
   BOOTSTRAP_NO_CUSTOM_SCRIPT_WARNING,
   createBootstrapPrecheckError,
@@ -207,12 +245,6 @@ export {
   type UpdaterContractCode,
 } from "./errors.js";
 export { isFileLockStale, releaseFileLock, tryAcquireFileLock } from "./file_lock.js";
-export {
-  createHttpFetcher,
-  isLoopbackUrl,
-  resolveHttpFetcher,
-  shouldBypassProxy,
-} from "./http_fetch.js";
 export {
   type AtomicWriteOptions,
   atomicWriteJson,
@@ -235,44 +267,11 @@ export {
   setActiveLang,
 } from "./locale_cfg.js";
 export {
-  buildManifestFileUrl,
-  diffPobManifest,
-  isSlimManifestEntry,
-  type ManifestDiffResult,
-  type ManifestFileEntry,
-  type ParseManifestOptions,
-  type PobManifest,
-  parsePobManifest,
-  SLIM_IMAGE_EXTS,
-  SLIM_WIN32_RUNTIME_DLLS,
-  verifyPobSha1,
-} from "./manifest.js";
-export {
-  POBTOOLS_UPDATE_PUBLIC_KEYS,
-  verifyPobToolsManifest,
-  verifyPobToolsSignature,
-} from "./pobtools_trust.js";
-export {
-  type ExtractZipOptions,
-  extractZipSafely,
-  fetchPobToolsLatestInfo,
-  type PobToolsAssetDescriptor,
-  type PobToolsLatestInfo,
-  type StagePobToolsResult,
-  stagePobToolsAssets,
-} from "./pobtools_zip.js";
-export {
-  checkPosixRuntimeHealth,
-  ensurePosixPermissions,
-  POSIX_RUNTIME_FILES,
-  POSIX_RUNTIME_STAMP,
-  POSIX_SELF_TEST_LUA,
-  type PosixRuntimeHealth,
-  posixRuntimeIsCurrent,
-  runtimeAssetName,
-  runtimePin,
-  selfTestPosixRuntime,
-} from "./posix_runtime.js";
+  createHttpFetcher,
+  isLoopbackUrl,
+  resolveHttpFetcher,
+  shouldBypassProxy,
+} from "./net/http_fetch.js";
 export {
   assetUrl,
   channelJsonUrl,
@@ -286,7 +285,7 @@ export {
   type ReleaseFetchOptions,
   releasePlatformTag,
   verifyFetchedPayloadSignature,
-} from "./releases.js";
+} from "./net/releases.js";
 export {
   ED25519_SIGNATURE_HEADERS,
   ed25519Verify,
@@ -304,17 +303,18 @@ export {
   verifyManifestSignature,
   verifySignedSha256Sums,
   verifySums,
-} from "./signature.js";
-export { defaultEngineGateProbe } from "./staging.js";
+} from "./net/signature.js";
 export {
-  buildUserHint,
-  detectLocalVersions,
-  formatStderrUpdateAlert,
-  getUpdateStatePath,
-  getUpdateWarning,
-  type LocalEngineVersions,
-  loadUpdateState,
-  saveUpdateState,
-  seedFromLocalDir,
-  type UpdateStateSnapshot,
-} from "./state.js";
+  POBTOOLS_UPDATE_PUBLIC_KEYS,
+  verifyPobToolsManifest,
+  verifyPobToolsSignature,
+} from "./pobtools/trust.js";
+export {
+  type ExtractZipOptions,
+  extractZipSafely,
+  fetchPobToolsLatestInfo,
+  type PobToolsAssetDescriptor,
+  type PobToolsLatestInfo,
+  type StagePobToolsResult,
+  stagePobToolsAssets,
+} from "./pobtools/zip.js";

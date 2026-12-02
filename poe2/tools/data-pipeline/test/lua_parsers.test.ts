@@ -16,7 +16,7 @@ import {
   parseQuestRewardsLua,
   parseSpectresLua,
   parseUniquesLua,
-} from "../src/lua_parsers.js";
+} from "../src/lua/parsers.js";
 import { extractPob2LuaDataDir, runRegeneratePipeline } from "../src/regenerate.js";
 import { SchemaValidationError } from "../src/schemas.js";
 import { isRecord, isUnknownArray } from "../src/types.js";

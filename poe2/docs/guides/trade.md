@@ -35,7 +35,7 @@ pob2 trade shopping-list                          # links for every equipped ite
 
 ## Sessions and tiers
 
-All cookie handling is in one file, `packages/importers/src/trade/auth_guard.ts`; nothing else reads the variables.
+All cookie handling is in one file, `packages/importers/src/trade/live/auth_guard.ts`; nothing else reads the variables.
 
 - **Sources.** The environment variables above, or `~/.config/pob4agents2/secrets.json` (`poesessid`, `intlPoesessid`, `twPoesessid`, `cnPoesessid`), which is ignored on macOS and Linux when its group or others can read it.
 - **Lifetime.** The variables are deleted from the process environment as soon as they are read, so the daemon and the engine never inherit them. A cookie is sent only over https to the realm's official host, and is redacted from every message, warning and JSON answer.

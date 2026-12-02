@@ -24,13 +24,13 @@ import {
   validateImportUrlGate,
 } from "./classify.js";
 import { checkPublicHttpsUrl, fetchPublicHttps, type UrlGuardOptions } from "./url_guard.js";
-import { convertWeGameBundleToPob2Xml } from "./wegame_convert.js";
+import { convertWeGameBundleToPob2Xml } from "./wegame/convert.js";
 import {
   buildWeGameConvertOptionsFromEngine,
   fetchWeGameShare,
   parseWeGameShareUrl,
   type WeGameEndpointPoster,
-} from "./wegame_fetch.js";
+} from "./wegame/fetch.js";
 
 export interface ResolvedBuildSource {
   readonly xml: string;

@@ -24,7 +24,37 @@ export {
   normalizeBondedModText,
   type PartitionedBodyArmourBonded,
   partitionItemBondedLines,
-} from "./fox_idol_bonded.js";
+} from "./fixups/fox_idol_bonded.js";
+export {
+  applyPostLoadFixups,
+  type CleanBuildNotes,
+  detectWorkerResOverrideLines,
+  type FixupBridgeCaller,
+  fetchCleanNotes,
+  type PostLoadFixupsOptions,
+  type PostLoadFixupsResult,
+} from "./fixups/post_load.js";
+export {
+  type EquippedItemRawTuple,
+  type ResOverrideMatch,
+  type ResOverrideScanResult,
+  scanResOverrideLinesInItems,
+  stripBondedLinesFromItemRaw,
+} from "./fixups/res_override.js";
+export {
+  type AnalyzeBuildXmlOptions,
+  analyzeBuildXmlPostLoadWarnings,
+  type BondedAffectedItem,
+  decodeXmlEntities,
+  extractEquippedItemsFromXml,
+  formatBondedNonShamanWarning,
+  formatTreeDisconnectedWarning,
+  parseBuildMetaFromXml,
+  scanNonShamanBondedInXml,
+  type XmlBuildMeta,
+  type XmlEquippedItem,
+  type XmlPostLoadAnalysisResult,
+} from "./fixups/scan.js";
 export {
   discoverLocalPob2BuildDirs,
   type ImportedLocalBuild,
@@ -34,22 +64,6 @@ export {
   type ScanLocalBuildsResult,
   scanLocalPob2Builds,
 } from "./local_builds.js";
-export {
-  applyPostLoadFixups,
-  type CleanBuildNotes,
-  detectWorkerResOverrideLines,
-  type FixupBridgeCaller,
-  fetchCleanNotes,
-  type PostLoadFixupsOptions,
-  type PostLoadFixupsResult,
-} from "./post_load_fixups.js";
-export {
-  type EquippedItemRawTuple,
-  type ResOverrideMatch,
-  type ResOverrideScanResult,
-  scanResOverrideLinesInItems,
-  stripBondedLinesFromItemRaw,
-} from "./res_override.js";
 export {
   type BuildImporter,
   createBuildImporter,
@@ -69,7 +83,7 @@ export {
   convertWeGameBundleToPob2Xml,
   type WeGameConvertOptions,
   type WeGameImportResult,
-} from "./wegame_convert.js";
+} from "./wegame/convert.js";
 export {
   buildWeGameConvertOptionsFromEngine,
   createWeGameTranslatorFromStore,
@@ -79,14 +93,14 @@ export {
   WEGAME_API_BASE,
   WEGAME_MAX_RESPONSE_BYTES,
   type WeGameEndpointPoster,
-} from "./wegame_fetch.js";
+} from "./wegame/fetch.js";
 export {
   collectWeGameExplicitMods,
   extractWeGameItemMods,
   type ParsedWeGameMod,
   renderWeGameItemText,
   SPECIAL_MOD_FIELDS,
-} from "./wegame_item_render.js";
+} from "./wegame/item_render.js";
 export {
   type SanitizedWeGameBundle,
   sanitizeWeGameItemFields,
@@ -95,7 +109,7 @@ export {
   WEGAME_METHODS,
   WEGAME_PII_FIELD_NAMES,
   type WeGameMethod,
-} from "./wegame_sanitize.js";
+} from "./wegame/sanitize.js";
 export {
   BUNDLED_COMMON_BASES,
   BUNDLED_COMMON_UNIQUES,
@@ -112,7 +126,7 @@ export {
   RUNE_CN_TO_TW_BRIDGES,
   resolveClassSpecPure,
   resolveJewelBaseFromMetadataId,
-} from "./wegame_tables.js";
+} from "./wegame/tables.js";
 export {
   cleanWeGameText,
   type GemCandidate,
@@ -126,21 +140,7 @@ export {
   stripShamanBondedPrefix,
   WeGameTranslator,
   type WeGameTranslatorCatalog,
-} from "./wegame_translate.js";
-export {
-  type AnalyzeBuildXmlOptions,
-  analyzeBuildXmlPostLoadWarnings,
-  type BondedAffectedItem,
-  decodeXmlEntities,
-  extractEquippedItemsFromXml,
-  formatBondedNonShamanWarning,
-  formatTreeDisconnectedWarning,
-  parseBuildMetaFromXml,
-  scanNonShamanBondedInXml,
-  type XmlBuildMeta,
-  type XmlEquippedItem,
-  type XmlPostLoadAnalysisResult,
-} from "./xml_fixup_scan.js";
+} from "./wegame/translate.js";
 export {
   extractXmlImportSummaryAndStats,
   type XmlImportSummary,

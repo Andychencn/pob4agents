@@ -26,19 +26,19 @@ export {
   type ResOverrideScanResult,
   scanResOverrideLinesInItems,
   stripBondedLinesFromItemRaw,
-} from "./build_import/res_override.js";
+} from "./build_import/fixups/res_override.js";
 export {
   convertWeGameBundleToPob2Xml,
   type WeGameConvertOptions,
   type WeGameImportResult,
-} from "./build_import/wegame_convert.js";
+} from "./build_import/wegame/convert.js";
 export {
   collectWeGameExplicitMods,
   extractWeGameItemMods,
   type ParsedWeGameMod,
   renderWeGameItemText,
   SPECIAL_MOD_FIELDS,
-} from "./build_import/wegame_item_render.js";
+} from "./build_import/wegame/item_render.js";
 export {
   type SanitizedWeGameBundle,
   sanitizeWeGameItemFields,
@@ -47,7 +47,7 @@ export {
   WEGAME_METHODS,
   WEGAME_PII_FIELD_NAMES,
   type WeGameMethod,
-} from "./build_import/wegame_sanitize.js";
+} from "./build_import/wegame/sanitize.js";
 export {
   BUNDLED_COMMON_BASES,
   BUNDLED_COMMON_UNIQUES,
@@ -64,7 +64,7 @@ export {
   RUNE_CN_TO_TW_BRIDGES,
   resolveClassSpecPure,
   resolveJewelBaseFromMetadataId,
-} from "./build_import/wegame_tables.js";
+} from "./build_import/wegame/tables.js";
 export {
   cleanWeGameText,
   type GemCandidate,
@@ -80,7 +80,7 @@ export {
   WeGameStatTemplateIndex,
   WeGameTranslator,
   type WeGameTranslatorCatalog,
-} from "./build_import/wegame_translate.js";
+} from "./build_import/wegame/translate.js";
 export {
   GROUND_1_0_RISK_SLUGS,
   type Ground10RiskLevel,
@@ -187,7 +187,7 @@ export {
   rerankListingsLocally,
   stripTradeMarkup,
   tradeListingToPob2ItemText,
-} from "./trade/listings_valuation.js";
+} from "./trade/live/listings_valuation.js";
 export {
   type ApplyTradeFiltersOptions,
   applyTradeFilters,

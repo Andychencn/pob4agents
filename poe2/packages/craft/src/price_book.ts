@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { isRecord } from "@pob4agents/core";
+
 /**
  * Pure isomorphic anti-poisoning crafting price book, GGG CX / poe.ninja JSON parsers,
  * and #23 deterministic Buy-vs-Craft comparison helper (ZERO market arbitrage per B-01~B-05).
  */
 
+import { normKey } from "./catalog/slug_compiler.js";
 import { roundDecimals } from "./prng.js";
-import { normKey } from "./slug_compiler.js";
 import type { BuyVsCraftComparison, BuyVsCraftOption, LeverEntry } from "./types.js";
 
 export const MIN_TRUSTED_VOLUME_DIV = 0.08;

@@ -1,4 +1,47 @@
 // SPDX-License-Identifier: GPL-3.0-only
+
+export {
+  type CompileModsviewResult,
+  compileModsviewWeights,
+  computeModsviewLadderKey,
+  loadMechanicsFacts,
+  loadWeightsOverrides,
+  readMaybeGzippedJson,
+} from "./assets/curated.js";
+export {
+  assertSafeOutDir,
+  type CompiledSsotArtifacts,
+  type CrossAssetInvariantReport,
+  canonicalizeJson,
+  compileSsotArtifacts,
+  deterministicGzip,
+  type EmitSsotResult,
+  emitSsotBundle,
+  verifyCrossAssetInvariants,
+  writeGzipAtomic,
+} from "./assets/emit_ssot.js";
+export {
+  CDN_CX_BASE_URL,
+  DEFAULT_EE2_REF,
+  EE2_RAW_BASE_URL,
+  type Ee2BetterDirectionsResult,
+  type FetchEe2BetterOptions,
+  fetchEe2BetterDirections,
+  floorToUtcHourSeconds,
+  OFFLINE_BETTER_DIRECTIONS_FALLBACK,
+  type ProbeCdnCxOptions,
+  type ProbeCdnCxResult,
+  parseEe2ItemsNdjson,
+  parseEe2StatsNdjson,
+  probeCdnCx,
+  REPOE2_BASE_URL,
+} from "./assets/ingress_external.js";
+export {
+  EMPTY_POBTOOLS_ZH_PACK,
+  foldHanLite,
+  loadPobToolsZhDir,
+  type PobToolsZhPack,
+} from "./assets/pobtools_zh.js";
 export {
   type BetterDirection,
   BetterDirectionSchema,
@@ -57,41 +100,19 @@ export {
   WegameRunesGemsDocSchema,
   type WeightsOverridesDoc,
   WeightsOverridesDocSchema,
-} from "./asset_schemas.js";
+} from "./assets/schemas.js";
+export {
+  buildTriRealmTabletRelicDict,
+  buildZhToBaseOverlay,
+  formatBaseForRealm,
+  getOneUseUniqueTablets,
+  type ResolvedTabletOrRelicBase,
+  resolveTabletOrRelicBase,
+  resolveTabletUnique,
+  TRI_REALM_TABLET_RELIC_DICT,
+} from "./assets/tablet_relic_dict.js";
 export { runDriftCli } from "./check_drift.js";
 export { runRegenerateCli } from "./cli.js";
-export {
-  type CompileModsviewResult,
-  compileModsviewWeights,
-  computeModsviewLadderKey,
-  loadMechanicsFacts,
-  loadWeightsOverrides,
-  readMaybeGzippedJson,
-} from "./curated_assets.js";
-export {
-  assertSafeOutDir,
-  type CompiledSsotArtifacts,
-  type CrossAssetInvariantReport,
-  canonicalizeJson,
-  compileSsotArtifacts,
-  deterministicGzip,
-  type EmitSsotResult,
-  emitSsotBundle,
-  verifyCrossAssetInvariants,
-  writeGzipAtomic,
-} from "./emit_ssot.js";
-export {
-  type AllNormativeIntentsResult,
-  compareSnapshots,
-  computeSnapshotFingerprint,
-  loadRealmBundle,
-  loadSnapshotBundles,
-  NORMATIVE_CRAFT_CORE_INTENTS,
-  NORMATIVE_TABLET_INTENTS,
-  NORMATIVE_WAYSTONE_INTENTS,
-  resolveAllNormativeIntents,
-  resolveNormativeIntents,
-} from "./fingerprint.js";
 export {
   assertJsonDepth,
   DepthGuardError,
@@ -105,35 +126,13 @@ export {
   TOTAL_BUNDLE_BUDGET_BYTES,
 } from "./guards.js";
 export {
-  CDN_CX_BASE_URL,
-  DEFAULT_EE2_REF,
-  EE2_RAW_BASE_URL,
-  type Ee2BetterDirectionsResult,
-  type FetchEe2BetterOptions,
-  fetchEe2BetterDirections,
-  floorToUtcHourSeconds,
-  OFFLINE_BETTER_DIRECTIONS_FALLBACK,
-  type ProbeCdnCxOptions,
-  type ProbeCdnCxResult,
-  parseEe2ItemsNdjson,
-  parseEe2StatsNdjson,
-  probeCdnCx,
-  REPOE2_BASE_URL,
-} from "./ingress_external.js";
-export {
-  type BilingualBaseIndexResult,
-  buildBilingualBaseIndex,
-  buildCrossRealmStatMap,
-  type CrossRealmStatMapOptions,
-  classifyStatI18nTier,
-  compileTrade2StatI18nDoc,
-  formatMissingTranslationReportMd,
-  type IndexedStatEntry,
-  indexStatsById,
-  isEnglishVerbatim,
-  type ResolvedStatText,
-  resolveStatText,
-} from "./localization.js";
+  isLuaTable,
+  type LuaTableValue,
+  type LuaValue,
+  parseLuaIndexedTable,
+  parseLuaPropertyAssignments,
+  parseLuaReturnTable,
+} from "./lua/lua_reader.js";
 export {
   computeDisplayTiers,
   isPoE1DormantCurrency,
@@ -149,7 +148,7 @@ export {
   parseUniquesLua,
   REMOVED_LEVERS_IN_PATCH,
   type TierRankedItem,
-} from "./lua_parsers.js";
+} from "./lua/parsers.js";
 export {
   discoverLatestTreeJson,
   enrichGemsWithSkills,
@@ -162,15 +161,7 @@ export {
   parseTreeJson,
   readLatestTreeSummary,
   type SpiritSupportRecord,
-} from "./lua_parsers_extended.js";
-export {
-  isLuaTable,
-  type LuaTableValue,
-  type LuaValue,
-  parseLuaIndexedTable,
-  parseLuaPropertyAssignments,
-  parseLuaReturnTable,
-} from "./lua_reader.js";
+} from "./lua/parsers_extended.js";
 export {
   buildPipelineDatasets,
   type ExtractedPob2LuaData,
@@ -180,24 +171,6 @@ export {
   type RegenerateResult,
   runRegeneratePipeline,
 } from "./pipeline_runner.js";
-export {
-  EMPTY_POBTOOLS_ZH_PACK,
-  foldHanLite,
-  loadPobToolsZhDir,
-  type PobToolsZhPack,
-} from "./pobtools_zh.js";
-export {
-  buildSchemaFingerprintsFile,
-  computeTableSchemaFingerprint,
-  type FingerprintCheckResult,
-  formatVersionDiffMarkdown,
-  generateVersionDiffReport,
-  readSchemaFingerprintsFile,
-  type TableDatasetInput,
-  type VerifyFingerprintsOptions,
-  verifySchemaFingerprints,
-  writeSchemaFingerprintsFile,
-} from "./schema_fingerprints.js";
 export {
   type ColumnValueType,
   ColumnValueTypeSchema,
@@ -266,6 +239,44 @@ export {
   TriRealmTabletRelicDictSchema,
 } from "./schemas.js";
 export {
+  type AllNormativeIntentsResult,
+  compareSnapshots,
+  computeSnapshotFingerprint,
+  loadRealmBundle,
+  loadSnapshotBundles,
+  NORMATIVE_CRAFT_CORE_INTENTS,
+  NORMATIVE_TABLET_INTENTS,
+  NORMATIVE_WAYSTONE_INTENTS,
+  resolveAllNormativeIntents,
+  resolveNormativeIntents,
+} from "./trade2/fingerprint.js";
+export {
+  type BilingualBaseIndexResult,
+  buildBilingualBaseIndex,
+  buildCrossRealmStatMap,
+  type CrossRealmStatMapOptions,
+  classifyStatI18nTier,
+  compileTrade2StatI18nDoc,
+  formatMissingTranslationReportMd,
+  type IndexedStatEntry,
+  indexStatsById,
+  isEnglishVerbatim,
+  type ResolvedStatText,
+  resolveStatText,
+} from "./trade2/localization.js";
+export {
+  buildSchemaFingerprintsFile,
+  computeTableSchemaFingerprint,
+  type FingerprintCheckResult,
+  formatVersionDiffMarkdown,
+  generateVersionDiffReport,
+  readSchemaFingerprintsFile,
+  type TableDatasetInput,
+  type VerifyFingerprintsOptions,
+  verifySchemaFingerprints,
+  writeSchemaFingerprintsFile,
+} from "./trade2/schema_fingerprints.js";
+export {
   countGroupedEntries,
   DRIFT_REMOVE_BASES,
   DRIFT_REMOVE_STAT_RE,
@@ -288,17 +299,7 @@ export {
   trimLeagues,
   trimStats,
   USER_AGENT,
-} from "./snapshot.js";
-export {
-  buildTriRealmTabletRelicDict,
-  buildZhToBaseOverlay,
-  formatBaseForRealm,
-  getOneUseUniqueTablets,
-  type ResolvedTabletOrRelicBase,
-  resolveTabletOrRelicBase,
-  resolveTabletUnique,
-  TRI_REALM_TABLET_RELIC_DICT,
-} from "./tablet_relic_dict.js";
+} from "./trade2/snapshot.js";
 export {
   REALM_BASE_URLS,
   type RealmDriftDiff,

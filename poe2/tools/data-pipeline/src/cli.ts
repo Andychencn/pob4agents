@@ -9,8 +9,8 @@ import {
   type RegenerateOptions,
   runRegeneratePipeline,
 } from "./pipeline_runner.js";
-import { writeSchemaFingerprintsFile } from "./schema_fingerprints.js";
 import { SchemaValidationError } from "./schemas.js";
+import { writeSchemaFingerprintsFile } from "./trade2/schema_fingerprints.js";
 
 const VALID_PROFILES: ReadonlySet<string> = new Set([
   "full",

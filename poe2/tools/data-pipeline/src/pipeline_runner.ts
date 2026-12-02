@@ -1,6 +1,30 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import fs from "node:fs";
 import path from "node:path";
+import {
+  compileModsviewWeights,
+  loadMechanicsFacts,
+  loadWeightsOverrides,
+  readMaybeGzippedJson,
+} from "./assets/curated.js";
+import {
+  assertSafeOutDir,
+  type CompiledSsotArtifacts,
+  type CrossAssetInvariantReport,
+  compileSsotArtifacts,
+  deterministicGzip,
+  emitSsotBundle,
+  verifyCrossAssetInvariants,
+} from "./assets/emit_ssot.js";
+import {
+  OFFLINE_BETTER_DIRECTIONS_FALLBACK,
+  parseEe2StatsNdjson,
+} from "./assets/ingress_external.js";
+import {
+  EMPTY_POBTOOLS_ZH_PACK,
+  loadPobToolsZhDir,
+  type PobToolsZhPack,
+} from "./assets/pobtools_zh.js";
 import type {
   DataManifestDoc,
   MechanicsFactsDoc,
@@ -11,34 +35,9 @@ import type {
   Pob2TreeSummary,
   Trade2StatI18nDoc,
   WeightsOverridesDoc,
-} from "./asset_schemas.js";
-import {
-  compileModsviewWeights,
-  loadMechanicsFacts,
-  loadWeightsOverrides,
-  readMaybeGzippedJson,
-} from "./curated_assets.js";
-import {
-  assertSafeOutDir,
-  type CompiledSsotArtifacts,
-  type CrossAssetInvariantReport,
-  compileSsotArtifacts,
-  deterministicGzip,
-  emitSsotBundle,
-  verifyCrossAssetInvariants,
-} from "./emit_ssot.js";
-import {
-  type AllNormativeIntentsResult,
-  loadSnapshotBundles,
-  resolveAllNormativeIntents,
-} from "./fingerprint.js";
+} from "./assets/schemas.js";
+import { buildTriRealmTabletRelicDict } from "./assets/tablet_relic_dict.js";
 import { TOTAL_BUNDLE_BUDGET_BYTES } from "./guards.js";
-import { OFFLINE_BETTER_DIRECTIONS_FALLBACK, parseEe2StatsNdjson } from "./ingress_external.js";
-import {
-  buildCrossRealmStatMap,
-  compileTrade2StatI18nDoc,
-  formatMissingTranslationReportMd,
-} from "./localization.js";
 import {
   parseBasesLua,
   parseEssencesLua,
@@ -47,7 +46,7 @@ import {
   parseQuestRewardsLua,
   parseSpectresLua,
   parseUniquesLua,
-} from "./lua_parsers.js";
+} from "./lua/parsers.js";
 import {
   enrichGemsWithSkills,
   parseGeneratedUniquesLua,
@@ -56,16 +55,7 @@ import {
   parseSkillsLua,
   readLatestTreeSummary,
   type SpiritSupportRecord,
-} from "./lua_parsers_extended.js";
-import { EMPTY_POBTOOLS_ZH_PACK, loadPobToolsZhDir, type PobToolsZhPack } from "./pobtools_zh.js";
-import {
-  buildSchemaFingerprintsFile,
-  type FingerprintCheckResult,
-  readSchemaFingerprintsFile,
-  type TableDatasetInput,
-  verifySchemaFingerprints,
-  writeSchemaFingerprintsFile,
-} from "./schema_fingerprints.js";
+} from "./lua/parsers_extended.js";
 import type {
   CrossRealmStatMap,
   Pob2BaseItem,
@@ -78,7 +68,24 @@ import type {
   SchemaFingerprintsFile,
   TriRealmTabletRelicDict,
 } from "./schemas.js";
-import { buildTriRealmTabletRelicDict } from "./tablet_relic_dict.js";
+import {
+  type AllNormativeIntentsResult,
+  loadSnapshotBundles,
+  resolveAllNormativeIntents,
+} from "./trade2/fingerprint.js";
+import {
+  buildCrossRealmStatMap,
+  compileTrade2StatI18nDoc,
+  formatMissingTranslationReportMd,
+} from "./trade2/localization.js";
+import {
+  buildSchemaFingerprintsFile,
+  type FingerprintCheckResult,
+  readSchemaFingerprintsFile,
+  type TableDatasetInput,
+  verifySchemaFingerprints,
+  writeSchemaFingerprintsFile,
+} from "./trade2/schema_fingerprints.js";
 
 export type PipelineProfile = "full" | "trade-only" | "engine-only" | "weights-only";
 

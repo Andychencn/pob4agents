@@ -5,7 +5,7 @@ import {
   decodeXmlEntities,
   extractEquippedItemsFromXml,
   parseBuildMetaFromXml,
-} from "./xml_fixup_scan.js";
+} from "./fixups/scan.js";
 
 const BUILD_TAG_RE = /<\s*Build\b([^>]*)>/i;
 const PLAYER_STAT_RE = /<\s*PlayerStat\b([^>]*)\/?>/gi;

@@ -103,7 +103,7 @@ describe("@pob4agents/importers", () => {
       if (/POE2_CN_POESESSID/.test(text)) {
         legacyHits.push(rel);
       }
-      if (rel !== "trade/auth_guard.ts") {
+      if (rel !== "trade/live/auth_guard.ts") {
         for (const pat of [
           /POB2_POESESSID/,
           /POB2_POE_COOKIE/,

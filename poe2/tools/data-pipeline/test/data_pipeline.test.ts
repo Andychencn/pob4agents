@@ -9,7 +9,7 @@ import {
   computeSnapshotFingerprint,
   loadSnapshotBundles,
   NORMATIVE_TABLET_INTENTS,
-} from "../src/fingerprint.js";
+} from "../src/trade2/fingerprint.js";
 import {
   countGroupedEntries,
   makeDriftedItems,
@@ -17,7 +17,7 @@ import {
   trimItems,
   trimLeagues,
   trimStats,
-} from "../src/snapshot.js";
+} from "../src/trade2/snapshot.js";
 import { TRADE2_REALMS } from "../src/types.js";
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));

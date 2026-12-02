@@ -10,7 +10,7 @@ import {
   removeDirSafe,
   resolveCandidateTarget,
   resolveParityPaths,
-} from "../src/oracle.js";
+} from "../src/oracle/targets.js";
 import { runParityCli, runParitySuite } from "../src/run_parity.js";
 
 function writeFixtureFile(root: string, relPosix: string, content: string): void {

@@ -7,8 +7,18 @@ export {
   httpPostRpc,
   stopDaemon,
 } from "./client.js";
-export { registerAnalysisRpcHandlers } from "./handlers_analysis.js";
-export { registerRebalanceRuneRpcHandlers } from "./handlers_rebalance_rune.js";
+export { registerAnalysisRpcHandlers } from "./handlers/analysis.js";
+export { registerRebalanceRuneRpcHandlers } from "./handlers/rebalance_rune.js";
+export {
+  createDaemonBuildSourceResolver,
+  createSlotHistoryBridge,
+  ensureCodeAndXml,
+  extractNotesFromXmlFallback,
+  type FullBuildResolutionOptions,
+  parseBuildInfoFromXml,
+  resolveFullPoe2BuildSource,
+  wrapBridgeClientAsAnalyzerWorker,
+} from "./handlers/worker_bridge.js";
 export { DaemonManager } from "./manager.js";
 export {
   acquireDaemonStartLock,
@@ -46,13 +56,3 @@ export type {
   RunningDaemonServer,
   SlotSnapshotEntry,
 } from "./types.js";
-export {
-  createDaemonBuildSourceResolver,
-  createSlotHistoryBridge,
-  ensureCodeAndXml,
-  extractNotesFromXmlFallback,
-  type FullBuildResolutionOptions,
-  parseBuildInfoFromXml,
-  resolveFullPoe2BuildSource,
-  wrapBridgeClientAsAnalyzerWorker,
-} from "./worker_bridge.js";

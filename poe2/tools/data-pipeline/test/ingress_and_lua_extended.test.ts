@@ -9,19 +9,20 @@ import {
   compileModsviewWeights,
   loadMechanicsFacts,
   loadWeightsOverrides,
-} from "../src/curated_assets.js";
+} from "../src/assets/curated.js";
+import {
+  DEFAULT_EE2_REF,
+  fetchEe2BetterDirections,
+  floorToUtcHourSeconds,
+  probeCdnCx,
+} from "../src/assets/ingress_external.js";
+import { foldHanLite, loadPobToolsZhDir } from "../src/assets/pobtools_zh.js";
 import {
   assertJsonDepth,
   DepthGuardError,
   PayloadSizeError,
   parseJsonSafely,
 } from "../src/guards.js";
-import {
-  DEFAULT_EE2_REF,
-  fetchEe2BetterDirections,
-  floorToUtcHourSeconds,
-  probeCdnCx,
-} from "../src/ingress_external.js";
 import {
   computeDisplayTiers,
   isPoE1DormantCurrency,
@@ -33,7 +34,7 @@ import {
   parseQuestRewardsLua,
   parseSpectresLua,
   REMOVED_LEVERS_IN_PATCH,
-} from "../src/lua_parsers.js";
+} from "../src/lua/parsers.js";
 import {
   discoverLatestTreeJson,
   enrichGemsWithSkills,
@@ -42,11 +43,10 @@ import {
   parseMiscLua,
   parseSkillsLua,
   parseTreeJson,
-} from "../src/lua_parsers_extended.js";
+} from "../src/lua/parsers_extended.js";
 import { extractPob2LuaDataDir } from "../src/pipeline_runner.js";
-import { foldHanLite, loadPobToolsZhDir } from "../src/pobtools_zh.js";
 import { Pob2RuneKindSchema, SchemaValidationError } from "../src/schemas.js";
-import { fetchJson, trimItemsWithStats } from "../src/snapshot.js";
+import { fetchJson, trimItemsWithStats } from "../src/trade2/snapshot.js";
 
 describe("Ingress guards, If-Modified-Since, cx_probe, and EE2 better fetcher", () => {
   it("blocks >32-level depth bombs and >maxBytes payloads without stack overflow", () => {

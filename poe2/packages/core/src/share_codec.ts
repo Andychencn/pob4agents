@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { AppError, EXIT_CODES } from "./errors.js";
-import { deflateZlib } from "./zlib_deflate.js";
-import { inflateGzip, inflateRaw, inflateZlib } from "./zlib_inflate.js";
+import { deflateZlib } from "./zlib/deflate.js";
+import { inflateGzip, inflateRaw, inflateZlib } from "./zlib/inflate.js";
 
 /**
  * Legitimate PoB2 build XML is at most a few MiB; anything past 64 MiB is a decompression bomb.
