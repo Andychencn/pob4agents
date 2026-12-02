@@ -10,6 +10,7 @@ import {
   compareSemver,
   EXIT_CODES,
   formatChangelogText,
+  isTruthyEnv,
   normalizeChangelogLang,
   parseChangelogLang,
   parseSemverTuple,
@@ -20,8 +21,6 @@ import { resolveEffectiveAssetsDir, resolvePackagedSsotRoot } from "./ssot_asset
 
 export const CHANGELOG_SEEN_FILENAME = "changelog_seen.txt";
 export const CHANGELOG_ASSET_FILENAME = "CHANGELOG.md";
-
-const DISABLED_FLAG_VALUES: ReadonlySet<string> = new Set(["1", "true", "yes"]);
 
 const WATERMARK_EXCLUDED_COMMANDS: ReadonlySet<string> = new Set([
   "--help",
@@ -69,8 +68,7 @@ export function resolveSeenFilePath(runtimeDir: string): string {
 }
 
 export function isChangelogNoticeDisabled(env: Readonly<NodeJS.ProcessEnv> = process.env): boolean {
-  const raw = env.POB2_NO_CHANGELOG_NOTICE?.trim().toLowerCase();
-  return raw !== undefined && DISABLED_FLAG_VALUES.has(raw);
+  return isTruthyEnv(env.POB2_NO_CHANGELOG_NOTICE);
 }
 
 export function resolveDefaultChangelogLang(

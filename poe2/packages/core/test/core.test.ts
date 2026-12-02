@@ -7,6 +7,7 @@ import {
   CrossGameError,
   EXIT_CODES,
   err,
+  isTruthyEnv,
   LegacyPatchError,
   mapResult,
   ok,
@@ -158,6 +159,15 @@ describe("@pob4agents/core", () => {
     assert.equal(health.ok, true);
     if (health.ok) {
       assert.equal(health.value.backend, "mock");
+    }
+  });
+
+  it("reads every boolean env switch the same way", () => {
+    for (const on of ["1", "true", "YES", " on "]) {
+      assert.equal(isTruthyEnv(on), true, on);
+    }
+    for (const off of [undefined, "", "0", "false", "no", "off", "2"]) {
+      assert.equal(isTruthyEnv(off), false, String(off));
     }
   });
 });

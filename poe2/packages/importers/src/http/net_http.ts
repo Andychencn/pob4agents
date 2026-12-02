@@ -6,7 +6,7 @@ import https from "node:https";
 import path from "node:path";
 import tls from "node:tls";
 import zlib from "node:zlib";
-import { AppError, EXIT_CODES, redactSecrets } from "@pob4agents/core";
+import { AppError, EXIT_CODES, isTruthyEnv, redactSecrets } from "@pob4agents/core";
 import {
   isLoopbackUrl,
   redactProxyUrl,
@@ -54,8 +54,7 @@ export interface CachedJsonResult<T = unknown> {
 }
 
 export function isOfflineEnv(env: Readonly<NodeJS.ProcessEnv> = process.env): boolean {
-  const raw = (env.POB2_OFFLINE ?? "").trim().toLowerCase();
-  return raw === "1" || raw === "true" || raw === "yes";
+  return isTruthyEnv(env.POB2_OFFLINE);
 }
 
 function normalizeHeaders(raw: http.IncomingHttpHeaders): Readonly<Record<string, string>> {

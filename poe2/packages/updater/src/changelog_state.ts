@@ -7,6 +7,7 @@ import {
   type ChangelogLang,
   compareSemver,
   formatChangelogText,
+  isTruthyEnv,
   normalizeChangelogLang,
   parseChangelog,
   parseSemverTuple,
@@ -17,8 +18,6 @@ import { atomicWriteText } from "./json_io.js";
 import { currentLang } from "./locale_cfg.js";
 
 export const CHANGELOG_SEEN_FILENAME = "changelog_seen.txt" as const;
-
-const TRUTHY_ENV: ReadonlySet<string> = new Set(["1", "true", "yes", "on"]);
 
 export interface ChangelogSuppressionContext {
   readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
@@ -39,8 +38,7 @@ export interface ConsumeStartupChangelogOptions extends ChangelogSuppressionCont
 
 export function isChangelogNoticeSuppressed(ctx: ChangelogSuppressionContext = {}): boolean {
   const env = ctx.env ?? process.env;
-  const noNotice = (env.POB2_NO_CHANGELOG_NOTICE ?? "").trim().toLowerCase();
-  if (TRUTHY_ENV.has(noNotice)) {
+  if (isTruthyEnv(env.POB2_NO_CHANGELOG_NOTICE)) {
     return true;
   }
   if (ctx.isJson === true || ctx.isBackground === true || ctx.isQuiet === true) {

@@ -46,6 +46,7 @@ export {
   GAME_NAME,
   getValidPoe2ClassIds,
   getValidPoe2ClassNames,
+  isTruthyEnv,
   LICENSE_SPDX,
   PACKAGE_NAME,
   POB2_ENV_KEYS,

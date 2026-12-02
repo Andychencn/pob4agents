@@ -48,11 +48,19 @@ export const POB2_ENV_KEYS = {
   OAUTH_CLIENT_ID: "POB2_OAUTH_CLIENT_ID",
   TEST_PERF_SLACK: "POB2_TEST_PERF_SLACK",
   NO_CHANGELOG_NOTICE: "POB2_NO_CHANGELOG_NOTICE",
+  DEBUG: "POB2_DEBUG",
   POESESSID: "POB2_POESESSID",
   POE_COOKIE: "POB2_POE_COOKIE",
   CN_POESESSID: "POB2_CN_POESESSID",
   CN_TRADE_BASE_URL: "POB2_CN_TRADE_BASE_URL",
 } as const;
+
+const TRUTHY_ENV_VALUES: ReadonlySet<string> = new Set(["1", "true", "yes", "on"]);
+
+/** Whether a boolean env switch (`POB2_OFFLINE`, `POB2_DEBUG`, ...) is on: `1`, `true`, `yes` or `on`, any case. */
+export function isTruthyEnv(value: string | undefined): boolean {
+  return value !== undefined && TRUTHY_ENV_VALUES.has(value.trim().toLowerCase());
+}
 
 export const POE2BRAIN_ATTRIBUTION =
   "Based on poe2brain by lifan-builds (https://github.com/lifan-builds/poe2brain)" as const;

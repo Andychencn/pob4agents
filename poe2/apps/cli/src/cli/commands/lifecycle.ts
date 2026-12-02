@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import path from "node:path";
-import { AppError, EXIT_CODES } from "@pob4agents/core";
+import { AppError, EXIT_CODES, isTruthyEnv } from "@pob4agents/core";
 import { bootstrapEngine, checkAndApplyUpdates, OK_STATES } from "@pob4agents/updater";
 import { getDaemonStatus, runDaemonUntilStopped, stopDaemon } from "../../daemon/index.js";
 import { parseIntFlag, parseSubFlags } from "../args.js";
@@ -89,9 +89,7 @@ async function handleUpdateCommand(ctx: CliCommandContext): Promise<number> {
   }
 
   const engineDirRaw = parsed.strings.get("--engine-dir");
-  const offlineEnv = (ctx.env.POB2_OFFLINE ?? "").trim().toLowerCase();
-  const isOffline =
-    ctx.flags.offline || offlineEnv === "1" || offlineEnv === "true" || offlineEnv === "yes";
+  const isOffline = ctx.flags.offline || isTruthyEnv(ctx.env.POB2_OFFLINE);
 
   const snap = await checkAndApplyUpdates({
     runtimeDir: ctx.runtimeDir,

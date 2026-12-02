@@ -83,7 +83,7 @@ Only `POB2_*` names (and the standard proxy and OS variables); never `POB_*`.
 | `POB2_LUAJIT` / `POB2_LUA51_DLL` / `POB2_ENGINE_CMD` | Engine host overrides (POSIX LuaJIT, Windows DLL, custom command) |
 | `POB2_DAEMON_HOST` / `POB2_DAEMON_PORT` / `POB2_DAEMON_IDLE_SEC` | Daemon bind address and idle shutdown |
 | `POB2_SLOT` | Default daemon build slot when `--target` / `--slot` is omitted (fallback `main`) |
-| `POB2_OFFLINE` | `1`, `true` or `yes`: no update checks or live market requests (same as `--offline`) |
+| `POB2_OFFLINE` | No update checks or live market requests (same as `--offline`). Every boolean switch here is on for `1`, `true`, `yes` or `on` (`isTruthyEnv` in `core`) |
 | `POB2_PROXY`, then `HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY` | Proxy for every download and query: `http://` or `https://` only; a socks `--proxy` / `POB2_PROXY` fails and a socks shared variable is skipped (`#TG-TS9`); loopback and `NO_PROXY` hosts go direct |
 | `POB2_GITHUB_MIRROR` | Mirror prefix for GitHub downloads in `bootstrap` / `update` |
 | `POB2_SOURCE` | Release channel: `github` (default) or `gitcode` |

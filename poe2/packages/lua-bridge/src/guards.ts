@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import zlib from "node:zlib";
-import { AppError, type AppErrorOptions, EXIT_CODES } from "@pob4agents/core";
+import { AppError, type AppErrorOptions, EXIT_CODES, isTruthyEnv } from "@pob4agents/core";
 import { ERROR_CODES, type ErrorCategory, type ErrorCode } from "@pob4agents/schema";
 
 export const MAX_SHARE_XML_BYTES = 64 * 1024 * 1024;
@@ -130,8 +130,7 @@ export class BridgeContractError extends AppError {
 }
 
 export function isBridgeDebugEnabled(env: Readonly<NodeJS.ProcessEnv> = process.env): boolean {
-  const val = (env.POB2_DEBUG ?? "").trim().toLowerCase();
-  return val === "1" || val === "true" || val === "yes";
+  return isTruthyEnv(env.POB2_DEBUG);
 }
 
 export function sanitizeBridgeError(
