@@ -230,10 +230,10 @@ async function ensureDaemonStarted(
   runtimeDir: string,
   options: DaemonClientOptions,
 ): Promise<{ readonly state: DaemonStateFile; readonly statusResult: Record<string, unknown> }> {
-  const acquired = acquireDaemonStartLock(runtimeDir);
+  const lockToken = acquireDaemonStartLock(runtimeDir);
   const startupTimeoutMs = options.startupTimeoutMs ?? 20_000;
   try {
-    if (acquired) {
+    if (lockToken !== null) {
       clearDaemonBootError(runtimeDir);
       spawnHiddenDaemon({
         runtimeDir,
@@ -274,8 +274,8 @@ async function ensureDaemonStarted(
       { exitCode: EXIT_CODES.ENGINE_UNAVAILABLE },
     );
   } finally {
-    if (acquired) {
-      releaseDaemonStartLock(runtimeDir);
+    if (lockToken !== null) {
+      releaseDaemonStartLock(runtimeDir, lockToken);
     }
   }
 }

@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { isLockfileStale, isRecord, tryBreakStaleLock } from "@pob4agents/lua-bridge";
 import {
   createRuntimeDirPermissionError,
   EngineBusyError,
   EngineLockError,
   isPermissionError,
 } from "./errors.js";
+import { releaseFileLock, tryAcquireFileLock } from "./file_lock.js";
 
 export const BACKUP_DIRNAME = ".bak" as const;
 export const STAGING_DIRNAME = ".staging" as const;
@@ -147,47 +146,16 @@ export function restoreInterruptedApply(engineDir: string): number {
   return restored;
 }
 
-function tryAcquireFileLock(lockPath: string, staleSec: number): string | null {
-  const token = crypto.randomBytes(8).toString("hex");
-  const payload = JSON.stringify({ pid: process.pid, ts: Date.now() / 1000, token });
-
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      const fd = fs.openSync(lockPath, "wx", 0o600);
-      try {
-        fs.writeFileSync(fd, payload, "utf8");
-      } finally {
-        fs.closeSync(fd);
-      }
-      return token;
-    } catch (err) {
-      if (isPermissionError(err)) {
-        throw createRuntimeDirPermissionError(lockPath, err);
-      }
-      const code = isRecord(err) && typeof err.code === "string" ? err.code : "";
-      if (code === "EEXIST") {
-        if (attempt === 0 && isLockfileStale(lockPath, staleSec) && tryBreakStaleLock(lockPath)) {
-          continue;
-        }
-        return null;
-      }
-      throw new EngineLockError(`Cannot acquire PoB2 engine lock at ${lockPath}: ${String(err)}`, {
-        cause: err,
-      });
-    }
-  }
-  return null;
-}
-
-function releaseFileLock(lockPath: string, token: string): void {
+function acquireEngineLock(lockPath: string, staleSec: number): string | null {
   try {
-    const raw: unknown = JSON.parse(fs.readFileSync(lockPath, "utf8"));
-    if (isRecord(raw) && raw.token !== token) {
-      return;
+    return tryAcquireFileLock(lockPath, staleSec);
+  } catch (err) {
+    if (isPermissionError(err)) {
+      throw createRuntimeDirPermissionError(lockPath, err);
     }
-    fs.rmSync(lockPath, { force: true });
-  } catch {
-    // Best-effort release.
+    throw new EngineLockError(`Cannot acquire PoB2 engine lock at ${lockPath}: ${String(err)}`, {
+      cause: err,
+    });
   }
 }
 
@@ -214,7 +182,7 @@ export async function withEngineUpdateLock<T>(
   }
 
   const lockPath = path.join(eng, LOCK_FILENAME);
-  const token = tryAcquireFileLock(lockPath, options.staleSec ?? DEFAULT_STALE_LOCK_SEC);
+  const token = acquireEngineLock(lockPath, options.staleSec ?? DEFAULT_STALE_LOCK_SEC);
   if (token === null) {
     throw new EngineBusyError(
       `Another pob2 process is installing or updating ${eng}; let it finish first.`,

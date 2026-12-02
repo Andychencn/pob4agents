@@ -3,9 +3,8 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { AppError, EXIT_CODES } from "@pob4agents/core";
-import { isPidAlive } from "@pob4agents/lua-bridge";
 import type { Trade2Realm } from "@pob4agents/schema";
-import { resolveCacheDir } from "@pob4agents/updater";
+import { releaseFileLock, resolveCacheDir, tryAcquireFileLock } from "@pob4agents/updater";
 import { isRecord, readOptionalNumber, readOptionalString } from "../shared/guards.js";
 
 export interface RateLimitWindow {
@@ -321,33 +320,16 @@ export class GGGRateLimiter {
       return await fn();
     }
 
-    const token = crypto.randomBytes(8).toString("hex");
     const deadline = Date.now() + this.lockTimeoutMs;
-    let acquired = false;
-
-    while (!acquired) {
+    let token: string | null = null;
+    while (token === null) {
       try {
-        const fd = fs.openSync(this.lockPath, "wx");
-        try {
-          fs.writeFileSync(fd, JSON.stringify({ pid: process.pid, token, ts: Date.now() }), "utf8");
-        } finally {
-          fs.closeSync(fd);
-        }
-        acquired = true;
-      } catch (err) {
-        const code =
-          typeof err === "object" && err !== null && "code" in err ? String(err.code) : "";
-        if (code === "EACCES" || code === "EROFS" || code === "EPERM") {
-          this.diskEnabled = false;
-          return await fn();
-        }
-        if (code !== "EEXIST") {
-          this.diskEnabled = false;
-          return await fn();
-        }
-        if (this.tryBreakStaleLock()) {
-          continue;
-        }
+        token = tryAcquireFileLock(this.lockPath, this.staleLockMs / 1000);
+      } catch {
+        this.diskEnabled = false;
+        return await fn();
+      }
+      if (token === null) {
         if (Date.now() >= deadline) {
           this.diskEnabled = false;
           return await fn();
@@ -359,40 +341,8 @@ export class GGGRateLimiter {
     try {
       return await fn();
     } finally {
-      try {
-        fs.unlinkSync(this.lockPath);
-      } catch {
-        // Ignore cleanup races.
-      }
+      releaseFileLock(this.lockPath, token);
     }
-  }
-
-  private tryBreakStaleLock(): boolean {
-    try {
-      const text = fs.readFileSync(this.lockPath, "utf8");
-      const parsed: unknown = JSON.parse(text);
-      if (isRecord(parsed)) {
-        const ts = readOptionalNumber(parsed, "ts") ?? 0;
-        const pid = readOptionalNumber(parsed, "pid");
-        const staleAge = Date.now() - ts > this.staleLockMs;
-        const deadPid = pid !== undefined && !isPidAlive(pid);
-        if (staleAge || deadPid) {
-          fs.unlinkSync(this.lockPath);
-          return true;
-        }
-      }
-    } catch {
-      try {
-        const st = fs.statSync(this.lockPath);
-        if (Date.now() - st.mtimeMs > this.staleLockMs) {
-          fs.unlinkSync(this.lockPath);
-          return true;
-        }
-      } catch {
-        return true;
-      }
-    }
-    return false;
   }
 
   private loadStateUnlocked(): PersistedRealmState {

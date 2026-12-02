@@ -1,7 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
 import zlib from "node:zlib";
 import { AppError, type AppErrorOptions, EXIT_CODES } from "@pob4agents/core";
 import { ERROR_CODES, type ErrorCategory, type ErrorCode } from "@pob4agents/schema";
@@ -398,51 +395,4 @@ export function isPidAlive(pid: number): boolean {
     }
     return false;
   }
-}
-
-export function isLockfileStale(lockPath: string, staleSec: number): boolean {
-  let stat: fs.Stats;
-  try {
-    stat = fs.statSync(lockPath);
-  } catch {
-    return false;
-  }
-  const nowSec = Date.now() / 1000;
-  if (nowSec - stat.mtimeMs / 1000 > staleSec) {
-    return true;
-  }
-  try {
-    const raw: unknown = JSON.parse(fs.readFileSync(lockPath, "utf8"));
-    if (isRecord(raw)) {
-      const ts = readNumber(raw, "ts");
-      if (ts !== undefined && nowSec - ts > staleSec) {
-        return true;
-      }
-      const pid = readNumber(raw, "pid");
-      if (pid !== undefined && pid > 0 && pid !== process.pid && !isPidAlive(pid)) {
-        return true;
-      }
-    }
-  } catch {
-    // Ignore unreadable or non-JSON lock payloads.
-  }
-  return false;
-}
-
-export function tryBreakStaleLock(lockPath: string): boolean {
-  const dir = path.dirname(lockPath);
-  const base = path.basename(lockPath);
-  const nonce = crypto.randomBytes(4).toString("hex");
-  const trash = path.join(dir, `.${base}.stale.${process.pid}.${nonce}`);
-  try {
-    fs.renameSync(lockPath, trash);
-  } catch {
-    return false;
-  }
-  try {
-    fs.rmSync(trash, { force: true });
-  } catch {
-    // Best-effort cleanup of renamed stale lock.
-  }
-  return true;
 }

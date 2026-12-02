@@ -16,15 +16,19 @@ import {
   GAME_ID,
 } from "@pob4agents/core";
 import {
-  isLockfileStale,
   isPidAlive,
   isRunningAsSea,
   spawnHiddenWinProcess,
   stripSessionSecretsFromEnv,
-  tryBreakStaleLock,
 } from "@pob4agents/lua-bridge";
 import { type DaemonStateFile, DaemonStateFileSchema } from "@pob4agents/schema";
-import { atomicWriteJson, ensureWritableDir, readJsonRecord } from "@pob4agents/updater";
+import {
+  atomicWriteJson,
+  ensureWritableDir,
+  readJsonRecord,
+  releaseFileLock,
+  tryAcquireFileLock,
+} from "@pob4agents/updater";
 import { resolvePackagedSsotRoot, resolvePackagedTrade2MetaDir } from "../cli/ssot_assets.js";
 
 export function resolveDaemonStatePath(runtimeDir: string): string {
@@ -175,41 +179,20 @@ export function clearDaemonBootError(runtimeDir: string): void {
   }
 }
 
-export function acquireDaemonStartLock(runtimeDir: string): boolean {
+const DAEMON_START_LOCK_STALE_SEC = 70;
+
+/** The start lock's release token, or `null` while another CLI is starting the daemon. */
+export function acquireDaemonStartLock(runtimeDir: string): string | null {
   const rtDir = ensureWritableDir(runtimeDir, { checkWrite: true });
-  const lockPath = resolveDaemonLockPath(rtDir);
-  if (fs.existsSync(lockPath) && isLockfileStale(lockPath, 70)) {
-    tryBreakStaleLock(lockPath);
-  }
   try {
-    const fd = fs.openSync(
-      lockPath,
-      fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY,
-      0o600,
-    );
-    try {
-      fs.writeSync(
-        fd,
-        `${JSON.stringify({ pid: process.pid, ts: Math.floor(Date.now() / 1000) })}\n`,
-      );
-    } finally {
-      fs.closeSync(fd);
-    }
-    return true;
+    return tryAcquireFileLock(resolveDaemonLockPath(rtDir), DAEMON_START_LOCK_STALE_SEC);
   } catch {
-    return false;
+    return null;
   }
 }
 
-export function releaseDaemonStartLock(runtimeDir: string): void {
-  const lockPath = resolveDaemonLockPath(runtimeDir);
-  try {
-    if (fs.existsSync(lockPath)) {
-      fs.unlinkSync(lockPath);
-    }
-  } catch {
-    // Ignore cleanup race.
-  }
+export function releaseDaemonStartLock(runtimeDir: string, token: string): void {
+  releaseFileLock(resolveDaemonLockPath(runtimeDir), token);
 }
 
 export interface DaemonSpawnCommandSpec {

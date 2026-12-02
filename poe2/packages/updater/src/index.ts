@@ -218,6 +218,7 @@ export {
   UpdateAppError,
   type UpdaterContractCode,
 } from "./errors.js";
+export { isFileLockStale, releaseFileLock, tryAcquireFileLock } from "./file_lock.js";
 export {
   createHttpFetcher,
   isLoopbackUrl,
