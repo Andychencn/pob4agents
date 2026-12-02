@@ -14,6 +14,8 @@ Rules (each failure line names its rule):
   workflow-owner   every workflow belongs to one product (or is shared) and names only its paths
   license-copy     every LICENSE copy is byte-identical to the root LICENSE
   spdx             every product code file opens with its product's SPDX-License-Identifier
+  ignored-tracked  no tracked file matches a committed .gitignore rule (case-insensitive; reads git,
+                   so --self-test does not cover it)
 """
 
 from __future__ import annotations
@@ -338,8 +340,13 @@ def git_files(root: Path) -> list[Tracked]:
 
 def ignored_tracked(root: Path) -> list[str]:
     """Tracked files an ignore rule matches: a new file beside them would be left out of git."""
+    # Only the committed .gitignore files, matched case-insensitively as on macOS and Windows,
+    # so every platform (and the case-sensitive Linux CI) reports the same files.
     out = subprocess.run(
-        ["git", "ls-files", "-ci", "--exclude-standard", "-z"], cwd=root, check=True, capture_output=True
+        ["git", "-c", "core.ignorecase=true", "ls-files", "-ci", "--exclude-per-directory=.gitignore", "-z"],
+        cwd=root,
+        check=True,
+        capture_output=True,
     ).stdout
     return [
         fail(
