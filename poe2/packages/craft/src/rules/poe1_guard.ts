@@ -7,7 +7,7 @@ import { findPoe1OnlyBase } from "@pob4agents/core";
  */
 
 import type { AffixSide, LeverEntry } from "../types.js";
-import { CrossGameBaseError } from "./state_helpers.js";
+import { CrossGameBaseError } from "./errors.js";
 import { buildRemovedLeverMessages, CRAFT_VERSION_RULES } from "./version_rules.js";
 
 export const FALLBACK_BASE_SUGGESTIONS: readonly string[] = [

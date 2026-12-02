@@ -7,7 +7,7 @@ import { foldHan, hasCjk, ownValue } from "@pob4agents/core";
  * Zero `node:*` imports.
  */
 
-import { UnknownBaseError } from "../rules/state_helpers.js";
+import { UnknownBaseError } from "../rules/errors.js";
 import { CRAFT_VERSION_RULES } from "../rules/version_rules.js";
 import type { BaseItemEntry, BaseResolutionResult, LeverEntry, ModEntry } from "../types.js";
 import {

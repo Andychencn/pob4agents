@@ -2,7 +2,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
-  AppError,
   applyTextOutputValve,
   EXIT_CODES,
   GAME_ID,
@@ -14,13 +13,6 @@ import {
   renderProjectedMarkdown,
   toAppError,
 } from "@pob4agents/core";
-import {
-  CraftedSlotLimitError,
-  CrossGameBaseError,
-  RemovedLeverError,
-  UnknownBaseError,
-  UnknownTargetError,
-} from "@pob4agents/craft";
 import type { CliErrorEnvelope } from "@pob4agents/schema";
 import { currentLang } from "@pob4agents/updater";
 import type { CliCommandContext } from "./types.js";
@@ -169,46 +161,6 @@ export function normalizeCliExitCode(rawCode: number): number {
   return EXIT_CODES.INVALID_ARGS;
 }
 
-function normalizeDomainError(err: unknown): AppError {
-  if (err instanceof AppError) {
-    return err;
-  }
-  if (err instanceof CrossGameBaseError) {
-    return new AppError("POE2-CROSS-GAME-BLOCK", "CrossGameBlock", err.message, {
-      exitCode: EXIT_CODES.INVALID_ARGS,
-      details: { detectedGame: "poe1" },
-      cause: err,
-    });
-  }
-  if (err instanceof UnknownBaseError) {
-    return new AppError("POE2-UNKNOWN-BASE", "UnknownBase", err.message, {
-      exitCode: EXIT_CODES.INVALID_ARGS,
-      ...(err.suggestions.length > 0 ? { details: { suggestions: [...err.suggestions] } } : {}),
-      cause: err,
-    });
-  }
-  if (err instanceof UnknownTargetError) {
-    return new AppError("POE2-UNKNOWN-TARGET", "UnknownTarget", err.message, {
-      exitCode: EXIT_CODES.INVALID_ARGS,
-      ...(err.suggestions.length > 0 ? { details: { suggestions: [...err.suggestions] } } : {}),
-      cause: err,
-    });
-  }
-  if (err instanceof CraftedSlotLimitError) {
-    return new AppError("POE2-CRAFTED-SLOT-LIMIT", "CraftRuleViolation", err.message, {
-      exitCode: EXIT_CODES.INVALID_ARGS,
-      cause: err,
-    });
-  }
-  if (err instanceof RemovedLeverError) {
-    return new AppError("POE2-REMOVED-LEVER", "CraftRuleViolation", err.message, {
-      exitCode: EXIT_CODES.INVALID_ARGS,
-      cause: err,
-    });
-  }
-  return toAppError(err);
-}
-
 /** PoE1 input names the PoE1 product (`details.otherProduct`), never a `pob` command. */
 function withPoe1Product(envelope: CliErrorEnvelope): CliErrorEnvelope {
   if (envelope.details?.detectedGame !== "poe1") {
@@ -262,7 +214,7 @@ function redactErrorEnvelope(envelope: CliErrorEnvelope): CliErrorEnvelope {
 }
 
 export function emitCliError(err: unknown, ctx: Pick<CliCommandContext, "flags" | "io">): number {
-  const appErr = normalizeDomainError(err);
+  const appErr = toAppError(err);
   const exitCode = normalizeCliExitCode(appErr.exitCode);
   const envelope = withPoe1Product(redactErrorEnvelope(appErr.toCliErrorEnvelope()));
 

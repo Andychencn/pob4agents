@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { AppError } from "@pob4agents/core";
 import {
   CrossGameBaseError,
   getLocalizedBaseName,
@@ -374,6 +375,17 @@ describe("Trilingual ItemDocument & Inspector (#12, #34-B1..B6)", () => {
     for (const poe1 of ["Viridian Jewel", "Vaal Regalia", "Mageblood"]) {
       assert.throws(() => engine.resolveBase(poe1), CrossGameBaseError);
     }
+    // Craft errors are AppErrors, so every caller reports their code, exit 1 and the oracle's fields.
+    assert.throws(
+      () => engine.resolveBase("Vaal Regalia"),
+      (err: unknown) =>
+        err instanceof AppError &&
+        err.code === "POE2-CROSS-GAME-BLOCK" &&
+        err.exitCode === 1 &&
+        err.ruleId === "CRAFT_POE1_BASE" &&
+        err.remediation !== undefined &&
+        err.details?.detectedGame === "poe1",
+    );
     // An Object.prototype name is an unknown base, not a PoE1 or special one.
     for (const name of ["constructor", "__proto__", "toString"]) {
       assert.throws(() => engine.resolveBase(name), UnknownBaseError, name);

@@ -55,10 +55,15 @@ export function createSkeletonCraftSolver(): CraftSolver {
 // ============================================================================
 
 export {
-  blockedFamiliesOf,
-  CRAFTED_SOURCE_POOLS,
   CraftedSlotLimitError,
   CrossGameBaseError,
+  RemovedLeverError,
+  UnknownBaseError,
+  UnknownTargetError,
+} from "./rules/errors.js";
+export {
+  blockedFamiliesOf,
+  CRAFTED_SOURCE_POOLS,
   cloneCraftingState,
   countCraftedMods,
   countDesecratedMods,
@@ -80,9 +85,6 @@ export {
   lowestConfidence,
   MARK_OF_ABYSS_MOD_ID,
   maxSlotsForRarity,
-  RemovedLeverError,
-  UnknownBaseError,
-  UnknownTargetError,
   withFracturedMod,
 } from "./rules/state_helpers.js";
 export type {

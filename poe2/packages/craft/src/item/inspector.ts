@@ -19,6 +19,7 @@ export { pickBestModEntry } from "./mod_matcher.js";
 import { stripNumbersToPattern } from "../catalog/slug_compiler.js";
 import type { ModPoolEngine } from "../pool/engine.js";
 import { computeNextStepOutcomes, type NextStepOutcomesReport } from "../pool/outcomes.js";
+import { UnknownBaseError } from "../rules/errors.js";
 import {
   countCraftedMods,
   countDesecratedMods,
@@ -26,7 +27,6 @@ import {
   createCraftingState,
   hasFracturedCraftedMod,
   maxSlotsForRarity,
-  UnknownBaseError,
 } from "../rules/state_helpers.js";
 import { CRAFT_VERSION_RULES } from "../rules/version_rules.js";
 import type {

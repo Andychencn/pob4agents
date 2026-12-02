@@ -10,7 +10,7 @@ import { REMOVED_LEVER_MESSAGES, ZH_TARGET_ALIASES } from "../catalog/base_catal
 import type { CraftDataStore } from "../catalog/data_store.js";
 import { normKey } from "../catalog/slug_compiler.js";
 import { rankTargetSuggestions } from "../pool/outcomes.js";
-import { RemovedLeverError, UnknownTargetError } from "../rules/state_helpers.js";
+import { RemovedLeverError, UnknownTargetError } from "../rules/errors.js";
 import type { LeverEntry, ModEntry, TargetSpec } from "../types.js";
 
 export const LEVER_ALIASES: Readonly<Record<string, string>> = {
