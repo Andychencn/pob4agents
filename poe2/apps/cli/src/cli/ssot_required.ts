@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // No imports: scripts/build-sea.mjs loads this file directly (Node strips the types) to check its
-// staged bundle against the same lists the CLI's asset health check uses.
+// staged bundle. The CLI's asset health check uses the lua, data and trade2_meta lists.
 
 /** Files each SSOT asset group must hold, as POSIX paths relative to the group's directory. */
 export const REQUIRED_SSOT_LUA_FILES = ["headless_runner.lua"] as const;
