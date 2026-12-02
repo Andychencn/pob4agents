@@ -1,10 +1,10 @@
 name: Release (PoE2)
 
 # prepare -> gate (clean real PoB2 engine) + builds (no write access) -> assemble (checksums; dry runs
-#   sign with a throwaway key and verify) -> sign (tag runs only, environment "release": sign with the
-#   release key, verify) -> publish (draft, upload, verify, publish with --latest=false so PoE1
-#   /releases/latest is never hijacked, then check that it still names a v* release) -> installer tests
-#   -> Scoop PR (bucket/pob2.json), PyPI (pob4agents2).
+#   sign with a throwaway key and verify) -> sign (tag runs only, environment "release-poe2", poe2-v*
+#   tag policy: sign with POE2_RELEASE_SIGNING_KEY, verify) -> publish (draft, upload, verify, publish
+#   with --latest=false so PoE1 /releases/latest is never hijacked, then check that it still names a
+#   v* release) -> installer tests -> Scoop PR (bucket/pob2.json), PyPI (pob4agents2).
 on:
   push:
     tags: ["poe2-v*"]

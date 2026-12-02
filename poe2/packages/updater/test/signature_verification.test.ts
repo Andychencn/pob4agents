@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import {
   bootstrapEngine,
@@ -14,11 +15,13 @@ import {
   POB2_MANIFEST_URL,
   POBTOOLS_DOWNLOAD_BASE,
   POBTOOLS_LATEST_URL,
+  RELEASE_PUBLIC_KEYS,
   SIG_NAME,
   SignatureVerificationError,
   STATE_UPDATED,
   SUMS_NAME,
   verifyLocalDirSignature,
+  verifySums,
 } from "@pob4agents/updater";
 import { makePobToolsTestKeypair } from "./pobtools_test_keys.js";
 
@@ -472,5 +475,77 @@ describe("@pob4agents/updater Ed25519 verification wired into bootstrap & update
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
+  });
+
+  it("keeps RELEASE_PUBLIC_KEYS in exact 2-key parity across all 4 PoE2 verifiers", () => {
+    const expectedKeys = [
+      "l3DsmkCT6mnqf8EjFab6lZobva70LpYNbj7NVhXVKGI=",
+      "fvwea+k3NZ54EzRFCoMYgvZLy3XTkKGXxo2UPmsNZIM=",
+    ] as const;
+    const expectedNewKeySha256 = "c708812fc9e4799b39479dbecd20acf1eda385123d180dbf7badb512487d6d9e";
+
+    let repoRoot = path.dirname(fileURLToPath(import.meta.url));
+    for (let depth = 0; depth < 8; depth += 1) {
+      if (
+        fs.existsSync(path.join(repoRoot, "install-poe2.ps1")) &&
+        fs.existsSync(path.join(repoRoot, "install-poe2.sh"))
+      ) {
+        break;
+      }
+      repoRoot = path.dirname(repoRoot);
+    }
+
+    const extractQuoted = (text: string, pattern: RegExp): string[] => {
+      const match = pattern.exec(text);
+      assert.ok(match?.[1], `Could not find release key block for ${pattern.source}`);
+      return Array.from(match[1].matchAll(/"([A-Za-z0-9+/=]+)"/g), (m) => m[1] ?? "");
+    };
+
+    const ps1Text = fs.readFileSync(path.join(repoRoot, "install-poe2.ps1"), "utf8");
+    const shText = fs.readFileSync(path.join(repoRoot, "install-poe2.sh"), "utf8");
+    const pyText = fs.readFileSync(
+      path.join(repoRoot, "poe2", "oracle", "src", "pob2_cli", "updater", "signature.py"),
+      "utf8",
+    );
+
+    const ps1Keys = extractQuoted(ps1Text, /\$ReleasePublicKeys\s*=\s*@\(([^)]*)\)/s);
+    const pyKeys = extractQuoted(pyText, /RELEASE_PUBLIC_KEYS[^=]*=\s*\(([^)]*)\)/s);
+    const shMatch = /RELEASE_PUBLIC_KEYS=\(([^)]*)\)/s.exec(shText);
+    assert.ok(shMatch?.[1], "Could not find RELEASE_PUBLIC_KEYS=(...) in install-poe2.sh");
+    const shKeys = shMatch[1]
+      .split(/\s+/)
+      .map((tok) => tok.trim().replace(/^["']|["']$/g, ""))
+      .filter((tok) => tok.length > 0);
+
+    assert.deepEqual([...RELEASE_PUBLIC_KEYS], [...expectedKeys]);
+    assert.deepEqual(ps1Keys, [...expectedKeys]);
+    assert.deepEqual(shKeys, [...expectedKeys]);
+    assert.deepEqual(pyKeys, [...expectedKeys]);
+
+    for (const keyB64 of RELEASE_PUBLIC_KEYS) {
+      const raw = Buffer.from(keyB64, "base64");
+      assert.equal(raw.length, 32);
+      assert.equal(raw.toString("base64"), keyB64);
+    }
+    const newKeyRaw = Buffer.from(expectedKeys[0], "base64");
+    assert.equal(crypto.createHash("sha256").update(newKeyRaw).digest("hex"), expectedNewKeySha256);
+  });
+
+  it("supports multi-key rotation: accepts key #1 and key #2, rejects untrusted key #3", () => {
+    const key1 = makeTestKeypair();
+    const key2 = makeTestKeypair();
+    const untrustedKey = makeTestKeypair();
+    const trustedKeys: readonly string[] = [key1.publicKeyB64, key2.publicKeyB64];
+    const payload = `${"b".repeat(64)}  pob4agents2-0.1.0-windows-x64.zip\n`;
+
+    const sig1 = key1.sign(payload);
+    const sig2 = key2.sign(payload);
+    const sigUntrusted = untrustedKey.sign(payload);
+
+    assert.equal(verifySums(payload, sig1, trustedKeys), true);
+    assert.equal(verifySums(payload, sig2, trustedKeys), true);
+    assert.equal(verifySums(payload, sigUntrusted, trustedKeys), false);
+    assert.equal(verifySums(`${payload}!`, sig1, trustedKeys), false);
+    assert.equal(verifySums(`${payload}!`, sig2, trustedKeys), false);
   });
 });

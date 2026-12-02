@@ -123,9 +123,11 @@ function Resolve-LatestTag([string]$ProxyUrl, [int]$TimeoutSec = $MetadataTimeou
     return "poe2-v$ver"
 }
 
-# Release signing keys: base64 raw Ed25519 public keys, strictly matching RELEASE_PUBLIC_KEYS in
-# poe2/oracle/src/pob2_cli/updater/signature.py.
-$ReleasePublicKeys = @("fvwea+k3NZ54EzRFCoMYgvZLy3XTkKGXxo2UPmsNZIM=")
+# Release signing keys (base64 raw Ed25519): PoE2 key first, legacy transitional key second.
+$ReleasePublicKeys = @(
+    "l3DsmkCT6mnqf8EjFab6lZobva70LpYNbj7NVhXVKGI=",
+    "fvwea+k3NZ54EzRFCoMYgvZLy3XTkKGXxo2UPmsNZIM="
+)
 $TagPattern = '^poe2-v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?\z'
 
 # --- Ed25519 signature check (RFC 8032, section 5.1.7): verification only, plain PowerShell -------
@@ -135,13 +137,13 @@ $EdL = $Big::Pow(2, 252) + $Big::Parse("27742317777372353535851937790883648493")
 $Ed2P255 = $Big::Pow(2, 255)
 
 function Ed-Mod($a) {
-    $r = [System.Numerics.BigInteger]::Remainder($a, $EdP)
+    $r = $Big::Remainder($a, $EdP)
     if ($r.Sign -lt 0) { $r = $r + $EdP }
     return $r
 }
 
 function Ed-Inv($a) {
-    return [System.Numerics.BigInteger]::ModPow((Ed-Mod $a), $EdP - 2, $EdP)
+    return $Big::ModPow((Ed-Mod $a), $EdP - 2, $EdP)
 }
 
 $EdD = Ed-Mod ($Big::new(-121665) * (Ed-Inv $Big::new(121666)))
@@ -157,11 +159,11 @@ function Ed-Add($p, $q) {
 }
 
 function Ed-Mul($s, $pt) {
-    $q = @([System.Numerics.BigInteger]::Zero, [System.Numerics.BigInteger]::One, [System.Numerics.BigInteger]::One, [System.Numerics.BigInteger]::Zero)
+    $q = @($Big::Zero, $Big::One, $Big::One, $Big::Zero)
     while ($s.Sign -gt 0) {
         if (-not $s.IsEven) { $q = Ed-Add $q $pt }
         $pt = Ed-Add $pt $pt
-        $s = [System.Numerics.BigInteger]::Divide($s, 2)
+        $s = $Big::Divide($s, 2)
     }
     return , $q
 }
@@ -175,9 +177,9 @@ function Ed-RecoverX($y, [int]$sign) {
     $x2 = Ed-Mod (($y * $y - 1) * (Ed-Inv ($y * $y * $EdD + 1)))
     if ($x2.IsZero) {
         if ($sign -eq 1) { return $null }
-        return [System.Numerics.BigInteger]::Zero
+        return $Big::Zero
     }
-    $x = [System.Numerics.BigInteger]::ModPow($x2, [System.Numerics.BigInteger]::Divide($EdP + 3, 8), $EdP)
+    $x = $Big::ModPow($x2, $Big::Divide($EdP + 3, 8), $EdP)
     if (-not (Ed-Mod ($x * $x - $x2)).IsZero) { $x = Ed-Mod ($x * $EdSqrtM1) }
     if (-not (Ed-Mod ($x * $x - $x2)).IsZero) { return $null }
     $odd = if ($x.IsEven) { 0 } else { 1 }
@@ -188,7 +190,7 @@ function Ed-RecoverX($y, [int]$sign) {
 function Ed-Int([byte[]]$Bytes) {
     $buf = New-Object byte[] ($Bytes.Length + 1)
     [Array]::Copy($Bytes, $buf, $Bytes.Length)
-    return [System.Numerics.BigInteger]::new($buf)
+    return $Big::new($buf)
 }
 
 function Ed-Decompress([byte[]]$Raw) {
@@ -197,7 +199,7 @@ function Ed-Decompress([byte[]]$Raw) {
     if ($y -ge $Ed2P255) { $sign = 1; $y = $y - $Ed2P255 }
     $x = Ed-RecoverX $y $sign
     if ($null -eq $x) { return $null }
-    return , @($x, $y, [System.Numerics.BigInteger]::One, (Ed-Mod ($x * $y)))
+    return , @($x, $y, $Big::One, (Ed-Mod ($x * $y)))
 }
 
 $EdGy = Ed-Mod ($Big::new(4) * (Ed-Inv $Big::new(5)))
@@ -223,7 +225,7 @@ function Test-Ed25519Signature([byte[]]$PublicKey, [byte[]]$Message, [byte[]]$Si
     [Array]::Copy($Message, 0, $data, 64, $Message.Length)
     $sha = [System.Security.Cryptography.SHA512]::Create()
     try { $digest = $sha.ComputeHash($data) } finally { $sha.Dispose() }
-    $h = [System.Numerics.BigInteger]::Remainder((Ed-Int $digest), $EdL)
+    $h = $Big::Remainder((Ed-Int $digest), $EdL)
     return Ed-Equal (Ed-Mul $s $EdG) (Ed-Add $r (Ed-Mul $h $a))
 }
 
@@ -318,17 +320,26 @@ if ($SelfTest) {
         @("fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025", "af82",
           "6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a")
     )
+    $pks = @(); $msgs = @(); $sigs = @()
     foreach ($v in $vectors) {
-        $pk = ConvertFrom-Hex $v[0]
-        $msg = ConvertFrom-Hex $v[1]
-        $sig = ConvertFrom-Hex $v[2]
-        if (-not (Test-Ed25519Signature $pk $msg $sig)) { throw "Ed25519 self-test: a valid RFC 8032 signature was rejected" }
-        $changed = New-Object byte[] ($msg.Length + 1)
-        [Array]::Copy($msg, $changed, $msg.Length)
-        if (Test-Ed25519Signature $pk $changed $sig) { throw "Ed25519 self-test: a changed message was accepted" }
+        $pk = ConvertFrom-Hex $v[0]; $msg = ConvertFrom-Hex $v[1]; $sig = ConvertFrom-Hex $v[2]
+        $pks += [Convert]::ToBase64String($pk); $msgs += , $msg; $sigs += [Convert]::ToBase64String($sig)
+        if (-not (Test-Ed25519Signature $pk $msg $sig)) { throw "Ed25519 self-test: valid RFC 8032 signature rejected" }
+        $changed = New-Object byte[] ($msg.Length + 1); [Array]::Copy($msg, $changed, $msg.Length)
+        if (Test-Ed25519Signature $pk $changed $sig) { throw "Ed25519 self-test: changed message accepted" }
         $sig[63] = $sig[63] -bxor 1
-        if (Test-Ed25519Signature $pk $msg $sig) { throw "Ed25519 self-test: a changed signature was accepted" }
+        if (Test-Ed25519Signature $pk $msg $sig) { throw "Ed25519 self-test: changed signature accepted" }
     }
+    if ($ReleasePublicKeys.Count -ne 2 -or ($ReleasePublicKeys | Where-Object { ([Convert]::FromBase64String($_)).Length -ne 32 })) {
+        throw "Ed25519 self-test: expected two 32-byte release public keys"
+    }
+    $savedKeys = $ReleasePublicKeys
+    try {
+        $ReleasePublicKeys = @($pks[0], $pks[1])
+        if (-not (Test-ReleaseSums $msgs[0] $sigs[0]) -or -not (Test-ReleaseSums $msgs[1] $sigs[1]) -or (Test-ReleaseSums $msgs[2] $sigs[2])) {
+            throw "Ed25519 self-test: multi-key rotation failed"
+        }
+    } finally { $ReleasePublicKeys = $savedKeys }
     if ((Apply-Mirror "https://github.com/a/b" "https://mirror.example///") -ne "https://mirror.example/https://github.com/a/b") {
         throw "Mirror self-test: github.com trailing-slash rewrite failed"
     }
@@ -478,24 +489,13 @@ try {
 
     if (-not $NoPath) {
         $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
-        $entries = @()
-        if ($userPath) {
-            $entries = $userPath.Split(";") | Where-Object { $_ -and $_.Trim() -ne "" }
-        }
+        $entries = if ($userPath) { $userPath.Split(";") | Where-Object { $_ -and $_.Trim() -ne "" } } else { @() }
         $normalizedTarget = $InstallDir.TrimEnd("\")
-        $alreadyInPath = $false
-        foreach ($e in $entries) {
-            if ($e.TrimEnd("\").Equals($normalizedTarget, [System.StringComparison]::OrdinalIgnoreCase)) {
-                $alreadyInPath = $true
-                break
-            }
-        }
-        if (-not $alreadyInPath) {
-            $newUserPath = ($entries + $InstallDir) -join ";"
-            [Environment]::SetEnvironmentVariable("Path", $newUserPath, "User")
+        if (-not ($entries | Where-Object { $_.TrimEnd("\") -ieq $normalizedTarget })) {
+            [Environment]::SetEnvironmentVariable("Path", (($entries + $InstallDir) -join ";"), "User")
             Write-Host "Added $InstallDir to your User PATH."
         }
-        if (-not ($env:Path.Split(";") | Where-Object { $_.TrimEnd("\").Equals($normalizedTarget, [System.StringComparison]::OrdinalIgnoreCase) })) {
+        if (-not ($env:Path.Split(";") | Where-Object { $_.TrimEnd("\") -ieq $normalizedTarget })) {
             $env:Path = "$InstallDir;" + $env:Path
         }
     }

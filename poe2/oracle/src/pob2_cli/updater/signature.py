@@ -7,7 +7,9 @@ import base64
 import binascii
 import hashlib
 
+# Order: PoE2 independent release key first, legacy transitional key second.
 RELEASE_PUBLIC_KEYS: tuple[str, ...] = (
+    "l3DsmkCT6mnqf8EjFab6lZobva70LpYNbj7NVhXVKGI=",
     "fvwea+k3NZ54EzRFCoMYgvZLy3XTkKGXxo2UPmsNZIM=",
 )
 

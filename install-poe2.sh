@@ -12,8 +12,12 @@ set -euo pipefail
 
 REPO="exilemoulei/pob4agents"
 # Release signing keys: base64 raw Ed25519 public keys, strictly matching RELEASE_PUBLIC_KEYS in
-# poe2/oracle/src/pob2_cli/updater/signature.py.
-RELEASE_PUBLIC_KEYS=(fvwea+k3NZ54EzRFCoMYgvZLy3XTkKGXxo2UPmsNZIM=)
+# poe2/oracle/src/pob2_cli/updater/signature.py and poe2/packages/updater/src/net/signature.ts.
+# Order: PoE2 independent key first, legacy transitional key second.
+RELEASE_PUBLIC_KEYS=(
+  l3DsmkCT6mnqf8EjFab6lZobva70LpYNbj7NVhXVKGI=
+  fvwea+k3NZ54EzRFCoMYgvZLy3XTkKGXxo2UPmsNZIM=
+)
 TAG_PATTERN='^poe2-v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
 
 say() { printf '[pob2-install] %s\n' "$*"; }
@@ -276,13 +280,38 @@ pick_backend() {
   return 0
 }
 
+backend_passes_multikey() { # backend
+  local d i ok=0
+  d="$(mktemp -d)"
+  for i in 0 1 2; do
+    # shellcheck disable=SC2059
+    printf "${RFC_MSGS[i]}" >"$d/m$i"
+    printf '%s\n' "${RFC_SIGS[i]}" >"$d/s$i"
+  done
+  (
+    RELEASE_PUBLIC_KEYS=("${RFC_KEYS[0]}" "${RFC_KEYS[1]}")
+    verify_sums_signature "$d/m0" "$d/s0" "$1" || exit 1
+    verify_sums_signature "$d/m1" "$d/s1" "$1" || exit 1
+    if verify_sums_signature "$d/m2" "$d/s2" "$1"; then exit 1; fi
+  ) || ok=1
+  rm -rf "$d"
+  return "$ok"
+}
+
 self_test() {
   local b found=0
+  [ "${#RELEASE_PUBLIC_KEYS[@]}" -eq 2 ] || die "Release key self-test: expected 2 keys in RELEASE_PUBLIC_KEYS."
   for b in openssl python3; do
     if [ -n "${POB2_VERIFY_WITH:-}" ] && [ "$b" != "$POB2_VERIFY_WITH" ]; then continue; fi
     if [ "$b" = openssl ] && ! command -v openssl >/dev/null 2>&1; then say "$b: not installed"; continue; fi
     if [ "$b" = python3 ] && ! python3_usable; then say "$b: not usable"; continue; fi
-    if backend_passes_rfc "$b"; then say "$b: RFC 8032 vectors pass"; found=1; else say "$b: cannot verify Ed25519"; fi
+    if backend_passes_rfc "$b"; then
+      backend_passes_multikey "$b" || die "$b: multi-key rotation self-test failed."
+      say "$b: RFC 8032 + multi-key rotation pass"
+      found=1
+    else
+      say "$b: cannot verify Ed25519"
+    fi
   done
   [ "$found" -eq 1 ] || die "No Ed25519 verifier on this machine (install OpenSSL 3 or python3)."
   [ "$(github_url "https://github.com/a/b" "https://mirror.example///")" = "https://mirror.example/https://github.com/a/b" ] ||
