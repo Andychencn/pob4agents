@@ -5,7 +5,7 @@ import zlib from "node:zlib";
 import { AppError, EXIT_CODES, POB2_ENV_KEYS } from "@pob4agents/core";
 import { CraftDataStore, ModPoolEngine, parseCraftingDataCatalog } from "@pob4agents/craft";
 import { findRepoTrade2MetaDir } from "@pob4agents/importers";
-import { findUpDir, locatePoe2Assets } from "@pob4agents/lua-bridge";
+import { locatePoe2Assets } from "@pob4agents/lua-bridge";
 import {
   parseRelicPoolDoc,
   parseRuneInstillCatalog,
@@ -20,7 +20,8 @@ import {
 } from "@pob4agents/solvers";
 
 import {
-  getModuleAnchorDir,
+  findRepoAnchorDirs,
+  findRepoSsotFile,
   resolveEffectiveAssetsDir,
   resolvePackagedRelicPoolPath,
   resolvePackagedTrade2MetaDir,
@@ -123,18 +124,6 @@ export function loadRuneInstillCatalog(options: DataLoadOptions = {}): RuneInsti
   return parsed.value;
 }
 
-function buildSearchAnchors(cwd?: string | undefined): string[] {
-  const anchors: string[] = [];
-  if (cwd !== undefined && cwd.trim().length > 0) {
-    anchors.push(path.resolve(cwd));
-  }
-  const modDir = getModuleAnchorDir();
-  if (modDir !== undefined) {
-    anchors.push(modDir);
-  }
-  return anchors;
-}
-
 export function resolveTrade2MetaDir(options: DataLoadOptions = {}): string {
   const env = options.env ?? process.env;
   const explicit = options.metaDir?.trim() || env.POB2_META_FIXTURE_DIR?.trim();
@@ -159,7 +148,7 @@ export function resolveTrade2MetaDir(options: DataLoadOptions = {}): string {
     return packagedMeta;
   }
 
-  const repoMeta = findRepoTrade2MetaDir(buildSearchAnchors(options.cwd));
+  const repoMeta = findRepoTrade2MetaDir(findRepoAnchorDirs(options.cwd));
   if (repoMeta !== undefined) {
     return repoMeta;
   }
@@ -218,20 +207,7 @@ export function loadWaystoneBricks(options: DataLoadOptions = {}): WaystoneBrick
     filePath = path.resolve(options.cwd ?? process.cwd(), explicit);
   } else {
     filePath = resolvePackagedWaystoneBricksPath(options);
-    if (filePath === undefined) {
-      const anchors = buildSearchAnchors(options.cwd);
-      const marker = path.join(
-        "tools",
-        "golden-parity",
-        "fixtures",
-        "builds",
-        "waystone_bricks.json",
-      );
-      const repoRoot = findUpDir(marker, anchors);
-      if (repoRoot !== undefined) {
-        filePath = path.join(repoRoot, marker);
-      }
-    }
+    filePath ??= findRepoSsotFile("builds/waystone_bricks.json", findRepoAnchorDirs(options.cwd));
   }
 
   if (filePath === undefined || !fs.existsSync(filePath)) {
@@ -262,20 +238,7 @@ export function loadRelicPoolDoc(
     filePath = path.resolve(options.cwd ?? process.cwd(), poolPath.trim());
   } else {
     filePath = resolvePackagedRelicPoolPath(options);
-    if (filePath === undefined) {
-      const anchors = buildSearchAnchors(options.cwd);
-      const marker = path.join(
-        "tools",
-        "golden-parity",
-        "fixtures",
-        "workloads",
-        "relic_pool_45.json",
-      );
-      const repoRoot = findUpDir(marker, anchors);
-      if (repoRoot !== undefined) {
-        filePath = path.join(repoRoot, marker);
-      }
-    }
+    filePath ??= findRepoSsotFile("workloads/relic_pool_45.json", findRepoAnchorDirs(options.cwd));
   }
 
   if (filePath === undefined || !fs.existsSync(filePath)) {

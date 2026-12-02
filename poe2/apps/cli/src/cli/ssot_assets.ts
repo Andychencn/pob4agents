@@ -148,44 +148,44 @@ export function resolvePackagedTrade2MetaDir(
   });
 }
 
-export function resolvePackagedWaystoneBricksPath(
-  options: SsotDiscoveryOptions = {},
+/** Workload and build fixtures a packaged pob2 ships under `assets/ssot/`, as POSIX paths. */
+export type SsotFixtureFile = "builds/waystone_bricks.json" | "workloads/relic_pool_45.json";
+
+/** A packaged fixture: `<assetsDir or POB2_ASSETS_DIR>/<rel>`, then the executable's bundle. */
+function findPackagedSsotFile(
+  rel: SsotFixtureFile,
+  options: SsotDiscoveryOptions,
 ): string | undefined {
   const env = options.env ?? process.env;
   const explicitAssets = options.assetsDir?.trim() || env.POB2_ASSETS_DIR?.trim();
-  const candidates: string[] = [];
+  const roots: string[] = [];
   if (explicitAssets !== undefined && explicitAssets.length > 0) {
-    candidates.push(path.join(path.resolve(explicitAssets), "builds", "waystone_bricks.json"));
+    roots.push(path.resolve(explicitAssets));
   }
-  for (const ssotDir of getPackagedSsotCandidateDirs(options.execPath)) {
-    candidates.push(path.join(ssotDir, "builds", "waystone_bricks.json"));
-  }
-  for (const cand of candidates) {
-    if (isFile(cand)) {
-      return cand;
-    }
-  }
-  return undefined;
+  roots.push(...getPackagedSsotCandidateDirs(options.execPath));
+  return roots.map((root) => path.join(root, ...rel.split("/"))).find(isFile);
+}
+
+/** The checkout's copy of a fixture, under `tools/golden-parity/fixtures/`. */
+export function findRepoSsotFile(
+  rel: SsotFixtureFile,
+  anchors: readonly string[],
+): string | undefined {
+  const marker = path.join("tools", "golden-parity", "fixtures", ...rel.split("/"));
+  const root = findUpDir(marker, [...anchors]);
+  return root === undefined ? undefined : path.join(root, marker);
+}
+
+export function resolvePackagedWaystoneBricksPath(
+  options: SsotDiscoveryOptions = {},
+): string | undefined {
+  return findPackagedSsotFile("builds/waystone_bricks.json", options);
 }
 
 export function resolvePackagedRelicPoolPath(
   options: SsotDiscoveryOptions = {},
 ): string | undefined {
-  const env = options.env ?? process.env;
-  const explicitAssets = options.assetsDir?.trim() || env.POB2_ASSETS_DIR?.trim();
-  const candidates: string[] = [];
-  if (explicitAssets !== undefined && explicitAssets.length > 0) {
-    candidates.push(path.join(path.resolve(explicitAssets), "workloads", "relic_pool_45.json"));
-  }
-  for (const ssotDir of getPackagedSsotCandidateDirs(options.execPath)) {
-    candidates.push(path.join(ssotDir, "workloads", "relic_pool_45.json"));
-  }
-  for (const cand of candidates) {
-    if (isFile(cand)) {
-      return cand;
-    }
-  }
-  return undefined;
+  return findPackagedSsotFile("workloads/relic_pool_45.json", options);
 }
 
 function checkMissingInDir(
@@ -205,7 +205,8 @@ function checkMissingInDir(
   return missing;
 }
 
-function findRepoAnchorDirs(cwd?: string | undefined): string[] {
+/** Where to walk up from for checkout assets: the given cwd, then this module (or the SEA). */
+export function findRepoAnchorDirs(cwd?: string | undefined): string[] {
   const anchors: string[] = [];
   if (cwd !== undefined && cwd.trim().length > 0) {
     anchors.push(path.resolve(cwd));
@@ -339,34 +340,14 @@ export function checkPackagedAssetsHealth(
   if (explicitBricks !== undefined && explicitBricks.length > 0) {
     bricksFile = path.resolve(options.cwd ?? process.cwd(), explicitBricks);
   } else {
-    const marker = path.join(
-      "tools",
-      "golden-parity",
-      "fixtures",
-      "builds",
-      "waystone_bricks.json",
-    );
-    const repoRoot = findUpDir(marker, anchors);
-    if (repoRoot !== undefined) {
-      bricksFile = path.join(repoRoot, marker);
-    }
+    bricksFile = findRepoSsotFile("builds/waystone_bricks.json", anchors) ?? null;
   }
 
   let relicFile: string | null = null;
   if (options.poolPath !== undefined && options.poolPath.trim().length > 0) {
     relicFile = path.resolve(options.cwd ?? process.cwd(), options.poolPath);
   } else {
-    const marker = path.join(
-      "tools",
-      "golden-parity",
-      "fixtures",
-      "workloads",
-      "relic_pool_45.json",
-    );
-    const repoRoot = findUpDir(marker, anchors);
-    if (repoRoot !== undefined) {
-      relicFile = path.join(repoRoot, marker);
-    }
+    relicFile = findRepoSsotFile("workloads/relic_pool_45.json", anchors) ?? null;
   }
 
   const luaMissing = checkMissingInDir(luaDir, REQUIRED_SSOT_LUA_FILES, "lua");
