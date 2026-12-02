@@ -34,14 +34,11 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            node: "22"
-            label: Linux-x64, Node 22 floor
-          - os: ubuntu-latest
-            node: "24"
-            label: Linux-x64, Node 24
+            node: "26"
+            label: Linux-x64, Node 26
           - os: windows-latest
-            node: "24"
-            label: Windows-x64, Node 24
+            node: "26"
+            label: Windows-x64, Node 26
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

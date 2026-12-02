@@ -5,7 +5,7 @@ Headless Path of Building CLIs for AI agents, one product per game. Each game is
 | Directory | Product | Stack | License |
 | --- | --- | --- | --- |
 | `poe1/` | `pob`, Path of Exile 1 (`3.30`): CLI, agent skill, docs, examples | Python 3.11+ | `GPL-3.0-or-later` |
-| `poe2/` | `pob2`, Path of Exile 2 (`0.5.5+`): TypeScript workspace, Python oracle, agent skill | TypeScript (Node >= 22.14, pnpm) + Python 3.11+ | `GPL-3.0-only` |
+| `poe2/` | `pob2`, Path of Exile 2 (`0.5.5+`): TypeScript workspace, Python oracle, agent skill | TypeScript (Node >= 26 LTS, pnpm) + Python 3.11+ | `GPL-3.0-only` |
 | root | `.github/`, `install.{sh,ps1}`, `install-poe2.{sh,ps1}`, `bucket/` | | |
 
 Each game's `AGENTS.md` holds its own rules, and `poe2/oracle/AGENTS.md` adds the oracle's. Read the one for the code you touch; this file holds only what is repo-wide.

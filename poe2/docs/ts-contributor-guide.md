@@ -14,7 +14,7 @@
 
 前置依赖：
 
-- **Node.js `>= 22.14`**（CI 覆盖 Node 22 下限与 Node 24）
+- **Node.js `>= 26`**（LTS，推荐最新 26.x；CI 在 Linux 与 Windows 上使用 Node 26）
 - **`pnpm@12.16.1`**（由 `poe2/package.json` 的 `packageManager` 锁定，依赖版本统一由 `pnpm-workspace.yaml` 的 `catalog:` 管理）
 - **Python `3.11+` 与 `uv`**（仅运行 Python Oracle 校验或 Golden Parity 对拍时需要）
 
@@ -273,7 +273,7 @@ POB2_OFFLINE=1 uv run --project poe2/oracle pytest -q
 
 ## 6. 硬门禁与代码质量红线
 
-`.github/workflows/ci-ts.yml` 在 Ubuntu（Node 22 / 24）与 Windows（Node 24）上强制运行四道串行门禁：`pnpm lint` -> `pnpm arch-lint` -> `pnpm typecheck` -> `pnpm test`。本地提交前必须全绿。
+`.github/workflows/ci-ts.yml` 在 Ubuntu 与 Windows（Node 26）上强制运行四道串行门禁：`pnpm lint` -> `pnpm arch-lint` -> `pnpm typecheck` -> `pnpm test`。本地提交前必须全绿。
 
 ### 三道工具门禁规格
 

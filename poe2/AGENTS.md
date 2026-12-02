@@ -16,7 +16,7 @@
 | `tools/golden-parity/` | Oracle vs TS black-box parity; the contract is `CONTRACT.md` |
 | root of the repo | `install-poe2.{sh,ps1}`, `bucket/pob2.json`; workflows `ci-poe2.yml`, `ci-ts.yml`, `engine-poe2-*.yml`, `release-poe2.yml` |
 
-## Commands (from `poe2/`, Node >= 22.14, pnpm pinned by `packageManager`)
+## Commands (from `poe2/`, Node >= 26 LTS (latest 26.x recommended), pnpm pinned by `packageManager`)
 
 ```bash
 pnpm install --frozen-lockfile

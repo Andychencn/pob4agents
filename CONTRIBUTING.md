@@ -21,7 +21,7 @@ python poe2/oracle/scripts/check.py --fast
 python poe2/oracle/scripts/check.py --typecheck
 POB2_OFFLINE=1 uv run --project poe2/oracle pytest -q
 
-# PoE2 TypeScript workspace, run from poe2/ (Node >=22.14, pnpm@12.16.1)
+# PoE2 TypeScript workspace, run from poe2/ (Node >=26 LTS, latest 26.x recommended, pnpm@12.16.1)
 cd poe2
 pnpm install --frozen-lockfile
 pnpm lint

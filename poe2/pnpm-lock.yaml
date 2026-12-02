@@ -168,8 +168,8 @@ catalogs:
       specifier: 2.6.9
       version: 2.6.9
     '@types/node':
-      specifier: ^24.19.4
-      version: 24.19.4
+      specifier: ^26.6.11
+      version: 26.6.11
     esbuild:
       specifier: ^0.28.2
       version: 0.28.2
@@ -229,7 +229,7 @@ importers:
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.4
+        version: 26.6.11
       esbuild:
         specifier: 'catalog:'
         version: 0.28.2
@@ -260,7 +260,7 @@ importers:
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.4
+        version: 26.6.11
 
   packages/core:
     dependencies:
@@ -270,7 +270,7 @@ importers:
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.4
+        version: 26.6.11
 
   packages/craft:
     dependencies:
@@ -283,7 +283,7 @@ importers:
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.4
+        version: 26.6.11
 
   packages/importers:
     dependencies:
@@ -302,7 +302,7 @@ importers:
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.4
+        version: 26.6.11
 
   packages/lua-bridge:
     dependencies:
@@ -318,7 +318,7 @@ importers:
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.4
+        version: 26.6.11
 
   packages/schema:
     dependencies:
@@ -328,7 +328,7 @@ importers:
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.4
+        version: 26.6.11
 
   packages/solvers:
     dependencies:
@@ -344,7 +344,7 @@ importers:
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.4
+        version: 26.6.11
 
   packages/updater:
     dependencies:
@@ -360,7 +360,7 @@ importers:
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.4
+        version: 26.6.11
 
   tools/arch-lint:
     dependencies:
@@ -370,7 +370,7 @@ importers:
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.4
+        version: 26.6.11
 
   tools/data-pipeline:
     dependencies:
@@ -380,13 +380,13 @@ importers:
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.4
+        version: 26.6.11
 
   tools/golden-parity:
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
-        version: 24.19.4
+        version: 26.6.11
 
 packages:
 
@@ -715,8 +715,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@types/node@24.19.4':
-    resolution: {integrity: sha512-s04odlR3ksJrLu7QLi+pddkWLD0RmSbcP9KuWn2/ozQKAp/YgwBC/6x9kJj8yAzZnGPfxePm7zm7nysVPCRagw==}
+  '@types/node@26.6.11':
+    resolution: {integrity: sha512-uUyQ2XLEz+EXh34lmS3GhKrkqn/8FU7KUiKRpk347At2bmnMVWss45yz8b4FG/tUtmV1tV/+TVkITItPROyeeQ==}
 
   commander@9.5.0:
     resolution: {integrity: sha512-KRs7WVDKg86PWiuAqhDrAQnTXZKraVcCc6vFdL14qrZ/DcWwuRo7VoiYXalXO7S5GKpqYiVEwCbgFDfxNHKJBQ==}
@@ -740,8 +740,8 @@ packages:
     engines: {node: '>=14.17'}
     hasBin: true
 
-  undici-types@7.24.6:
-    resolution: {integrity: sha512-WRNW+sJgj5OBN4/0JpHFqtqzhpbnV0GuB+OozA9gCL7a993SmU+1JBZCzLNxYsbMfIeDL+lTsphD5jN5N+n0zg==}
+  undici-types@8.9.0:
+    resolution: {integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==}
 
   zod@4.6.7:
     resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
@@ -929,9 +929,9 @@ snapshots:
   '@koromix/koffi-win32-x64@3.3.8':
     optional: true
 
-  '@types/node@24.19.4':
+  '@types/node@26.6.11':
     dependencies:
-      undici-types: 7.24.6
+      undici-types: 8.9.0
 
   commander@9.5.0: {}
 
@@ -993,6 +993,6 @@ snapshots:
 
   typescript@6.0.3: {}
 
-  undici-types@7.24.6: {}
+  undici-types@8.9.0: {}
 
   zod@4.6.7: {}
