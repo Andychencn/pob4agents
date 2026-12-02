@@ -42,7 +42,6 @@ import type {
   DaemonRpcHandler,
   DaemonRpcHost,
   DaemonSlotRecord,
-  SlotSnapshotEntry,
 } from "./types.js";
 import {
   ensureCodeAndXml,
@@ -379,6 +378,17 @@ export class DaemonManager implements DaemonRpcHost {
     let fixupWarnings: readonly string[] = [];
     let loadExtras: Record<string, unknown> = {};
     let effectiveCode = resolved.code;
+    // Commit under the engine's slot lock, or concurrent loads can leave the
+    // record and the engine holding different builds.
+    const commitRecord = (): void => {
+      this.pushUndoSnapshot(rec);
+      rec.committedCode = effectiveCode;
+      rec.sourceLabel = sourceLabel;
+      rec.buildInfo = buildInfo;
+      rec.pendingRehydrate = false;
+      rec.rev += 1;
+      this.persistSlotsRecovery();
+    };
 
     if (this.bridgePool !== null) {
       await this.bridgePool.runOnSlot(target, async (client) => {
@@ -388,6 +398,7 @@ export class DaemonManager implements DaemonRpcHost {
         notes = res.notes;
         fixupWarnings = res.fixupWarnings;
         loadExtras = res.loadExtras;
+        commitRecord();
       });
     } else {
       const aug = await augmentPostLoadFixups({
@@ -398,15 +409,8 @@ export class DaemonManager implements DaemonRpcHost {
       });
       fixupWarnings = aug.fixupWarnings;
       loadExtras = buildLoadFixupExtras(aug, null);
+      commitRecord();
     }
-
-    this.pushUndoSnapshot(rec);
-    rec.committedCode = effectiveCode;
-    rec.sourceLabel = sourceLabel;
-    rec.buildInfo = buildInfo;
-    rec.pendingRehydrate = false;
-    rec.rev += 1;
-    this.persistSlotsRecovery();
 
     const allWarnings = mergeUniqueWarnings(resolved.warnings, fixupWarnings);
     return {
@@ -435,56 +439,57 @@ export class DaemonManager implements DaemonRpcHost {
     const target = normalizeSlotName(
       readOptionalString(params, "target") ?? this.env[POB2_ENV_KEYS.SLOT],
     );
-    const rec = this.requireLoadedSlot(target);
-    const fromStack = direction === "undo" ? rec.undoStack : rec.redoStack;
-    const toStack = direction === "undo" ? rec.redoStack : rec.undoStack;
-    const nextEntry = fromStack.pop();
-    if (nextEntry === undefined) {
-      throw new AppError(
-        "POE2-INVALID-ARGS",
-        "InvalidArgs",
-        `Build slot '${target}' ${direction} stack is empty.`,
-        { exitCode: EXIT_CODES.INVALID_ARGS },
-      );
-    }
+    // Runs under the slot lock, and the stacks move only after the engine has
+    // accepted the restored build, so a failed import leaves history intact.
+    const apply = async (client: BridgeClient | null): Promise<Record<string, unknown>> => {
+      const rec = this.requireLoadedSlot(target);
+      const fromStack = direction === "undo" ? rec.undoStack : rec.redoStack;
+      const toStack = direction === "undo" ? rec.redoStack : rec.undoStack;
+      const nextEntry = fromStack.at(-1);
+      if (nextEntry === undefined) {
+        throw new AppError(
+          "POE2-INVALID-ARGS",
+          "InvalidArgs",
+          `Build slot '${target}' ${direction} stack is empty.`,
+          { exitCode: EXIT_CODES.INVALID_ARGS },
+        );
+      }
 
-    if (rec.committedCode !== null) {
-      const currentSnap: SlotSnapshotEntry = {
-        code: rec.committedCode,
+      if (client?.isAlive() === true) {
+        const restoredCode = ensureCodeAndXml(nextEntry.code).code;
+        await client.call("import_code", { code: restoredCode, mode: "replace" });
+        const info = await client.call("get_build_info", {}).catch(() => nextEntry.buildInfo);
+        client.recordLoadedBuild(restoredCode, info ?? undefined);
+      }
+
+      fromStack.pop();
+      if (rec.committedCode !== null) {
+        toStack.push({
+          code: rec.committedCode,
+          sourceLabel: rec.sourceLabel,
+          buildInfo: rec.buildInfo ? { ...rec.buildInfo } : null,
+        });
+      }
+      rec.committedCode = nextEntry.code;
+      rec.sourceLabel = nextEntry.sourceLabel;
+      rec.buildInfo = nextEntry.buildInfo;
+      rec.pendingRehydrate = false;
+      rec.rev += 1;
+      this.persistSlotsRecovery();
+
+      return {
+        ok: true,
+        game: GAME_ID,
+        action: direction,
+        target,
+        rev: rec.rev,
+        undoDepth: rec.undoStack.length,
+        redoDepth: rec.redoStack.length,
         sourceLabel: rec.sourceLabel,
-        buildInfo: rec.buildInfo ? { ...rec.buildInfo } : null,
       };
-      toStack.push(currentSnap);
-    }
-
-    if (this.bridgePool !== null) {
-      const restoredCode = ensureCodeAndXml(nextEntry.code).code;
-      await this.bridgePool.runOnSlot(target, async (client) => {
-        if (client.isAlive()) {
-          await client.call("import_code", { code: restoredCode, mode: "replace" });
-          const info = await client.call("get_build_info", {}).catch(() => nextEntry.buildInfo);
-          client.recordLoadedBuild(restoredCode, info ?? undefined);
-        }
-      });
-    }
-
-    rec.committedCode = nextEntry.code;
-    rec.sourceLabel = nextEntry.sourceLabel;
-    rec.buildInfo = nextEntry.buildInfo;
-    rec.pendingRehydrate = false;
-    rec.rev += 1;
-    this.persistSlotsRecovery();
-
-    return {
-      ok: true,
-      game: GAME_ID,
-      action: direction,
-      target,
-      rev: rec.rev,
-      undoDepth: rec.undoStack.length,
-      redoDepth: rec.redoStack.length,
-      sourceLabel: rec.sourceLabel,
     };
+
+    return this.bridgePool !== null ? this.bridgePool.runOnSlot(target, apply) : apply(null);
   }
 
   private async handleLang(

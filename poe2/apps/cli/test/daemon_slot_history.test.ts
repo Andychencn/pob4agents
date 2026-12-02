@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { PassThrough } from "node:stream";
+import { StringDecoder } from "node:string_decoder";
+import { describe, it } from "node:test";
+import {
+  type BridgeChildProcess,
+  type BridgeChildSpawner,
+  BridgeClient,
+  type BridgeClientFactory,
+  isRecord,
+} from "@pob4agents/lua-bridge";
+import { DaemonManager } from "@pob4agents/pob2-cli";
+
+function buildXml(level: number): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+  <Build level="${level}" targetVersion="0_1" mainSocketGroup="1" className="Mercenary" ascendClassName="Gemling Legionnaire"/>
+  <Tree activeSpec="1"><Spec treeVersion="0_5" classId="9" ascendClassId="2" nodes="50859"/></Tree>
+  <Skills activeSkillSet="1"><SkillSet id="1"/></Skills>
+  <Items activeItemSet="1"><ItemSet id="1"/></Items>
+  <Config><ConfigSet id="1"><Input name="customMods" string=""/></ConfigSet></Config>
+</PathOfBuilding2>`;
+}
+
+interface EngineSwitches {
+  failImports: boolean;
+}
+
+function mockResult(method: string): Record<string, unknown> {
+  switch (method) {
+    case "version":
+      return { pobVersion: "0.15.0-test", bridge: "2.0.0", caps: {} };
+    case "get_build_info":
+      return { level: 90, classId: 9, className: "Mercenary", treeVersion: "0_5" };
+    case "list_skills":
+      return { mainSocketGroup: 1, groups: [] };
+    case "list_items":
+      return { slots: [], items: [] };
+    case "get_stats":
+      return { stats: {} };
+    default:
+      return { ok: true };
+  }
+}
+
+function createSpawner(switches: EngineSwitches): BridgeChildSpawner {
+  return () => {
+    const emitter = new EventEmitter();
+    const stdin = new PassThrough();
+    const stdout = new PassThrough();
+    const stderr = new PassThrough();
+    const decoder = new StringDecoder("utf8");
+    let buf = "";
+    let killed = false;
+    let exitCode: number | null = null;
+
+    stdin.on("data", (chunk: Buffer | string) => {
+      buf += typeof chunk === "string" ? chunk : decoder.write(chunk);
+      let idx = buf.indexOf("\n");
+      while (idx >= 0) {
+        const line = buf.slice(0, idx).trim();
+        buf = buf.slice(idx + 1);
+        const parsed: unknown = line.length > 0 ? JSON.parse(line) : null;
+        if (
+          isRecord(parsed) &&
+          typeof parsed.id === "number" &&
+          typeof parsed.method === "string"
+        ) {
+          const reply =
+            parsed.method === "import_code" && switches.failImports
+              ? { id: parsed.id, ok: false, error: "mock import failure" }
+              : { id: parsed.id, ok: true, result: mockResult(parsed.method) };
+          stdout.write(`${JSON.stringify(reply)}\n`);
+        }
+        idx = buf.indexOf("\n");
+      }
+    });
+
+    queueMicrotask(() => {
+      stdout.write(`${JSON.stringify({ event: "gate_result", data: { ok: true } })}\n`);
+      stdout.write(
+        `${JSON.stringify({ event: "hello", data: { pobVersion: "0.15.0-test", bridge: "2.0.0" } })}\n`,
+      );
+    });
+
+    const child: BridgeChildProcess = Object.assign(emitter, {
+      stdin,
+      stdout,
+      stderr,
+      pid: 99998,
+      get exitCode() {
+        return exitCode;
+      },
+      get killed() {
+        return killed;
+      },
+      kill(): boolean {
+        if (!killed) {
+          killed = true;
+          exitCode = 0;
+          emitter.emit("exit", 0, null);
+        }
+        return true;
+      },
+    });
+    return child;
+  };
+}
+
+function createFactory(runtimeDir: string, switches: EngineSwitches): BridgeClientFactory {
+  const spawner = createSpawner(switches);
+  return (slotName: string) =>
+    new BridgeClient({
+      slotName,
+      engineDir: runtimeDir,
+      runtimeDir,
+      spawnChild: spawner,
+      launchSpecOverride: {
+        exe: "mock-luajit",
+        args: [],
+        cwd: runtimeDir,
+        env: {},
+        gameDir: runtimeDir,
+        dataRoot: runtimeDir,
+        bridgeLua: path.join(runtimeDir, "bridge.lua"),
+        runnerLua: path.join(runtimeDir, "runner.lua"),
+        backend: "custom-cmd",
+      },
+    });
+}
+
+function readNumberField(value: unknown, key: string): number | undefined {
+  if (!isRecord(value)) return undefined;
+  const field = value[key];
+  return typeof field === "number" ? field : undefined;
+}
+
+describe("daemon slot history", () => {
+  it("keeps undo/redo stacks intact when the engine rejects the restored build", async () => {
+    const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-slot-history-"));
+    const switches: EngineSwitches = { failImports: false };
+    const manager = new DaemonManager({
+      runtimeDir,
+      token: "t".repeat(64),
+      offline: true,
+      disableGlobalIdle: true,
+      env: { POB2_RUNTIME_DIR: runtimeDir },
+      bridgeClientFactory: createFactory(runtimeDir, switches),
+    });
+    try {
+      const fileA = path.join(runtimeDir, "a.xml");
+      const fileB = path.join(runtimeDir, "b.xml");
+      fs.writeFileSync(fileA, buildXml(90), "utf8");
+      fs.writeFileSync(fileB, buildXml(94), "utf8");
+
+      await manager.dispatch("load", { source: fileA });
+      const loadB = await manager.dispatch("load", { source: fileB });
+      assert.equal(readNumberField(loadB, "undoDepth"), 1);
+      const revBefore = readNumberField(loadB, "rev");
+
+      switches.failImports = true;
+      await assert.rejects(manager.dispatch("undo", {}));
+
+      const slot = manager.getSlotRecord("main");
+      assert.equal(slot.undoStack.length, 1, "failed undo must not drop the undo entry");
+      assert.equal(slot.redoStack.length, 0, "failed undo must not push a redo entry");
+      assert.equal(slot.rev, revBefore);
+      assert.equal(slot.sourceLabel, "b.xml");
+
+      switches.failImports = false;
+      const undo = await manager.dispatch("undo", {});
+      assert.equal(readNumberField(undo, "undoDepth"), 0);
+      assert.equal(readNumberField(undo, "redoDepth"), 1);
+    } finally {
+      await manager.dispatch("stop", {}).catch(() => undefined);
+      fs.rmSync(runtimeDir, { recursive: true, force: true });
+    }
+  });
+});
