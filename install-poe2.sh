@@ -348,20 +348,21 @@ install_build() { # archive
 }
 
 # A signature from any listed key verifies, and one from no listed key does not, as during a
-# key rotation: list the first two RFC 8032 keys and check the third key's signature fails.
+# key rotation. Uses only the non-empty RFC vectors, which every backend can check.
 backend_passes_multikey() { # backend
   local d i ok=0
   d="$(mktemp -d)"
-  for i in 0 1 2; do
+  for i in 1 2; do
     # shellcheck disable=SC2059
     printf "${RFC_MSGS[i]}" >"$d/m$i"
     printf '%s\n' "${RFC_SIGS[i]}" >"$d/s$i"
   done
   (
-    RELEASE_PUBLIC_KEYS=("${RFC_KEYS[0]}" "${RFC_KEYS[1]}")
-    verify_sums_signature "$d/m0" "$d/s0" "$1" || exit 1
+    RELEASE_PUBLIC_KEYS=("${RFC_KEYS[1]}" "${RFC_KEYS[2]}")
     verify_sums_signature "$d/m1" "$d/s1" "$1" || exit 1
-    if verify_sums_signature "$d/m2" "$d/s2" "$1"; then exit 1; fi
+    verify_sums_signature "$d/m2" "$d/s2" "$1" || exit 1
+    RELEASE_PUBLIC_KEYS=("${RFC_KEYS[0]}" "${RFC_KEYS[2]}")
+    if verify_sums_signature "$d/m1" "$d/s1" "$1"; then exit 1; fi
   ) || ok=1
   rm -rf "$d"
   return "$ok"
