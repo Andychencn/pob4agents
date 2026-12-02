@@ -18,15 +18,18 @@ import {
   writeDaemonState,
 } from "@pob4agents/pob2-cli";
 import { DAEMON_PROTOCOL_VERSION } from "@pob4agents/schema";
+import { captureCli } from "./support/cli.js";
 
-/** A daemon stand-in that records each RPC action; its process exits on `stop`. */
+/** A daemon stand-in that records each RPC action and its params; its process exits on `stop`. */
 function listenRecordingDaemon(): Promise<{
   readonly port: number;
   readonly pid: number;
   readonly actions: string[];
+  readonly params: unknown[];
   close(): Promise<void>;
 }> {
   const actions: string[] = [];
+  const params: unknown[] = [];
   const proc = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore" });
   const server = http.createServer((req, res) => {
     let body = "";
@@ -38,6 +41,9 @@ function listenRecordingDaemon(): Promise<{
       const action =
         typeof parsed === "object" && parsed !== null ? Reflect.get(parsed, "action") : undefined;
       actions.push(String(action));
+      params.push(
+        typeof parsed === "object" && parsed !== null ? Reflect.get(parsed, "params") : undefined,
+      );
       if (action === "stop") {
         proc.kill();
       }
@@ -55,6 +61,7 @@ function listenRecordingDaemon(): Promise<{
         port,
         pid: proc.pid ?? 0,
         actions,
+        params,
         close: () =>
           new Promise<void>((done) => {
             proc.kill();
@@ -264,6 +271,31 @@ describe("daemon client transport failures", () => {
       }
     } finally {
       await dropping.close().catch(() => undefined);
+      fs.rmSync(runtimeDir, { recursive: true, force: true });
+    }
+  });
+
+  it("what-if apply: a spec's apply adds to --apply and never overrides it", async () => {
+    const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-daemon-client-"));
+    const daemon = await listenRecordingDaemon();
+    try {
+      writeState(runtimeDir, daemon.port, CURRENT, daemon.pid);
+      const env = { POB2_RUNTIME_DIR: runtimeDir, POB2_NO_CHANGELOG_NOTICE: "1" };
+      for (const [argv, apply] of [
+        [["--apply", "--spec", '{"apply":false,"level":95}'], true],
+        [["--spec", '{"apply":true,"level":95}'], true],
+        [["--spec", '{"level":95}'], false],
+      ] as const) {
+        const res = await captureCli(["what-if", "apply", ...argv, "--json"], { env });
+        assert.equal(res.code, 0, res.stdout + res.stderr);
+        assert.deepEqual(
+          daemon.params.at(-1),
+          { target: "main", apply, level: 95 },
+          argv.join(" "),
+        );
+      }
+    } finally {
+      await daemon.close();
       fs.rmSync(runtimeDir, { recursive: true, force: true });
     }
   });

@@ -399,13 +399,15 @@ async function handleWhatIfApply(ctx: CliCommandContext, args: readonly string[]
     throw makeNoOpError("Empty `variants` array provided to `what-if apply` (POE2-NO-OP).");
   }
 
-  const specApply = parsedSpec.apply === true;
-  const effectiveApply = doApply || specApply;
-  const mutationKeys = Object.keys(parsedSpec).filter((k) => k !== "apply" && k !== "target");
+  // The spec's `apply` only adds to --apply (as in the oracle); left in the spec it would
+  // override the flag in the request. A spec `target` still names the slot, as there.
+  const { apply: specApply, ...specFields } = parsedSpec;
+  const effectiveApply = doApply || specApply === true;
+  const mutationKeys = Object.keys(specFields).filter((k) => k !== "target");
   if (mutationKeys.length === 0) {
     throw makeNoOpError("`--spec` contains no mutation fields (POE2-NO-OP).");
   }
-  return dispatchWhatIf(ctx, target, effectiveApply, parsedSpec);
+  return dispatchWhatIf(ctx, target, effectiveApply, specFields);
 }
 
 async function handleWhatIfGroup(ctx: CliCommandContext): Promise<number> {
