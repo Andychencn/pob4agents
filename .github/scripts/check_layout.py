@@ -336,6 +336,24 @@ def git_files(root: Path) -> list[Tracked]:
     return files
 
 
+def ignored_tracked(root: Path) -> list[str]:
+    """Tracked files an ignore rule matches: a new file beside them would be left out of git."""
+    out = subprocess.run(
+        ["git", "ls-files", "-ci", "--exclude-standard", "-z"], cwd=root, check=True, capture_output=True
+    ).stdout
+    return [
+        fail(
+            "ignored-tracked",
+            path,
+            1,
+            "tracked file matches a .gitignore rule, so new files beside it are silently ignored",
+            "rename its folder, or narrow the rule (`git check-ignore -v --no-index <path>` names it)",
+        )
+        for path in out.decode("utf-8").split("\0")
+        if path
+    ]
+
+
 def self_test() -> int:
     poe1_pkg, poe2_pkg = PACKAGE["poe1"], PACKAGE["poe2"]
     base = {f"{product}/{rel}": "" for product, required in PRODUCT_FILES.items() for rel in required}
@@ -437,7 +455,7 @@ def main() -> int:
         path = root / rel
         return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
 
-    errors = check(files, read)
+    errors = check(files, read) + ignored_tracked(root)
     for line in errors:
         print(line)
     if errors:
