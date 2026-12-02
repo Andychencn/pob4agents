@@ -161,4 +161,49 @@ describe("@pob4agents/updater PobTools-zh manifest trust", () => {
       );
     }
   });
+
+  it("installs without zh data only when the data manifest is absent", async () => {
+    const kp = makePobToolsTestKeypair();
+    const manifest = JSON.stringify({
+      tag: "v1.9.0",
+      line: "app",
+      version: "1.9.0",
+      dataTag: "data-30",
+      assets: [],
+    });
+    const fetchWith = (dataStatus: number) =>
+      fetchPobToolsLatestInfo({
+        fetcher: async (url) => {
+          if (url === POBTOOLS_LATEST_URL) {
+            return {
+              status: 302,
+              url,
+              headers: {
+                location: "https://github.com/Hsiung-Shao/PobTools-zh/releases/tag/v1.9.0",
+              },
+              body: new Uint8Array(),
+            };
+          }
+          const base = `${POBTOOLS_DOWNLOAD_BASE}/v1.9.0/PobTools-manifest-v1.9.0.json`;
+          if (url === base) {
+            return { status: 200, url, headers: {}, body: Buffer.from(manifest, "utf8") };
+          }
+          if (url === `${base}.sig`) {
+            return { status: 200, url, headers: {}, body: Buffer.from(kp.sign(manifest), "utf8") };
+          }
+          if (url === `${POBTOOLS_DOWNLOAD_BASE}/data-30/PobTools-manifest-data-30.json`) {
+            return { status: dataStatus, url, headers: {}, body: new Uint8Array() };
+          }
+          return { status: 404, url, headers: {}, body: new Uint8Array() };
+        },
+        env: {},
+        pobToolsPublicKeys: [kp.publicKeyHex],
+      });
+    assert.equal((await fetchWith(404)).dataManifest, null);
+    await assert.rejects(
+      () => fetchWith(503),
+      (err: unknown) =>
+        err instanceof Error && err.message.includes("data manifest JSON (HTTP 503)"),
+    );
+  });
 });

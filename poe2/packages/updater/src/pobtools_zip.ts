@@ -465,6 +465,15 @@ export async function fetchPobToolsLatestInfo(options: {
       `${POBTOOLS_DOWNLOAD_BASE}/${safeDataTag}/PobTools-manifest-${safeDataTag}.json`,
     );
     const dResp = await options.fetcher(dUrl, { timeoutMs });
+    // 404: no data release for this tag, so install without zh data. Any
+    // other failure must not install silently without it: update never
+    // refreshes PobTools-zh, so that install would stay that way.
+    if (dResp.status !== 200 && dResp.status !== 404) {
+      throw new UpdateAppError(
+        "POE2-UPDATE-ERROR",
+        `Failed to fetch PobTools-zh data manifest JSON (HTTP ${dResp.status}).`,
+      );
+    }
     if (dResp.status === 200) {
       await verifyPobToolsManifest(dUrl, dResp, options.fetcher, {
         label: `PobTools-manifest-${safeDataTag}.json`,
