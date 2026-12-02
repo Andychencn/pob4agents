@@ -6,12 +6,12 @@
  * `min(ilvl)` guidance. Pure isomorphic module (0 node:* imports).
  */
 
-import type { TargetQueryInput } from "../item/target_resolver.js";
 import { roundDecimals } from "../prng.js";
 import { createCraftingState, effectiveTagsOf } from "../rules/state_helpers.js";
 import type { AffixSide, ModEntry, TargetSpec, WeightConfidence } from "../types.js";
 import type { ModPoolEngine } from "./engine.js";
 import { filterPoolWithFamilyExemption, parseOmens } from "./outcomes.js";
+import type { TargetQueryInput } from "./target_resolver.js";
 
 export interface SweetspotDilutionMod {
   readonly modId: string;

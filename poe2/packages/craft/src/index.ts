@@ -229,15 +229,6 @@ export {
 // Mod Pool Engine, Outcomes & Target Resolution
 // ============================================================================
 
-export type { TargetQueryInput } from "./item/target_resolver.js";
-export {
-  extractPrimaryRollBounds,
-  LEVER_ALIASES,
-  resolveLeverEntry,
-  resolveTargetSpec,
-  suggestTargetQueries,
-  translateZhTarget,
-} from "./item/target_resolver.js";
 export { ModPoolEngine } from "./pool/engine.js";
 export type { ParsedOmens } from "./pool/math.js";
 export type {
@@ -256,6 +247,15 @@ export {
   parseOmens,
   rankTargetSuggestions,
 } from "./pool/outcomes.js";
+export type { TargetQueryInput } from "./pool/target_resolver.js";
+export {
+  extractPrimaryRollBounds,
+  LEVER_ALIASES,
+  resolveLeverEntry,
+  resolveTargetSpec,
+  suggestTargetQueries,
+  translateZhTarget,
+} from "./pool/target_resolver.js";
 
 // ============================================================================
 // Price Book, #23 Buy-vs-Craft, #17 Sweetspot & MDP Solvers (Workload S1 + Prod)

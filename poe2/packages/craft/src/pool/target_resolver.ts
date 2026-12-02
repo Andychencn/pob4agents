@@ -9,9 +9,9 @@ import { ownValue } from "@pob4agents/core";
 import { REMOVED_LEVER_MESSAGES, ZH_TARGET_ALIASES } from "../catalog/base_catalog.js";
 import type { CraftDataStore } from "../catalog/data_store.js";
 import { normKey } from "../catalog/slug_compiler.js";
-import { rankTargetSuggestions } from "../pool/outcomes.js";
 import { RemovedLeverError, UnknownTargetError } from "../rules/errors.js";
 import type { LeverEntry, ModEntry, TargetSpec } from "../types.js";
+import { rankTargetSuggestions } from "./math.js";
 
 export const LEVER_ALIASES: Readonly<Record<string, string>> = {
   scour: "orb_of_scouring",

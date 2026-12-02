@@ -6,12 +6,6 @@
 
 import { CraftDataStore } from "../catalog/data_store.js";
 import type { CraftingDataCatalog } from "../catalog/schemas.js";
-import {
-  resolveLeverEntry,
-  resolveTargetSpec,
-  suggestTargetQueries,
-  type TargetQueryInput,
-} from "../item/target_resolver.js";
 import type { Xorshift64Star } from "../prng.js";
 import {
   blockedFamiliesOf,
@@ -36,6 +30,12 @@ import type {
 import { evaluateActionImpl, type PoolActionHost } from "./actions.js";
 import { filterPoolWithFamilyExemption } from "./outcomes.js";
 import { sampleTransitionImpl } from "./sampler.js";
+import {
+  resolveLeverEntry,
+  resolveTargetSpec,
+  suggestTargetQueries,
+  type TargetQueryInput,
+} from "./target_resolver.js";
 
 export class ModPoolEngine implements PoolActionHost {
   readonly store: CraftDataStore;

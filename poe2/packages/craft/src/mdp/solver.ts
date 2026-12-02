@@ -5,8 +5,8 @@
  * Pure isomorphic module (0 node:* imports).
  */
 
-import type { TargetQueryInput } from "../item/target_resolver.js";
 import type { ModPoolEngine } from "../pool/engine.js";
+import type { TargetQueryInput } from "../pool/target_resolver.js";
 import { compareBuyVsCraft, PriceBook } from "../price_book.js";
 import { percentileSorted } from "../prng.js";
 import {
