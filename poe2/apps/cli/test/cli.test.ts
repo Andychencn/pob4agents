@@ -30,7 +30,8 @@ describe("@pob4agents/pob2-cli unified CLI kernel", () => {
     assert.ok(root !== undefined);
     const lines = fs
       .readFileSync(path.join(root, "docs", "guides", "commands.md"), "utf8")
-      .split("\n");
+      // A Windows checkout may have CRLF, and `.` in the usage regex stops at `\r`.
+      .split(/\r?\n/);
     // A command is listed as `pob2 <name> ...`, also after `| ` (`pob2 undo | pob2 redo`); a
     // subcommand is any word of the usage before its flags (`data gem|unique`, `tree [inspect]`).
     const usages = (name: string): string[] => {
