@@ -270,14 +270,14 @@ describe("@pob4agents/lua-bridge BridgeClient & Engine Discovery", () => {
     await client.start();
     client.recordLoadedBuild("POB2_TIMEOUT_CODE");
     // A second call still in flight fails with the same error once the wedged worker is killed.
-    const longCall = client.call("hang_long", {}, 10_000);
     const timedOut = (err: unknown) =>
       err instanceof AppError &&
       err.code === "POE2-BRIDGE-ERROR" &&
       /'hang_forever' timed out after 60ms/.test(err.message) &&
       err.details?.timedOut === true;
+    const longCallRejected = assert.rejects(client.call("hang_long", {}, 10_000), timedOut);
     await assert.rejects(() => client.call("hang_forever", {}, 60), timedOut);
-    await assert.rejects(longCall, timedOut);
+    await longCallRejected;
     assert.equal(client.isAlive(), false);
     assert.equal(client.hasLoadedBuild, false);
     assert.equal(client.lastGoodCode, "POB2_TIMEOUT_CODE");
