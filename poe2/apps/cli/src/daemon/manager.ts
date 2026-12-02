@@ -7,17 +7,12 @@ import {
   isValidEngineDir,
   MAX_UNDO_STEPS,
   normalizeSlotName,
-  validateRpcMethod,
 } from "@pob4agents/lua-bridge";
-import {
-  checkAndApplyUpdates,
-  getActiveLang,
-  resolveEngineRoot,
-  setActiveLang,
-} from "@pob4agents/updater";
+import { getActiveLang, resolveEngineRoot } from "@pob4agents/updater";
 import { resolveEffectiveAssetsDir, resolveSchemaErrorCode } from "../cli/ssot_assets.js";
 import { CpuWorkerPool } from "../workers/cpu_pool.js";
 import { registerAnalysisRpcHandlers } from "./handlers_analysis.js";
+import { handleBridgeRpc, registerEngineRpcHandlers } from "./handlers_engine.js";
 import { registerRebalanceRuneRpcHandlers } from "./handlers_rebalance_rune.js";
 import {
   augmentPostLoadFixups,
@@ -61,23 +56,6 @@ function readOptionalString(
   const val = obj[key];
   return typeof val === "string" ? val : undefined;
 }
-
-function readOptionalBoolean(
-  obj: Readonly<Record<string, unknown>>,
-  key: string,
-): boolean | undefined {
-  const val = obj[key];
-  return typeof val === "boolean" ? val : undefined;
-}
-
-const BRIDGE_RPC_SLOT_EXEMPT_METHODS: ReadonlySet<string> = new Set([
-  "version",
-  "import_code",
-  "load_xml",
-  "new_build",
-  "set_locale",
-  "set_translate",
-]);
 
 export class DaemonManager implements DaemonRpcHost {
   readonly runtimeDir: string;
@@ -160,6 +138,7 @@ export class DaemonManager implements DaemonRpcHost {
       options.cpuPoolOptions ?? {},
     );
 
+    registerEngineRpcHandlers(this);
     registerAnalysisRpcHandlers(this);
     registerRebalanceRuneRpcHandlers(this);
   }
@@ -235,7 +214,7 @@ export class DaemonManager implements DaemonRpcHost {
   }
 
   runBridgeRpc(params: Readonly<Record<string, unknown>>): Promise<Record<string, unknown>> {
-    return this.handleBridgeRpc(params);
+    return handleBridgeRpc(this, params);
   }
 
   async start(): Promise<void> {
@@ -266,7 +245,7 @@ export class DaemonManager implements DaemonRpcHost {
     return rec;
   }
 
-  private async ensureCpuPool(): Promise<CpuWorkerPool> {
+  async getCpuPool(): Promise<CpuWorkerPool> {
     if (!this.cpuPoolReady) {
       await this.cpuPool.init();
       this.cpuPoolReady = true;
@@ -492,65 +471,6 @@ export class DaemonManager implements DaemonRpcHost {
     return this.bridgePool !== null ? this.bridgePool.runOnSlot(target, apply) : apply(null);
   }
 
-  private async handleLang(
-    params: Readonly<Record<string, unknown>>,
-  ): Promise<Record<string, unknown>> {
-    const rawLang = readOptionalString(params, "lang");
-    if (rawLang === undefined || rawLang.trim().length === 0) {
-      const active = getActiveLang(this.runtimeDir, this.env);
-      return { ok: true, game: GAME_ID, lang: active.lang, source: active.source };
-    }
-    const saved = setActiveLang(rawLang, this.runtimeDir, this.env);
-    const slotsUpdated: Record<string, unknown> = {};
-    if (this.bridgePool !== null) {
-      for (const slot of this.bridgePool.listSlots()) {
-        slotsUpdated[slot] = await this.bridgePool.runOnSlot(slot, (c) => c.setLocale(saved.lang));
-      }
-    }
-    return {
-      ok: true,
-      game: GAME_ID,
-      lang: saved.lang,
-      source: "config",
-      configPath: saved.configPath,
-      slotsUpdated,
-    };
-  }
-
-  private async handleBridgeRpc(
-    params: Readonly<Record<string, unknown>>,
-  ): Promise<Record<string, unknown>> {
-    const target = normalizeSlotName(
-      readOptionalString(params, "target") ?? this.env[POB2_ENV_KEYS.SLOT],
-    );
-    const method = readOptionalString(params, "method");
-    if (method === undefined || method.trim().length === 0) {
-      throw new AppError("POE2-INVALID-ARGS", "InvalidArgs", "bridge_rpc requires 'method'.", {
-        exitCode: EXIT_CODES.INVALID_ARGS,
-      });
-    }
-    validateRpcMethod(method);
-    if (!BRIDGE_RPC_SLOT_EXEMPT_METHODS.has(method)) {
-      this.requireLoadedSlot(target);
-    }
-    if (this.bridgePool === null) {
-      throw new AppError(
-        "POE2-ENGINE-NOT-FOUND",
-        "EngineUnavailable",
-        `No valid PoB2 LuaJIT engine found at '${this.engineDir}'. Run 'pob2 bootstrap' first.`,
-        { exitCode: EXIT_CODES.ENGINE_UNAVAILABLE },
-      );
-    }
-    const rpcParams = isRecord(params.params) ? params.params : {};
-    const result = await this.bridgePool.runOnSlot(target, async (client) => {
-      if (!BRIDGE_RPC_SLOT_EXEMPT_METHODS.has(method)) {
-        await this.ensureSlotRehydrated(target, client);
-      }
-      return client.call(method, rpcParams);
-    });
-    return { ok: true, game: GAME_ID, target, method, result };
-  }
-
   async dispatch(
     action: string,
     params: Readonly<Record<string, unknown>>,
@@ -573,8 +493,6 @@ export class DaemonManager implements DaemonRpcHost {
         });
         return { ok: true, game: GAME_ID, stopped: true, pid };
       }
-      case "lang":
-        return this.handleLang(params);
       case "load":
       case "slot_load":
         return this.handleLoad(params);
@@ -584,39 +502,6 @@ export class DaemonManager implements DaemonRpcHost {
       case "redo":
       case "slot_redo":
         return this.handleUndoOrRedo("redo", params);
-      case "bridge_rpc":
-        return this.handleBridgeRpc(params);
-      case "update": {
-        const snap = await checkAndApplyUpdates({
-          engineDir: this.engineDir,
-          runtimeDir: this.runtimeDir,
-          offline: readOptionalBoolean(params, "offline") ?? this.offline,
-          checkOnly: readOptionalBoolean(params, "check_only") ?? false,
-          force: readOptionalBoolean(params, "force") ?? false,
-          proxy: readOptionalString(params, "proxy"),
-          mirror: readOptionalString(params, "mirror"),
-          env: this.env,
-          platform: this.platform,
-        });
-        return { ...snap, ok: true, game: GAME_ID };
-      }
-      case "cpu_ping": {
-        const pool = await this.ensureCpuPool();
-        const payload = readOptionalString(params, "payload") ?? "ping";
-        const res = await pool.ping(payload);
-        return { ok: true, game: GAME_ID, ...res };
-      }
-      case "craft_mdp": {
-        const pool = await this.ensureCpuPool();
-        const caseId = readOptionalString(params, "caseId") ?? "wand_3t";
-        const res = await pool.runCraft(caseId);
-        return { ok: true, game: GAME_ID, ...res };
-      }
-      case "relic_2d": {
-        const pool = await this.ensureCpuPool();
-        const res = await pool.runRelic();
-        return { ok: true, game: GAME_ID, ...res };
-      }
       default:
         throw new AppError(
           "POE2-INVALID-ARGS",

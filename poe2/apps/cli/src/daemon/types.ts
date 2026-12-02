@@ -2,7 +2,7 @@
 import type http from "node:http";
 import type { BridgeClient, BridgeClientFactory, BridgePool } from "@pob4agents/lua-bridge";
 import type { DaemonStateFile } from "@pob4agents/schema";
-import type { CpuWorkerPoolOptions } from "../workers/cpu_pool.js";
+import type { CpuWorkerPool, CpuWorkerPoolOptions } from "../workers/cpu_pool.js";
 import type { WorkerInitData } from "../workers/cpu_worker_protocol.js";
 
 export interface DaemonConfig {
@@ -104,6 +104,7 @@ export interface DaemonRpcHost {
   loadIntoSlot(params: Readonly<Record<string, unknown>>): Promise<Record<string, unknown>>;
   runBridgeRpc(params: Readonly<Record<string, unknown>>): Promise<Record<string, unknown>>;
   registerRpcHandler(action: string, handler: DaemonRpcHandler): void;
+  getCpuPool(): Promise<CpuWorkerPool>;
 }
 
 export interface RunningDaemonServer {
