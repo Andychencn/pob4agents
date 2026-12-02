@@ -401,7 +401,10 @@ Fire Resistance is +30%`;
 
   it("decodes XML character references and leaves impossible ones as written", () => {
     assert.equal(decodeXmlEntities("&#65;&#x1F600;&amp;lt;&quot;"), 'A\u{1F600}&lt;"');
-    assert.equal(decodeXmlEntities("x&#99999999;y&#x110000;z"), "x&#99999999;y&#x110000;z");
+    for (const bad of ["&#99999999;", "&#x110000;", "&#0;", "&#1;", "&#xD800;", "&#xFFFE;"]) {
+      assert.equal(decodeXmlEntities(`x${bad}y`), `x${bad}y`, bad);
+    }
+    assert.equal(decodeXmlEntities("&#9;&#10;&#13;&#xFFFD;&#x10FFFF;"), "\t\n\r\uFFFD\u{10FFFF}");
     const meta = parseBuildMetaFromXml(
       '<PathOfBuilding2><Build className="Witch&#99999999;" level="90"/></PathOfBuilding2>',
     );

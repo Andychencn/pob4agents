@@ -1,15 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /** Text-level helpers for PoB build XML, which the importers read with regexes. */
 
-const MAX_CODE_POINT = 0x10ffff;
-
-function fromCodePointOr(cp: number, fallback: string): string {
-  return Number.isInteger(cp) && cp >= 0 && cp <= MAX_CODE_POINT
-    ? String.fromCodePoint(cp)
-    : fallback;
+/** XML 1.0 `Char`: tab, LF, CR and U+0020..U+10FFFF without surrogates, U+FFFE and U+FFFF. */
+function isXmlChar(cp: number): boolean {
+  return (
+    cp === 0x9 ||
+    cp === 0xa ||
+    cp === 0xd ||
+    (cp >= 0x20 && cp <= 0xd7ff) ||
+    (cp >= 0xe000 && cp <= 0xfffd) ||
+    (cp >= 0x10000 && cp <= 0x10ffff)
+  );
 }
 
-/** Decode the five named XML entities and numeric character references in one pass. */
+function fromCodePointOr(cp: number, fallback: string): string {
+  return Number.isInteger(cp) && isXmlChar(cp) ? String.fromCodePoint(cp) : fallback;
+}
+
+/**
+ * Decode the five named XML entities and numeric character references in one pass. A reference
+ * to a character XML forbids (NUL, controls, surrogates, beyond U+10FFFF) stays as written.
+ */
 export function decodeXmlEntities(text: string): string {
   if (!text.includes("&")) {
     return text;
