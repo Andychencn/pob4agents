@@ -1,3 +1,5 @@
+import { matchingBraceEnd } from "@pob4agents/lua-bridge";
+
 // SPDX-License-Identifier: GPL-3.0-only
 export {
   buildGemQualityRulesFromLua,
@@ -54,49 +56,6 @@ export interface UniqueItemRecord {
   readonly mods: readonly string[];
 }
 
-export function findMatchingBrace(source: string, openIdx: number): number {
-  let depth = 0;
-  let inDouble = false;
-  let inSingle = false;
-  let escaped = false;
-  for (let i = openIdx; i < source.length; i += 1) {
-    const ch = source[i];
-    if (inDouble) {
-      if (escaped) {
-        escaped = false;
-      } else if (ch === "\\") {
-        escaped = true;
-      } else if (ch === '"') {
-        inDouble = false;
-      }
-      continue;
-    }
-    if (inSingle) {
-      if (escaped) {
-        escaped = false;
-      } else if (ch === "\\") {
-        escaped = true;
-      } else if (ch === "'") {
-        inSingle = false;
-      }
-      continue;
-    }
-    if (ch === '"') {
-      inDouble = true;
-    } else if (ch === "'") {
-      inSingle = true;
-    } else if (ch === "{") {
-      depth += 1;
-    } else if (ch === "}") {
-      depth -= 1;
-      if (depth === 0) {
-        return i;
-      }
-    }
-  }
-  return -1;
-}
-
 function matchLuaStringField(block: string, field: string): string | undefined {
   const re = new RegExp(`(?:\\[\\s*"${field}"\\s*\\]|\\b${field}\\b)\\s*=\\s*"([^"]*)"`);
   const m = re.exec(block);
@@ -140,7 +99,7 @@ function matchLuaStringListField(block: string, field: string): string[] {
     return [];
   }
   const openIdx = m.index + m[0].length - 1;
-  const closeIdx = findMatchingBrace(block, openIdx);
+  const closeIdx = matchingBraceEnd(block, openIdx);
   if (closeIdx <= openIdx) {
     return [];
   }
@@ -175,7 +134,7 @@ export function parseSpectresLuaText(source: string): CompanionRecord[] {
     }
     const id = match[1];
     const openIdx = match.index + match[0].length - 1;
-    const closeIdx = findMatchingBrace(source, openIdx);
+    const closeIdx = matchingBraceEnd(source, openIdx);
     if (closeIdx <= openIdx) {
       break;
     }
@@ -235,7 +194,7 @@ export function parseQuestRewardsLuaText(source: string): QuestRewardRecord[] {
   if (openIdx < 0) {
     return [];
   }
-  const closeIdx = findMatchingBrace(source, openIdx);
+  const closeIdx = matchingBraceEnd(source, openIdx);
   if (closeIdx <= openIdx) {
     return [];
   }
@@ -249,7 +208,7 @@ export function parseQuestRewardsLuaText(source: string): QuestRewardRecord[] {
     if (nextOpen < 0) {
       break;
     }
-    const nextClose = findMatchingBrace(body, nextOpen);
+    const nextClose = matchingBraceEnd(body, nextOpen);
     if (nextClose <= nextOpen) {
       break;
     }

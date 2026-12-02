@@ -8,7 +8,7 @@ const BARE_INT_RE = /\b(\d+)\b/g;
 const LUA_ID_ENTRY_RE = /\[\s*(\d+)\s*\]\s*=\s*\{/g;
 
 /** Index of the `}` closing the table opened at `braceStart`, skipping strings and comments. */
-function matchingBraceEnd(text: string, braceStart: number): number {
+export function matchingBraceEnd(text: string, braceStart: number): number {
   const scan = new RegExp(LUA_SCAN_RE.source, "g");
   scan.lastIndex = braceStart;
   let depth = 0;

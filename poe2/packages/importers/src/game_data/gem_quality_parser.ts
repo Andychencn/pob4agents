@@ -1,4 +1,4 @@
-import { findMatchingBrace } from "./lua_parsers.js";
+import { matchingBraceEnd } from "@pob4agents/lua-bridge";
 // SPDX-License-Identifier: GPL-3.0-only
 export interface ParsedGemLuaEntry {
   readonly gemId: string;
@@ -83,7 +83,7 @@ function extractBraceBlock(source: string, field: string): string | null {
     return null;
   }
   const openIdx = m.index + m[0].length - 1;
-  const closeIdx = findMatchingBrace(source, openIdx);
+  const closeIdx = matchingBraceEnd(source, openIdx);
   if (closeIdx <= openIdx) {
     return null;
   }
@@ -104,7 +104,7 @@ function parseQualityEntriesFromBlock(
     if (openIdx < 0) {
       break;
     }
-    const closeIdx = findMatchingBrace(body, openIdx);
+    const closeIdx = matchingBraceEnd(body, openIdx);
     if (closeIdx <= openIdx) {
       break;
     }
@@ -145,7 +145,7 @@ export function parseGemsLuaText(source: string): ParsedGemLuaEntry[] {
   if (rootOpen < 0) {
     return out;
   }
-  const rootClose = findMatchingBrace(source, rootOpen);
+  const rootClose = matchingBraceEnd(source, rootOpen);
   if (rootClose <= rootOpen) {
     return out;
   }
@@ -161,7 +161,7 @@ export function parseGemsLuaText(source: string): ParsedGemLuaEntry[] {
     }
     const gemId = match[1];
     const openIdx = match.index + match[0].length - 1;
-    const closeIdx = findMatchingBrace(rootBody, openIdx);
+    const closeIdx = matchingBraceEnd(rootBody, openIdx);
     if (closeIdx <= openIdx) {
       break;
     }
@@ -230,7 +230,7 @@ export function parseSkillQualityStatsLuaText(source: string): ParsedSkillQualit
     }
     const skillId = match[1];
     const openIdx = match.index + match[0].length - 1;
-    const closeIdx = findMatchingBrace(source, openIdx);
+    const closeIdx = matchingBraceEnd(source, openIdx);
     if (closeIdx <= openIdx) {
       break;
     }
