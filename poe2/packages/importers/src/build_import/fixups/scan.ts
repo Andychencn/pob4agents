@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
+
 import {
   findDisconnectedPassiveNodes,
   loadTreeGraphFromTree,
   type TreeGraphData,
 } from "@pob4agents/lua-bridge";
 import { extractActiveSpecNodeIds, findActiveSpecAttrs } from "../classify.js";
+import { decodeXmlEntities, readXmlAttr } from "../xml_text.js";
 import {
   formatFoxIdolUnsimulatedWarning,
   hasFoxIdolEnablerInRaw,
@@ -54,38 +56,6 @@ export interface XmlPostLoadAnalysisResult {
   readonly requestedNodeCount: number;
   readonly loadedNodeCount: number;
   readonly droppedNodeIds: readonly number[];
-}
-
-function readXmlAttr(attrs: string, name: string): string | undefined {
-  const re = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i");
-  const m = re.exec(attrs);
-  const val = m?.[1] ?? m?.[2];
-  return val !== undefined ? decodeXmlEntities(val) : undefined;
-}
-
-export function decodeXmlEntities(text: string): string {
-  if (!text.includes("&")) {
-    return text;
-  }
-  return text.replace(
-    /&(apos|quot|lt|gt|amp|#\d+|#x[0-9a-fA-F]+);/g,
-    (full, entity: string): string => {
-      if (entity === "apos") return "'";
-      if (entity === "quot") return '"';
-      if (entity === "lt") return "<";
-      if (entity === "gt") return ">";
-      if (entity === "amp") return "&";
-      if (entity.startsWith("#x")) {
-        const cp = Number.parseInt(entity.slice(2), 16);
-        return Number.isFinite(cp) ? String.fromCodePoint(cp) : full;
-      }
-      if (entity.startsWith("#")) {
-        const cp = Number.parseInt(entity.slice(1), 10);
-        return Number.isFinite(cp) ? String.fromCodePoint(cp) : full;
-      }
-      return full;
-    },
-  );
 }
 
 export function parseBuildMetaFromXml(xmlText: string): XmlBuildMeta {

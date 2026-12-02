@@ -45,7 +45,6 @@ export {
   type AnalyzeBuildXmlOptions,
   analyzeBuildXmlPostLoadWarnings,
   type BondedAffectedItem,
-  decodeXmlEntities,
   extractEquippedItemsFromXml,
   formatBondedNonShamanWarning,
   formatTreeDisconnectedWarning,
@@ -146,3 +145,4 @@ export {
   type XmlImportSummary,
   type XmlImportSummaryAndStats,
 } from "./xml_summary.js";
+export { decodeXmlEntities, readXmlAttr } from "./xml_text.js";

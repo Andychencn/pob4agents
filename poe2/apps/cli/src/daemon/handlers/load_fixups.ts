@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+
 import { isUnknownArray } from "@pob4agents/core";
 import {
   applyPostLoadFixups,
@@ -8,6 +9,7 @@ import {
   hasFoxIdolEnablerInRaw,
   partitionItemBondedLines,
 } from "@pob4agents/importers";
+import { decodeXmlEntities } from "@pob4agents/importers/pure";
 
 const ITEMS_BLOCK_RE = /<\s*Items\b[^>]*>([\s\S]*?)<\s*\/\s*Items\s*>/i;
 const SLOT_TAG_RE = /<\s*Slot\b([^>]*)\/?>/gi;
@@ -30,15 +32,6 @@ export interface BondedNonShamanFixup {
   readonly fixup: Readonly<Record<string, unknown>>;
   readonly extraWarnings?: readonly string[] | undefined;
   readonly extraFixups?: readonly Readonly<Record<string, unknown>>[] | undefined;
-}
-
-function unescapeXmlEntities(raw: string): string {
-  return raw
-    .replaceAll("&apos;", "'")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&amp;", "&");
 }
 
 export function computeTreeDisconnectedFixup(
@@ -141,7 +134,7 @@ export async function detectNonShamanBondedFromXml(
     const rawId = ATTR_ID_RE.exec(attrs)?.[1];
     const itemId = rawId !== undefined ? Number.parseInt(rawId, 10) : 0;
     const slotName = equippedSlotById.get(itemId);
-    const body = unescapeXmlEntities((itemMatch[2] ?? "").trim());
+    const body = decodeXmlEntities((itemMatch[2] ?? "").trim());
     itemMatch = ITEM_BLOCK_RE.exec(itemsBlock);
 
     if (

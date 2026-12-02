@@ -81,6 +81,7 @@ export {
   WeGameTranslator,
   type WeGameTranslatorCatalog,
 } from "./build_import/wegame/translate.js";
+export { decodeXmlEntities, readXmlAttr } from "./build_import/xml_text.js";
 export {
   GROUND_1_0_RISK_SLUGS,
   type Ground10RiskLevel,

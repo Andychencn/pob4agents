@@ -11,12 +11,14 @@ import {
   checkPublicHttpsUrl,
   fetchWeGameShare,
   importLocalPob2Build,
+  parseBuildMetaFromXml,
   resolvePoe2BuildSource,
   scanLocalPob2Builds,
 } from "@pob4agents/importers";
 import {
   convertWeGameBundleToPob2Xml,
   decodeBuildPayloadPure,
+  decodeXmlEntities,
   extractActiveSpecNodeIds,
   sanitizeWeGameResponses,
   scanResOverrideLinesInItems,
@@ -388,5 +390,14 @@ Fire Resistance is +30%`;
       extractActiveSpecNodeIds('<B><Tree activeSpec="1"><Spec nodes="4,2"/>'),
       [2, 4],
     );
+  });
+
+  it("decodes XML character references and leaves impossible ones as written", () => {
+    assert.equal(decodeXmlEntities("&#65;&#x1F600;&amp;lt;&quot;"), 'A\u{1F600}&lt;"');
+    assert.equal(decodeXmlEntities("x&#99999999;y&#x110000;z"), "x&#99999999;y&#x110000;z");
+    const meta = parseBuildMetaFromXml(
+      '<PathOfBuilding2><Build className="Witch&#99999999;" level="90"/></PathOfBuilding2>',
+    );
+    assert.equal(meta.className, "Witch&#99999999;");
   });
 });

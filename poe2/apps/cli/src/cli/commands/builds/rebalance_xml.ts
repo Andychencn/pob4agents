@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
+
 import fs from "node:fs";
 import path from "node:path";
 import { AppError, EXIT_CODES, shareCodeToXml, validateBuildXml } from "@pob4agents/core";
+import { decodeXmlEntities } from "@pob4agents/importers/pure";
 import {
   type EquippedSlotAudit,
   type RuneInstillCatalog,
@@ -30,15 +32,6 @@ const WEAPON_SLOT_NAMES: ReadonlySet<string> = new Set([
   "weapon 1 swap",
   "weapon 2 swap",
 ]);
-
-function unescapeXml(raw: string): string {
-  return raw
-    .replaceAll("&apos;", "'")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&amp;", "&");
-}
 
 function parsePlayerStats(xml: string): Map<string, number> {
   const out = new Map<string, number>();
@@ -307,7 +300,7 @@ export function extractOfflineFixGapsFromXml(
     const idRaw = ATTR_ID_RE.exec(attrs)?.[1];
     const itemId = idRaw !== undefined ? Number.parseInt(idRaw, 10) : 0;
     const slotName = slotById.get(itemId);
-    const rawText = unescapeXml((im[2] ?? "").trim());
+    const rawText = decodeXmlEntities((im[2] ?? "").trim());
     im = ITEM_BLOCK_RE.exec(itemsBlock);
 
     if (slotName === undefined) {
@@ -346,7 +339,7 @@ export function extractOfflineFixGapsFromXml(
 
   const customMods = CONFIG_CUSTOM_MODS_RE.exec(xml)?.[1];
   if (customMods !== undefined && customMods.length > 0) {
-    accumulateTextStats(unescapeXml(customMods), acc);
+    accumulateTextStats(decodeXmlEntities(customMods), acc);
   }
 
   const hasPlayerStats =
