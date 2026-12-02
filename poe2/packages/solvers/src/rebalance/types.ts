@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
+
+import { RESISTANCE_POLICY, type ResistancePolicy } from "@pob4agents/schema";
 import type { SocketParityResult } from "../rune/socket_rules.js";
 
-export const RESISTANCE_POLICY = "cap_plus_overcap_buffer_no_equalization" as const;
-export type ResistancePolicy = typeof RESISTANCE_POLICY;
+export { RESISTANCE_POLICY, type ResistancePolicy };
 
 export const REBALANCE_STAT_KEYS = [
   "str",
