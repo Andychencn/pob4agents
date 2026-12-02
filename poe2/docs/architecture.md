@@ -123,7 +123,7 @@ Deliberate tightenings over the oracle, recorded in section 7 of `CONTRACT.md` a
 
 ### PoE2 only
 
-`core/guardrails/` refuses PoE1 input with exit `1` and `POE2-CROSS-GAME-BLOCK`: PoE1 build XML (`<PathOfBuilding>`), PoE1-only classes and traps, PoE1 bases (`checkPoe1BaseHallucination`), PoE1 URLs (`URL_GATE_RULES`), a PoE1 `daemon.json` and the PoE1 token header. Stale `0.1` bases (`Expert`, `Advanced`) warn instead of mapping silently in `data base`, `craft inspect` and `craft next` (`#34-B3`). The game rules that differ from PoE1 are the red lines in [../AGENTS.md](../AGENTS.md).
+`core/guardrails/` refuses PoE1 input with exit `1` and `POE2-CROSS-GAME-BLOCK`: PoE1 build XML (`<PathOfBuilding>`), PoE1-only classes and traps, PoE1 bases (`checkPoe1BaseHallucination`), PoE1 URLs (`URL_GATE_RULES`), a PoE1 `daemon.json` and the PoE1 token header. Stale `0.1` bases (`Expert`, `Advanced`) warn instead of mapping silently in `data base` and `craft inspect|next|odds|plan` (`#34-B3`). The game rules that differ from PoE1 are the red lines in [../AGENTS.md](../AGENTS.md).
 
 ### Network
 

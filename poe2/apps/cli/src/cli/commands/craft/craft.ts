@@ -9,6 +9,8 @@ import {
   defaultRarityForLever,
   inspectBasePool,
   inspectItemText,
+  type ModPoolEngine,
+  type StaleBaseWarning,
 } from "@pob4agents/craft";
 import { TRADE2_LOCKED_STATUS } from "@pob4agents/schema";
 import { loadCraftEngine } from "../../../assets/data_loader.js";
@@ -100,6 +102,26 @@ function handleCraftInspect(ctx: CliCommandContext, args: readonly string[]): nu
   return emitCommandOutput(ctx, serializeInspectionReport(rep), formatInspectMarkdown(rep));
 }
 
+/**
+ * `#34-B3`: a `--base` with a removed PoE2 0.1 prefix (`Expert`, `Advanced`) still maps to the
+ * current base, and the output says so the same way `craft inspect` does.
+ */
+function staleBaseFields(
+  engine: ModPoolEngine,
+  baseName: string,
+): { readonly staleBaseWarning?: StaleBaseWarning } {
+  const warning = engine.resolveBaseDetailed(baseName).staleBaseWarning;
+  return warning === null ? {} : { staleBaseWarning: warning };
+}
+
+/** `md` with the stale-base message on its own line, when there is one. */
+function withStaleBaseNote(
+  md: string,
+  stale: { readonly staleBaseWarning?: StaleBaseWarning },
+): string {
+  return stale.staleBaseWarning === undefined ? md : `${md}\n${stale.staleBaseWarning.message}`;
+}
+
 async function handleCraftOdds(ctx: CliCommandContext, args: readonly string[]): Promise<number> {
   rejectLegacyCraftTarget(args);
   const parsed = parseSubFlags(
@@ -151,6 +173,7 @@ async function handleCraftOdds(ctx: CliCommandContext, args: readonly string[]):
     cwd: ctx.cwd,
     env: ctx.env,
   });
+  const stale = staleBaseFields(engine, baseName);
 
   const state =
     textArg !== undefined || fileArg !== undefined || useClipboard
@@ -181,7 +204,7 @@ async function handleCraftOdds(ctx: CliCommandContext, args: readonly string[]):
 
   if (showOutcomes && wants.length === 0 && outcomesPayload !== null) {
     const md = `PoE2 ${engine.patch} ${state.base.name} (ilvl ${state.ilvl}) outcomes: ${outcomesPayload.familyCount} families, totalWeight=${outcomesPayload.totalPoolWeight}`;
-    return emitCommandOutput(ctx, { ...outcomesPayload }, md);
+    return emitCommandOutput(ctx, { ...outcomesPayload, ...stale }, withStaleBaseNote(md, stale));
   }
 
   const targetSpecs = wants.map((w) => engine.resolveTarget(state.base.poe2dbSlug, w, state.ilvl));
@@ -222,9 +245,10 @@ async function handleCraftOdds(ctx: CliCommandContext, args: readonly string[]):
             outcomes: outcomesPayload.outcomes,
           }
         : {}),
+      ...stale,
     };
     const md = `[${engine.patch}] ${ev.lever.name} -> hit ${(ev.hitProbability * 100).toFixed(4)}% (${ev.targetWeight}/${ev.eligiblePoolWeight}) | confidence=${ev.weightConfidence}`;
-    return emitCommandOutput(ctx, payload, md);
+    return emitCommandOutput(ctx, payload, withStaleBaseNote(md, stale));
   }
 
   const realm = parseTrade2RealmFlag(parsed.strings.get("--realm"));
@@ -250,13 +274,14 @@ async function handleCraftOdds(ctx: CliCommandContext, args: readonly string[]):
           outcomes: outcomesPayload.outcomes,
         }
       : {}),
+    ...stale,
   };
   const top = actions[0];
   const md =
     top !== undefined
       ? `[${engine.patch}] ${state.base.name} (ilvl ${state.ilvl}): top action ${top.lever} (${(top.hitProbability * 100).toFixed(3)}%, ${top.stepCostEx.toFixed(2)} Ex) across ${actions.length} candidate(s).`
       : `[${engine.patch}] ${state.base.name} (ilvl ${state.ilvl}): no eligible candidate actions found.`;
-  return emitCommandOutput(ctx, payload, md);
+  return emitCommandOutput(ctx, payload, withStaleBaseNote(md, stale));
 }
 
 async function handleCraftPlan(ctx: CliCommandContext, args: readonly string[]): Promise<number> {
@@ -331,6 +356,8 @@ async function handleCraftPlan(ctx: CliCommandContext, args: readonly string[]):
   const league = resolveDefaultLeagueForRealm(ctx, realm, parsed.strings.get("--league"));
   const cxBook = await resolveCliCxPriceBook(ctx, league);
   const pb = cxToCraftPriceBook(cxBook, excluded);
+  const stale = staleBaseFields(engine, baseName);
+  const staleNotes = stale.staleBaseWarning === undefined ? [] : [stale.staleBaseWarning.message];
 
   if (compareMarket) {
     const pricer = createCliSecurableMarketPricer(ctx, realm, league, cxBook);
@@ -359,12 +386,12 @@ async function handleCraftPlan(ctx: CliCommandContext, args: readonly string[]):
         buyVsCraft: bvc.comparison,
         finishedQuote: bvc.finishedQuote,
         fracturedQuote: bvc.fracturedQuote,
+        ...stale,
       },
-      formatCraftPlanMarkdown(
-        bvc.normalPlan,
-        "PoE2 Crafting MDP Plan (Buy-vs-Craft)",
-        tradeWarnings,
-      ),
+      formatCraftPlanMarkdown(bvc.normalPlan, "PoE2 Crafting MDP Plan (Buy-vs-Craft)", [
+        ...staleNotes,
+        ...tradeWarnings,
+      ]),
     );
   }
 
@@ -381,8 +408,8 @@ async function handleCraftPlan(ctx: CliCommandContext, args: readonly string[]):
 
   return emitCommandOutput(
     ctx,
-    { ...plan, cxSource: cxBook.sourceSummary },
-    formatCraftPlanMarkdown(plan, "PoE2 Crafting MDP Plan"),
+    { ...plan, cxSource: cxBook.sourceSummary, ...stale },
+    formatCraftPlanMarkdown(plan, "PoE2 Crafting MDP Plan", staleNotes),
   );
 }
 

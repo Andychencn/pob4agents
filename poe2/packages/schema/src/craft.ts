@@ -38,7 +38,7 @@ export const StaleBaseWarningSchema = z.object({
 });
 export type StaleBaseWarning = z.infer<typeof StaleBaseWarningSchema>;
 
-/** The same `#34-B3` warning as `@pob4agents/craft` emits it (`craft inspect`, `craft next`). */
+/** The same `#34-B3` warning as `@pob4agents/craft` emits it (`craft inspect|next|odds|plan`). */
 export const CraftStaleBaseWarningSchema = z.object({
   code: z.literal("STALE_BASE_PREFIX"),
   deprecatedPrefix: z.string(),
@@ -205,6 +205,7 @@ export const CraftPlanOutputSchema = CraftPlanSchema.extend({
   authTier: z.string().optional(),
   finishedQuote: z.unknown().optional(),
   fracturedQuote: z.unknown().optional(),
+  staleBaseWarning: CraftStaleBaseWarningSchema.exactOptional(),
 });
 export type CraftPlanOutput = z.infer<typeof CraftPlanOutputSchema>;
 
@@ -299,6 +300,7 @@ export const CraftOddsOutputSchema = z.object({
   totalPoolWeight: z.number().exactOptional(),
   familyCount: z.number().int().exactOptional(),
   outcomes: z.array(OutcomeFamilyEntrySchema).readonly().exactOptional(),
+  staleBaseWarning: CraftStaleBaseWarningSchema.exactOptional(),
 });
 export type CraftOddsOutput = z.infer<typeof CraftOddsOutputSchema>;
 

@@ -136,6 +136,17 @@ describe("@pob4agents/pob2-cli craft --json contract", () => {
         JSON.stringify(staleJson.staleBaseWarning),
       );
       assert.equal(warning.deprecatedPrefix, "Expert");
+
+      // `odds` and `plan` map a stale `--base` too, and say so the same way.
+      const staleBase = ["--base", "Expert Hexer's Robe", "--want", "Life", "--json"];
+      const staleOdds = await captureCli(["craft", "odds", ...staleBase], { env });
+      assert.equal(staleOdds.code, 0, staleOdds.stdout + staleOdds.stderr);
+      const oddsWarning = parseExact(CraftOddsOutputSchema, staleOdds.stdout).staleBaseWarning;
+      assert.equal(oddsWarning?.resolvedBase, "Hexer's Robe");
+      const stalePlan = await captureCli(["craft", "plan", ...staleBase, "--sims", "50"], { env });
+      assert.equal(stalePlan.code, 0, stalePlan.stdout + stalePlan.stderr);
+      const planWarning = parseExact(CraftPlanOutputSchema, stalePlan.stdout).staleBaseWarning;
+      assert.equal(planWarning?.code, "STALE_BASE_PREFIX");
     } finally {
       fs.rmSync(runtimeDir, { recursive: true, force: true });
     }
