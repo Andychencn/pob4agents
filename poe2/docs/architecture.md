@@ -153,5 +153,5 @@ From `poe2/`:
 
 ## CI and releases
 
-- `ci-ts.yml` (pushes and pull requests to `main` and `p4a2dev` that touch `poe2/`): `lint`, `arch-lint`, `typecheck`, `test`, `data-pipeline`, `golden-parity` and `parity:gates` on Linux and Windows (Node 26).
+- `ci-ts.yml` (pushes and pull requests to `main` and `p4a2dev` that touch `poe2/`): `lint`, `arch-lint`, `typecheck` and `data-pipeline` once on Linux; `test`, `build:sea` and a `pob2 --version` smoke on Linux, Windows and macOS; `golden-parity` and `parity:gates` on Linux and Windows (Node 26).
 - The engine workflows (`engine-poe2-pr.yml`, `engine-poe2-release.yml`) and `release-poe2.yml` build and ship the Python oracle. The TypeScript CLI has no release yet: the SEA is built locally until the Phase 2 cutover, and its conditions are in [ts-contributor-guide.md](ts-contributor-guide.md) section 8.

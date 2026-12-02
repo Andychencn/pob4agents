@@ -272,7 +272,7 @@ POB2_OFFLINE=1 uv run --project poe2/oracle pytest -q
 
 ## 6. 硬门禁与代码质量红线
 
-`.github/workflows/ci-ts.yml` 在 Ubuntu 与 Windows（Node 26）上强制运行四道串行门禁：`pnpm lint` -> `pnpm arch-lint` -> `pnpm typecheck` -> `pnpm test`。本地提交前必须全绿。
+`.github/workflows/ci-ts.yml`（Node 26）在 Ubuntu 上运行一次 `pnpm lint`、`pnpm arch-lint`、`pnpm typecheck`、`pnpm data-pipeline`，在 Ubuntu、Windows 与 macOS 上运行 `pnpm test`、SEA 构建与 `pob2 --version` 冒烟，在 Ubuntu 与 Windows 上运行 golden-parity。本地提交前必须全绿。
 
 ### 三道工具门禁规格
 
