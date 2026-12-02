@@ -38,6 +38,7 @@ _LUA_ASSETS = (
 )
 _DATA_ASSETS = (
     "CHANGELOG.md",
+    "han_fold.json",
     "mechanics_facts.json",
     "modsview_weights.json.gz",
     "poe2_craft_l10n.json.gz",

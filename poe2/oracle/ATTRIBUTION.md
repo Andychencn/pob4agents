@@ -58,7 +58,7 @@ never committed into this repository.
 - **LuaJIT** (`2460b3ff93a1c955de3d62cfc825de7d68dc272e`, MIT License) & **starwing/luautf8** (`0.1.6`, MIT License):
   Pinned POSIX runtime matching PoB2 `+=` / `..=` LuaJIT syntax.
 - **Unicode Unihan Database** (`Unihan_Variants.txt`, Unicode License v3):
-  Source for Traditional-to-Simplified `HAN_FOLD` character folding in `han_fold.py`.
+  Source for the Traditional-to-Simplified character folding table in `data/han_fold.json`.
 - **Upstream Community Data References**: `Kvan7/Exiled-Exchange-2` (MIT) and `repoe-fork/poe2` (MIT) as
   referenced by `poe2brain` data pipelines.
 

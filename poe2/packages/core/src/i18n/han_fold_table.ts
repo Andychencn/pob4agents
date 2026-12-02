@@ -2,7 +2,7 @@
 /**
  * Traditional -> Simplified Chinese character folding pairs derived from
  * Unicode Unihan_Variants.txt (kSimplifiedVariant), Unicode 18.0.0 (Unicode License v3),
- * mirroring Python Oracle `pob2_cli/han_fold.py`.
+ * equal to `poe2/assets/data/han_fold.json` (a core test checks it; core reads no files).
  */
 export const TRAD_CHARS =
   "㑯㑳㑶㓨㘚㜄㜏㠏㥮㩜㩳㩵㻽䁻䃮䊷䋙䋚䋹䋻䎱䙡䙰䜀䝼䥇䥑䥱䦛䦟䯀䰾䱷䱽䲁䲘䴉丟並亂亞佇併來侖侶俁係俔俠俥倀倆倈倉個們倫倲偉偑側偵偽" +

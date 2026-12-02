@@ -39,37 +39,12 @@ function M.normalize_lang(val)
 	return LANG_ALIASES[trim(val):lower()]
 end
 
-local function utf8_chars(str)
-	local out, n = {}, 0
-	for ch in str:gmatch("[%z\1-\127\192-\255][\128-\191]*") do n = n + 1; out[n] = ch end
-	return out
-end
-
-local function py_tuple_text(src, name)
-	local body = src:match(name .. "%s*=%s*(%b())")
-	if not body then return nil end
-	local parts = {}
-	for piece in body:gmatch('"([^"]*)"') do parts[#parts + 1] = piece end
-	return table.concat(parts)
-end
-
 local function get_han_fold()
 	if han_fold ~= nil then return han_fold or nil end
-	han_fold = false
-	-- han_fold.py sits beside lua/ in a wheel, and in the oracle package in a checkout (poe2/assets/lua).
-	local han_src = zj.read_file_bytes(SELF_DIR .. "/../han_fold.py")
-		or zj.read_file_bytes(SELF_DIR .. "/../../oracle/src/pob2_cli/han_fold.py")
-	local trad = han_src and py_tuple_text(han_src, "_TRAD")
-	local simp = han_src and py_tuple_text(han_src, "_SIMP")
-	if not trad or not simp then return nil end
-	local tc, sc = utf8_chars(trad), utf8_chars(simp)
-	if #tc ~= #sc or #tc == 0 then return nil end
-	local map = {}
-	for i = 1, #tc do map[tc[i]] = sc[i] end
-	local extra = han_src:match("_POE_HAN_OVERRIDES[^=]*=%s*(%b{})")
-	for k, v in (extra or ""):gmatch('"([^"]+)"%s*:%s*"([^"]+)"') do map[k] = v end
-	han_fold = map
-	return map
+	-- data/ sits beside lua/ in the checkout (poe2/assets), the wheel, PyInstaller and the SEA.
+	local map = zj.entries(SELF_DIR .. "/../data", "han_fold.json")
+	han_fold = (map and next(map) ~= nil) and map or false
+	return han_fold or nil
 end
 
 local function add_tw_fallback(d)
