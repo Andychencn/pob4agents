@@ -20,6 +20,7 @@ import { callDaemon, readDaemonState } from "../../../daemon/index.js";
 import { parseFloatFlag, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext } from "../../types.js";
+import { isNoBuildError } from "../live_build.js";
 import {
   buildBasicSecurableQuery,
   collectRedactedTradeWarnings,
@@ -120,11 +121,7 @@ export async function handleTradeRecommend(
         daemonAvailable = false;
       }
     } catch (err) {
-      if (
-        explicitTarget !== undefined &&
-        err instanceof AppError &&
-        (String(err.code) === "POE2-NO-BUILD" || err.details?.hasLoadedBuild === false)
-      ) {
+      if (explicitTarget !== undefined && isNoBuildError(err)) {
         throw err;
       }
       baseQuery = buildBasicSecurableQuery({ slot: canonSlot });

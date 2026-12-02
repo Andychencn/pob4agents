@@ -23,6 +23,7 @@ import { resolveCliInput } from "../../clipboard.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../../types.js";
 import { loadOfflineBuildInput, parsePlayerStatsFromXml } from "../builds/rebalance_xml.js";
+import { isNoBuildError } from "../live_build.js";
 import {
   collectRedactedTradeWarnings,
   createCliTrade2Session,
@@ -99,11 +100,7 @@ async function resolveTabletPlanBuildSnapshot(
     const snapRes = extractBuildStatsSnapshot(summaryRes);
     return snapRes.ok ? snapRes.value : undefined;
   } catch (err) {
-    if (
-      explicitTarget !== undefined &&
-      err instanceof AppError &&
-      (String(err.code) === "POE2-NO-BUILD" || err.details?.hasLoadedBuild === false)
-    ) {
+    if (explicitTarget !== undefined && isNoBuildError(err)) {
       throw err;
     }
     return undefined;

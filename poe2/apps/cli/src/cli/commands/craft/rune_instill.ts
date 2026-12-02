@@ -26,6 +26,7 @@ import { callDaemon, readDaemonState } from "../../../daemon/index.js";
 import { parseFloatFlag, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../../types.js";
+import { isNoBuildError } from "../live_build.js";
 
 const UNIQUE_TYPE_TO_SLOT: Readonly<Record<string, string>> = {
   "body armour": "Body Armour",
@@ -74,17 +75,6 @@ function formatParetoMarkdown(data: Readonly<Record<string, unknown>>): string {
     );
   }
   return lines.join("\n");
-}
-
-function isNoBuildError(err: unknown): boolean {
-  if (!(err instanceof AppError)) {
-    return false;
-  }
-  return (
-    String(err.code) === "POE2-NO-BUILD" ||
-    err.details?.hasLoadedBuild === false ||
-    err.message.includes("has no build loaded")
-  );
 }
 
 async function tryLiveDaemonRpc(
