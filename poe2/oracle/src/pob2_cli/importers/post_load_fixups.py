@@ -6,15 +6,53 @@ from __future__ import annotations
 import logging
 import re
 import xml.etree.ElementTree as ET
+from dataclasses import dataclass
 from typing import Any
 
 from ..guardrails import strip_pob_color_codes
+from ..han_fold import fold_han
 from .res_override import detect_worker_res_override_lines, scan_res_override_lines_in_items
 
 _LOG = logging.getLogger(__name__)
 
 _BONDED_LINE_RE = re.compile(r"(?:^|\})Bonded:\s*", re.IGNORECASE)
+_RUNE_HDR_RE = re.compile(r"^Rune:\s*(.+)$", re.IGNORECASE)
 _IMPLICITS_HDR_RE = re.compile(r"^Implicits:\s*(\d+)\s*$")
+_LEADING_BRACE_TAGS_RE = re.compile(r"^(?:\{[^}]*\}\s*)+")
+_FOX_IDOL_ENABLER_RES = (
+    re.compile(r"idols\s+socketed\s+in\s+this\s+item\s+gain\s+the\s+benefits\s+of\s+their\s+bonded\s+modifiers", re.I),
+    re.compile(r"镶嵌在该物品上的(?:雕像|魔偶)获得其(?:自身的)?(?:绑定|纽带|命定)词缀"),
+    re.compile(r"鑲嵌在此物品中的(?:魔偶|雕像)獲得其(?:自身的)?(?:命定|綁定|紐帶)詞綴"),
+)
+_FOX_IDOL_KEYS = frozenset({"fox idol", "狐狸魔偶", "狐狸雕像"})
+_KNOWN_IDOL_KEYS = frozenset(
+    fold_han(n).lower()
+    for n in (
+        "Idol of Sirrius", "Idol of Thruldana", "Idol of Grold", "Idol of Eeshta", "Idol of Egrin",
+        "Idol of Maxarius", "Idol of Ralakesh", "Snake Idol", "Primate Idol", "Owl Idol", "Cat Idol",
+        "Wolf Idol", "Stag Idol", "Boar Idol", "Bear Idol", "Ox Idol", "Rabbit Idol", "Fox Idol",
+        "Idol of Greust", "Idol of Yeena", "Idol of Eramir", "Idol of Oak", "Idol of Alira",
+        "Idol of Kraityn", "Idol of Silk", "Idol of the Sycophant", "Idol of the Martyr",
+        "Idol of the Pharisee", "Panther Idol", "Hawk Idol", "Stoat Idol",
+        "Carved Cunning", "Carved Majesty", "Carved Mischief", "Carved Tenacity",
+        "雕纹狡诘", "雕纹威严", "雕纹恶戏", "雕纹坚韧",
+    )
+)
+_BODY_ARMOUR_IDOL_BONDED_LINES: dict[str, tuple[str, ...]] = {
+    "fox idol": ("bonded: +5% to quality of all skills",),
+    "idol of maxarius": ("bonded: storm skills have +1 to limit",),
+    "rabbit idol": ("bonded: 10% increased quantity of gold dropped by slain enemies",),
+    "idol of eramir": ("bonded: 15% chance for charms you use to not consume charges",),
+    "panther idol": ("bonded: +8% to chaos resistance",),
+    "hawk idol": ("bonded: +12% to cold resistance",),
+    "stoat idol": ("bonded: +12% to lightning resistance",),
+    "carved cunning": ("bonded: 8% increased deflection rating",),
+    "carved majesty": ("bonded: 5% increased spirit",),
+    "carved mischief": ("bonded: 25% increased stun threshold",),
+}
+_ALL_BODY_ARMOUR_IDOL_BONDED = frozenset(
+    line for lines in _BODY_ARMOUR_IDOL_BONDED_LINES.values() for line in lines
+)
 
 
 def _detect_and_fix_2401_spirit(worker: Any, *, auto_fix: bool) -> tuple[list[dict[str, Any]], list[str]]:
@@ -192,10 +230,50 @@ def fetch_clean_notes(worker: Any) -> dict[str, Any]:
     }
 
 
-def _strip_bonded_lines_from_item_raw(raw: str) -> tuple[str, list[str]]:
-    """Strip explicit ``Bonded:`` mod lines from raw item text and keep ``Implicits: N`` consistent."""
+def _is_idol_socketable_name(rune_name: str) -> bool:
+    key = fold_han(rune_name.strip()).lower()
+    if not key:
+        return False
+    if key in _KNOWN_IDOL_KEYS:
+        return True
+    return bool(re.search(r"\bidol\b", key)) or "魔偶" in key or "雕像" in key
+
+
+@dataclass(frozen=True)
+class _BondedPartition:
+    has_fox_idol_on_body_armour: bool
+    has_rune_header: bool
+    idol_runes: list[str]
+    non_idol_runes: list[str]
+    local_idol_bonded_lines: list[str]
+    inactive_bonded_lines: list[str]
+    cleaned_raw: str
+
+
+def _partition_item_bonded_lines(slot_name: str, raw: str) -> _BondedPartition:
+    """Partition ``Bonded:`` lines into Fox Idol Body Armour active-in-game vs truly inactive lines."""
     lines = raw.replace("\r\n", "\n").replace("\r", "\n").splitlines()
-    removed: list[str] = []
+    rune_headers = [
+        m.group(1).strip()
+        for ln in lines
+        if (m := _RUNE_HDR_RE.match(ln.strip())) and m.group(1).strip()
+    ]
+    has_rune_header = bool(rune_headers)
+    idol_runes = [r for r in rune_headers if _is_idol_socketable_name(r)]
+    non_idol_runes = [r for r in rune_headers if not _is_idol_socketable_name(r)]
+    is_body_armour = slot_name.strip().lower() == "body armour"
+    has_fox_idol = is_body_armour and (
+        any(fold_han(r.strip()).lower() in _FOX_IDOL_KEYS for r in rune_headers)
+        or any(rx.search(raw) for rx in _FOX_IDOL_ENABLER_RES)
+    )
+    socketed_idol_bonded = {
+        bl
+        for r in idol_runes
+        for bl in _BODY_ARMOUR_IDOL_BONDED_LINES.get(fold_han(r.strip()).lower(), ())
+    }
+
+    local_idol_bonded: list[str] = []
+    inactive_bonded: list[str] = []
     out_lines: list[str] = []
     impl_idx: int | None = None
     impl_count: int | None = None
@@ -211,10 +289,24 @@ def _strip_bonded_lines_from_item_raw(raw: str) -> tuple[str, list[str]]:
             out_lines.append(ln)
             continue
         if _BONDED_LINE_RE.search(stripped):
-            removed.append(stripped)
-            if impl_count is not None and seen_after_impl < impl_count:
-                impl_removed += 1
-                seen_after_impl += 1
+            is_local_idol = False
+            if has_fox_idol:
+                norm = re.sub(r"\s+", " ", _LEADING_BRACE_TAGS_RE.sub("", stripped)).lower()
+                if has_rune_header:
+                    if not non_idol_runes or norm in socketed_idol_bonded or norm in _ALL_BODY_ARMOUR_IDOL_BONDED:
+                        is_local_idol = True
+                else:
+                    is_local_idol = True
+            if is_local_idol:
+                local_idol_bonded.append(stripped)
+                if impl_count is not None and seen_after_impl < impl_count:
+                    seen_after_impl += 1
+                out_lines.append(ln)
+            else:
+                inactive_bonded.append(stripped)
+                if impl_count is not None and seen_after_impl < impl_count:
+                    impl_removed += 1
+                    seen_after_impl += 1
             continue
         if impl_count is not None and seen_after_impl < impl_count and stripped:
             seen_after_impl += 1
@@ -222,7 +314,21 @@ def _strip_bonded_lines_from_item_raw(raw: str) -> tuple[str, list[str]]:
 
     if impl_idx is not None and impl_count is not None and impl_removed > 0:
         out_lines[impl_idx] = f"Implicits: {max(0, impl_count - impl_removed)}"
-    return "\n".join(out_lines), removed
+    return _BondedPartition(
+        has_fox_idol_on_body_armour=has_fox_idol,
+        has_rune_header=has_rune_header,
+        idol_runes=idol_runes,
+        non_idol_runes=non_idol_runes,
+        local_idol_bonded_lines=local_idol_bonded,
+        inactive_bonded_lines=inactive_bonded,
+        cleaned_raw="\n".join(out_lines),
+    )
+
+
+def _strip_bonded_lines_from_item_raw(raw: str, *, slot_name: str = "") -> tuple[str, list[str]]:
+    """Strip inactive ``Bonded:`` mod lines from raw item text while preserving Fox Idol Body Armour Idols."""
+    part = _partition_item_bonded_lines(slot_name, raw)
+    return part.cleaned_raw, list(part.inactive_bonded_lines)
 
 
 def _detect_and_sanitize_non_shaman_bonded_runes(
@@ -270,6 +376,7 @@ def _detect_and_sanitize_non_shaman_bonded_runes(
             equipped_slot_by_id[iid] = sname
 
     affected: list[dict[str, Any]] = []
+    fox_idol_unsimulated: list[dict[str, object]] = []
     stripped_slots: list[str] = []
     for item_el in items_el.findall("Item"):
         try:
@@ -282,10 +389,21 @@ def _detect_and_sanitize_non_shaman_bonded_runes(
         raw_txt = (item_el.text or "").strip()
         if "Bonded:" not in raw_txt:
             continue
-        cleaned_raw, removed = _strip_bonded_lines_from_item_raw(raw_txt)
+        part = _partition_item_bonded_lines(slot_name, raw_txt)
+        if part.has_fox_idol_on_body_armour and part.local_idol_bonded_lines:
+            fox_idol_unsimulated.append(
+                {
+                    "slot": slot_name,
+                    "itemId": iid,
+                    "idolRunes": part.idol_runes,
+                    "localIdolBondedLines": part.local_idol_bonded_lines,
+                }
+            )
+        removed = list(part.inactive_bonded_lines)
         if not removed:
             continue
-        has_rune_header = any(ln.strip().startswith("Rune:") for ln in raw_txt.splitlines())
+        has_rune_header = part.has_rune_header
+        cleaned_raw = part.cleaned_raw
         sanitized = False
         if auto_fix and not has_rune_header:
             try:
@@ -303,6 +421,35 @@ def _detect_and_sanitize_non_shaman_bonded_runes(
                 "stripped": sanitized,
                 "gatedByEngine": has_rune_header and not sanitized,
             }
+        )
+
+    if fox_idol_unsimulated:
+        total_local = 0
+        idols_seen: list[str] = []
+        for entry in fox_idol_unsimulated:
+            lines_obj = entry["localIdolBondedLines"]
+            if isinstance(lines_obj, list):
+                total_local += len(lines_obj)
+            idols_obj = entry["idolRunes"]
+            if isinstance(idols_obj, list):
+                for idol in idols_obj:
+                    if isinstance(idol, str) and idol not in idols_seen:
+                        idols_seen.append(idol)
+        fixups.append(
+            {
+                "issue": "fox_idol_bonded_unsimulated",
+                "kind": "fox_idol_body_armour_bonded_unsimulated",
+                "ascendClassName": asc or "None",
+                "affectedItems": fox_idol_unsimulated,
+                "autoFixed": False,
+            }
+        )
+        idol_summary = f" ({', '.join(idols_seen)})" if idols_seen else ""
+        warnings.append(
+            f"[fox-idol-bonded-unsimulated] [PoB2未模拟] Non-Shaman build ({asc or 'None'}) sockets Fox Idol in "
+            f"Body Armour{idol_summary}: in-game this activates Bonded modifiers of all Idols socketed in Body Armour "
+            f"({total_local} line(s); preserved on load, not stripped), but upstream PoB2 0.23.1 does not yet "
+            "simulate local Idol Bonded activation."
         )
 
     if not affected:

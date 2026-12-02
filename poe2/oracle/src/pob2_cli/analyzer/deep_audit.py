@@ -39,8 +39,8 @@ def _build_resource_and_swap_findings(
         findings.append(ws_finding)
 
     bonded = probe.get("bondedRunes") or {}
+    asc = bonded.get("ascendClassName") or "None"
     if bonded.get("affectedItemCount", 0) > 0 and not bonded.get("canUseBonded"):
-        asc = bonded.get("ascendClassName") or "None"
         slots = [str(it.get("slot") or "") for it in bonded.get("affectedItems") or [] if isinstance(it, dict)]
         findings.append(
             {
@@ -53,6 +53,24 @@ def _build_resource_and_swap_findings(
                 "message": (
                     f"Build ({asc}) lacks Shaman's 'Wisdom of the Maji' (CanUseBondedModifiers); "
                     f"Bonded rune modifiers on {bonded['affectedItemCount']} item(s) ({', '.join(slots)}) are inactive."
+                ),
+            }
+        )
+    fox_unsim = [e for e in (bonded.get("foxIdolUnsimulated") or []) if isinstance(e, dict)]
+    if fox_unsim and not bonded.get("canUseBonded"):
+        local_cnt = sum(len(e.get("bondedLines") or []) for e in fox_unsim)
+        findings.append(
+            {
+                "category": "pob2_unsimulated_fox_idol_bonded",
+                "severity": "warning",
+                "code": "POE2-UNSIMULATED-R06",
+                "tag": "[PoB2未模拟]",
+                "ascendClassName": asc,
+                "foxIdolUnsimulated": fox_unsim,
+                "message": (
+                    f"[PoB2未模拟] Fox Idol in Body Armour activates Bonded modifiers of all Idols socketed in "
+                    f"that Body Armour in-game ({local_cnt} line(s)) on {asc}, while upstream PoB2 0.23.1 does not "
+                    "yet simulate local Idol Bonded activation."
                 ),
             }
         )
