@@ -101,14 +101,7 @@ function dispatchHttpRequest(
   reject: (reason?: unknown) => void,
 ): void {
   const mod = useHttps ? https : http;
-  // A deadline for the response to start: the request's own (idle) timeout starts only once the
-  // agent hands over a socket, so a proxy that accepts CONNECT and then stalls the TLS handshake
-  // would hang forever. Once the response starts, the idle timeout alone governs the body.
-  const deadline = setTimeout(() => {
-    const err = new Error(`HTTP request timed out after ${timeoutMs}ms`);
-    clientReq.destroy(err);
-    reject(err);
-  }, timeoutMs);
+  let deadline: NodeJS.Timeout | undefined;
   const clientReq = mod.request(reqOpts, (res) => {
     clearTimeout(deadline);
     const chunks: Buffer[] = [];
@@ -137,6 +130,15 @@ function dispatchHttpRequest(
     clientReq.destroy(new Error(`HTTP request timed out after ${timeoutMs}ms`));
   });
   clientReq.on("error", reject);
+  // A deadline for the response to start: the request's own (idle) timeout starts only once the
+  // agent hands over a socket, so a proxy that accepts CONNECT and then stalls the TLS handshake
+  // would hang forever. Once the response starts, the idle timeout alone governs the body. Set
+  // after mod.request, which can throw (an invalid header) before any request exists.
+  deadline = setTimeout(() => {
+    const err = new Error(`HTTP request timed out after ${timeoutMs}ms`);
+    clientReq.destroy(err);
+    reject(err);
+  }, timeoutMs);
   clientReq.on("close", () => clearTimeout(deadline));
   if (bodyBuf !== undefined) {
     clientReq.write(bodyBuf);

@@ -125,4 +125,19 @@ describe("@pob4agents/importers HTTP transport proxy", () => {
       await new Promise((resolve) => origin.close(resolve));
     }
   });
+
+  it("leaves no deadline behind when the request cannot even be built", async () => {
+    const transport = createNodeHttpTransport(null, {});
+    await assert.rejects(
+      transport({
+        url: "http://127.0.0.1:9/",
+        method: "GET",
+        headers: { "X-Probe": "a\nb" },
+        timeoutMs: 50,
+      }),
+      { code: "ERR_INVALID_CHAR" },
+    );
+    // A leftover deadline would throw from its timer here and fail the run.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  });
 });
