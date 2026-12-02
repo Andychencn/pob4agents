@@ -104,6 +104,7 @@ jobs:
           python3 - <<'PY'
           import json
           import os
+          import shutil
           import tempfile
           import urllib.error
           import urllib.parse
@@ -183,7 +184,7 @@ jobs:
                   if isinstance(item, dict) and item.get("name"):
                       existing_names.add(str(item["name"]))
 
-          def upload_via_presigned(file_name: str, file_bytes: bytes) -> bool:
+          def upload_via_presigned(file_name: str, file_path: Path) -> bool:
               name_q = urllib.parse.quote(file_name, safe="")
               st_u, info = req_json(
                   "GET", f"{gc_base}/releases/{tag_q}/upload_url?file_name={name_q}", gc_headers
@@ -201,16 +202,19 @@ jobs:
                   if str(k).lower() not in ("authorization", "private-token")
               }
               put_headers.setdefault("Content-Type", "application/octet-stream")
-              put_req = urllib.request.Request(put_url, data=file_bytes, headers=put_headers, method="PUT")
+              put_headers["Content-Length"] = str(file_path.stat().st_size)
               try:
-                  with urllib.request.urlopen(put_req, timeout=300) as resp:
-                      if resp.status not in (200, 201, 204):
-                          raise SystemExit(f"OBS PUT failed for {file_name}: HTTP {resp.status}")
+                  with file_path.open("rb") as fh:
+                      put_req = urllib.request.Request(put_url, data=fh, headers=put_headers, method="PUT")
+                      with urllib.request.urlopen(put_req, timeout=300) as resp:
+                          if resp.status not in (200, 201, 204):
+                              raise SystemExit(f"OBS PUT failed for {file_name}: HTTP {resp.status}")
               except urllib.error.HTTPError as exc:
                   raise SystemExit(f"OBS PUT failed for {file_name}: HTTP {exc.code}") from exc
               return True
 
-          def upload_via_multipart(file_name: str, file_bytes: bytes) -> None:
+          def upload_via_multipart(file_name: str, file_path: Path) -> None:
+              file_bytes = file_path.read_bytes()
               boundary = f"----pob4agents-{uuid.uuid4().hex}"
               body = (
                   f"--{boundary}\r\n"
@@ -226,7 +230,7 @@ jobs:
               except urllib.error.HTTPError as exc:
                   raise SystemExit(f"Multipart upload failed for {file_name}: HTTP {exc.code}") from exc
 
-          # 3. Sync every GitHub release asset (including 5-platform SEA archives, SHA256SUMS.txt & SHA256SUMS.txt.sig)
+          # 3. Sync every GitHub release asset (including all 16 PoE2 SEA/runtime/checksum files)
           assets = gh_rel.get("assets") or []
           synced_names: set[str] = set()
           with tempfile.TemporaryDirectory(prefix="gc-mirror-") as tmp:
@@ -242,30 +246,32 @@ jobs:
                       dl_url,
                       headers={"Authorization": f"Bearer {gh_token}", "User-Agent": "pob4agents-gitcode-mirror/1.0"},
                   )
-                  with urllib.request.urlopen(dl_req, timeout=300) as resp:
-                      payload = resp.read()
                   tmp_file = Path(tmp) / name
-                  tmp_file.write_bytes(payload)
-                  if not upload_via_presigned(name, tmp_file.read_bytes()):
-                      upload_via_multipart(name, tmp_file.read_bytes())
+                  with urllib.request.urlopen(dl_req, timeout=300) as resp, tmp_file.open("wb") as dst:
+                      shutil.copyfileobj(resp, dst, length=1024 * 1024)
+                  size = tmp_file.stat().st_size
+                  if not upload_via_presigned(name, tmp_file):
+                      upload_via_multipart(name, tmp_file)
+                  tmp_file.unlink(missing_ok=True)
                   synced_names.add(name)
-                  print(f"Synced asset: {name} ({len(payload)} bytes)")
+                  print(f"Synced asset: {name} ({size} bytes)")
           if tag.startswith("poe2-v"):
               ver = tag[len("poe2-v"):]
+              posix_plats = ("macos-arm64", "macos-x64", "linux-x64", "linux-arm64")
               required_poe2 = {
                   "SHA256SUMS.txt",
                   "SHA256SUMS.txt.sig",
                   f"pob4agents2-{ver}-windows-x64.zip",
-                  f"pob4agents2-{ver}-macos-arm64.tar.gz",
-                  f"pob4agents2-{ver}-macos-x64.tar.gz",
-                  f"pob4agents2-{ver}-linux-x64.tar.gz",
-                  f"pob4agents2-{ver}-linux-arm64.tar.gz",
+                  "pob4agents2-windows-x64.zip",
+                  *(f"pob4agents2-{ver}-{p}.tar.gz" for p in posix_plats),
+                  *(f"pob4agents2-{p}.tar.gz" for p in posix_plats),
+                  *(f"pob4agents2-runtime-{ver}-{p}.tar.gz" for p in posix_plats),
               }
               missing = sorted(required_poe2 - synced_names)
               if missing:
                   raise SystemExit(
-                      f"PoE2 release {tag} is missing required SEA/checksum asset(s) on GitCode mirror: {', '.join(missing)}"
+                      f"PoE2 release {tag} is missing required SEA/runtime/checksum asset(s) on GitCode mirror: {', '.join(missing)}"
                   )
-              print(f"Verified 5-platform PoE2 SEA archives + SHA256SUMS.txt(.sig) mirrored for {tag}.")
+              print(f"Verified all {len(required_poe2)} PoE2 SEA/runtime/checksum assets mirrored for {tag}.")
           print(f"GitCode release sync complete for {tag} ({len(synced_names)} assets).")
           PY

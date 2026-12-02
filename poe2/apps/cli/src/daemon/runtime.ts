@@ -19,6 +19,7 @@ import {
   isLockfileStale,
   isPidAlive,
   isRunningAsSea,
+  resolveRealExecPath,
   spawnHiddenWinProcess,
   stripSessionSecretsFromEnv,
   tryBreakStaleLock,
@@ -245,7 +246,7 @@ export function buildDaemonSpawnCommand(options: {
   readonly execPath?: string | undefined;
   readonly cliScriptPath?: string | undefined;
 }): DaemonSpawnCommandSpec {
-  const exePath = options.execPath ?? process.execPath;
+  const exePath = resolveRealExecPath(options.execPath);
   const scriptPath = options.cliScriptPath ?? resolveDefaultCliEntryScript();
   const args: string[] = [];
   if (scriptPath !== undefined) {

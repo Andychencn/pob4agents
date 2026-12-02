@@ -12,6 +12,7 @@ import {
   locatePoe2Assets,
   quoteWinArg,
   resolvePinnedLuajitBinary,
+  resolveRealExecPath,
   runLuaHostCli,
   toPosixPath,
 } from "@pob4agents/lua-bridge";
@@ -135,6 +136,66 @@ describe("@pob4agents/lua-bridge", () => {
       assert.equal(spec.backend, "posix-pinned-luajit");
       assert.equal(spec.exe, path.join(rtBinDir, "luajit"));
       assert.equal(spec.env.LUA_CPATH, `${toPosixPath(rtBinDir)}/?.so;;`);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("dereferences symlinked/junctioned execPath when resolving sibling SEA assets and falls back cleanly if missing", () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-symlink-exec-"));
+    try {
+      const realSeaDir = path.join(tmpRoot, "install", "bin");
+      const ssotDir = path.join(realSeaDir, "assets", "ssot");
+      const rtBinDir = path.join(realSeaDir, "runtime", "bin");
+      fs.mkdirSync(path.join(ssotDir, "lua"), { recursive: true });
+      fs.mkdirSync(path.join(ssotDir, "data"), { recursive: true });
+      fs.mkdirSync(rtBinDir, { recursive: true });
+      const realBin = path.join(realSeaDir, "pob2");
+      fs.writeFileSync(realBin, "#!/bin/sh\n", "utf8");
+      fs.writeFileSync(path.join(ssotDir, "lua", "headless_runner.lua"), "-- mock\n", "utf8");
+      fs.writeFileSync(path.join(ssotDir, "data", "mechanics_facts.json"), "[]", "utf8");
+      fs.writeFileSync(path.join(ssotDir, "data", "modsview_weights.json.gz"), "", "utf8");
+      fs.writeFileSync(path.join(rtBinDir, "luajit"), "#!/bin/sh\n", "utf8");
+
+      const canonicalRealBin = fs.realpathSync(realBin);
+      const canonicalRealDir = path.dirname(canonicalRealBin);
+      const expectedSsot = path.join(canonicalRealDir, "assets", "ssot");
+      const expectedLuajit = path.join(canonicalRealDir, "runtime", "bin", "luajit");
+
+      // Non-existent execPath falls back cleanly to path.resolve without throwing.
+      const missingPath = path.join(tmpRoot, "does-not-exist", "pob2");
+      assert.equal(resolveRealExecPath(missingPath), path.resolve(missingPath));
+
+      // Directory symlink (POSIX) or NTFS junction (Windows, works without admin privilege).
+      const linkDir = path.join(tmpRoot, "linked-dir");
+      fs.symlinkSync(realSeaDir, linkDir, process.platform === "win32" ? "junction" : "dir");
+      const viaLinkedDir = path.join(linkDir, "pob2");
+      assert.equal(resolveRealExecPath(viaLinkedDir), canonicalRealBin);
+      assert.equal(locatePoe2Assets({ execPath: viaLinkedDir, env: {} }).assetsRoot, expectedSsot);
+      assert.equal(resolvePinnedLuajitBinary(undefined, {}, viaLinkedDir), expectedLuajit);
+
+      // Direct file symlink (always supported on POSIX and Windows Developer Mode; tolerate EPERM/EACCES).
+      const fileLinkDir = path.join(tmpRoot, "usr-local-bin");
+      fs.mkdirSync(fileLinkDir, { recursive: true });
+      const fileLinkBin = path.join(fileLinkDir, "pob2");
+      let fileSymlinkCreated = false;
+      try {
+        fs.symlinkSync(realBin, fileLinkBin, "file");
+        fileSymlinkCreated = true;
+      } catch (err: unknown) {
+        const code =
+          typeof err === "object" && err !== null && "code" in err && typeof err.code === "string"
+            ? err.code
+            : "";
+        if (code !== "EPERM" && code !== "EACCES") {
+          throw err;
+        }
+      }
+      if (fileSymlinkCreated) {
+        assert.equal(resolveRealExecPath(fileLinkBin), canonicalRealBin);
+        assert.equal(locatePoe2Assets({ execPath: fileLinkBin, env: {} }).assetsRoot, expectedSsot);
+        assert.equal(resolvePinnedLuajitBinary(undefined, {}, fileLinkBin), expectedLuajit);
+      }
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }

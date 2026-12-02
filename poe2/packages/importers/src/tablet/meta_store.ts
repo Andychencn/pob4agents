@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { AppError, EXIT_CODES } from "@pob4agents/core";
-import { findUpDir } from "@pob4agents/lua-bridge";
+import { findUpDir, resolveRealExecPath } from "@pob4agents/lua-bridge";
 import type { Trade2Realm } from "@pob4agents/schema";
 import { resolveCacheDir } from "@pob4agents/updater";
 import { createNetHttpClient, isOfflineEnv, type NetHttpClient } from "../http/net_http.js";
@@ -57,7 +57,7 @@ export function resolveTrade2MetaFixtureDir(
     const resolved = path.resolve(envDir);
     return fs.existsSync(resolved) ? resolved : null;
   }
-  const execDir = path.dirname(path.resolve(options.execPath ?? process.execPath));
+  const execDir = path.dirname(resolveRealExecPath(options.execPath));
   const packagedCandidates = [
     path.join(execDir, "assets", "ssot", "trade2_meta"),
     path.resolve(execDir, "..", "assets", "ssot", "trade2_meta"),

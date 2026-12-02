@@ -294,9 +294,9 @@ install_build() { # archive
   rm -rf "$stage"
   mkdir -p "$stage" "$bin_dir" || return 2
   tar -xzf "$1" -C "$stage" || { rm -rf "$stage"; return 2; }
-  if [ ! -x "$stage/pob2" ] || [ ! -f "$stage/assets/ssot/lua/headless_runner.lua" ]; then
+  if [ ! -x "$stage/pob2" ] || [ ! -f "$stage/cpu_worker.cjs" ] || [ ! -f "$stage/assets/ssot/lua/headless_runner.lua" ] || [ ! -x "$stage/runtime/bin/luajit" ] || [ ! -f "$stage/runtime/bin/lua-utf8.so" ]; then
     rm -rf "$stage"
-    die "Invalid SEA archive layout: missing pob2 binary or bundled assets/ssot/lua/headless_runner.lua."
+    die "Invalid SEA archive layout: missing pob2, cpu_worker.cjs, assets/ssot/lua/headless_runner.lua, or bundled runtime/bin/{luajit,lua-utf8.so}."
   fi
   if ! "$stage/pob2" --version >/dev/null 2>&1; then
     rm -rf "$stage"

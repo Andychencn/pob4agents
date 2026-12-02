@@ -2,6 +2,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { resolveRealExecPath } from "@pob4agents/lua-bridge";
 import { POSIX_LUAJIT_COMMIT, POSIX_LUAUTF8_TAG } from "./constants.js";
 import { releasePlatformTag } from "./releases.js";
 
@@ -39,7 +40,7 @@ function isRuntimeOverridden(platform: NodeJS.Platform, env: Readonly<NodeJS.Pro
 }
 
 export function resolveBundledPosixRuntimeDir(execPath: string = process.execPath): string | null {
-  const execDir = path.dirname(path.resolve(execPath));
+  const execDir = path.dirname(resolveRealExecPath(execPath));
   const candidates = [path.join(execDir, "runtime"), path.resolve(execDir, "..", "runtime")];
   for (const cand of candidates) {
     const allPresent = POSIX_RUNTIME_FILES.every((rel) => {

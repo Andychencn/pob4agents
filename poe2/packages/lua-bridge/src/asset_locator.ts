@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { AppError, EXIT_CODES } from "@pob4agents/core";
-import { findUpDir, isRunningAsSea } from "./paths.js";
+import { findUpDir, isRunningAsSea, resolveRealExecPath } from "./paths.js";
 
 export const SSOT_RELATIVE_ASSET_ROOT = "assets";
 export const REQUIRED_LUA_ENTRY = "headless_runner.lua";
@@ -35,7 +35,7 @@ export interface Poe2AssetLocations {
 
 function getModuleAnchorDir(): string | undefined {
   if (isRunningAsSea()) {
-    return path.dirname(process.execPath);
+    return path.dirname(resolveRealExecPath());
   }
   try {
     return path.dirname(fileURLToPath(import.meta.url));
@@ -122,7 +122,7 @@ export function locatePoe2Assets(options: LocateAssetsOptions = {}): Poe2AssetLo
     );
   }
 
-  const execDir = path.dirname(path.resolve(options.execPath ?? process.execPath));
+  const execDir = path.dirname(resolveRealExecPath(options.execPath));
   const packagedCandidates = [
     path.join(execDir, "assets", "ssot"),
     path.resolve(execDir, "..", "assets", "ssot"),

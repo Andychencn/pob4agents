@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { AppError, EXIT_CODES } from "@pob4agents/core";
-import { findUpDir, isRunningAsSea } from "./paths.js";
+import { findUpDir, isRunningAsSea, resolveRealExecPath } from "./paths.js";
 
 export type KoffiNativeFn = (...args: readonly unknown[]) => unknown;
 
@@ -70,7 +70,7 @@ function createBridgeRequire(): NodeRequire {
     }
   }
   const anchorFile =
-    !isRunningAsSea() && process.argv[1] ? path.resolve(process.argv[1]) : process.execPath;
+    !isRunningAsSea() && process.argv[1] ? path.resolve(process.argv[1]) : resolveRealExecPath();
   return createRequire(anchorFile);
 }
 
@@ -110,7 +110,7 @@ export function resolveKoffiAddonPath(
     // Fall through to filesystem search.
   }
 
-  const execDir = path.dirname(process.execPath);
+  const execDir = path.dirname(resolveRealExecPath());
   const scriptDir = process.argv[1] ? path.dirname(path.resolve(process.argv[1])) : execDir;
   const candidates: string[] = [
     path.join(execDir, "koffi.node"),
@@ -140,7 +140,7 @@ export function loadKoffi(): KoffiApi {
   }
 
   const req = createBridgeRequire();
-  const execDir = path.dirname(process.execPath);
+  const execDir = path.dirname(resolveRealExecPath());
   const scriptDir = process.argv[1] ? path.dirname(path.resolve(process.argv[1])) : execDir;
   const subpath = getPlatformAddonSubpath();
 

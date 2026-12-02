@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { getAsset, getAssetKeys, isSea } from "node:sea";
 import { AppError, EXIT_CODES, GAME_ID } from "@pob4agents/core";
-import { findUpDir, isRunningAsSea } from "@pob4agents/lua-bridge";
+import { findUpDir, isRunningAsSea, resolveRealExecPath } from "@pob4agents/lua-bridge";
 import { parseSubFlags } from "./args.js";
 import { emitCommandOutput } from "./output.js";
 import { assertPackagedAssetsHealth, type PackagedAssetsHealthReport } from "./ssot_assets.js";
@@ -111,7 +111,7 @@ export function loadBundledSkillAssets(options?: {
   }
 
   if (isRunningAsSea()) {
-    const stagedDir = path.join(path.dirname(process.execPath), "assets", "skill");
+    const stagedDir = path.join(path.dirname(resolveRealExecPath()), "assets", "skill");
     if (fs.existsSync(path.join(stagedDir, "SKILL.md"))) {
       return { source: "sea-staged", files: walkSkillDir(stagedDir) };
     }

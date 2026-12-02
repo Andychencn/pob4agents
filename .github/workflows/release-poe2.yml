@@ -655,6 +655,8 @@ jobs:
             ver="$(pob2 --version --json | node -e 'const d = JSON.parse(require("node:fs").readFileSync(0,"utf8")); if (!d.ok) process.exit(1); process.stdout.write(String(d.version || ""));')"
             [ "$ver" = "$VERSION" ] || { echo "::error::install-poe2.sh installed '$ver', expected $VERSION"; exit 1; }
             [ -L "$POB2_BIN_DIR/pob2" ] || { echo "::error::install-poe2.sh did not install the standalone SEA symlink"; exit 1; }
+            POB2_OFFLINE=1 POB2_RUNTIME_DIR="$RUNNER_TEMP/pob2-rt" "$POB2_BIN_DIR/pob2" assets --json >/dev/null
+            POB2_OFFLINE=1 POB2_RUNTIME_DIR="$RUNNER_TEMP/pob2-rt" "$POB2_BIN_DIR/pob2" ground "Spirit" --json >/dev/null
             echo "install-poe2.sh OK: $ver"
           fi
 
@@ -748,4 +750,4 @@ jobs:
               --title "chore(scoop): update pob2 manifest to $TAG" \
               --body "Points \`scoop update pob2\` and PoE2 installers at the $TAG release. Opened by the PoE2 SEA release workflow.")"
           fi
-          gh pr merge "$url" --squash --delete-branch
+          gh pr merge "$url" --squash --delete-branch || gh pr merge "$url" --squash --delete-branch --auto

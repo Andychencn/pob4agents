@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { AppError, EXIT_CODES } from "@pob4agents/core";
 import { locatePoe2Assets } from "./asset_locator.js";
-import { isRunningAsSea, toPosixPath } from "./paths.js";
+import { isRunningAsSea, resolveRealExecPath, toPosixPath } from "./paths.js";
 
 export const ENGINE_SUBDIR = "PoE2" as const;
 export const POSIX_LUAJIT_COMMIT = "2460b3ff93a1c955de3d62cfc825de7d68dc272e" as const;
@@ -149,7 +149,7 @@ export function resolvePinnedLuajitBinary(
     const eng = path.resolve(engineDir);
     candidates.push(path.join(eng, "bin", "luajit"), path.join(path.dirname(eng), "bin", "luajit"));
   }
-  const execDir = path.dirname(path.resolve(execPath ?? process.execPath));
+  const execDir = path.dirname(resolveRealExecPath(execPath));
   candidates.push(
     path.join(execDir, "runtime", "bin", "luajit"),
     path.resolve(execDir, "..", "runtime", "bin", "luajit"),
@@ -382,7 +382,7 @@ export function buildEngineLaunchSpec(options: EngineLaunchOptions): EngineLaunc
         { exitCode: EXIT_CODES.ENGINE_UNAVAILABLE },
       );
     }
-    const exe = options.execPath ?? process.execPath;
+    const exe = resolveRealExecPath(options.execPath);
     let prefix: string[];
     if (options.cliEntryArgs !== undefined) {
       prefix = [...options.cliEntryArgs];

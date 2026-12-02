@@ -36,11 +36,16 @@ export function collectFilesRecursive(rootDir) {
     entries.sort((a, b) => a.name.localeCompare(b.name));
     for (const entry of entries) {
       const full = path.join(curDir, entry.name);
+      if (entry.isSymbolicLink()) {
+        throw new Error(`Refusing to package symlink entry: ${full}`);
+      }
       if (entry.isDirectory()) {
         walk(full);
       } else if (entry.isFile()) {
         const rel = path.relative(rootDir, full).replaceAll("\\", "/");
         results.push({ rel, full });
+      } else {
+        throw new Error(`Refusing to package special filesystem entry: ${full}`);
       }
     }
   }
@@ -57,11 +62,16 @@ export function collectTreeEntries(rootDir) {
     for (const entry of entries) {
       const full = path.join(curDir, entry.name);
       const rel = path.relative(rootDir, full).replaceAll("\\", "/");
+      if (entry.isSymbolicLink()) {
+        throw new Error(`Refusing to package symlink entry: ${full}`);
+      }
       if (entry.isDirectory()) {
         results.push({ rel, full, kind: "dir" });
         walk(full);
       } else if (entry.isFile()) {
         results.push({ rel, full, kind: "file" });
+      } else {
+        throw new Error(`Refusing to package special filesystem entry: ${full}`);
       }
     }
   }
@@ -180,6 +190,7 @@ export function zipProblems(zipPath, requiredNames) {
   }
 
   const names = new Set();
+  const problems = [];
   let pos = cdOffset;
   for (let i = 0; i < entryCount; i += 1) {
     if (pos + 46 > cdOffset + cdSize || buf.readUInt32LE(pos) !== 0x02014b50) {
@@ -188,12 +199,15 @@ export function zipProblems(zipPath, requiredNames) {
     const nameLen = buf.readUInt16LE(pos + 28);
     const extraLen = buf.readUInt16LE(pos + 30);
     const commentLen = buf.readUInt16LE(pos + 32);
+    const externalAttr = buf.readUInt32LE(pos + 38);
     const name = buf.subarray(pos + 46, pos + 46 + nameLen).toString("utf8");
+    if (((externalAttr >>> 16) & 0o170000) === 0o120000) {
+      problems.push(`${base} contains symlink entry: ${name}`);
+    }
     names.add(name);
     pos += 46 + nameLen + extraLen + commentLen;
   }
 
-  const problems = [];
   for (const req of requiredNames) {
     if (!names.has(req)) {
       problems.push(`${base} is missing required entry ${req}`);
@@ -368,6 +382,9 @@ export function tarProblems(tarGzPath, requiredExecutables, requiredFiles = []) 
     const prefix = readTarString(hdr, 345, 155);
     const mode = parseTarOctal(hdr, 100, 8);
     const size = parseTarOctal(hdr, 124, 12);
+    if (!Number.isFinite(size) || size < 0) {
+      return [`${base} has invalid entry size for ${rawName}`];
+    }
     const typeflag = String.fromCharCode(hdr[156] ?? 0);
     const rawLink = readTarString(hdr, 157, 100);
     const dataStart = pos + 512;

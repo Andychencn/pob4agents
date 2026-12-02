@@ -3,6 +3,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { isSea } from "node:sea";
 
+export function resolveRealExecPath(execPath: string = process.execPath): string {
+  const resolved = path.resolve(execPath);
+  try {
+    return fs.realpathSync(resolved);
+  } catch {
+    return resolved;
+  }
+}
+
 export function isRunningAsSea(): boolean {
   try {
     if (isSea()) {
@@ -17,14 +26,15 @@ export function isRunningAsSea(): boolean {
 
 function getDefaultSearchAnchors(): string[] {
   const anchors: string[] = [];
+  const realExecDir = path.dirname(resolveRealExecPath());
   if (isRunningAsSea()) {
-    anchors.push(path.dirname(process.execPath));
+    anchors.push(realExecDir);
   } else {
     const scriptArg = process.argv[1];
     if (scriptArg) {
       anchors.push(path.dirname(path.resolve(scriptArg)));
     }
-    anchors.push(path.dirname(process.execPath));
+    anchors.push(realExecDir);
   }
   anchors.push(process.cwd());
   return anchors;

@@ -74,7 +74,7 @@ export {
   parseLuaIntTable,
   splitTopLevelLuaEntries,
 } from "./lua_table_parser.js";
-export { findUpDir, isRunningAsSea, toPosixPath } from "./paths.js";
+export { findUpDir, isRunningAsSea, resolveRealExecPath, toPosixPath } from "./paths.js";
 export {
   BUILD_SCOPE_RANK,
   type BuildDigest,

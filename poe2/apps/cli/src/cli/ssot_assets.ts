@@ -3,7 +3,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { AppError, EXIT_CODES } from "@pob4agents/core";
-import { findUpDir, isRunningAsSea, locatePoe2Assets } from "@pob4agents/lua-bridge";
+import {
+  findUpDir,
+  isRunningAsSea,
+  locatePoe2Assets,
+  resolveRealExecPath,
+} from "@pob4agents/lua-bridge";
 import { ERROR_CODES, type ErrorCode } from "@pob4agents/schema";
 
 export const REQUIRED_SSOT_LUA_FILES = ["headless_runner.lua"] as const;
@@ -96,7 +101,7 @@ function isFile(filePath: string): boolean {
 
 export function getModuleAnchorDir(): string | undefined {
   if (isRunningAsSea()) {
-    return path.dirname(process.execPath);
+    return path.dirname(resolveRealExecPath());
   }
   try {
     return path.dirname(fileURLToPath(import.meta.url));
@@ -108,7 +113,7 @@ export function getModuleAnchorDir(): string | undefined {
 export function getPackagedSsotCandidateDirs(
   execPath: string = process.execPath,
 ): readonly string[] {
-  const execDir = path.dirname(path.resolve(execPath));
+  const execDir = path.dirname(resolveRealExecPath(execPath));
   return [path.join(execDir, "assets", "ssot"), path.resolve(execDir, "..", "assets", "ssot")];
 }
 
@@ -329,7 +334,7 @@ export function checkPackagedAssetsHealth(
     const defaultCandidate =
       existingPackagedDir ??
       getPackagedSsotCandidateDirs(options.execPath)[0] ??
-      path.join(path.dirname(path.resolve(options.execPath ?? process.execPath)), "assets", "ssot");
+      path.join(path.dirname(resolveRealExecPath(options.execPath)), "assets", "ssot");
     return checkPackagedRootHealth(defaultCandidate, options);
   }
 
