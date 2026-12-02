@@ -1,26 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import {
+  type RawTrade2RealmDocs,
+  type TabletBudget,
+  TabletBudgetSchema,
+  type TabletStrategy,
+  TabletStrategySchema,
+  type TabletVerdict,
+} from "@pob4agents/schema";
 import type { Realm, SecurableTrade2Status } from "../shared/guards.js";
 
-export const TABLET_STRATEGIES = [
-  "breach",
-  "ritual",
-  "abyss",
-  "delirium",
-  "expedition",
-  "boss",
-  "temple",
-  "xp",
-  "safe",
-] as const;
+export type { RawTrade2RealmDocs, TabletBudget, TabletStrategy, TabletVerdict };
 
-export type TabletStrategy = (typeof TABLET_STRATEGIES)[number];
-
-export const TABLET_BUDGETS = ["starter", "mid", "endgame"] as const;
-export type TabletBudget = (typeof TABLET_BUDGETS)[number];
+export const TABLET_STRATEGIES: readonly TabletStrategy[] = TabletStrategySchema.options;
+export const TABLET_BUDGETS: readonly TabletBudget[] = TabletBudgetSchema.options;
 
 export type TabletRarity = "Normal" | "Magic" | "Rare" | "Unique";
-
-export type TabletVerdict = "KEEP_OR_SELL" | "UPGRADE_CANDIDATE" | "LOW_VALUE" | "RUN_TO_DRAIN";
 
 export const CANONICAL_TABLET_BASES: readonly string[] = [
   "Irradiated Tablet",
@@ -90,12 +84,6 @@ export const TABLET_UNIQUE_LOCALIZATION_HINTS: Readonly<Record<string, readonly 
   "Visions of Paradise": ["Visions of Paradise", "天堂異象", "乐园幻象"],
   "Wraeclast Besieged": ["Wraeclast Besieged", "被圍攻的瓦爾克拉斯", "围困瓦尔克拉斯"],
 };
-
-export interface RawTrade2RealmDocs {
-  readonly leagues: unknown;
-  readonly items: unknown;
-  readonly stats: unknown;
-}
 
 export interface StatEntry {
   readonly id: string;

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { AppError, EXIT_CODES, readOptionalBoolean, readOptionalString } from "@pob4agents/core";
 import { findUpDir } from "@pob4agents/lua-bridge";
-import type { Trade2Realm } from "@pob4agents/schema";
+import type { RawTrade2RealmDocs, Trade2Realm } from "@pob4agents/schema";
 import { resolveCacheDir } from "@pob4agents/updater";
 import { createNetHttpClient, isOfflineEnv, type NetHttpClient } from "../http/net_http.js";
 import { isRecord } from "../shared/guards.js";
@@ -12,11 +12,7 @@ import { TRADE2_REALM_HOSTS } from "../trade/securable.js";
 export const TRADE2_META_TTL_MS = 24 * 60 * 60 * 1000;
 const PERMANENT_LEAGUES: ReadonlySet<string> = new Set(["standard", "hardcore"]);
 
-export interface RawTrade2RealmDocs {
-  readonly leagues: unknown;
-  readonly items: unknown;
-  readonly stats: unknown;
-}
+export type { RawTrade2RealmDocs };
 
 export interface LoadedTrade2MetaBundle {
   readonly realm: Trade2Realm;

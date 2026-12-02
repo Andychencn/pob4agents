@@ -213,6 +213,7 @@ export {
   WaystoneRegexOutputSchema,
 } from "./tablet.js";
 export {
+  type RawTrade2RealmDocs,
   TRADE2_LOCKED_STATUS,
   TRADE2_REALM_HOSTS,
   type Trade2AuthContext,

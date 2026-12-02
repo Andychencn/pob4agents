@@ -14,6 +14,13 @@ export const TRADE2_REALM_HOSTS: Readonly<Record<Trade2Realm, string>> = {
   cn: "https://poe.game.qq.com",
 };
 
+/** The raw `leagues`, `items` and `stats` documents of one realm's Trade2 data API. */
+export interface RawTrade2RealmDocs {
+  readonly leagues: unknown;
+  readonly items: unknown;
+  readonly stats: unknown;
+}
+
 export const Trade2CurrencySchema = z.enum(["exalted", "chaos", "divine"]);
 export type Trade2Currency = z.infer<typeof Trade2CurrencySchema>;
 
