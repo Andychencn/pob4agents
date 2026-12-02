@@ -58,6 +58,11 @@ export {
   type WeightsOverridesDoc,
   WeightsOverridesDocSchema,
 } from "./asset_schemas.js";
+export {
+  type AssetsManifestFileEntry,
+  type SyncAssetsManifestResult,
+  syncAssetsManifestForDataDir,
+} from "./assets_manifest.js";
 export { runDriftCli } from "./check_drift.js";
 export { runRegenerateCli } from "./cli.js";
 export {

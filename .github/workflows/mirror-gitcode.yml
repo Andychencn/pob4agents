@@ -230,9 +230,10 @@ jobs:
               except urllib.error.HTTPError as exc:
                   raise SystemExit(f"Multipart upload failed for {file_name}: HTTP {exc.code}") from exc
 
-          # 3. Sync every GitHub release asset (including all 16 PoE2 SEA/runtime/checksum files)
+          # 3. Sync every GitHub release asset (including all PoE2 SEA/runtime/checksum files)
           assets = gh_rel.get("assets") or []
-          synced_names: set[str] = set()
+          mirrored_names: set[str] = set()
+          sha256sums_text: str | None = None
           with tempfile.TemporaryDirectory(prefix="gc-mirror-") as tmp:
               for asset in assets:
                   name = str(asset.get("name") or "").strip()
@@ -250,28 +251,42 @@ jobs:
                   with urllib.request.urlopen(dl_req, timeout=300) as resp, tmp_file.open("wb") as dst:
                       shutil.copyfileobj(resp, dst, length=1024 * 1024)
                   size = tmp_file.stat().st_size
+                  if name == "SHA256SUMS.txt":
+                      sha256sums_text = tmp_file.read_text(encoding="utf-8")
                   if not upload_via_presigned(name, tmp_file):
                       upload_via_multipart(name, tmp_file)
                   tmp_file.unlink(missing_ok=True)
-                  synced_names.add(name)
+                  mirrored_names.add(name)
                   print(f"Synced asset: {name} ({size} bytes)")
           if tag.startswith("poe2-v"):
-              ver = tag[len("poe2-v"):]
-              posix_plats = ("macos-arm64", "macos-x64", "linux-x64", "linux-arm64")
-              required_poe2 = {
-                  "SHA256SUMS.txt",
-                  "SHA256SUMS.txt.sig",
-                  f"pob4agents2-{ver}-windows-x64.zip",
-                  "pob4agents2-windows-x64.zip",
-                  *(f"pob4agents2-{ver}-{p}.tar.gz" for p in posix_plats),
-                  *(f"pob4agents2-{p}.tar.gz" for p in posix_plats),
-                  *(f"pob4agents2-runtime-{ver}-{p}.tar.gz" for p in posix_plats),
-              }
-              missing = sorted(required_poe2 - synced_names)
+              if sha256sums_text is None:
+                  raise SystemExit(
+                      f"PoE2 release {tag} is missing SHA256SUMS.txt on GitCode mirror; cannot derive expected assets."
+                  )
+              parsed_sum_filenames: set[str] = set()
+              for raw_line in sha256sums_text.splitlines():
+                  line = raw_line.strip()
+                  if not line or line.startswith("#"):
+                      continue
+                  parts = line.split(None, 1)
+                  if len(parts) != 2:
+                      raise SystemExit(f"Malformed SHA256SUMS.txt line for {tag}: {raw_line!r}")
+                  digest, fname = parts[0], parts[1].strip().lstrip("*")
+                  if len(digest) != 64 or any(c not in "0123456789abcdefABCDEF" for c in digest) or not fname:
+                      raise SystemExit(f"Malformed SHA256SUMS.txt entry for {tag}: {raw_line!r}")
+                  parsed_sum_filenames.add(fname)
+              if len(parsed_sum_filenames) < 14:
+                  raise SystemExit(
+                      f"PoE2 release {tag} SHA256SUMS.txt parsed only {len(parsed_sum_filenames)} entries (expected >= 14)."
+                  )
+              required_poe2 = {"SHA256SUMS.txt", "SHA256SUMS.txt.sig", *parsed_sum_filenames}
+              missing = sorted(required_poe2 - mirrored_names)
               if missing:
                   raise SystemExit(
                       f"PoE2 release {tag} is missing required SEA/runtime/checksum asset(s) on GitCode mirror: {', '.join(missing)}"
                   )
-              print(f"Verified all {len(required_poe2)} PoE2 SEA/runtime/checksum assets mirrored for {tag}.")
-          print(f"GitCode release sync complete for {tag} ({len(synced_names)} assets).")
+              print(
+                  f"Verified all {len(required_poe2)} PoE2 SEA/runtime/checksum assets (derived from SHA256SUMS.txt) mirrored for {tag}."
+              )
+          print(f"GitCode release sync complete for {tag} ({len(mirrored_names)} assets).")
           PY

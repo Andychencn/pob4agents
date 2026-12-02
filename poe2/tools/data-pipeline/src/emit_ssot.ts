@@ -23,6 +23,7 @@ import {
   type WegameRunesGemsDoc,
   WegameRunesGemsDocSchema,
 } from "./asset_schemas.js";
+import { syncAssetsManifestForDataDir } from "./assets_manifest.js";
 import { TOTAL_BUNDLE_BUDGET_BYTES } from "./guards.js";
 import type { SpiritSupportRecord } from "./lua_parsers_extended.js";
 import { EMPTY_POBTOOLS_ZH_PACK, foldHanLite, type PobToolsZhPack } from "./pobtools_zh.js";
@@ -597,6 +598,11 @@ export function emitSsotBundle(
   fs.writeFileSync(tmpManifest, `${JSON.stringify(canonicalizeJson(manifest), null, 2)}\n`, "utf8");
   fs.renameSync(tmpManifest, manifestPath);
   writtenFiles.push(manifestPath);
+
+  const syncedAssetsManifest = syncAssetsManifestForDataDir(absOut);
+  if (syncedAssetsManifest !== null) {
+    writtenFiles.push(syncedAssetsManifest.manifestPath);
+  }
 
   return { manifest, writtenFiles };
 }

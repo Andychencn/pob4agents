@@ -2,6 +2,7 @@
 *.sh text eol=lf
 poe1/cli/src/pob_cli/lua/*.lua text eol=lf
 poe2/assets/lua/*.lua text eol=lf
+poe2/assets/data/*.md text eol=lf
 *.ts text eol=lf
 *.mts text eol=lf
 *.mjs text eol=lf

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -375,6 +376,84 @@ describe("Deterministic mtime:0 SSOT emission, <=1.50 MiB budget, safety guards,
       ]);
       assert.equal(rcBaselineOk, 0);
       assert.equal(readSchemaFingerprintsFile(newBaseline).poe2Patch, "1.0.0");
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("auto-updates sibling assets/manifest.json bytes and sha256 when --write-ssot writes to assets/data", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-assets-manifest-sync-"));
+    try {
+      const assetsDir = path.join(tmp, "assets");
+      const luaDir = path.join(assetsDir, "lua");
+      const dataDir = path.join(assetsDir, "data");
+      fs.mkdirSync(luaDir, { recursive: true });
+      fs.mkdirSync(dataDir, { recursive: true });
+      fs.writeFileSync(path.join(luaDir, "headless_runner.lua"), "-- runner\n", "utf8");
+      const manifestPath = path.join(assetsDir, "manifest.json");
+      fs.writeFileSync(
+        manifestPath,
+        `${JSON.stringify(
+          {
+            schemaVersion: 1,
+            game: "poe2",
+            license: "GPL-3.0-only",
+            assetRoot: "assets",
+            counts: { lua: 0, data: 0, total: 0 },
+            files: [],
+          },
+          null,
+          2,
+        )}\n`,
+        "utf8",
+      );
+
+      const rc = runRegenerateCli([
+        "sync",
+        "--profile",
+        "trade-only",
+        "--offline",
+        "--meta-dir",
+        BASE_META_DIR,
+        "--out-dir",
+        dataDir,
+        "--write-ssot",
+      ]);
+      assert.equal(rc, 0);
+
+      const parsed: unknown = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+      assert.ok(typeof parsed === "object" && parsed !== null && !Array.isArray(parsed));
+      const filesRaw: unknown = Reflect.get(parsed, "files");
+      const countsRaw: unknown = Reflect.get(parsed, "counts");
+      assert.ok(Array.isArray(filesRaw) && filesRaw.length > 1);
+      assert.ok(typeof countsRaw === "object" && countsRaw !== null && !Array.isArray(countsRaw));
+      assert.equal(Reflect.get(countsRaw, "lua"), 1);
+      assert.equal(Reflect.get(countsRaw, "total"), filesRaw.length);
+
+      let foundBases = false;
+      for (const entry of filesRaw) {
+        assert.ok(typeof entry === "object" && entry !== null && !Array.isArray(entry));
+        const relFile: unknown = Reflect.get(entry, "file");
+        const bytes: unknown = Reflect.get(entry, "bytes");
+        const sha256: unknown = Reflect.get(entry, "sha256");
+        assert.equal(typeof relFile, "string");
+        assert.equal(typeof bytes, "number");
+        assert.equal(typeof sha256, "string");
+        if (typeof relFile !== "string") {
+          continue;
+        }
+        const buf = fs.readFileSync(path.join(assetsDir, ...relFile.split("/")));
+        assert.equal(bytes, buf.byteLength, `bytes mismatch for ${relFile}`);
+        assert.equal(
+          sha256,
+          createHash("sha256").update(buf).digest("hex"),
+          `sha256 mismatch for ${relFile}`,
+        );
+        if (relFile === "data/poe2_en_bases.json.gz") {
+          foundBases = true;
+        }
+      }
+      assert.equal(foundBases, true, "expected data/poe2_en_bases.json.gz in synced manifest");
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }

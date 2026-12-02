@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { runCli } from "../src/cli.js";
+import { verifyAssetsSsot } from "../src/rules_fs.js";
 import { runArchLint } from "../src/runner.js";
 
 function withTempWorkspace(
@@ -589,6 +591,123 @@ describe("arch-lint all 8 rules", () => {
         assert.ok(
           assetViolations.some((v) => v.file === "packages/core/src/stale.ts" && v.line === 2),
           "expected retired src/pob2_cli path string violation",
+        );
+      },
+    );
+  });
+
+  it("Rule 6 (asset-ssot): verifyAssetsSsot enforces live manifest.json bytes, sha256, and zero unindexed drift", () => {
+    const luaBody = "-- headless_runner\n";
+    const factsBody = '{"facts":[]}\n';
+    const weightsBody = "fake-weights-gz";
+
+    const entryFor = (file: string, content: string) => {
+      const buf = Buffer.from(content, "utf8");
+      return {
+        file,
+        bytes: buf.byteLength,
+        sha256: createHash("sha256").update(buf).digest("hex"),
+      };
+    };
+
+    const validManifest = JSON.stringify(
+      {
+        schemaVersion: 1,
+        game: "poe2",
+        license: "GPL-3.0-only",
+        assetRoot: "assets",
+        counts: { lua: 1, data: 2, total: 3 },
+        files: [
+          entryFor("lua/headless_runner.lua", luaBody),
+          entryFor("data/mechanics_facts.json", factsBody),
+          entryFor("data/modsview_weights.json.gz", weightsBody),
+        ],
+      },
+      null,
+      2,
+    );
+
+    // 1. Clean matching assets + manifest passes with 0 violations
+    withTempWorkspace(
+      {
+        "assets/lua/headless_runner.lua": luaBody,
+        "assets/data/mechanics_facts.json": factsBody,
+        "assets/data/modsview_weights.json.gz": weightsBody,
+        "assets/manifest.json": validManifest,
+      },
+      (rootDir) => {
+        const violations = verifyAssetsSsot(rootDir);
+        assert.equal(violations.length, 0, JSON.stringify(violations, null, 2));
+      },
+    );
+
+    // 2. Tampered file content (byte size + sha256 mismatch) fails verifyAssetsSsot
+    withTempWorkspace(
+      {
+        "assets/lua/headless_runner.lua": `${luaBody}-- tampered\n`,
+        "assets/data/mechanics_facts.json": factsBody,
+        "assets/data/modsview_weights.json.gz": weightsBody,
+        "assets/manifest.json": validManifest,
+      },
+      (rootDir) => {
+        const violations = verifyAssetsSsot(rootDir);
+        assert.ok(
+          violations.some(
+            (v) =>
+              v.file === "assets/lua/headless_runner.lua" &&
+              v.message.includes("Byte size mismatch"),
+          ),
+          `expected byte size mismatch: ${JSON.stringify(violations)}`,
+        );
+        assert.ok(
+          violations.some(
+            (v) =>
+              v.file === "assets/lua/headless_runner.lua" && v.message.includes("SHA-256 mismatch"),
+          ),
+          `expected sha256 mismatch: ${JSON.stringify(violations)}`,
+        );
+      },
+    );
+
+    // 3. Same-length sha256 tamper fails verifyAssetsSsot
+    withTempWorkspace(
+      {
+        "assets/lua/headless_runner.lua": luaBody,
+        "assets/data/mechanics_facts.json": '{"facts":{} }\n'.slice(0, factsBody.length),
+        "assets/data/modsview_weights.json.gz": weightsBody,
+        "assets/manifest.json": validManifest,
+      },
+      (rootDir) => {
+        const violations = verifyAssetsSsot(rootDir);
+        assert.ok(
+          violations.some(
+            (v) =>
+              v.file === "assets/data/mechanics_facts.json" &&
+              v.message.includes("SHA-256 mismatch"),
+          ),
+          `expected same-length sha256 mismatch: ${JSON.stringify(violations)}`,
+        );
+      },
+    );
+
+    // 4. Unindexed stray file under assets/data/ fails verifyAssetsSsot
+    withTempWorkspace(
+      {
+        "assets/lua/headless_runner.lua": luaBody,
+        "assets/data/mechanics_facts.json": factsBody,
+        "assets/data/modsview_weights.json.gz": weightsBody,
+        "assets/data/unindexed_extra.json": "{}\n",
+        "assets/manifest.json": validManifest,
+      },
+      (rootDir) => {
+        const violations = verifyAssetsSsot(rootDir);
+        assert.ok(
+          violations.some(
+            (v) =>
+              v.file === "assets/data/unindexed_extra.json" &&
+              v.message.includes("Unindexed PoE2 SSOT asset"),
+          ),
+          `expected unindexed file violation: ${JSON.stringify(violations)}`,
         );
       },
     );

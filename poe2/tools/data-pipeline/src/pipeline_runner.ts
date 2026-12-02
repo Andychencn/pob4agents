@@ -12,6 +12,7 @@ import type {
   Trade2StatI18nDoc,
   WeightsOverridesDoc,
 } from "./asset_schemas.js";
+import { syncAssetsManifestForDataDir } from "./assets_manifest.js";
 import {
   compileModsviewWeights,
   loadMechanicsFacts,
@@ -541,6 +542,7 @@ export function runRegeneratePipeline(options: RegenerateOptions): RegenerateRes
         };
         const { gzBuffer } = deterministicGzip(bundlePayload);
         fs.writeFileSync(path.join(absOut, "poe2_pipeline_bundle.json.gz"), gzBuffer);
+        syncAssetsManifestForDataDir(absOut);
       }
     }
   }

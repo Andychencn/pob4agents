@@ -750,4 +750,4 @@ jobs:
               --title "chore(scoop): update pob2 manifest to $TAG" \
               --body "Points \`scoop update pob2\` and PoE2 installers at the $TAG release. Opened by the PoE2 SEA release workflow.")"
           fi
-          gh pr merge "$url" --squash --delete-branch || gh pr merge "$url" --squash --delete-branch --auto
+          gh pr merge "$url" --squash --delete-branch

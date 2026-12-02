@@ -11,7 +11,7 @@ description: PoE2 (流放之路2/降临) headless PoB2 (`pob2`): diagnose, what-
 > 3. **先答后证 / 一次命中即收口**：单条 `pob2 ground` 或 `--json` 已够用时直接落结论附证据，禁串跑冗余 `--help` 或无目的探查。
 
 ## 1. 实证执行红线（CLI 契约与止损）
-1. **禁翻源码取契约**：查 `--json` 信封/错误码/字段名，跑 1 条正常 `--json` + 1 条故意失败 `--json` 读真实输出；**严禁遍历或读取 `site-packages`、`pob2_cli` 或引擎源码**。
+1. **禁翻源码取契约**：查 `--json` 信封/错误码/字段名，跑 1 条正常 `--json` + 1 条故意失败 `--json` 读真实输出；**严禁遍历或读取 `node_modules`、`poe2/packages` 或引擎源码**。
 2. **查两次无果即 `[PoB2未模拟]` 直说**：`pob2 ground` 与 `pob2 item inspect`/`db` 核查（至多 2 次）仍无机制建模（如碑牌剩余充能、3 合 1 合成），**立即标 `[PoB2未模拟]` 直说并仅列已确认基底事实，严禁换词盲探 CLI 撞步顶**。
 3. **CoW `restoreFallback` 诚实转述 + 缺文件单次止损**：
    - `what-if` 默认 `applied=false` 内存试算不落盘；**若返回非空 `restoreFallback`（重导构筑恢复漂移兜底），必须原样向用户转述，严禁漏报**。

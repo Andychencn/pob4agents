@@ -6,6 +6,7 @@ export {
   checkSkillMdBudget,
   SKILL_MD_BUDGET_LIMITS,
   scanWorkspaceTrees,
+  verifyAssetsSsot,
   verifySeaSkillBundling,
 } from "./rules_fs.js";
 export {

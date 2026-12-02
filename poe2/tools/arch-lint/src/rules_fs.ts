@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import fs from "node:fs";
 import path from "node:path";
+import { verifyAssetsManifest } from "./rules_assets_manifest.js";
 import { type ArchViolation, isRecord, SKIP_DIR_NAMES, toPosixPath } from "./types.js";
 
 const SCAN_ROOTS = ["packages", "apps", "tools"] as const;
@@ -359,6 +360,7 @@ export function verifyAssetsSsot(repoRoot: string): ArchViolation[] {
     }
   }
   walkAssets(assetsDir);
+  violations.push(...verifyAssetsManifest(assetsDir));
   return violations;
 }
 
