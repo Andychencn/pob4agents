@@ -9,12 +9,12 @@ import {
   CHANGELOG_SEEN_FILENAME,
   consumeStartupChangelogNotice,
   readSeenVersion,
-  resolveRuntimeDir,
   runCli,
   shouldRunStartupChangelogNotice,
   writeSeenVersion,
 } from "@pob4agents/pob2-cli";
 import { createCliSuccessEnvelopeSchema } from "@pob4agents/schema";
+import { resolveRuntimeDir } from "@pob4agents/updater";
 import { z } from "zod";
 
 const FIXTURE_CHANGELOG = `# PoE2 Changelog
@@ -138,18 +138,20 @@ describe("@pob4agents/pob2-cli changelog and startup watermark", () => {
     const sandbox = createSandbox();
     try {
       const explicitDir = path.join(sandbox.rootDir, "custom-runtime");
-      assert.equal(resolveRuntimeDir({ POB2_RUNTIME_DIR: explicitDir }), path.resolve(explicitDir));
-
       const fakeLocalAppData = path.join(sandbox.rootDir, "local-app-data");
       const fakeHome = path.join(sandbox.rootDir, "user-home");
+      const pob2Home = path.join(sandbox.rootDir, "pob2-home");
+      const resolve = (env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string =>
+        resolveRuntimeDir(undefined, { env, platform, homeDir: fakeHome });
+
+      assert.equal(resolve({ POB2_RUNTIME_DIR: explicitDir }, "linux"), path.resolve(explicitDir));
+      assert.equal(resolve({ POB2_HOME: pob2Home }, "linux"), path.join(pob2Home, ".runtime"));
       assert.equal(
-        resolveRuntimeDir({ LOCALAPPDATA: fakeLocalAppData }, "win32", fakeHome),
+        resolve({ LOCALAPPDATA: fakeLocalAppData }, "win32"),
         path.join(fakeLocalAppData, "pob4agents2"),
       );
-      assert.equal(
-        resolveRuntimeDir({}, "linux", fakeHome),
-        path.join(fakeHome, ".local", "share", "pob4agents2"),
-      );
+      assert.equal(resolve({}, "win32"), path.join(fakeHome, ".pob4agents2"));
+      assert.equal(resolve({}, "linux"), path.join(fakeHome, ".local", "share", "pob4agents2"));
     } finally {
       sandbox.cleanup();
     }
@@ -163,6 +165,19 @@ describe("@pob4agents/pob2-cli changelog and startup watermark", () => {
       assert.equal(res.code, 0);
       assert.equal(res.stdout.includes(CHANGELOG_BEGIN_MARKER), false);
       assert.equal(readSeenVersion(sandbox.runtimeDir), "0.1.2");
+    } finally {
+      sandbox.cleanup();
+    }
+  });
+
+  it("CLI runtime dir honours POB2_HOME like the updater and daemon client", async () => {
+    const sandbox = createSandbox(FIXTURE_CHANGELOG);
+    try {
+      const pob2Home = path.join(sandbox.rootDir, "pob2-home");
+      const env: NodeJS.ProcessEnv = { POB2_HOME: pob2Home, POB2_ASSETS_DIR: sandbox.assetsDir };
+      const res = await captureCli(["assets"], env, "0.1.2");
+      assert.equal(res.code, 0);
+      assert.equal(readSeenVersion(path.join(pob2Home, ".runtime")), "0.1.2");
     } finally {
       sandbox.cleanup();
     }

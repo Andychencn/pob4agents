@@ -4,12 +4,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { AppError, createOutputValveTracker, EXIT_CODES, redactSecrets } from "@pob4agents/core";
 import { isRunningAsSea, runLuaHostCli } from "@pob4agents/lua-bridge";
+import { resolveRuntimeDir } from "@pob4agents/updater";
 import { parseGlobalArgs } from "./args.js";
-import {
-  consumeStartupChangelogNotice,
-  resolveRuntimeDir,
-  shouldRunStartupChangelogNotice,
-} from "./changelog.js";
+import { consumeStartupChangelogNotice, shouldRunStartupChangelogNotice } from "./changelog.js";
 import { createDefaultCommandRegistry } from "./commands/index.js";
 import { emitCliError } from "./output.js";
 import { resolveSchemaErrorCode } from "./ssot_assets.js";
@@ -65,7 +62,11 @@ export async function runCli(
   const runtimeDir =
     options.runtimeDir !== undefined
       ? path.resolve(options.runtimeDir)
-      : resolveRuntimeDir(env, options.platform ?? process.platform, options.homeDir);
+      : resolveRuntimeDir(undefined, {
+          env,
+          platform: options.platform ?? process.platform,
+          homeDir: options.homeDir,
+        });
   const outputValveTracker = options.outputValveTracker ?? createOutputValveTracker();
 
   let parsed: ReturnType<typeof parseGlobalArgs>;

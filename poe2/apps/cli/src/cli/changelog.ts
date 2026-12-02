@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { getAsset, isSea } from "node:sea";
 import {
@@ -16,6 +15,7 @@ import {
   parseSemverTuple,
 } from "@pob4agents/core";
 import { isRunningAsSea, locatePoe2Assets } from "@pob4agents/lua-bridge";
+import { resolveRuntimeDir } from "@pob4agents/updater";
 import { resolveEffectiveAssetsDir, resolvePackagedSsotRoot } from "./ssot_assets.js";
 
 export const CHANGELOG_SEEN_FILENAME = "changelog_seen.txt";
@@ -62,29 +62,6 @@ export interface ParsedChangelogArgs {
   readonly announcedOnly: boolean;
   readonly markSeen: boolean;
   readonly json: boolean;
-}
-
-export function resolveRuntimeDir(
-  env: Readonly<NodeJS.ProcessEnv> = process.env,
-  platform: NodeJS.Platform = process.platform,
-  homeDir: string = os.homedir(),
-): string {
-  const override = env.POB2_RUNTIME_DIR?.trim();
-  if (override !== undefined && override.length > 0) {
-    return path.resolve(override);
-  }
-  if (platform === "win32") {
-    const localAppData = env.LOCALAPPDATA?.trim();
-    if (localAppData !== undefined && localAppData.length > 0) {
-      return path.join(localAppData, "pob4agents2");
-    }
-    return path.join(homeDir, "AppData", "Local", "pob4agents2");
-  }
-  const xdgDataHome = env.XDG_DATA_HOME?.trim();
-  if (xdgDataHome !== undefined && xdgDataHome.length > 0) {
-    return path.join(xdgDataHome, "pob4agents2");
-  }
-  return path.join(homeDir, ".local", "share", "pob4agents2");
 }
 
 export function resolveSeenFilePath(runtimeDir: string): string {
@@ -295,7 +272,7 @@ export function executeChangelogCommand(
   });
 
   if (parsed.markSeen) {
-    const runtimeDir = options.runtimeDir ?? resolveRuntimeDir(env);
+    const runtimeDir = options.runtimeDir ?? resolveRuntimeDir(undefined, { env });
     writeSeenVersion(runtimeDir, currentVersion);
   }
 
@@ -359,7 +336,7 @@ export function consumeStartupChangelogNotice(options: StartupChangelogOptions):
     return null;
   }
 
-  const runtimeDir = options.runtimeDir ?? resolveRuntimeDir(env);
+  const runtimeDir = options.runtimeDir ?? resolveRuntimeDir(undefined, { env });
   const seen = readSeenVersion(runtimeDir);
   if (seen === null) {
     writeSeenVersion(runtimeDir, currentVersion);

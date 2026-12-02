@@ -21,7 +21,6 @@ export {
   parseChangelogArgs,
   readSeenVersion,
   resolveDefaultChangelogLang,
-  resolveRuntimeDir,
   resolveSeenFilePath,
   type StartupChangelogOptions,
   shouldRunStartupChangelogNotice,
