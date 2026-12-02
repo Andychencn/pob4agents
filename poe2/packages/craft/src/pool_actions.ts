@@ -33,6 +33,7 @@ import type {
   WeightConfidence,
   WhittlingReport,
 } from "./types.js";
+import { CRAFT_VERSION_RULES } from "./version_rules.js";
 
 export interface PoolActionHost extends PoolQueryDelegate {
   analyzeWhittling(
@@ -452,8 +453,9 @@ export function evaluateActionImpl(
     return evalCraftedLever(eng, state, lever, omenEntries, targetModIds, prot, p.sideConstraint);
   }
   if (lever.name === "Fracturing Orb") {
-    if (state.rarity !== "RARE" || state.mods.length < 4 || hasFracturedMod(state)) {
-      return zeroEval(lever, omenEntries, "Requires unfractured Rare item with >= 4 mods");
+    const minMods = CRAFT_VERSION_RULES.singleItemModCaps.fractureMinMods;
+    if (state.rarity !== "RARE" || state.mods.length < minMods || hasFracturedMod(state)) {
+      return zeroEval(lever, omenEntries, `Requires unfractured Rare item with >= ${minMods} mods`);
     }
     const k = state.mods.length;
     const hitsN = state.mods.filter((m) => targetModIds.has(m.modId)).length;

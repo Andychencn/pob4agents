@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { type BridgeTransport, GAME_ID } from "@pob4agents/core";
-import { TRADE2_LOCKED_STATUS } from "@pob4agents/schema";
 import {
   computeShortestPathHops,
   discoverRuntimeTreeTopology,
@@ -9,6 +8,13 @@ import {
   type RuntimeTreeTopology,
   type TopologyNode,
 } from "./jewel_topology.js";
+import {
+  buildSecurableJewelDescriptor,
+  type JewelTradeQueryDescriptor,
+  radiusTierToTradeOption,
+  SPECIAL_JEWEL_FAMILIES,
+  type SpecialJewelFamily,
+} from "./jewel_trade_descriptor.js";
 import { attachVersionStamp, type VersionStampMeta } from "./version_stamp.js";
 import {
   type AnalyzerWorker,
@@ -31,29 +37,16 @@ export {
   type RuntimeTreeTopology,
   type TopologyNode,
 } from "./jewel_topology.js";
-
-export const SPECIAL_JEWEL_FAMILIES = [
-  "From Nothing",
-  "Time-Lost",
-  "Prism of Belief",
-  "Heart of the Well",
-  "Flesh Crucible",
-  "Split Personality",
-  "Voices",
-  "Megalomaniac",
-  "Against the Darkness",
-  "Controlled Metamorphosis",
-] as const;
-
-export type SpecialJewelFamily = (typeof SPECIAL_JEWEL_FAMILIES)[number];
-
-export interface JewelTradeQueryDescriptor {
-  readonly status: { readonly option: typeof TRADE2_LOCKED_STATUS };
-  readonly uniqueName?: string | undefined;
-  readonly baseType: string;
-  readonly statDomain: "explicit";
-  readonly statFilters: ReadonlyArray<{ readonly id: string; readonly label: string }>;
-}
+export {
+  type BuildJewelTradeDescriptorInput,
+  buildSecurableJewelDescriptor,
+  type JewelTradeQueryDescriptor,
+  type JewelTradeStatFilter,
+  radiusTierToTradeOption,
+  SPECIAL_JEWEL_FAMILIES,
+  type SpecialJewelFamily,
+  type SpecialJewelTradeKind,
+} from "./jewel_trade_descriptor.js";
 
 export interface SpecialJewelCandidate {
   readonly rank: number;
@@ -97,6 +90,7 @@ export interface SpecialJewelRadarReport extends VersionStampMeta {
   readonly stage1CandidateCount: number;
   readonly stage2EvaluatedCount: number;
   readonly candidates: readonly SpecialJewelCandidate[];
+  readonly tradeDescriptors: readonly JewelTradeQueryDescriptor[];
   readonly warnings: readonly string[];
 }
 
@@ -118,20 +112,6 @@ interface Stage1Draft {
 const R01_DISCLOSURE =
   "R-01 enforced: Timeless Jewel (`Undying Hate` / `Heroic Tragedy`) notable seed LUTs are NEVER fabricated; evaluate concrete user-supplied seeds via live PoB2 engine only.";
 
-function buildSecurableDescriptor(
-  baseType: string,
-  statFilters: ReadonlyArray<{ readonly id: string; readonly label: string }>,
-  uniqueName?: string,
-): JewelTradeQueryDescriptor {
-  return {
-    status: { option: TRADE2_LOCKED_STATUS },
-    ...(uniqueName !== undefined ? { uniqueName } : {}),
-    baseType,
-    statDomain: "explicit",
-    statFilters,
-  };
-}
-
 function prefilterRadiusSockets(
   topology: RuntimeTreeTopology,
   allocatedIds: ReadonlySet<number>,
@@ -140,6 +120,7 @@ function prefilterRadiusSockets(
   drafts: Stage1Draft[],
 ): void {
   const radSpec = JEWEL_RADIUS_SIZES[radiusTier] ?? { outer: 1500, inner: 0 };
+  const radiusOpt = radiusTierToTradeOption(radiusTier);
 
   for (const sock of topology.jewelSockets) {
     const inRad = findNodesInRadius(topology, sock.x, sock.y, radSpec.outer, radSpec.inner);
@@ -163,13 +144,22 @@ function prefilterRadiusSockets(
             .map((n) => n.name || String(n.nodeId)),
           probeNodeIds: allocNotables.slice(0, 2).map((n) => n.nodeId),
           notes: `Time-Lost socket #${sock.nodeId} covers ${allocNotables.length} allocated notable(s) and ${allocSmalls.length} allocated small passive(s).`,
-          tradeQuery: buildSecurableDescriptor("Time-Lost Diamond", [
-            { id: "explicit.stat_3891355829|2", label: "Medium/Large Radius Upgrade" },
-            {
-              id: "explicit.stat_1060572482",
-              label: "#% increased Effect of Small Passive Skills in Radius",
-            },
-          ]),
+          tradeQuery: buildSecurableJewelDescriptor({
+            jewelFamily: "Time-Lost",
+            jewelKind: "time_lost",
+            baseType: "Time-Lost Diamond",
+            socketNodeId: sock.nodeId,
+            radiusTierOption: radiusOpt,
+            statMatchMode: "and",
+            queryMode: "special_builder",
+            statFilters: [
+              { id: `explicit.stat_3891355829|${radiusOpt}`, label: "Radius Upgrade Tier" },
+              {
+                id: "explicit.stat_1060572482",
+                label: "#% increased Effect of Small Passive Skills in Radius",
+              },
+            ],
+          }),
         });
       }
     }
@@ -189,16 +179,21 @@ function prefilterRadiusSockets(
             .map((n) => n.name || String(n.nodeId)),
           probeNodeIds: allocNotables.slice(0, 2).map((n) => n.nodeId),
           notes: `Against the Darkness at socket #${sock.nodeId} amplifies ${allocNotables.length} allocated notable(s).`,
-          tradeQuery: buildSecurableDescriptor(
-            "Time-Lost Diamond",
-            [
+          tradeQuery: buildSecurableJewelDescriptor({
+            jewelFamily: "Against the Darkness",
+            jewelKind: "against_the_darkness",
+            uniqueName: "Against the Darkness",
+            baseType: "Time-Lost Diamond",
+            socketNodeId: sock.nodeId,
+            statMatchMode: "and",
+            queryMode: "unique_base_only",
+            statFilters: [
               {
                 id: "explicit.stat_1060572482",
                 label: "Notable Passives in Radius also grant bonus",
               },
             ],
-            "Against the Darkness",
-          ),
+          }),
         });
       }
     }
@@ -220,11 +215,19 @@ function prefilterRadiusSockets(
             .map((n) => n.name || String(n.nodeId)),
           probeNodeIds: ringNotables.slice(0, 3).map((n) => n.nodeId),
           notes: `Controlled Metamorphosis ring at socket #${sock.nodeId} reaches ${ringNotables.length} unallocated notable(s) without pathing.`,
-          tradeQuery: buildSecurableDescriptor(
-            "Diamond",
-            [{ id: "explicit.stat_3642528642|6", label: "Only affects Passives in Large Ring" }],
-            "Controlled Metamorphosis",
-          ),
+          tradeQuery: buildSecurableJewelDescriptor({
+            jewelFamily: "Controlled Metamorphosis",
+            jewelKind: "controlled_metamorphosis",
+            uniqueName: "Controlled Metamorphosis",
+            baseType: "Diamond",
+            socketNodeId: sock.nodeId,
+            ringSizeOption: 6,
+            statMatchMode: "and",
+            queryMode: "special_builder",
+            statFilters: [
+              { id: "explicit.stat_3642528642|6", label: "Only affects Passives in Large Ring" },
+            ],
+          }),
         });
       }
     }
@@ -242,16 +245,16 @@ function prefilterRadiusSockets(
           probeNodeIds: [],
           pathHopsFromStart: hops,
           notes: `Split Personality at socket #${sock.nodeId} is ${hops} shortest-path hop(s) from class start (+${hops * 25}% scaling).`,
-          tradeQuery: buildSecurableDescriptor(
-            "Crimson Jewel",
-            [
-              {
-                id: "explicit.stat_split_personality_dynamic",
-                label: "25% increased effect per allocated passive between class start and socket",
-              },
-            ],
-            "Split Personality",
-          ),
+          tradeQuery: buildSecurableJewelDescriptor({
+            jewelFamily: "Split Personality",
+            jewelKind: "split_personality",
+            uniqueName: "Split Personality",
+            baseType: "Diamond",
+            socketNodeId: sock.nodeId,
+            statMatchMode: "and",
+            queryMode: "unique_base_only",
+            statFilters: [],
+          }),
         });
       }
     }
@@ -274,10 +277,11 @@ function prefilterGlobalAndKeystoneJewels(
       const unallocNotables = near.filter((n) => n.isNotable && !allocatedIds.has(n.nodeId));
       if (unallocNotables.length === 0) continue;
       const ksHash = ks.hash ?? String(ks.nodeId);
+      const anchorName = ks.name || `Keystone #${ks.nodeId}`;
       drafts.push({
         jewelFamily: "From Nothing",
         socketNodeId: firstSocketId,
-        anchorName: ks.name || `Keystone #${ks.nodeId}`,
+        anchorName,
         radiusTier: "small",
         prefilterScore: roundTo(unallocNotables.length * 4.5, 2),
         affectedNodeCount: near.length,
@@ -287,16 +291,23 @@ function prefilterGlobalAndKeystoneJewels(
           .map((n) => n.name || String(n.nodeId)),
         probeNodeIds: unallocNotables.slice(0, 3).map((n) => n.nodeId),
         notes: `From Nothing (${ks.name || ks.nodeId}) unlocks ${unallocNotables.length} disconnected notable(s) without pathing.`,
-        tradeQuery: buildSecurableDescriptor(
-          "Diamond",
-          [
+        tradeQuery: buildSecurableJewelDescriptor({
+          jewelFamily: "From Nothing",
+          jewelKind: "from_nothing",
+          uniqueName: "From Nothing",
+          baseType: "Diamond",
+          socketNodeId: firstSocketId,
+          anchorName,
+          keystoneHash: ksHash,
+          statMatchMode: "and",
+          queryMode: "special_builder",
+          statFilters: [
             {
               id: `explicit.stat_2422708892|${ksHash}`,
               label: `Passives in radius of ${ks.name || ks.nodeId} can be Allocated without being connected`,
             },
           ],
-          "From Nothing",
-        ),
+        }),
       });
     }
   }
@@ -310,6 +321,8 @@ function prefilterGlobalAndKeystoneJewels(
     }
     const sampleNotables = unallocNotables.slice(0, 6);
     if (sampleNotables.length > 0) {
+      const top3 = sampleNotables.slice(0, 3);
+      const hashes = top3.map((n) => n.hash ?? String(n.nodeId));
       drafts.push({
         jewelFamily: "Megalomaniac",
         socketNodeId: firstSocketId,
@@ -317,17 +330,24 @@ function prefilterGlobalAndKeystoneJewels(
         affectedNodeCount: sampleNotables.length,
         allocatedInRadiusCount: 0,
         unallocatedNotablesInRadius: sampleNotables.map((n) => n.name || String(n.nodeId)),
-        probeNodeIds: sampleNotables.slice(0, 3).map((n) => n.nodeId),
+        probeNodeIds: top3.map((n) => n.nodeId),
         notes:
           "Megalomaniac queries strictly use `explicit.stat_2954116742|<notableHash>` (`explicit` domain, NEVER `enchant`!).",
-        tradeQuery: buildSecurableDescriptor(
-          "Diamond",
-          sampleNotables.slice(0, 3).map((n) => ({
+        tradeQuery: buildSecurableJewelDescriptor({
+          jewelFamily: "Megalomaniac",
+          jewelKind: "megalomaniac",
+          uniqueName: "Megalomaniac",
+          baseType: "Diamond",
+          socketNodeId: firstSocketId,
+          statMatchMode: "count",
+          minMatch: Math.min(2, hashes.length),
+          notableHashes: hashes,
+          queryMode: "special_builder",
+          statFilters: top3.map((n) => ({
             id: `explicit.stat_2954116742|${n.hash ?? String(n.nodeId)}`,
             label: `Allocates ${n.name || n.nodeId} (explicit domain)`,
           })),
-          "Megalomaniac",
-        ),
+        }),
       });
     }
   }
@@ -336,22 +356,24 @@ function prefilterGlobalAndKeystoneJewels(
     drafts.push({
       jewelFamily: "Prism of Belief",
       socketNodeId: firstSocketId,
+      anchorName: mainSkillName,
       prefilterScore: 18.0,
       affectedNodeCount: 1,
       allocatedInRadiusCount: 0,
       unallocatedNotablesInRadius: [],
       probeNodeIds: [],
       notes: `Prism of Belief (+1..+3 to Level of all ${mainSkillName} Skills) directly scales main skill gem level.`,
-      tradeQuery: buildSecurableDescriptor(
-        "Diamond",
-        [
-          {
-            id: "explicit.stat_prism_of_belief_dynamic",
-            label: `+(1-3) to Level of all ${mainSkillName} Skills`,
-          },
-        ],
-        "Prism of Belief",
-      ),
+      tradeQuery: buildSecurableJewelDescriptor({
+        jewelFamily: "Prism of Belief",
+        jewelKind: "prism_of_belief",
+        uniqueName: "Prism of Belief",
+        baseType: "Diamond",
+        socketNodeId: firstSocketId,
+        anchorName: mainSkillName,
+        statMatchMode: "and",
+        queryMode: "unique_base_only",
+        statFilters: [],
+      }),
     });
   }
 
@@ -366,16 +388,16 @@ function prefilterGlobalAndKeystoneJewels(
       probeNodeIds: [],
       notes:
         "Heart of the Well provides multi-mod synergy combinations evaluated in any open jewel socket.",
-      tradeQuery: buildSecurableDescriptor(
-        "Diamond",
-        [
-          {
-            id: "explicit.stat_heart_of_the_well_dynamic",
-            label: "Heart of the Well synergy mods",
-          },
-        ],
-        "Heart of the Well",
-      ),
+      tradeQuery: buildSecurableJewelDescriptor({
+        jewelFamily: "Heart of the Well",
+        jewelKind: "heart_of_the_well",
+        uniqueName: "Heart of the Well",
+        baseType: "Diamond",
+        socketNodeId: firstSocketId,
+        statMatchMode: "and",
+        queryMode: "unique_base_only",
+        statFilters: [],
+      }),
     });
   }
 
@@ -390,11 +412,16 @@ function prefilterGlobalAndKeystoneJewels(
       probeNodeIds: [],
       notes:
         "Flesh Crucible grants a Keystone directly in a jewel socket; verify downside before equipping.",
-      tradeQuery: buildSecurableDescriptor(
-        "Diamond",
-        [{ id: "explicit.stat_flesh_crucible_dynamic", label: "Flesh Crucible granted Keystone" }],
-        "Flesh Crucible",
-      ),
+      tradeQuery: buildSecurableJewelDescriptor({
+        jewelFamily: "Flesh Crucible",
+        jewelKind: "flesh_crucible",
+        uniqueName: "Flesh Crucible",
+        baseType: "Diamond",
+        socketNodeId: firstSocketId,
+        statMatchMode: "and",
+        queryMode: "unique_base_only",
+        statFilters: [],
+      }),
     });
   }
 
@@ -408,11 +435,16 @@ function prefilterGlobalAndKeystoneJewels(
       unallocatedNotablesInRadius: [],
       probeNodeIds: [],
       notes: `Voices multi-socket expansion audited against ${topology.jewelSockets.length} dynamically discovered runtime jewel socket(s).`,
-      tradeQuery: buildSecurableDescriptor(
-        "Diamond",
-        [{ id: "explicit.stat_voices_dynamic", label: "Adds Jewel Socket slots" }],
-        "Voices",
-      ),
+      tradeQuery: buildSecurableJewelDescriptor({
+        jewelFamily: "Voices",
+        jewelKind: "voices",
+        uniqueName: "Voices",
+        baseType: "Diamond",
+        socketNodeId: firstSocketId,
+        statMatchMode: "and",
+        queryMode: "unique_base_only",
+        statFilters: [],
+      }),
     });
   }
 }
@@ -523,6 +555,9 @@ export async function scanSpecialJewelRadar(
     ...row,
     rank: idx + 1,
   }));
+  const tradeDescriptors: readonly JewelTradeQueryDescriptor[] = candidates.map(
+    (c) => c.tradeQuery,
+  );
 
   return attachVersionStamp(
     {
@@ -537,6 +572,7 @@ export async function scanSpecialJewelRadar(
       stage1CandidateCount: drafts.length,
       stage2EvaluatedCount: stage2Count,
       candidates,
+      tradeDescriptors,
       warnings,
     },
     {

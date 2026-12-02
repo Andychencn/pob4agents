@@ -8,8 +8,6 @@ import {
   type ParsedTabletMod,
   PSEUDO_USES_REMAINING_ID,
   type RealmMeta,
-  type ReforgeAudit,
-  type ReforgeClassification,
   type ReverseRollAudit,
   type SecurableTabletQueryBody,
   type SecurableTabletQueryPayload,
@@ -185,59 +183,6 @@ export function auditReverseRoll(
   return null;
 }
 
-export function computeReforgeAudit(
-  usesList: readonly number[],
-  rarity: string,
-  corrupted: boolean,
-  isHighValue: boolean,
-  mixedBase: boolean,
-): ReforgeAudit {
-  let total = 0;
-  for (const u of usesList) {
-    total += u;
-  }
-  const outUses = Math.min(10, total);
-  const wastedUses = Math.max(0, total - 10);
-
-  let classification: ReforgeClassification;
-  if (total < 8) {
-    classification = "UNDERFILLED";
-  } else if (total >= 9 && total <= 11) {
-    classification = "GOLDEN_RECOVERY";
-  } else if (total >= 15) {
-    classification = "WASTED_CHARGES";
-  } else {
-    classification = "ACCEPTABLE";
-  }
-
-  const blockReasons: string[] = [];
-  if (usesList.length !== 3) {
-    blockReasons.push("invalid_count");
-  }
-  if (corrupted) {
-    blockReasons.push("corrupted");
-  }
-  if (rarity !== "Magic") {
-    blockReasons.push("non_magic_rarity");
-  }
-  if (isHighValue) {
-    blockReasons.push("high_value_mod");
-  }
-  if (mixedBase) {
-    blockReasons.push("mixed_base");
-  }
-
-  return {
-    inputUses: [...usesList],
-    sumUses: total,
-    outUses,
-    wastedUses,
-    classification,
-    blocked: blockReasons.length > 0,
-    blockReasons,
-  };
-}
-
 function extractExplicitLines(sections: readonly string[]): readonly string[] {
   const explicitLines: string[] = [];
   for (let i = 1; i < sections.length; i += 1) {
@@ -308,8 +253,6 @@ export interface InspectTabletOptions {
   readonly text: string;
   readonly targetMeta: RealmMeta;
   readonly realm?: Realm | undefined;
-  readonly reforgeUses?: readonly number[] | undefined;
-  readonly reforgeMixedBase?: boolean | undefined;
 }
 
 export function inspectTablet(opts: InspectTabletOptions): TabletInspectResult {
@@ -335,7 +278,7 @@ export function inspectTablet(opts: InspectTabletOptions): TabletInspectResult {
       rarity = RARITY_MAP[rawRar.toLowerCase()] ?? rawRar;
       continue;
     }
-    if (/^(?:Item Class|物品種類|物品类别)\s*[:：]/i.test(ln)) {
+    if (/^(?:Item Class|物品種類|物品類別|物品类别)\s*[:：]/i.test(ln)) {
       continue;
     }
     nameLines.push(ln);
@@ -431,23 +374,12 @@ export function inspectTablet(opts: InspectTabletOptions): TabletInspectResult {
   } else if (corrupted) {
     verdict = "RUN_TO_DRAIN";
   } else if (rarity === "Normal") {
-    verdict = usesRemaining >= 8 ? "UPGRADE_CANDIDATE" : "REFORGE_FODDER";
+    verdict = usesRemaining >= 8 ? "UPGRADE_CANDIDATE" : "LOW_VALUE";
   } else if (usesRemaining <= 5) {
-    verdict = "REFORGE_FODDER";
+    verdict = "LOW_VALUE";
   } else {
     verdict = "RUN_TO_DRAIN";
   }
-
-  const reforgeAudit: ReforgeAudit | null =
-    opts.reforgeUses !== undefined
-      ? computeReforgeAudit(
-          opts.reforgeUses,
-          rarity,
-          corrupted,
-          verdict === "KEEP_OR_SELL",
-          opts.reforgeMixedBase ?? false,
-        )
-      : null;
 
   const localBase = opts.targetMeta.canonicalToLocal.get(canonicalBase) ?? baseType;
   let queryName: string | undefined;
@@ -495,7 +427,6 @@ export function inspectTablet(opts: InspectTabletOptions): TabletInspectResult {
     mods,
     synergyTags,
     reverseRollAudit,
-    reforgeAudit,
     verdict,
     weightDisclosure: TABLET_R10_DISCLOSURE,
     queryPayload: payload,

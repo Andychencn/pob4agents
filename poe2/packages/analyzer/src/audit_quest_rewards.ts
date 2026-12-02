@@ -1,8 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { getGameDataStore } from "@pob4agents/importers";
 import { loadQuestKeysFromLua, type QuestRewardKeys } from "@pob4agents/lua-bridge";
 import { readRecord, readStringOr } from "./worker_adapter.js";
 
 export type PermanentQuestCategory = "spirit" | "resistance" | "skill_points" | "life" | "choice";
+
+export interface StructuredQuestRewardMetadata {
+  readonly key?: string | undefined;
+  readonly configKey?: string | null | undefined;
+  readonly act: string;
+  readonly actNumber?: number | null | undefined;
+  readonly description?: string | undefined;
+  readonly area: string;
+  readonly info?: string | undefined;
+  readonly type?: string | undefined;
+  readonly stat?: string | undefined;
+  readonly reward?: string | undefined;
+  readonly questPoints?: number | undefined;
+  readonly options?: readonly string[] | undefined;
+  readonly hasOptions?: boolean | undefined;
+  readonly useConfig?: boolean | undefined;
+  readonly isPermanent?: boolean | undefined;
+}
 
 export interface CampaignQuestRewardSpec {
   readonly key: string;
@@ -17,169 +36,6 @@ export interface CampaignQuestRewardSpec {
   readonly statHintPatterns: readonly RegExp[];
 }
 
-export const BUILTIN_CAMPAIGN_QUEST_REWARDS: readonly CampaignQuestRewardSpec[] = [
-  {
-    key: "questAct 1ClearfellBeira",
-    act: "Act 1",
-    area: "Clearfell",
-    label: "Act 1 Clearfell — Beira of the Rotten Pack (+10% Cold Resistance)",
-    kind: "boolean",
-    category: "resistance",
-    resistBonus: { Cold: 10 },
-    statHintPatterns: [/beira/i, /\+10%.*cold\s+resistance/i],
-  },
-  {
-    key: "questAct 1FreythornKing In The Mists",
-    act: "Act 1",
-    area: "Freythorn",
-    label: "Act 1 Freythorn — King in the Mists (+30 Spirit)",
-    kind: "boolean",
-    category: "spirit",
-    spiritBonus: 30,
-    statHintPatterns: [/king\s+in\s+the\s+mists/i, /\+30\s+to\s+spirit/i],
-  },
-  {
-    key: "questAct 1Ogham ManorCandlemass",
-    act: "Act 1",
-    area: "Ogham Manor",
-    label: "Act 1 Ogham Manor — Candlemass (+20 Maximum Life)",
-    kind: "boolean",
-    category: "life",
-    statHintPatterns: [/candlemass/i, /\+20\s+to\s+maximum\s+life/i],
-  },
-  {
-    key: "questAct 2Spires of DesharSisters of Garukhan Shrine",
-    act: "Act 2",
-    area: "Spires of Deshar",
-    label: "Act 2 Spires of Deshar — Sisters of Garukhan (+10% Lightning Resistance)",
-    kind: "boolean",
-    category: "resistance",
-    resistBonus: { Lightning: 10 },
-    statHintPatterns: [/garukhan/i, /\+10%.*lightning\s+resistance/i],
-  },
-  {
-    key: "questAct 3Azak BogIgnagduk",
-    act: "Act 3",
-    area: "Azak Bog",
-    label: "Act 3 Azak Bog — Ignagduk, the Bog Witch (+30 Spirit)",
-    kind: "boolean",
-    category: "spirit",
-    spiritBonus: 30,
-    statHintPatterns: [/ignagduk/i, /\+30\s+to\s+spirit/i],
-  },
-  {
-    key: "questAct 3Jiquani's MachinariumBlackjaw",
-    act: "Act 3",
-    area: "Jiquani's Machinarium",
-    label: "Act 3 Jiquani's Machinarium — Blackjaw (+10% Fire Resistance)",
-    kind: "boolean",
-    category: "resistance",
-    resistBonus: { Fire: 10 },
-    statHintPatterns: [/blackjaw/i, /\+10%.*fire\s+resistance/i],
-  },
-  {
-    key: "questAct 4Eye of HinekoraSilent Hall",
-    act: "Act 4",
-    area: "Eye of Hinekora",
-    label: "Act 4 Eye of Hinekora — Silent Hall (+5% Maximum Mana)",
-    kind: "boolean",
-    category: "choice",
-    statHintPatterns: [/silent\s+hall/i, /5%\s+increased\s+maximum\s+mana/i],
-  },
-  {
-    key: "questInterlude 2Khari CrossingMolten Shrine",
-    act: "Interlude 2",
-    area: "Khari Crossing",
-    label: "Interlude 2 Khari Crossing — Molten Shrine (+5% All Elemental Resistances)",
-    kind: "boolean",
-    category: "resistance",
-    resistBonus: { Fire: 5, Cold: 5, Lightning: 5 },
-    statHintPatterns: [/molten\s+shrine/i, /\+5%.*all\s+elemental\s+resistances/i],
-  },
-  {
-    key: "questInterlude 3Kriar VillageLythara",
-    act: "Interlude 3",
-    area: "Kriar Village",
-    label: "Interlude 3 Kriar Village — Lythara (+40 Spirit)",
-    kind: "boolean",
-    category: "spirit",
-    spiritBonus: 40,
-    statHintPatterns: [/lythara/i, /\+40\s+to\s+spirit/i],
-  },
-  {
-    key: "questAct 2Valley of the TitansMedallion",
-    act: "Act 2",
-    area: "Valley of the Titans",
-    label: "Act 2 Valley of the Titans — Ancient Vows Medallion Choice",
-    kind: "option",
-    category: "choice",
-    statHintPatterns: [/medallion/i, /ancient\s+vows/i],
-  },
-  {
-    key: "questAct 3Venom CryptsVenom Draught",
-    act: "Act 3",
-    area: "Venom Crypts",
-    label: "Act 3 Venom Crypts — Servi's Venom Draught Choice",
-    kind: "option",
-    category: "choice",
-    statHintPatterns: [/venom\s+draught/i],
-  },
-  {
-    key: "questAct 4Eye of HinekoraTribal Medicine",
-    act: "Act 4",
-    area: "Eye of Hinekora",
-    label: "Act 4 Eye of Hinekora — Tribal Medicine Choice",
-    kind: "option",
-    category: "choice",
-    statHintPatterns: [/tribal\s+medicine/i],
-  },
-  {
-    key: "questAct 4Halls Of The DeadTawhoa's Test",
-    act: "Act 4",
-    area: "Halls of the Dead",
-    label: "Act 4 Halls of the Dead — Tawhoa's Test",
-    kind: "option",
-    category: "choice",
-    statHintPatterns: [/tawhoa/i],
-  },
-  {
-    key: "questAct 4Halls Of The DeadTasalio's Test",
-    act: "Act 4",
-    area: "Halls of the Dead",
-    label: "Act 4 Halls of the Dead — Tasalio's Test",
-    kind: "option",
-    category: "choice",
-    statHintPatterns: [/tasalio/i],
-  },
-  {
-    key: "questAct 4Halls Of The DeadNgamahu's Test",
-    act: "Act 4",
-    area: "Halls of the Dead",
-    label: "Act 4 Halls of the Dead — Ngamahu's Test",
-    kind: "option",
-    category: "choice",
-    statHintPatterns: [/ngamahu/i],
-  },
-  {
-    key: "questAct 4Abandoned PrisonGoddess of Justice",
-    act: "Act 4",
-    area: "Abandoned Prison",
-    label: "Act 4 Abandoned Prison — Goddess of Justice Choice",
-    kind: "option",
-    category: "choice",
-    statHintPatterns: [/goddess\s+of\s+justice/i],
-  },
-  {
-    key: "questInterlude 2QimahSeven Pillars",
-    act: "Interlude 2",
-    area: "Qimah",
-    label: "Interlude 2 Qimah — Seven Pillars Choice",
-    kind: "option",
-    category: "choice",
-    statHintPatterns: [/seven\s+pillars/i],
-  },
-];
-
 export interface MissedQuestReward {
   readonly key: string;
   readonly act: string;
@@ -192,40 +48,128 @@ export interface MissedQuestReward {
 }
 
 export interface CampaignQuestRewardsAudit {
-  readonly source: "QuestRewards.lua" | "builtin_fallback";
+  readonly source: "QuestRewards.lua" | "skipped";
+  readonly skipped: boolean;
+  readonly skipReason?: string | undefined;
   readonly checkedCount: number;
   readonly missedRewards: readonly MissedQuestReward[];
   readonly missingSpiritTotal: number;
   readonly missingSkillPointsTotal: number;
   readonly missingResists: Readonly<Record<string, number>>;
+  readonly expectedQuestPointsFromLua?: number | undefined;
   readonly catalystJewelGuard: string;
 }
 
 export interface AuditQuestRewardsOptions {
   readonly engineDir?: string | undefined;
+  readonly questMetadata?: readonly StructuredQuestRewardMetadata[] | undefined;
   readonly questKeysOverride?: QuestRewardKeys | undefined;
   readonly importedQuestStats?: readonly string[] | undefined;
   readonly expectedCampaignSkillPoints?: number | undefined;
   readonly reportedCampaignSkillPoints?: number | undefined;
 }
 
-function classifyDynamicQuestKey(key: string, kind: "boolean" | "option"): CampaignQuestRewardSpec {
-  const known = BUILTIN_CAMPAIGN_QUEST_REWARDS.find((q) => q.key === key);
-  if (known !== undefined) {
-    return known;
+const CATALYST_JEWEL_GUARD =
+  "Breach Catalysts apply to jewellery (Rings/Amulets) only; never recommend Breach Catalysts on normal jewels.";
+
+function escapeRegex(raw: string): string {
+  return raw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function parseStructuredQuestSpec(meta: StructuredQuestRewardMetadata): CampaignQuestRewardSpec {
+  const actLabel = (meta.description?.trim() || meta.act.trim() || "Campaign").trim();
+  const area = meta.area.trim();
+  const info = (meta.info?.trim() || meta.type?.trim() || "").trim();
+  const statText = (meta.stat?.trim() || meta.reward?.trim() || "").trim();
+  const options = meta.options ?? [];
+  const kind: "boolean" | "option" =
+    options.length > 0 || meta.hasOptions === true ? "option" : "boolean";
+  const key = meta.key?.trim() || meta.configKey?.trim() || `quest${actLabel}${area}${info}`;
+
+  let category: PermanentQuestCategory = kind === "option" ? "choice" : "life";
+  let spiritBonus: number | undefined;
+  let skillPointsBonus: number | undefined;
+  let resistBonus: Record<string, number> | undefined;
+
+  if (meta.questPoints !== undefined && meta.questPoints > 0) {
+    category = "skill_points";
+    skillPointsBonus = meta.questPoints;
+  } else {
+    const spMatch = /\+(\d+)\s+.*(?:passive\s+)?skill\s+point/i.exec(statText);
+    const spiritMatch = /\+(\d+)\s+to\s+spirit/i.exec(statText);
+    const allResMatch = /\+(\d+)%\s+to\s+all\s+elemental\s+resistances/i.exec(statText);
+    const singleResMatch = /\+(\d+)%\s+to\s+(fire|cold|lightning|chaos)\s+resistance/i.exec(
+      statText,
+    );
+
+    if (spMatch?.[1] !== undefined) {
+      category = "skill_points";
+      skillPointsBonus = Number.parseInt(spMatch[1], 10);
+    } else if (spiritMatch?.[1] !== undefined) {
+      category = "spirit";
+      spiritBonus = Number.parseInt(spiritMatch[1], 10);
+    } else if (allResMatch?.[1] !== undefined) {
+      const amt = Number.parseInt(allResMatch[1], 10);
+      category = "resistance";
+      resistBonus = { Fire: amt, Cold: amt, Lightning: amt };
+    } else if (singleResMatch?.[1] !== undefined && singleResMatch[2] !== undefined) {
+      const amt = Number.parseInt(singleResMatch[1], 10);
+      const el =
+        singleResMatch[2].charAt(0).toUpperCase() + singleResMatch[2].slice(1).toLowerCase();
+      category = "resistance";
+      resistBonus = { [el]: amt };
+    } else if (kind === "option") {
+      category = "choice";
+    } else if (/\blife\b/i.test(statText)) {
+      category = "life";
+    } else {
+      category = "choice";
+    }
   }
-  const actMatch = /^quest(Act\s*\d+|Interlude\s*\d+)/i.exec(key);
+
+  const statHintPatterns: RegExp[] = [];
+  if (info.length > 0) {
+    statHintPatterns.push(new RegExp(escapeRegex(info), "i"));
+  }
+  if (statText.length > 0) {
+    statHintPatterns.push(new RegExp(escapeRegex(statText), "i"));
+  }
+  for (const opt of options) {
+    const firstLine = (opt.split(/\r?\n/)[0] ?? "").trim();
+    if (firstLine.length > 0) {
+      statHintPatterns.push(new RegExp(escapeRegex(firstLine), "i"));
+    }
+  }
+  if (statHintPatterns.length === 0) {
+    statHintPatterns.push(new RegExp(escapeRegex(key), "i"));
+  }
+
+  const detailSuffix =
+    statText.length > 0
+      ? ` (${statText})`
+      : options.length > 0
+        ? ` (${options.length} choices)`
+        : "";
+  const label = `${actLabel} ${area}${info.length > 0 ? ` — ${info}` : ""}${detailSuffix}`.trim();
+
+  return {
+    key,
+    act: actLabel,
+    area,
+    label,
+    kind,
+    category,
+    ...(spiritBonus !== undefined ? { spiritBonus } : {}),
+    ...(skillPointsBonus !== undefined ? { skillPointsBonus } : {}),
+    ...(resistBonus !== undefined ? { resistBonus } : {}),
+    statHintPatterns,
+  };
+}
+
+function classifyLegacyQuestKey(key: string, kind: "boolean" | "option"): CampaignQuestRewardSpec {
+  const actMatch = /^quest(Act\s*\d+|Interlude\s*\d+|Epilog)/i.exec(key);
   const act = actMatch?.[1] ?? "Campaign";
-  const low = key.toLowerCase();
-  const category: PermanentQuestCategory = low.includes("spirit")
-    ? "spirit"
-    : low.includes("res")
-      ? "resistance"
-      : low.includes("skill") || low.includes("passive") || low.includes("point")
-        ? "skill_points"
-        : kind === "option"
-          ? "choice"
-          : "life";
+  const category: PermanentQuestCategory = kind === "option" ? "choice" : "life";
   return {
     key,
     act,
@@ -233,8 +177,80 @@ function classifyDynamicQuestKey(key: string, kind: "boolean" | "option"): Campa
     label: `${act}: ${key.replace(/^quest/, "")}`,
     kind,
     category,
-    ...(category === "skill_points" ? { skillPointsBonus: 2 } : {}),
-    statHintPatterns: [new RegExp(key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i")],
+    statHintPatterns: [new RegExp(escapeRegex(key), "i")],
+  };
+}
+
+function resolveQuestSpecs(options: AuditQuestRewardsOptions): {
+  readonly source: "QuestRewards.lua" | "skipped";
+  readonly skipReason?: string | undefined;
+  readonly specs: readonly CampaignQuestRewardSpec[];
+  readonly expectedQuestPointsFromLua?: number | undefined;
+} {
+  let structured: readonly StructuredQuestRewardMetadata[] = [];
+  if (options.questMetadata !== undefined && options.questMetadata.length > 0) {
+    structured = options.questMetadata;
+  } else if (options.engineDir !== undefined && options.engineDir.trim().length > 0) {
+    try {
+      const store = getGameDataStore({ engineDir: options.engineDir });
+      const fromLua = store.getQuestRewards();
+      if (fromLua.length > 0) {
+        structured = fromLua;
+      }
+    } catch {
+      structured = [];
+    }
+  }
+
+  if (structured.length > 0) {
+    const specs: CampaignQuestRewardSpec[] = [];
+    let questPointsTotal = 0;
+
+    for (const meta of structured) {
+      if (meta.isPermanent === false) {
+        continue;
+      }
+      const qp = meta.questPoints ?? 0;
+      const tracksConfig =
+        meta.useConfig !== false || (meta.key !== undefined && meta.key.trim().length > 0);
+      if (meta.useConfig === false && qp > 0) {
+        questPointsTotal += qp;
+        continue;
+      }
+      if (!tracksConfig) {
+        continue;
+      }
+      specs.push(parseStructuredQuestSpec(meta));
+    }
+
+    return {
+      source: "QuestRewards.lua",
+      specs,
+      ...(questPointsTotal > 0 ? { expectedQuestPointsFromLua: questPointsTotal } : {}),
+    };
+  }
+
+  const legacyKeys =
+    options.questKeysOverride ??
+    (options.engineDir !== undefined ? loadQuestKeysFromLua(options.engineDir) : null);
+  if (
+    legacyKeys !== null &&
+    (legacyKeys.booleanKeys.length > 0 || legacyKeys.optionKeys.length > 0)
+  ) {
+    return {
+      source: "QuestRewards.lua",
+      specs: [
+        ...legacyKeys.booleanKeys.map((k) => classifyLegacyQuestKey(k, "boolean")),
+        ...legacyKeys.optionKeys.map((k) => classifyLegacyQuestKey(k, "option")),
+      ],
+    };
+  }
+
+  return {
+    source: "skipped",
+    skipReason:
+      "Data/QuestRewards.lua is unavailable; skipped campaign quest reward audit to avoid stale hardcoded 0.x Interlude assumptions.",
+    specs: [],
   };
 }
 
@@ -242,22 +258,20 @@ export function auditCampaignQuestRewards(
   configPayload: Readonly<Record<string, unknown>>,
   options: AuditQuestRewardsOptions = {},
 ): CampaignQuestRewardsAudit {
-  const dynamicKeys =
-    options.questKeysOverride ??
-    (options.engineDir !== undefined ? loadQuestKeysFromLua(options.engineDir) : null);
-  const source: "QuestRewards.lua" | "builtin_fallback" =
-    dynamicKeys !== null &&
-    (dynamicKeys.booleanKeys.length > 0 || dynamicKeys.optionKeys.length > 0)
-      ? "QuestRewards.lua"
-      : "builtin_fallback";
-
-  const specs: CampaignQuestRewardSpec[] =
-    source === "QuestRewards.lua" && dynamicKeys !== null
-      ? [
-          ...dynamicKeys.booleanKeys.map((k) => classifyDynamicQuestKey(k, "boolean")),
-          ...dynamicKeys.optionKeys.map((k) => classifyDynamicQuestKey(k, "option")),
-        ]
-      : [...BUILTIN_CAMPAIGN_QUEST_REWARDS];
+  const resolved = resolveQuestSpecs(options);
+  if (resolved.source === "skipped") {
+    return {
+      source: "skipped",
+      skipped: true,
+      ...(resolved.skipReason !== undefined ? { skipReason: resolved.skipReason } : {}),
+      checkedCount: 0,
+      missedRewards: [],
+      missingSpiritTotal: 0,
+      missingSkillPointsTotal: 0,
+      missingResists: {},
+      catalystJewelGuard: CATALYST_JEWEL_GUARD,
+    };
+  }
 
   const inputs = {
     ...readRecord(configPayload, "vars"),
@@ -274,7 +288,7 @@ export function auditCampaignQuestRewards(
   let missingSkillPointsTotal = 0;
   const missingResists: Record<string, number> = {};
 
-  for (const spec of specs) {
+  for (const spec of resolved.specs) {
     const val = inputs[spec.key];
     const satisfiedInConfig =
       spec.kind === "boolean"
@@ -305,17 +319,18 @@ export function auditCampaignQuestRewards(
     }
   }
 
+  const expectedPoints = options.expectedCampaignSkillPoints ?? resolved.expectedQuestPointsFromLua;
   if (
-    options.expectedCampaignSkillPoints !== undefined &&
+    expectedPoints !== undefined &&
     options.reportedCampaignSkillPoints !== undefined &&
-    options.reportedCampaignSkillPoints < options.expectedCampaignSkillPoints
+    options.reportedCampaignSkillPoints < expectedPoints
   ) {
-    const deficit = options.expectedCampaignSkillPoints - options.reportedCampaignSkillPoints;
+    const deficit = expectedPoints - options.reportedCampaignSkillPoints;
     missingSkillPointsTotal += deficit;
     missedRewards.push({
       key: "campaign_passive_skill_points",
       act: "Campaign",
-      label: `Campaign Permanent Skill Points (${options.reportedCampaignSkillPoints}/${options.expectedCampaignSkillPoints}; missing ${deficit} point(s))`,
+      label: `Campaign Permanent Skill Points (${options.reportedCampaignSkillPoints}/${expectedPoints}; missing ${deficit} point(s))`,
       kind: "boolean",
       category: "skill_points",
       skillPointsBonus: deficit,
@@ -323,13 +338,16 @@ export function auditCampaignQuestRewards(
   }
 
   return {
-    source,
-    checkedCount: specs.length,
+    source: "QuestRewards.lua",
+    skipped: false,
+    checkedCount: resolved.specs.length,
     missedRewards,
     missingSpiritTotal,
     missingSkillPointsTotal,
     missingResists,
-    catalystJewelGuard:
-      "Breach Catalysts apply to jewellery (Rings/Amulets) only; never recommend Breach Catalysts on normal jewels.",
+    ...(resolved.expectedQuestPointsFromLua !== undefined
+      ? { expectedQuestPointsFromLua: resolved.expectedQuestPointsFromLua }
+      : {}),
+    catalystJewelGuard: CATALYST_JEWEL_GUARD,
   };
 }

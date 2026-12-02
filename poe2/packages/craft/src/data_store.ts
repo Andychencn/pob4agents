@@ -27,8 +27,9 @@ import {
 } from "./slug_compiler.js";
 import { UnknownBaseError } from "./state_helpers.js";
 import type { BaseItemEntry, BaseResolutionResult, LeverEntry, ModEntry } from "./types.js";
+import { CRAFT_VERSION_RULES } from "./version_rules.js";
 
-export const EXPECTED_GAME_PATCH = "0.5.5";
+export const EXPECTED_GAME_PATCH = CRAFT_VERSION_RULES.patch;
 
 export interface InspectorSlugIndex {
   readonly patMap: ReadonlyMap<string, readonly ModEntry[]>;

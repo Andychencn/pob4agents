@@ -14,6 +14,8 @@ import { stripNumbersToPattern } from "./slug_compiler.js";
 import {
   cloneCraftingState,
   extractModValueRange,
+  hasCraftedMod,
+  hasDesecratedMod,
   hasOpenPrefix,
   hasOpenSuffix,
   lowestConfidence,
@@ -28,6 +30,7 @@ import type {
   TargetSpec,
   WeightConfidence,
 } from "./types.js";
+import { CRAFT_VERSION_RULES } from "./version_rules.js";
 
 export {
   CRAFTED_LEVER_CATEGORIES,
@@ -315,8 +318,10 @@ export function computeNextStepOutcomes(
     if (forced === null) {
       throw new Error(`${lever.name} has no forced modifier on \`${state.base.poe2dbSlug}\`.`);
     }
-    if (lever.name !== "Essence of the Abyss" && state.mods.some((m) => m.isCrafted)) {
-      throw new Error(`${lever.name} blocked: item already has 1 Crafted modifier (0.5.0+ limit).`);
+    if (lever.name !== "Essence of the Abyss" && hasCraftedMod(state)) {
+      throw new Error(
+        `${lever.name} blocked: item already has ${CRAFT_VERSION_RULES.singleItemModCaps.maxCrafted} Crafted modifier (0.5.0+ limit).`,
+      );
     }
     const grouped = groupWeightedOutcomes([[forced, 1.0]], 1);
     outcomes = grouped.outcomes;
@@ -326,8 +331,10 @@ export function computeNextStepOutcomes(
     if (state.rarity !== "RARE") {
       throw new Error(`${lever.name} requires a RARE item (got ${state.rarity}).`);
     }
-    if (state.mods.some((m) => m.isDesecrated)) {
-      throw new Error("Item already has 1 Desecrated modifier.");
+    if (hasDesecratedMod(state)) {
+      throw new Error(
+        `Item already has ${CRAFT_VERSION_RULES.singleItemModCaps.maxDesecrated} Desecrated modifier.`,
+      );
     }
     const poolMode = parsed.bossConstraint !== null ? "desecrated" : "desecrated_combined";
     const elig = eng.eligiblePool(state, {

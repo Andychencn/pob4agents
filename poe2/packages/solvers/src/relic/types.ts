@@ -187,10 +187,14 @@ export interface RelicCellPlacement {
   readonly cellMask: number;
 }
 
+export type RelicTradeCurrency = "exalted" | "chaos" | "divine";
+
 export interface RelicExactCoverResult {
   readonly bestScore: number;
   readonly top5: readonly RelicLayout[];
   readonly nodesExplored: number;
+  readonly weightDisclosure: string;
+  readonly tradeQuery?: RelicTradeQueryResult | undefined;
 }
 
 export interface RelicPoolDoc {

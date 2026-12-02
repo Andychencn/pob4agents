@@ -1,12 +1,33 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { compareAscii, compareStringArrays } from "../shared/guards.js";
-import type {
-  RelicBoardSpec,
-  RelicCellPlacement,
-  RelicExactCoverResult,
-  RelicPoolDoc,
-  RelicPoolItem,
+import { compareAscii, compareStringArrays, type Realm } from "../shared/guards.js";
+import { buildRelicTradeQuery, type RelicStatFilterInput } from "./affix_and_trade.js";
+import {
+  RELIC_R10_DISCLOSURE,
+  type RelicBoardSpec,
+  type RelicCellPlacement,
+  type RelicExactCoverResult,
+  type RelicPoolDoc,
+  type RelicPoolItem,
+  type RelicShapeKey,
+  type RelicShapeSpec,
+  type RelicTradeCurrency,
 } from "./types.js";
+
+export interface SolveRelicPoolOptions {
+  readonly board?: RelicBoardSpec | undefined;
+  readonly realm?: Realm | undefined;
+  readonly league?: string | undefined;
+  readonly shapeKey?: RelicShapeKey | undefined;
+  readonly shape?: RelicShapeKey | string | undefined;
+  readonly statFilters?: readonly RelicStatFilterInput[] | undefined;
+  readonly stats?: readonly (string | RelicStatFilterInput)[] | undefined;
+  readonly minMatchCount?: number | undefined;
+  readonly maxPrice?: number | undefined;
+  readonly budget?: number | undefined;
+  readonly priceCurrency?: RelicTradeCurrency | undefined;
+  readonly currency?: RelicTradeCurrency | undefined;
+  readonly shapes?: readonly RelicShapeSpec[] | undefined;
+}
 
 export function generatePlacements(
   rows: number,
@@ -199,7 +220,12 @@ function compileRelicTables(poolDoc: RelicPoolDoc): CompiledRelicTables {
   };
 }
 
-export function solveRelicPool(poolDoc: RelicPoolDoc): RelicExactCoverResult {
+export function solveRelicPool(
+  poolDoc: RelicPoolDoc,
+  options?: SolveRelicPoolOptions | undefined,
+): RelicExactCoverResult {
+  const effectiveDoc: RelicPoolDoc =
+    options?.board !== undefined ? { ...poolDoc, board: options.board } : poolDoc;
   const {
     legalCells,
     minArea,
@@ -215,7 +241,7 @@ export function solveRelicPool(poolDoc: RelicPoolDoc): RelicExactCoverResult {
     placeStart,
     placeEnd,
     placeFlat,
-  } = compileRelicTables(poolDoc);
+  } = compileRelicTables(effectiveDoc);
 
   const tagCounts = new Int32Array(caps.length);
   const chosenIdx = new Int32Array(legalCells);
@@ -317,6 +343,24 @@ export function solveRelicPool(poolDoc: RelicPoolDoc): RelicExactCoverResult {
 
   dfs(0, 0, legalCells, 0);
 
+  const tradeQuery =
+    options?.realm !== undefined
+      ? buildRelicTradeQuery({
+          realm: options.realm,
+          league: options.league ?? "Standard",
+          shapeKey: options.shapeKey,
+          shape: options.shape,
+          statFilters: options.statFilters,
+          stats: options.stats,
+          minMatchCount: options.minMatchCount,
+          maxPrice: options.maxPrice,
+          budget: options.budget,
+          priceCurrency: options.priceCurrency,
+          currency: options.currency,
+          shapes: options.shapes,
+        })
+      : undefined;
+
   return {
     bestScore: top5[0]?.score ?? 0,
     top5: top5.map((e) => ({
@@ -325,6 +369,8 @@ export function solveRelicPool(poolDoc: RelicPoolDoc): RelicExactCoverResult {
       relicIds: e.relicIds,
     })),
     nodesExplored,
+    weightDisclosure: RELIC_R10_DISCLOSURE,
+    ...(tradeQuery !== undefined ? { tradeQuery } : {}),
   };
 }
 

@@ -7,6 +7,7 @@
 import { foldHan, hasCjk } from "./han_fold.js";
 import { CrossGameBaseError } from "./state_helpers.js";
 import type { AffixSide, LeverEntry } from "./types.js";
+import { buildRemovedLeverMessages, CRAFT_VERSION_RULES } from "./version_rules.js";
 
 export const FALLBACK_BASE_SUGGESTIONS: readonly string[] = [
   "Vile Robe",
@@ -140,32 +141,8 @@ export function checkPoe1BaseHallucination(rawBase: string): void {
   }
 }
 
-export const REMOVED_LEVER_MESSAGES: Readonly<Record<string, readonly [string, string]>> = {
-  orb_of_scouring: [
-    "PoE2 中不存在重铸石（Orb of Scouring）。",
-    "使用三阶基础通货/剥离石/混沌石（配合削切预兆 Omen of Whittling）或更换白底重开。",
-  ],
-  orb_of_alteration: [
-    "PoE2 中不存在改造石（Orb of Alteration）。",
-    "使用高阶/完美蜕变石（floor 55/70）+ 增幅石批量洗魔法底，或在 4 词缀稀有装上用破裂石锁定核心词缀。",
-  ],
-  omen_of_homogenising_exaltation: [
-    "同质化崇高预兆（Omen of Homogenising Exaltation）已于 PoE2 0.4.0 从掉落池移除。",
-    "改用高阶/完美崇高石 + 左/右崇高预兆（Sinistral/Dextral Exaltation）、完美精华/合金（单件限 1 Crafted）或深渊亵渎骨头 + Boss 预兆。",
-  ],
-  omen_of_homogenising_coronation: [
-    "同质化富豪预兆（Omen of Homogenising Coronation）已于 PoE2 0.4.0 从掉落池移除。",
-    "改用高阶/完美富豪石 + 左/右富豪预兆（Sinistral/Dextral Coronation）或高阶精华升级魔法装。",
-  ],
-  omen_of_recombination: [
-    "重组预兆（Omen of Recombination）与重组器已于 PoE2 0.5.0 退场停用。",
-    "改用 4 词缀破裂石检查点 + 完美精华/维里西姆合金（单件限 1 Crafted）+ 深渊亵渎（单件限 1 Desecrated）。",
-  ],
-  recombinator: [
-    "重组器（Recombinator）已于 PoE2 0.5.0（Return of the Ancients）退场停用。",
-    "改用 4 词缀破裂石锁定最稀缺词缀 + 完美精华/维里西姆合金（单件限 1 Crafted）+ 削切预兆/深渊亵渎。",
-  ],
-};
+export const REMOVED_LEVER_MESSAGES: Readonly<Record<string, readonly [string, string]>> =
+  buildRemovedLeverMessages(CRAFT_VERSION_RULES);
 
 function makeLever(
   leverId: string,
@@ -197,9 +174,10 @@ function makeLever(
 }
 
 function buildCoreOrbLevers(): LeverEntry[] {
+  const floors = CRAFT_VERSION_RULES.currencyMinModLevelFloors;
   return [
     makeLever("orb_of_transmutation", "Orb of Transmutation", "basic_orb", true, "normal->magic", {
-      minModLevelFloor: 1,
+      minModLevelFloor: floors.transmutation.base,
     }),
     makeLever(
       "greater_orb_of_transmutation",
@@ -207,7 +185,7 @@ function buildCoreOrbLevers(): LeverEntry[] {
       "basic_orb",
       true,
       "normal->magic",
-      { minModLevelFloor: 55 },
+      { minModLevelFloor: floors.transmutation.greater },
     ),
     makeLever(
       "perfect_orb_of_transmutation",
@@ -215,10 +193,10 @@ function buildCoreOrbLevers(): LeverEntry[] {
       "basic_orb",
       true,
       "normal->magic",
-      { minModLevelFloor: 70 },
+      { minModLevelFloor: floors.transmutation.perfect },
     ),
     makeLever("orb_of_augmentation", "Orb of Augmentation", "basic_orb", true, "magic->magic", {
-      minModLevelFloor: 1,
+      minModLevelFloor: floors.augmentation.base,
     }),
     makeLever(
       "greater_orb_of_augmentation",
@@ -226,7 +204,7 @@ function buildCoreOrbLevers(): LeverEntry[] {
       "basic_orb",
       true,
       "magic->magic",
-      { minModLevelFloor: 55 },
+      { minModLevelFloor: floors.augmentation.greater },
     ),
     makeLever(
       "perfect_orb_of_augmentation",
@@ -234,33 +212,37 @@ function buildCoreOrbLevers(): LeverEntry[] {
       "basic_orb",
       true,
       "magic->magic",
-      { minModLevelFloor: 70 },
+      { minModLevelFloor: floors.augmentation.perfect },
     ),
-    makeLever("regal_orb", "Regal Orb", "basic_orb", true, "magic->rare", { minModLevelFloor: 1 }),
+    makeLever("regal_orb", "Regal Orb", "basic_orb", true, "magic->rare", {
+      minModLevelFloor: floors.regal.base,
+    }),
     makeLever("greater_regal_orb", "Greater Regal Orb", "basic_orb", true, "magic->rare", {
-      minModLevelFloor: 35,
+      minModLevelFloor: floors.regal.greater,
     }),
     makeLever("perfect_regal_orb", "Perfect Regal Orb", "basic_orb", true, "magic->rare", {
-      minModLevelFloor: 50,
+      minModLevelFloor: floors.regal.perfect,
     }),
     makeLever("exalted_orb", "Exalted Orb", "basic_orb", true, "rare->rare", {
-      minModLevelFloor: 1,
+      minModLevelFloor: floors.exalted.base,
     }),
     makeLever("greater_exalted_orb", "Greater Exalted Orb", "basic_orb", true, "rare->rare", {
-      minModLevelFloor: 35,
+      minModLevelFloor: floors.exalted.greater,
     }),
     makeLever("perfect_exalted_orb", "Perfect Exalted Orb", "basic_orb", true, "rare->rare", {
-      minModLevelFloor: 50,
+      minModLevelFloor: floors.exalted.perfect,
     }),
-    makeLever("chaos_orb", "Chaos Orb", "basic_orb", true, "rare->rare", { minModLevelFloor: 1 }),
+    makeLever("chaos_orb", "Chaos Orb", "basic_orb", true, "rare->rare", {
+      minModLevelFloor: floors.chaos.base,
+    }),
     makeLever("greater_chaos_orb", "Greater Chaos Orb", "basic_orb", true, "rare->rare", {
-      minModLevelFloor: 35,
+      minModLevelFloor: floors.chaos.greater,
     }),
     makeLever("perfect_chaos_orb", "Perfect Chaos Orb", "basic_orb", true, "rare->rare", {
-      minModLevelFloor: 50,
+      minModLevelFloor: floors.chaos.perfect,
     }),
     makeLever("orb_of_alchemy", "Orb of Alchemy", "basic_orb", true, "normal->rare", {
-      minModLevelFloor: 1,
+      minModLevelFloor: floors.alchemy.base,
     }),
     makeLever("orb_of_annulment", "Orb of Annulment", "basic_orb", true, "magic|rare->remove_1"),
     makeLever("fracturing_orb", "Fracturing Orb", "basic_orb", true, "rare_4plus->fracture_1"),
@@ -362,51 +344,40 @@ function buildOmenAndBoneLevers(): LeverEntry[] {
     makeLever("omen_of_sanctification", "Omen of Sanctification", "omen", true, "omen"),
     makeLever("omen_of_corruption", "Omen of Corruption", "omen", true, "omen"),
     makeLever("gnawed_jawbone", "Gnawed Jawbone", "bone", true, "rare->desecrated", {
-      maxItemLevel: 64,
-      minModLevelFloor: 1,
+      maxItemLevel: CRAFT_VERSION_RULES.boneMaxItemLevels.gnawed,
+      minModLevelFloor: CRAFT_VERSION_RULES.currencyMinModLevelFloors.bone.gnawed,
     }),
     makeLever("preserved_jawbone", "Preserved Jawbone", "bone", true, "rare->desecrated", {
-      minModLevelFloor: 1,
+      minModLevelFloor: CRAFT_VERSION_RULES.currencyMinModLevelFloors.bone.preserved,
     }),
     makeLever("ancient_jawbone", "Ancient Jawbone", "bone", true, "rare->desecrated", {
-      minModLevelFloor: 40,
+      minModLevelFloor: CRAFT_VERSION_RULES.currencyMinModLevelFloors.bone.ancient,
     }),
     makeLever("gnawed_rib", "Gnawed Rib", "bone", true, "rare->desecrated", {
-      maxItemLevel: 64,
-      minModLevelFloor: 1,
+      maxItemLevel: CRAFT_VERSION_RULES.boneMaxItemLevels.gnawed,
+      minModLevelFloor: CRAFT_VERSION_RULES.currencyMinModLevelFloors.bone.gnawed,
     }),
     makeLever("preserved_rib", "Preserved Rib", "bone", true, "rare->desecrated", {
-      minModLevelFloor: 1,
+      minModLevelFloor: CRAFT_VERSION_RULES.currencyMinModLevelFloors.bone.preserved,
     }),
     makeLever("ancient_rib", "Ancient Rib", "bone", true, "rare->desecrated", {
-      minModLevelFloor: 40,
+      minModLevelFloor: CRAFT_VERSION_RULES.currencyMinModLevelFloors.bone.ancient,
     }),
     makeLever("gnawed_collarbone", "Gnawed Collarbone", "bone", true, "rare->desecrated", {
-      maxItemLevel: 64,
-      minModLevelFloor: 1,
+      maxItemLevel: CRAFT_VERSION_RULES.boneMaxItemLevels.gnawed,
+      minModLevelFloor: CRAFT_VERSION_RULES.currencyMinModLevelFloors.bone.gnawed,
     }),
     makeLever("preserved_collarbone", "Preserved Collarbone", "bone", true, "rare->desecrated", {
-      minModLevelFloor: 1,
+      minModLevelFloor: CRAFT_VERSION_RULES.currencyMinModLevelFloors.bone.preserved,
     }),
     makeLever("ancient_collarbone", "Ancient Collarbone", "bone", true, "rare->desecrated", {
-      minModLevelFloor: 40,
+      minModLevelFloor: CRAFT_VERSION_RULES.currencyMinModLevelFloors.bone.ancient,
     }),
-    makeLever(
-      "omen_of_homogenising_exaltation",
-      "Omen of Homogenising Exaltation",
-      "omen",
-      false,
-      "removed_0.4",
-    ),
-    makeLever(
-      "omen_of_homogenising_coronation",
-      "Omen of Homogenising Coronation",
-      "omen",
-      false,
-      "removed_0.4",
-    ),
-    makeLever("omen_of_recombination", "Omen of Recombination", "omen", false, "removed_0.5"),
-    makeLever("recombinator", "Recombinator", "removed", false, "removed_0.5"),
+    ...Object.values(CRAFT_VERSION_RULES.disabledLegacyCurrencies)
+      .filter((entry) => entry.removedInPatch.startsWith("removed_"))
+      .map((entry) =>
+        makeLever(entry.leverId, entry.name, entry.category, false, entry.removedInPatch),
+      ),
   ];
 }
 

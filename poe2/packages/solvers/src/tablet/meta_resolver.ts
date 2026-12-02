@@ -62,18 +62,36 @@ function metaSchemaErr(label: string, detail: string): AppError {
   );
 }
 
-function parseLeague(raw: unknown, label: string): Result<string> {
+const EXCLUDED_DEFAULT_LEAGUE_RE =
+  /(?:\b(?:standard|hardcore|hc|ssf|ruthless)\b|solo\s+self[- ]found|標準模式|标准模式|專家|专家|永久|孤狼|独狼|自力|無情|无情)/iu;
+
+export function isExcludedDefaultTradeLeague(id: string, text?: string | undefined): boolean {
+  const combined = text !== undefined && text.length > 0 ? `${id} ${text}` : id;
+  return EXCLUDED_DEFAULT_LEAGUE_RE.test(combined);
+}
+
+export function selectDefaultTradeLeague(raw: unknown, label = "leagues.json"): Result<string> {
   if (!isRecord(raw) || !Array.isArray(raw.result)) {
     return err(metaSchemaErr(label, "expected object with 'result' array"));
   }
-  const first = raw.result[0];
-  if (isRecord(first)) {
-    const id = readOptionalString(first, "id");
-    if (id !== undefined && id.length > 0) {
+  for (const entry of raw.result) {
+    if (!isRecord(entry)) {
+      continue;
+    }
+    const id = readOptionalString(entry, "id")?.trim() ?? "";
+    if (id.length === 0) {
+      continue;
+    }
+    const text = readOptionalString(entry, "text")?.trim();
+    if (!isExcludedDefaultTradeLeague(id, text)) {
       return ok(id);
     }
   }
   return ok("Standard");
+}
+
+function parseLeague(raw: unknown, label: string): Result<string> {
+  return selectDefaultTradeLeague(raw, label);
 }
 
 interface ExtractedTabletItems {

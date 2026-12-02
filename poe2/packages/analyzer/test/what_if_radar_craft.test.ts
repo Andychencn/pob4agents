@@ -22,6 +22,7 @@ import {
 } from "@pob4agents/analyzer";
 import { AppError, EXIT_CODES, xmlToShareCode } from "@pob4agents/core";
 import { CraftDataStore, ModPoolEngine, parseCraftingDataCatalog } from "@pob4agents/craft";
+import { buildQueryFromSpecialJewelDescriptor } from "@pob4agents/importers";
 import { locatePoe2Assets } from "@pob4agents/lua-bridge";
 import { TRADE2_LOCKED_STATUS, WhatIfOutputSchema } from "@pob4agents/schema";
 import { createStatefulMockBridge, GOLDEN_MAIN_XML } from "./mock_bridge.js";
@@ -279,6 +280,16 @@ describe("@pob4agents/analyzer — CoW what-if, #TG-TS3 POE2-NO-OP, #34-B4, #14 
       assert.ok(familiesFound.has(fam), `Expected jewel family '${fam}' in radar results`);
     }
     assert.ok(radar.candidates.every((c) => c.tradeQuery.status.option === "securable"));
+    assert.equal(radar.tradeDescriptors.length, radar.candidates.length);
+    for (const desc of radar.tradeDescriptors) {
+      assert.equal(desc.status.option, "securable");
+      const built = buildQueryFromSpecialJewelDescriptor(desc, {
+        realm: "intl",
+        league: "Forbidden Rites",
+      });
+      assert.equal(built.queryPayload.query.status.option, "securable");
+      assert.ok(built.tradeUrl.startsWith("https://www.pathofexile.com/trade2/search/poe2/"));
+    }
   });
 
   it("orchestrates #23 Buy-vs-Craft & #18 craft for-slot with securable-locked injected pricer", async () => {

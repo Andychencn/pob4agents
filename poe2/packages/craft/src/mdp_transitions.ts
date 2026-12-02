@@ -23,6 +23,15 @@ import type {
   TargetSpec,
   WeightConfidence,
 } from "./types.js";
+import {
+  AUGMENT_ORB_FLOORS,
+  CHAOS_ORB_FLOORS,
+  CRAFT_VERSION_RULES,
+  EXALT_ORB_FLOORS,
+  REGAL_ORB_FLOORS,
+  selectBoneTierForIlvl,
+  TRANSMUTE_ORB_FLOORS,
+} from "./version_rules.js";
 
 interface AddDistOpts {
   readonly nextRarity?: ItemRarity;
@@ -173,11 +182,7 @@ function appendChaosWhittlingActions(
   const junkTot = junkP + junkS;
   if (junkTot <= 0) return;
   const pJp = junkP / junkTot;
-  const orbs: ReadonlyArray<readonly [string, number]> = [
-    ["Chaos Orb", 1],
-    ["Greater Chaos Orb", 35],
-    ["Perfect Chaos Orb", 50],
-  ];
+  const orbs = CHAOS_ORB_FLOORS;
   const whittleOmens: readonly string[] = ["Omen of Whittling"];
   for (const [lname, floor] of orbs) {
     const c = cache.leverCost(lname, whittleOmens);
@@ -331,8 +336,9 @@ function appendDesecrateAndFractureActions(
   const openS = st.nSuff < base.maxSuffixes;
   const bfam = boneFamilyForSlug(base.poe2dbSlug);
   if (bfam !== null && !st.hasDesecrated && (openP || openS)) {
-    const bname = ilvl >= 40 ? `Ancient ${bfam}` : `Preserved ${bfam}`;
-    const floor = bname.includes("Ancient") ? 40 : 1;
+    const boneSpec = selectBoneTierForIlvl(ilvl, bfam);
+    const bname = boneSpec.name;
+    const floor = boneSpec.minModLevelFloor;
     const boneVariants: ReadonlyArray<readonly [readonly string[], boolean, boolean, boolean]> = [
       [[], openP, openS, false],
       [["Omen of Sinistral Necromancy"], openP, false, false],
@@ -364,7 +370,11 @@ function appendDesecrateAndFractureActions(
     }
   }
 
-  if (st.nPref + st.nSuff === 4 && !st.hasFracturedTarget && st.hitMask !== 0) {
+  if (
+    st.nPref + st.nSuff === CRAFT_VERSION_RULES.singleItemModCaps.fractureMinMods &&
+    !st.hasFracturedTarget &&
+    st.hitMask !== 0
+  ) {
     const c = cache.leverCost("Fracturing Orb");
     if (c !== null) {
       const pLock = (hitP + hitS) / 4.0;
@@ -410,11 +420,7 @@ export function actionsForMdpState(
   }
 
   if (st.rarity === "NORMAL") {
-    const trans: ReadonlyArray<readonly [string, number]> = [
-      ["Orb of Transmutation", 1],
-      ["Greater Orb of Transmutation", 55],
-      ["Perfect Orb of Transmutation", 70],
-    ];
+    const trans = TRANSMUTE_ORB_FLOORS;
     for (const [lname, floor] of trans) {
       const c = cache.leverCost(lname);
       if (c === null) continue;
@@ -439,11 +445,7 @@ export function actionsForMdpState(
     const openP = st.nPref < 1;
     const openS = st.nSuff < 1;
     if (openP || openS) {
-      const augs: ReadonlyArray<readonly [string, number]> = [
-        ["Orb of Augmentation", 1],
-        ["Greater Orb of Augmentation", 55],
-        ["Perfect Orb of Augmentation", 70],
-      ];
+      const augs = AUGMENT_ORB_FLOORS;
       for (const [lname, floor] of augs) {
         const c = cache.leverCost(lname);
         if (c === null) continue;
@@ -462,11 +464,7 @@ export function actionsForMdpState(
         }
       }
     }
-    const regals: ReadonlyArray<readonly [string, number]> = [
-      ["Regal Orb", 1],
-      ["Greater Regal Orb", 35],
-      ["Perfect Regal Orb", 50],
-    ];
+    const regals = REGAL_ORB_FLOORS;
     const regalVariants: ReadonlyArray<readonly [readonly string[], boolean, boolean]> = [
       [[], true, true],
       [["Omen of Sinistral Coronation"], true, false],
@@ -525,11 +523,7 @@ export function actionsForMdpState(
   const openP = st.nPref < base.maxPrefixes;
   const openS = st.nSuff < base.maxSuffixes;
   if (openP || openS) {
-    const exalts: ReadonlyArray<readonly [string, number]> = [
-      ["Exalted Orb", 1],
-      ["Greater Exalted Orb", 35],
-      ["Perfect Exalted Orb", 50],
-    ];
+    const exalts = EXALT_ORB_FLOORS;
     const exVariants: ReadonlyArray<readonly [readonly string[], boolean, boolean]> = [
       [[], openP, openS],
       [["Omen of Sinistral Exaltation"], openP, false],

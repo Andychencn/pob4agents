@@ -43,6 +43,7 @@ import type {
   WeightConfidence,
   WhittlingReport,
 } from "./types.js";
+import { CRAFT_VERSION_RULES } from "./version_rules.js";
 
 export interface InspectedMod {
   readonly rawText: string;
@@ -423,13 +424,13 @@ export function inspectItemText(
     warnings.push(msg);
     structuredWarnings.push({ code: "NO_AFFIX_LINES", severity: "warning", message: msg });
   }
-  if (craftedCount > 1) {
-    const msg = `[0.5.0+ 非法遗产/违例] 检测到 ${craftedCount} 条 Crafted 保底词缀（精华/合金/涂灌共享上限，0.5.0+ 单件最多 1 条）。`;
+  if (craftedCount > CRAFT_VERSION_RULES.singleItemModCaps.maxCrafted) {
+    const msg = `[0.5.0+ 非法遗产/违例] 检测到 ${craftedCount} 条 Crafted 保底词缀（精华/合金/涂灌共享上限，0.5.0+ 单件最多 ${CRAFT_VERSION_RULES.singleItemModCaps.maxCrafted} 条）。`;
     legalityIssues.push(msg);
     structuredWarnings.push({ code: "CRAFTED_SLOT_OVERFLOW", severity: "error", message: msg });
   }
-  if (desecratedCount > 1) {
-    const msg = `[0.5.5 违例] 检测到 ${desecratedCount} 条 Desecrated 亵渎词缀（单件上限 1 条）。`;
+  if (desecratedCount > CRAFT_VERSION_RULES.singleItemModCaps.maxDesecrated) {
+    const msg = `[0.5.5 违例] 检测到 ${desecratedCount} 条 Desecrated 亵渎词缀（单件上限 ${CRAFT_VERSION_RULES.singleItemModCaps.maxDesecrated} 条）。`;
     legalityIssues.push(msg);
     structuredWarnings.push({ code: "DESECRATED_SLOT_OVERFLOW", severity: "error", message: msg });
   }

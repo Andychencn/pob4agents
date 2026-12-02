@@ -2,11 +2,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  AUGMENT_ORB_FLOORS,
+  CHAOS_ORB_FLOORS,
+  CRAFT_VERSION_RULES,
   compareBuyVsCraft,
   computeIlvlSweetspot,
   computeNextStepOutcomes,
   craftingModFromEntry,
   createCraftingState,
+  EXALT_ORB_FLOORS,
   exactThreeChoiceUnveilProb,
   filterPoolWithFamilyExemption,
   hasCraftedMod,
@@ -15,7 +19,10 @@ import {
   PriceBook,
   parseGggCxSnapshot,
   parsePoeNinjaExchangePayload,
+  REGAL_ORB_FLOORS,
   RemovedLeverError,
+  selectBoneTierForIlvl,
+  TRANSMUTE_ORB_FLOORS,
   withFracturedMod,
   Xorshift64Star,
 } from "../src/index.js";
@@ -374,5 +381,59 @@ describe("PoE2 0.5.5+ Crafting Rules, Odds, PriceBook & #17 Sweetspot", () => {
       outA.mods.map((m) => [m.modId, m.fractured]),
       outB.mods.map((m) => [m.modId, m.fractured]),
     );
+  });
+
+  it("centralizes currency ilvl floors, mod caps, and disabled legacy currencies in version_rules.ts", () => {
+    assert.deepEqual(TRANSMUTE_ORB_FLOORS, [
+      ["Orb of Transmutation", 1],
+      ["Greater Orb of Transmutation", 55],
+      ["Perfect Orb of Transmutation", 70],
+    ]);
+    assert.deepEqual(AUGMENT_ORB_FLOORS, [
+      ["Orb of Augmentation", 1],
+      ["Greater Orb of Augmentation", 55],
+      ["Perfect Orb of Augmentation", 70],
+    ]);
+    assert.deepEqual(REGAL_ORB_FLOORS, [
+      ["Regal Orb", 1],
+      ["Greater Regal Orb", 35],
+      ["Perfect Regal Orb", 50],
+    ]);
+    assert.deepEqual(EXALT_ORB_FLOORS, [
+      ["Exalted Orb", 1],
+      ["Greater Exalted Orb", 35],
+      ["Perfect Exalted Orb", 50],
+    ]);
+    assert.deepEqual(CHAOS_ORB_FLOORS, [
+      ["Chaos Orb", 1],
+      ["Greater Chaos Orb", 35],
+      ["Perfect Chaos Orb", 50],
+    ]);
+    assert.equal(CRAFT_VERSION_RULES.singleItemModCaps.maxCrafted, 1);
+    assert.equal(CRAFT_VERSION_RULES.singleItemModCaps.maxDesecrated, 1);
+    assert.equal(CRAFT_VERSION_RULES.singleItemModCaps.fractureMinMods, 4);
+    assert.equal(CRAFT_VERSION_RULES.boneMaxItemLevels.gnawed, 64);
+    assert.deepEqual(selectBoneTierForIlvl(35, "Jawbone"), {
+      name: "Preserved Jawbone",
+      minModLevelFloor: 1,
+    });
+    assert.deepEqual(selectBoneTierForIlvl(40, "Jawbone"), {
+      name: "Ancient Jawbone",
+      minModLevelFloor: 40,
+    });
+    for (const removedId of [
+      "orb_of_scouring",
+      "orb_of_alteration",
+      "omen_of_homogenising_exaltation",
+      "omen_of_homogenising_coronation",
+      "omen_of_recombination",
+      "recombinator",
+    ]) {
+      assert.ok(CRAFT_VERSION_RULES.disabledLegacyCurrencies[removedId] !== undefined);
+    }
+    assert.equal(engine.resolveLever("Greater Orb of Transmutation").minModLevelFloor, 55);
+    assert.equal(engine.resolveLever("Perfect Orb of Transmutation").minModLevelFloor, 70);
+    assert.equal(engine.resolveLever("Greater Exalted Orb").minModLevelFloor, 35);
+    assert.equal(engine.resolveLever("Perfect Chaos Orb").minModLevelFloor, 50);
   });
 });

@@ -9,6 +9,7 @@ import type {
   TargetSpec,
   WeightConfidence,
 } from "./types.js";
+import { CRAFT_VERSION_RULES } from "./version_rules.js";
 
 export const MARK_OF_ABYSS_MOD_ID = "MarkOfTheAbyssalLord";
 
@@ -354,7 +355,7 @@ export function countCraftedMods(state: CraftingState): number {
 }
 
 export function hasCraftedMod(state: CraftingState): boolean {
-  return countCraftedMods(state) >= 1;
+  return countCraftedMods(state) >= CRAFT_VERSION_RULES.singleItemModCaps.maxCrafted;
 }
 
 export function hasFracturedMod(state: CraftingState): boolean {
@@ -376,7 +377,7 @@ export function countDesecratedMods(state: CraftingState): number {
 }
 
 export function hasDesecratedMod(state: CraftingState): boolean {
-  return countDesecratedMods(state) >= 1;
+  return countDesecratedMods(state) >= CRAFT_VERSION_RULES.singleItemModCaps.maxDesecrated;
 }
 
 export function hasAbyssMark(state: CraftingState): boolean {

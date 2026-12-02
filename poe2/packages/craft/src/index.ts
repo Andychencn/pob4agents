@@ -315,3 +315,20 @@ export type {
   SweetspotTargetSummary,
 } from "./sweetspot.js";
 export { computeIlvlSweetspot } from "./sweetspot.js";
+export type {
+  BoneLevelFloors,
+  CraftVersionRules,
+  DisabledCraftingCurrencyRule,
+  SingleItemModCaps,
+  TieredOrbFloors,
+} from "./version_rules.js";
+export {
+  AUGMENT_ORB_FLOORS,
+  buildRemovedLeverMessages,
+  CHAOS_ORB_FLOORS,
+  CRAFT_VERSION_RULES,
+  EXALT_ORB_FLOORS,
+  REGAL_ORB_FLOORS,
+  selectBoneTierForIlvl,
+  TRANSMUTE_ORB_FLOORS,
+} from "./version_rules.js";

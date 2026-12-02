@@ -8,6 +8,8 @@ import {
   buildRelicTradeQuery,
   isRecord,
   parseRelicPoolDoc,
+  parseRelicShapeKey,
+  parseRelicStatFilter,
   RELIC_R10_DISCLOSURE,
   reconstructRelicPlacements,
   solveRelicPool,
@@ -147,5 +149,63 @@ describe("Workload S2 (#24) Sekhema 18-Cell 2D Relic Exact-Cover Solver", () => 
     });
     assert.equal(tw.localBase, "寶箱聖物");
     assert.equal(tw.queryPayload.query.status.option, "securable");
+
+    // Shape aliases (short / localized) + stat filter expressions + budget/currency aliases.
+    const parsedUrn = parseRelicShapeKey("古瓮圣物");
+    assert.equal(parsedUrn.ok, true);
+    if (parsedUrn.ok) {
+      assert.equal(parsedUrn.value, "urn_1x2");
+    }
+    const parsedShort = parseRelicShapeKey("2x2");
+    assert.equal(parsedShort.ok, true);
+    if (parsedShort.ok) {
+      assert.equal(parsedShort.value, "coffer_2x2");
+    }
+    const parsedFilter = parseRelicStatFilter("explicit.stat_999>=25");
+    assert.deepEqual(parsedFilter, { id: "explicit.stat_999", min: 25 });
+    const parsedRange = parseRelicStatFilter("explicit.stat_888:10..30");
+    assert.deepEqual(parsedRange, { id: "explicit.stat_888", min: 10, max: 30 });
+
+    const intlWithAliases = buildRelicTradeQuery({
+      realm: "intl",
+      league: "Forbidden Rites",
+      shape: "amphora",
+      stats: ["explicit.stat_100>=20", "explicit.stat_200:5..15"],
+      budget: 5,
+      currency: "divine",
+    });
+    assert.equal(intlWithAliases.shapeKey, "amphora_1x3");
+    assert.equal(intlWithAliases.localBase, "Amphora Relic");
+    assert.equal(intlWithAliases.queryPayload.query.status.option, "securable");
+    assert.equal(intlWithAliases.queryPayload.query.filters.trade_filters?.filters.price.max, 5);
+    assert.equal(
+      intlWithAliases.queryPayload.query.filters.trade_filters?.filters.price.option,
+      "divine",
+    );
+    assert.equal(intlWithAliases.queryPayload.query.stats[0]?.filters.length, 2);
+
+    // solveRelicPool accepts optional trade options & returns securable tradeQuery + R-10 disclosure.
+    const raw: unknown = JSON.parse(fs.readFileSync(relicPoolPath, "utf8"));
+    const parsed = parseRelicPoolDoc(raw);
+    assert.equal(parsed.ok, true);
+    if (parsed.ok) {
+      const solvedWithTrade = solveRelicPool(parsed.value, {
+        realm: "cn",
+        league: "周年庆巅峰挑战",
+        shape: "seal",
+        stats: ["explicit.stat_777>=30"],
+        budget: 40,
+        currency: "exalted",
+      });
+      assert.equal(solvedWithTrade.bestScore, 965);
+      assert.equal(solvedWithTrade.nodesExplored, 630442);
+      assert.equal(solvedWithTrade.weightDisclosure, RELIC_R10_DISCLOSURE);
+      assert.equal(solvedWithTrade.tradeQuery?.localBase, "印记圣物");
+      assert.equal(solvedWithTrade.tradeQuery?.queryPayload.query.status.option, "securable");
+      assert.equal(
+        solvedWithTrade.tradeQuery?.queryPayload.query.filters.type_filters.filters.category.option,
+        "sanctum.relic",
+      );
+    }
   });
 });

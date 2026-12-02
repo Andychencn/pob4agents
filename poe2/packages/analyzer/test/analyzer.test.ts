@@ -207,30 +207,79 @@ describe("@pob4agents/analyzer — core inspection, golden summary/diagnose & de
     );
     assert.ok(unparsed.count >= 3);
 
-    // #36 Campaign quest rewards (including dynamic 1.0 Acts 5-6 from QuestRewards.lua).
+    // #36 Campaign quest rewards: skipped cleanly when QuestRewards.lua is unavailable (0 hardcoded Interlude false positives!).
+    const skippedQuests = auditCampaignQuestRewards({});
+    assert.equal(skippedQuests.source, "skipped");
+    assert.equal(skippedQuests.skipped, true);
+    assert.equal(skippedQuests.checkedCount, 0);
+    assert.equal(skippedQuests.missedRewards.length, 0);
+    assert.equal(skippedQuests.missingSpiritTotal, 0);
+    assert.ok(typeof skippedQuests.skipReason === "string" && skippedQuests.skipReason.length > 0);
+
+    // #36 Structured QuestRewards.lua metadata (including 1.0 Acts 5-6 permanent rewards & useConfig=false questPoints).
     const quests = auditCampaignQuestRewards(
       {
         inputs: {
           "questAct 1ClearfellBeira": true,
           "questAct 1FreythornKing In The Mists": false,
-          "questAct 5KingsmarchSkillBook": false,
+          "questAct 5KingsmarchForge": false,
         },
       },
       {
-        questKeysOverride: {
-          booleanKeys: [
-            "questAct 1ClearfellBeira",
-            "questAct 1FreythornKing In The Mists",
-            "questAct 5KingsmarchSkillBook",
-          ],
-          optionKeys: ["questAct 6KaruiShrineChoice"],
-        },
+        questMetadata: [
+          {
+            act: "Act 1",
+            description: "Act 1",
+            area: "Clearfell",
+            info: "Beira",
+            stat: "+10% to Cold Resistance",
+            useConfig: true,
+          },
+          {
+            act: "Act 1",
+            description: "Act 1",
+            area: "Freythorn",
+            info: "King In The Mists",
+            stat: "+30 to Spirit",
+            useConfig: true,
+          },
+          {
+            act: "Act 5",
+            description: "Act 5",
+            area: "Kingsmarch",
+            info: "Forge",
+            stat: "+10% to Fire Resistance",
+            questPoints: 2,
+            useConfig: true,
+          },
+          {
+            act: "Act 6",
+            description: "Act 6",
+            area: "Karui Shores",
+            info: "Shrine",
+            options: ["+5% to all Elemental Resistances", "5% increased Movement Speed"],
+            useConfig: true,
+          },
+          {
+            act: "Act 6",
+            description: "Act 6",
+            area: "Oriath",
+            info: "Siege Of Oriath",
+            stat: "+2 Weapon Set Passive Skill Points",
+            questPoints: 2,
+            useConfig: false,
+          },
+        ],
+        reportedCampaignSkillPoints: 0,
       },
     );
     assert.equal(quests.source, "QuestRewards.lua");
+    assert.equal(quests.skipped, false);
     assert.equal(quests.missingSpiritTotal, 30);
-    assert.equal(quests.missingSkillPointsTotal, 2);
-    assert.ok(quests.missedRewards.some((r) => r.key === "questAct 5KingsmarchSkillBook"));
+    assert.equal(quests.expectedQuestPointsFromLua, 2);
+    assert.equal(quests.missingSkillPointsTotal, 4);
+    assert.ok(quests.missedRewards.some((r) => r.key === "questAct 5KingsmarchForge"));
+    assert.ok(quests.missedRewards.some((r) => r.key === "questAct 6Karui ShoresShrine"));
     assert.ok(
       quests.catalystJewelGuard
         .toLowerCase()
@@ -320,28 +369,77 @@ describe("@pob4agents/analyzer — core inspection, golden summary/diagnose & de
     const oomPt = mana.curve[mana.firstOomLevelDelta ?? 1];
     assert.ok(oomPt !== undefined && oomPt.timeToOomSec !== null && oomPt.timeToOomSec > 0);
 
-    const qBreaks = detectQualityBreakpoints([
+    const qBreaks = detectQualityBreakpoints(
+      [
+        {
+          label: "Spark",
+          enabled: true,
+          gems: [
+            { nameSpec: "Spark", quality: 16, enabled: true },
+            {
+              nameSpec: "Chain Support",
+              quality: 20,
+              enabled: true,
+              qualityStats: [{ stat: "+1 Additional Chain", perQuality: 0.045 }],
+            },
+            {
+              nameSpec: "Detonating Arrow",
+              skillId: "DetonatingArrowPlayer",
+              quality: 18,
+              enabled: true,
+            },
+            {
+              nameSpec: "Barrage",
+              quality: 20,
+              enabled: true,
+              qualityStats: [
+                {
+                  stat: "empower_barrage_damage_-%_final_with_repeated_projectiles",
+                  perQuality: -0.25,
+                },
+              ],
+            },
+          ],
+        },
+      ],
       {
-        label: "Spark",
-        enabled: true,
-        gems: [
-          { nameSpec: "Spark", quality: 16, enabled: true },
+        qualityRules: [
           {
-            nameSpec: "Chain Support",
-            quality: 20,
-            enabled: true,
-            qualityStats: [{ stat: "+1 Additional Chain", perQuality: 0.045 }],
+            gemPattern: "spark",
+            exactGemName: "Spark",
+            grantedEffectId: "SparkPlayer",
+            statId: "number_of_additional_projectiles",
+            statLabel: "+1 Projectile",
+            valuePerQuality: 0.2,
+            source: "engine_lua",
+          },
+          {
+            gemPattern: "detonating arrow",
+            exactGemName: "Detonating Arrow",
+            grantedEffectId: "DetonatingArrowPlayer",
+            statId: "detonating_arrow_max_number_of_stages",
+            statLabel: "+1 Max Stage",
+            valuePerQuality: 0.05,
+            source: "engine_lua",
           },
         ],
       },
-    ]);
-    assert.ok(qBreaks.breakpoints.length >= 2);
+    );
+    assert.equal(qBreaks.catalogSource, "injected_dynamic");
+    assert.equal(qBreaks.dynamicRuleCount, 2);
+    assert.ok(qBreaks.breakpoints.length >= 4);
     const sparkJump = qBreaks.breakpoints.find((b) => b.gemName === "Spark");
     assert.ok(sparkJump !== undefined);
     assert.ok(sparkJump.jumps.some((j) => j.targetQuality === 20 && j.gain >= 1));
     assert.ok(sparkJump.jumps.some((j) => j.targetQuality === 30 && j.gain >= 3));
     const q23Jump = qBreaks.breakpoints.find((b) => b.gemName === "Chain Support");
     assert.ok(q23Jump?.jumps.some((j) => j.targetQuality === 23));
+    const dynDetonating = qBreaks.breakpoints.find((b) => b.gemName === "Detonating Arrow");
+    assert.ok(dynDetonating !== undefined);
+    assert.ok(dynDetonating.jumps.some((j) => j.targetQuality === 20 && j.gain === 1));
+    const negBarrage = qBreaks.breakpoints.find((b) => b.gemName === "Barrage");
+    assert.ok(negBarrage !== undefined);
+    assert.ok(negBarrage.jumps.some((j) => j.targetQuality === 30 && j.gain === 2));
 
     const limbs = await auditIncursionLimbs(
       worker,
@@ -414,8 +512,13 @@ describe("@pob4agents/analyzer — core inspection, golden summary/diagnose & de
       const summary = await buildSummary(client);
       assert.equal(summary.game, "poe2");
       assert.equal(typeof summary.primaryDps, "number");
-      const diag = await diagnoseBuild(client);
+      const diag = await diagnoseBuild(client, { engineDir: envEngineDir });
       assert.equal(diag.audit.resistances.policy, RESISTANCE_POLICY);
+      assert.equal(diag.audit.questRewards.source, "QuestRewards.lua");
+      assert.equal(diag.audit.questRewards.skipped, false);
+      assert.ok((diag.audit.questRewards.expectedQuestPointsFromLua ?? 0) >= 20);
+      assert.equal(diag.audit.qualityBreakpoints.catalogSource, "engine_lua");
+      assert.ok(diag.audit.qualityBreakpoints.dynamicRuleCount >= 100);
     } finally {
       await client.close();
       fs.rmSync(runtimeDir, { recursive: true, force: true });

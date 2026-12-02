@@ -5,9 +5,17 @@ import {
   isRecord,
   makeSecurableStatus,
   type Realm,
+  readOptionalBoolean,
   readOptionalNumber,
+  readOptionalString,
 } from "../shared/guards.js";
 import { candidateMapStats, resolveSemanticIntent } from "./meta_resolver.js";
+import {
+  STRATEGY_BASES,
+  STRATEGY_INTENTS,
+  TABLET_MAP_HINT_TEMPLATES,
+  TABLET_VERSION_CONFIG,
+} from "./strategies_config.js";
 import {
   type BuildStatsSnapshot,
   type BuildWarning,
@@ -27,38 +35,37 @@ import {
   type Trade2StatGroup,
 } from "./types.js";
 
-export const STRATEGY_BASES: Readonly<Record<TabletStrategy, readonly string[]>> = {
-  breach: ["Breach Tablet", "Breach Tablet", "Irradiated Tablet"],
-  ritual: ["Ritual Tablet", "Ritual Tablet", "Irradiated Tablet"],
-  abyss: ["Abyss Tablet", "Abyss Tablet", "Irradiated Tablet"],
-  delirium: ["Delirium Tablet", "Delirium Tablet", "Irradiated Tablet"],
-  expedition: ["Expedition Tablet", "Expedition Tablet", "Irradiated Tablet"],
-  boss: ["Overseer Tablet", "Overseer Tablet", "Irradiated Tablet"],
-  temple: ["Temple Tablet", "Temple Tablet", "Irradiated Tablet"],
-  xp: ["Irradiated Tablet", "Irradiated Tablet", "Irradiated Tablet"],
-  safe: ["Irradiated Tablet", "Irradiated Tablet"],
-};
+export {
+  DEFAULT_TABLET_SLOTS,
+  MAX_ELASTIC_TABLET_SLOTS,
+  STRATEGY_BASES,
+  STRATEGY_INTENTS,
+  TABLET_MAP_HINT_TEMPLATES,
+  TABLET_VERSION_CONFIG,
+  type TabletVersionConfig,
+  type TabletWaystoneSlotThreshold,
+} from "./strategies_config.js";
 
-export const STRATEGY_INTENTS: Readonly<Record<TabletStrategy, readonly string[]>> = {
-  breach: ["breach_wombgifts", "breach_hiveblood", "monster_effectiveness", "pack_size"],
-  ritual: ["ritual_extra_reroll", "ritual_omen", "ritual_zero_reroll", "ritual_tribute"],
-  abyss: ["abyss_extra", "abyss_desecrated", "abyss_double_rewards", "abyss_depths"],
-  delirium: ["delirium_pause", "delirium_splinters", "delirium_duration", "pack_size"],
-  expedition: ["expedition_duplicate_runic", "expedition_logbooks", "expedition_verisium"],
-  boss: ["boss_quantity", "boss_rarity", "boss_waystones", "monster_effectiveness"],
-  temple: ["temple_crystal", "temple_pack_size", "temple_rare_chests", "pack_size"],
-  xp: ["experience", "pack_size", "magic_monsters"],
-  safe: ["rare_monsters", "waystone_quantity", "safe_shrine", "safe_strongbox"],
-};
-
-export function unlockedSlotsForWaystone(waystoneMods: number): 1 | 2 | 3 {
-  if (waystoneMods <= 2) {
-    return 1;
+export function unlockedSlotsForWaystone(
+  waystoneMods?: number | undefined,
+  slotsOverride?: number | undefined,
+): number {
+  if (slotsOverride !== undefined && Number.isFinite(slotsOverride)) {
+    const truncated = Math.trunc(slotsOverride);
+    return Math.max(
+      TABLET_VERSION_CONFIG.minElasticSlots,
+      Math.min(TABLET_VERSION_CONFIG.maxElasticSlots, truncated),
+    );
   }
-  if (waystoneMods <= 5) {
-    return 2;
+  if (waystoneMods === undefined) {
+    return TABLET_VERSION_CONFIG.defaultSlots;
   }
-  return 3;
+  for (const rule of TABLET_VERSION_CONFIG.waystoneSlotThresholds) {
+    if (waystoneMods <= rule.maxMods) {
+      return rule.slots;
+    }
+  }
+  return TABLET_VERSION_CONFIG.defaultSlots;
 }
 
 export function isTabletStrategy(raw: string): raw is TabletStrategy {
@@ -139,93 +146,213 @@ export function extractBuildStatsSnapshot(raw: unknown): Result<BuildStatsSnapsh
     );
   }
   const def = isRecord(raw.defence) ? raw.defence : undefined;
-  const pick = (key: string): number | undefined =>
-    readOptionalNumber(raw, key) ?? (def !== undefined ? readOptionalNumber(def, key) : undefined);
+  const off = isRecord(raw.offence) ? raw.offence : undefined;
+  const stats = isRecord(raw.stats) ? raw.stats : undefined;
+  const build = isRecord(raw.build) ? raw.build : undefined;
+  const sources: readonly (Record<string, unknown> | undefined)[] = [raw, def, off, stats, build];
+
+  const pickNum = (...keys: readonly string[]): number | undefined => {
+    for (const key of keys) {
+      for (const src of sources) {
+        if (src !== undefined) {
+          const val = readOptionalNumber(src, key);
+          if (val !== undefined) {
+            return val;
+          }
+        }
+      }
+    }
+    return undefined;
+  };
+
+  const pickBool = (...keys: readonly string[]): boolean | undefined => {
+    for (const key of keys) {
+      for (const src of sources) {
+        if (src !== undefined) {
+          const val = readOptionalBoolean(src, key);
+          if (val !== undefined) {
+            return val;
+          }
+        }
+      }
+    }
+    return undefined;
+  };
+
+  const pickStr = (...keys: readonly string[]): string | undefined => {
+    for (const key of keys) {
+      for (const src of sources) {
+        if (src !== undefined) {
+          const val = readOptionalString(src, key)?.trim();
+          if (val !== undefined && val.length > 0) {
+            return val;
+          }
+        }
+      }
+    }
+    return undefined;
+  };
+
+  const fireMaxHit = pickNum("FireMaximumHitTaken");
+  const coldMaxHit = pickNum("ColdMaximumHitTaken");
+  const lightMaxHit = pickNum("LightningMaximumHitTaken");
+  const derivedEleMaxHit =
+    fireMaxHit !== undefined && coldMaxHit !== undefined && lightMaxHit !== undefined
+      ? Math.min(fireMaxHit, coldMaxHit, lightMaxHit)
+      : undefined;
+
+  const lifeVal = pickNum("Life", "life");
+  const chaosVal = pickNum("ChaosResist");
+  const explicitCi = pickBool("chaosInoculation", "ChaosInoculation", "ci");
+  const inferredCi =
+    explicitCi ?? (lifeVal === 1 && chaosVal !== undefined && chaosVal >= 100 ? true : undefined);
 
   return ok({
-    FireResist: pick("FireResist"),
-    ColdResist: pick("ColdResist"),
-    LightningResist: pick("LightningResist"),
-    FireOvercap: pick("FireOvercap"),
-    ColdOvercap: pick("ColdOvercap"),
-    LightningOvercap: pick("LightningOvercap"),
-    ChaosResist: pick("ChaosResist"),
-    PhysicalMaximumHitTaken: pick("PhysicalMaximumHitTaken"),
-    EleMaxHit: pick("EleMaxHit"),
-    Life: pick("Life"),
-    EnergyShield: pick("EnergyShield"),
+    FireResist: pickNum("FireResist"),
+    ColdResist: pickNum("ColdResist"),
+    LightningResist: pickNum("LightningResist"),
+    FireMaxResist: pickNum("FireMaxResist", "FireResistMax"),
+    ColdMaxResist: pickNum("ColdMaxResist", "ColdResistMax"),
+    LightningMaxResist: pickNum("LightningMaxResist", "LightningResistMax"),
+    FireOvercap: pickNum("FireOvercap", "FireResistOverCap"),
+    ColdOvercap: pickNum("ColdOvercap", "ColdResistOverCap"),
+    LightningOvercap: pickNum("LightningOvercap", "LightningResistOverCap"),
+    ChaosResist: chaosVal,
+    PhysicalMaximumHitTaken: pickNum("PhysicalMaximumHitTaken"),
+    EleMaxHit: pickNum("EleMaxHit") ?? derivedEleMaxHit,
+    Life: lifeVal,
+    EnergyShield: pickNum("EnergyShield", "energyShield"),
+    combinedDps: pickNum("combinedDps", "primaryDps", "CombinedDPS", "FullDPS", "TotalDPS"),
+    chaosInoculation: inferredCi,
+    usesLifeCost: pickBool("usesLifeCost", "UsesLifeCost"),
+    hasEsStunThreshold: pickBool("hasEsStunThreshold", "HasEsStunThreshold"),
+    primaryDamageType: pickStr("primaryDamageType", "PrimaryDamageType"),
+    cannotRunNoRegen: pickBool("cannotRunNoRegen"),
+    isHardcore: pickBool("isHardcore"),
   });
 }
 
+export interface EvaluateBuildWarningsContext {
+  readonly secondaryUniqueNames?: readonly string[] | undefined;
+}
+
+function isMonoDamageType(raw: string | undefined): string | null {
+  if (raw === undefined) {
+    return null;
+  }
+  const low = raw.trim().toLowerCase();
+  if (low.length === 0 || low === "mixed" || low === "multi" || low === "all" || low === "hybrid") {
+    return null;
+  }
+  return raw.trim();
+}
+
+/**
+ * Deterministic Scenario C mechanical conflict evaluator (Owner Ruling 3-2):
+ * Strictly checks item-101 Res >= MaxRes + Overcap buffer and deterministic mechanical conflicts
+ * (+random modifiers bricking safe regex waystones, Chaos Inoculation vs life-cost/ES-bypass/stun,
+ * pure mono-damage DPS vs Expedition immunity remnants, double boss-mod unique combo).
+ * NEVER invents arbitrary numeric % cutoffs for Delirium fog / recovery rate / chaos resistance.
+ */
 export function evaluateBuildWarnings(
   strategy: TabletStrategy,
   uniqueOverride: string | null,
   stats: BuildStatsSnapshot,
+  context: EvaluateBuildWarningsContext = {},
 ): readonly BuildWarning[] {
   const warnings: BuildWarning[] = [];
-  const minEleRes = Math.min(
-    stats.FireResist ?? 75,
-    stats.ColdResist ?? 75,
-    stats.LightningResist ?? 75,
-  );
+  const activeUniques = new Set<string>();
+  if (uniqueOverride !== null) {
+    activeUniques.add(uniqueOverride);
+  }
+  for (const extra of context.secondaryUniqueNames ?? []) {
+    activeUniques.add(extra);
+  }
+
+  // Strictly obey item 101: check Res >= MaxRes + Overcap buffer ONLY; NEVER equalize 3 elemental resists.
+  const fireCap = stats.FireMaxResist ?? 75;
+  const coldCap = stats.ColdMaxResist ?? 75;
+  const lightCap = stats.LightningMaxResist ?? 75;
+  const anyEleUncapped =
+    (stats.FireResist ?? fireCap) < fireCap ||
+    (stats.ColdResist ?? coldCap) < coldCap ||
+    (stats.LightningResist ?? lightCap) < lightCap;
+
   const minOvercap = Math.min(
     stats.FireOvercap ?? 20,
     stats.ColdOvercap ?? 20,
     stats.LightningOvercap ?? 20,
   );
-  const chaosRes = stats.ChaosResist ?? 75;
-  const physMaxHit = stats.PhysicalMaximumHitTaken ?? 15000;
-  const eleMaxHit = stats.EleMaxHit ?? 15000;
+  const lowOvercap = minOvercap < 15;
+  const isCi =
+    stats.chaosInoculation === true || (stats.Life === 1 && (stats.ChaosResist ?? 0) >= 100);
+  const hasWaystoneVulnerability =
+    anyEleUncapped || lowOvercap || stats.cannotRunNoRegen === true || stats.isHardcore === true;
 
-  const isRisky = minEleRes < 75 || minOvercap < 15 || chaosRes < 50;
-  if (isRisky) {
+  // Conflict #1: +1-2 additional random Modifiers deterministically bypasses #26 safe regex Waystones.
+  if (hasWaystoneVulnerability) {
     warnings.push({
       severity: "critical",
       code: "RANDOM_MODS_BRICK_RISK",
       message:
-        "Avoid 'Map has (1-2) additional random Modifiers': low overcap/chaos margin means random injected modifiers will corrupt safe Waystone regex filtering.",
+        "Avoid 'Map has (1-2) additional random Modifiers': unrolled injected Waystone modifiers bypass #26 safe regex filtering (elemental cap/overcap or recovery-sensitive build).",
     });
   }
 
+  // Conflict #2: Chaos Inoculation (1 Life) mechanical conflict (life-cost / 1-Life stun threshold / ES bypass).
+  if (isCi && (stats.usesLifeCost === true || stats.hasEsStunThreshold === false)) {
+    const reasons: string[] = [];
+    if (stats.usesLifeCost === true) {
+      reasons.push("life-cost skills cannot spend 1 Life safely");
+    }
+    if (stats.hasEsStunThreshold === false) {
+      reasons.push("1-Life stun/freeze threshold without ES-based threshold risks stunlock");
+    }
+    warnings.push({
+      severity: "critical",
+      code: "CI_MECHANICAL_CONFLICT",
+      message: `Chaos Inoculation (1 Life) mechanical conflict: ${reasons.join("; ")}.`,
+    });
+  }
+
+  // Conflict #3: Pure mono-damage build vs Expedition damage-immunity remnants.
+  const monoDamage = isMonoDamageType(stats.primaryDamageType);
   if (
-    chaosRes < 50 &&
-    (strategy === "abyss" || strategy === "xp" || uniqueOverride === "Unforeseen Consequences")
+    monoDamage !== null &&
+    (strategy === "expedition" || activeUniques.has("Forgotten By Time"))
   ) {
     warnings.push({
       severity: "critical",
-      code: "ABYSS_LOW_CHAOS_RES",
-      message: `ChaosResist=${chaosRes.toFixed(0)}% (<50%): high lethal chaos DoT risk in Abyss / Unforeseen Consequences encounters.`,
+      code: "EXPEDITION_IMMUNITY_RISK",
+      message: `Expedition immunity conflict: pure ${monoDamage} build is bricked by 'Immune to ${monoDamage} Damage' remnants; inspect all remnants before detonating.`,
     });
   }
 
+  // Conflict #4: Double boss-mod unique combo (Cruel Hegemony + Season of the Hunt) or boss stacking with uncapped/low-overcap resists.
+  const hasCruelHegemony = activeUniques.has("Cruel Hegemony");
+  const hasSeasonOfTheHunt = activeUniques.has("Season of the Hunt");
+  const doubleBossCombo = hasCruelHegemony && hasSeasonOfTheHunt;
   if (
-    (physMaxHit < 10000 || eleMaxHit < 12000 || minEleRes < 75 || minOvercap < 15) &&
-    (strategy === "boss" ||
-      uniqueOverride === "Cruel Hegemony" ||
-      uniqueOverride === "Season of the Hunt")
+    doubleBossCombo ||
+    ((strategy === "boss" || hasCruelHegemony || hasSeasonOfTheHunt) &&
+      (anyEleUncapped || lowOvercap))
   ) {
     warnings.push({
       severity: "critical",
-      code: "BOSS_LOW_MAX_HIT",
-      message: `PhysMaxHit=${physMaxHit.toFixed(0)}, EleMaxHit=${eleMaxHit.toFixed(0)}: block stacking Boss +1 modifier (Cruel Hegemony) with Season of the Hunt double-unique spike.`,
+      code: "BOSS_DOUBLE_MOD_COMBO",
+      message: doubleBossCombo
+        ? "Double boss-amplifier conflict: stacking Cruel Hegemony (+1 Boss Rare Mod) with Season of the Hunt (Azmeri Spirit Boss possession) compounds boss burst."
+        : "Boss amplifier conflict: verify elemental Res >= MaxRes and Overcap margin before adding 'Unique Monsters +1 Rare Modifier', Cruel Hegemony, or Season of the Hunt.",
     });
   }
 
-  if (strategy === "breach" && (eleMaxHit < 12000 || physMaxHit < 10000 || minOvercap < 15)) {
-    warnings.push({
-      severity: "warning",
-      code: "BREACH_EFFECTIVENESS_SURGE",
-      message:
-        "Stacked Monster Effectiveness in dense Breach encounters amplifies incoming burst; keep Elemental/Phys Max Hit and Overcap buffered.",
-    });
-  }
-
-  if (strategy === "xp" && (isRisky || physMaxHit < 10000 || eleMaxHit < 12000)) {
+  // Guardrail #5: XP safety excludes random modifier injection and boss +1 mod.
+  if (strategy === "xp" && hasWaystoneVulnerability) {
     warnings.push({
       severity: "warning",
       code: "XP_UNSAFE_AMPLIFIERS",
       message:
-        "XP guardrail: exclude '+1-2 additional random Modifiers', 'Unique Monsters +1 Rare Modifier', and high Deliriousness tablets.",
+        "XP guardrail: exclude '+1-2 additional random Modifiers' and 'Unique Monsters +1 Rare Modifier' tablets.",
     });
   }
 
@@ -237,29 +364,70 @@ export interface PlanTabletOptions {
   readonly realm: Realm;
   readonly targetMeta: RealmMeta;
   readonly intlMeta: RealmMeta;
+  readonly slots?: number | undefined;
   readonly waystoneMods?: number | undefined;
   readonly budget?: TabletBudget | undefined;
   readonly buildSummary?: BuildStatsSnapshot | undefined;
   readonly uniqueName?: string | null | undefined;
+  readonly secondaryUniqueNames?: readonly string[] | undefined;
+  readonly uniqueMap?: boolean | undefined;
+  readonly isTower?: boolean | undefined;
   readonly minUses?: number | undefined;
+}
+
+function buildCanonicalBaseList(
+  strategy: TabletStrategy,
+  slots: number,
+  canonUnique: string | null,
+): string[] {
+  const baseTemplate = STRATEGY_BASES[strategy];
+  const out = baseTemplate.slice(0, slots);
+  if (strategy !== "safe" && out.length < slots) {
+    const primary = baseTemplate[0] ?? "Irradiated Tablet";
+    while (out.length < slots) {
+      out.push(primary);
+    }
+  }
+  if (canonUnique !== null) {
+    const mappedBase = TABLET_UNIQUE_BASE_MAP[canonUnique];
+    if (mappedBase !== undefined) {
+      out[0] = mappedBase;
+    }
+  }
+  return out;
+}
+
+function collectMapHints(
+  opts: PlanTabletOptions,
+  canonUnique: string | null,
+  canonSecondaryUniques: readonly string[],
+): readonly string[] {
+  const hints: string[] = [];
+  if (opts.uniqueMap === true) {
+    hints.push(TABLET_MAP_HINT_TEMPLATES.uniqueMap);
+  }
+  const hasGrandProject =
+    canonUnique === "The Grand Project" || canonSecondaryUniques.includes("The Grand Project");
+  if (hasGrandProject && opts.isTower !== true) {
+    hints.push(TABLET_MAP_HINT_TEMPLATES.grandProjectTower);
+  }
+  return hints;
 }
 
 export function planTablet(opts: PlanTabletOptions): TabletPlanResult {
   const waystoneMods = opts.waystoneMods ?? 6;
   const budget = opts.budget ?? "mid";
-  const slots = unlockedSlotsForWaystone(waystoneMods);
+  const slots = unlockedSlotsForWaystone(opts.waystoneMods, opts.slots);
   const canonUnique = canonicalUniqueName(opts.uniqueName);
+  const canonSecondaryUniques = (opts.secondaryUniqueNames ?? [])
+    .map((n) => canonicalUniqueName(n))
+    .filter((n): n is string => n !== null);
+  const mapHints = collectMapHints(opts, canonUnique, canonSecondaryUniques);
 
   const driftWarnings: string[] = [];
   let fallbackApplied = false;
 
-  const canonBases = STRATEGY_BASES[opts.strategy].slice(0, slots);
-  if (canonUnique !== null) {
-    const mappedBase = TABLET_UNIQUE_BASE_MAP[canonUnique];
-    if (mappedBase !== undefined) {
-      canonBases[0] = mappedBase;
-    }
-  }
+  const canonBases = buildCanonicalBaseList(opts.strategy, slots, canonUnique);
 
   const recommendedLocal: string[] = [];
   let primaryLocalBase: string | null = null;
@@ -361,7 +529,9 @@ export function planTablet(opts: PlanTabletOptions): TabletPlanResult {
   const candidates = fallbackApplied ? candidateMapStats(opts.targetMeta, opts.intlMeta, 10) : [];
   const buildWarnings =
     opts.buildSummary !== undefined
-      ? evaluateBuildWarnings(opts.strategy, canonUnique, opts.buildSummary)
+      ? evaluateBuildWarnings(opts.strategy, canonUnique, opts.buildSummary, {
+          secondaryUniqueNames: canonSecondaryUniques,
+        })
       : [];
 
   return {
@@ -382,6 +552,7 @@ export function planTablet(opts: PlanTabletOptions): TabletPlanResult {
     driftWarnings,
     candidateStats: candidates,
     buildWarnings,
+    mapHints,
     fallbackApplied,
   };
 }

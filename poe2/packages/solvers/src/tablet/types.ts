@@ -20,17 +20,7 @@ export type TabletBudget = (typeof TABLET_BUDGETS)[number];
 
 export type TabletRarity = "Normal" | "Magic" | "Rare" | "Unique";
 
-export type TabletVerdict =
-  | "KEEP_OR_SELL"
-  | "UPGRADE_CANDIDATE"
-  | "REFORGE_FODDER"
-  | "RUN_TO_DRAIN";
-
-export type ReforgeClassification =
-  | "UNDERFILLED"
-  | "GOLDEN_RECOVERY"
-  | "WASTED_CHARGES"
-  | "ACCEPTABLE";
+export type TabletVerdict = "KEEP_OR_SELL" | "UPGRADE_CANDIDATE" | "LOW_VALUE" | "RUN_TO_DRAIN";
 
 export const CANONICAL_TABLET_BASES: readonly string[] = [
   "Irradiated Tablet",
@@ -62,7 +52,7 @@ export const TEN_USE_TABLET_UNIQUES: ReadonlySet<string> = new Set([
 export const PSEUDO_USES_REMAINING_ID = "pseudo.pseudo_number_of_uses_remaining";
 
 export const TABLET_R10_DISCLOSURE =
-  "R-10 disclosure: PoE2 tablet mod pool DropChance=1 weights are undisclosed; exact crafting or reforge hit probabilities are intentionally not fabricated.";
+  "R-10 disclosure: PoE2 tablet mod pool DropChance=1 weights are undisclosed; exact crafting hit probabilities are intentionally not fabricated.";
 
 export const TABLET_BASE_LOCALIZATION_HINTS: Readonly<Record<string, readonly string[]>> = {
   "Irradiated Tablet": ["Irradiated Tablet", "輻照碑牌", "能量辐照石板"],
@@ -139,6 +129,9 @@ export interface BuildStatsSnapshot {
   readonly FireResist?: number | undefined;
   readonly ColdResist?: number | undefined;
   readonly LightningResist?: number | undefined;
+  readonly FireMaxResist?: number | undefined;
+  readonly ColdMaxResist?: number | undefined;
+  readonly LightningMaxResist?: number | undefined;
   readonly FireOvercap?: number | undefined;
   readonly ColdOvercap?: number | undefined;
   readonly LightningOvercap?: number | undefined;
@@ -147,16 +140,25 @@ export interface BuildStatsSnapshot {
   readonly EleMaxHit?: number | undefined;
   readonly Life?: number | undefined;
   readonly EnergyShield?: number | undefined;
+  readonly combinedDps?: number | undefined;
+  readonly chaosInoculation?: boolean | undefined;
+  readonly usesLifeCost?: boolean | undefined;
+  readonly hasEsStunThreshold?: boolean | undefined;
+  readonly primaryDamageType?: string | undefined;
+  readonly cannotRunNoRegen?: boolean | undefined;
+  readonly isHardcore?: boolean | undefined;
 }
+
+export type BuildWarningCode =
+  | "RANDOM_MODS_BRICK_RISK"
+  | "CI_MECHANICAL_CONFLICT"
+  | "EXPEDITION_IMMUNITY_RISK"
+  | "BOSS_DOUBLE_MOD_COMBO"
+  | "XP_UNSAFE_AMPLIFIERS";
 
 export interface BuildWarning {
   readonly severity: "critical" | "warning";
-  readonly code:
-    | "RANDOM_MODS_BRICK_RISK"
-    | "ABYSS_LOW_CHAOS_RES"
-    | "BOSS_LOW_MAX_HIT"
-    | "BREACH_EFFECTIVENESS_SURGE"
-    | "XP_UNSAFE_AMPLIFIERS";
+  readonly code: BuildWarningCode;
   readonly message: string;
 }
 
@@ -199,7 +201,7 @@ export interface TabletPlanResult {
   readonly strategy: TabletStrategy;
   readonly budget: TabletBudget;
   readonly waystoneMods: number;
-  readonly unlockedSlots: 1 | 2 | 3;
+  readonly unlockedSlots: number;
   readonly recommendedBases: readonly string[];
   readonly uniqueOverride: string | null;
   readonly minUsesApplied: number;
@@ -209,6 +211,7 @@ export interface TabletPlanResult {
   readonly driftWarnings: readonly string[];
   readonly candidateStats: readonly CandidateStat[];
   readonly buildWarnings: readonly BuildWarning[];
+  readonly mapHints: readonly string[];
   readonly fallbackApplied: boolean;
 }
 
@@ -235,16 +238,6 @@ export interface ReverseRollAudit {
   readonly direction: "lower_is_better" | "higher_is_safer";
   readonly assessment: string;
   readonly note: string;
-}
-
-export interface ReforgeAudit {
-  readonly inputUses: readonly number[];
-  readonly sumUses: number;
-  readonly outUses: number;
-  readonly wastedUses: number;
-  readonly classification: ReforgeClassification;
-  readonly blocked: boolean;
-  readonly blockReasons: readonly string[];
 }
 
 export interface CnL1DegradedNotice {
@@ -274,7 +267,6 @@ export interface TabletInspectResult {
   readonly mods: readonly ParsedTabletMod[];
   readonly synergyTags: readonly string[];
   readonly reverseRollAudit: ReverseRollAudit | null;
-  readonly reforgeAudit: ReforgeAudit | null;
   readonly verdict: TabletVerdict;
   readonly weightDisclosure: string;
   readonly queryPayload: SecurableTabletQueryPayload;

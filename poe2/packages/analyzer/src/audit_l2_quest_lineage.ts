@@ -12,11 +12,11 @@ import {
 export {
   type AuditQuestRewardsOptions,
   auditCampaignQuestRewards,
-  BUILTIN_CAMPAIGN_QUEST_REWARDS,
   type CampaignQuestRewardSpec,
   type CampaignQuestRewardsAudit,
   type MissedQuestReward,
   type PermanentQuestCategory,
+  type StructuredQuestRewardMetadata,
 } from "./audit_quest_rewards.js";
 
 // ============================================================================

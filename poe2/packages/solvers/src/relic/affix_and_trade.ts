@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { AppError, EXIT_CODES, err, ok, type Result } from "@pob4agents/core";
 import { encodeTrade2SearchUrl, makeSecurableStatus, type Realm } from "../shared/guards.js";
 import {
   RELIC_R10_DISCLOSURE,
@@ -6,10 +7,28 @@ import {
   type RelicPoolItem,
   type RelicShapeKey,
   type RelicShapeSpec,
+  type RelicTradeCurrency,
   type RelicTradeQueryResult,
   SEKHEMA_RELIC_SHAPES,
   type SecurableRelicQueryPayload,
 } from "./types.js";
+
+const RELIC_SHAPE_ALIASES: Readonly<Record<string, RelicShapeKey>> = {
+  urn: "urn_1x2",
+  "1x2": "urn_1x2",
+  seal: "seal_2x1",
+  "2x1": "seal_2x1",
+  amphora: "amphora_1x3",
+  "1x3": "amphora_1x3",
+  tapestry: "tapestry_3x1",
+  "3x1": "tapestry_3x1",
+  coffer: "coffer_2x2",
+  "2x2": "coffer_2x2",
+  incense: "incense_1x4",
+  "1x4": "incense_1x4",
+  censer: "censer_4x1",
+  "4x1": "censer_4x1",
+};
 
 export function findRelicShape(
   width: number,
@@ -34,6 +53,63 @@ export function findRelicShapeByKey(
     }
   }
   return null;
+}
+
+export function parseRelicShapeKey(
+  raw: string,
+  shapes: readonly RelicShapeSpec[] = SEKHEMA_RELIC_SHAPES,
+): Result<RelicShapeKey> {
+  const trimmed = raw.trim();
+  const low = trimmed.toLowerCase();
+  const alias = RELIC_SHAPE_ALIASES[low];
+  if (alias !== undefined) {
+    return ok(alias);
+  }
+  for (const spec of shapes) {
+    if (
+      spec.key === low ||
+      spec.intlBase.toLowerCase() === low ||
+      spec.twBase === trimmed ||
+      spec.cnBase === trimmed
+    ) {
+      return ok(spec.key);
+    }
+  }
+  return err(
+    new AppError(
+      "POE2-INVALID-ARGS",
+      "InvalidArgs",
+      `Unsupported Sekhema relic shape '${raw}' (expected urn_1x2|seal_2x1|amphora_1x3|tapestry_3x1|coffer_2x2|incense_1x4|censer_4x1).`,
+      { exitCode: EXIT_CODES.INVALID_ARGS },
+    ),
+  );
+}
+
+export function parseRelicStatFilter(raw: string): RelicStatFilterInput {
+  const trimmed = raw.trim();
+  const rangeMatch = /^([^:>=<]+?):(-?\d+(?:\.\d+)?)\.\.(-?\d+(?:\.\d+)?)$/.exec(trimmed);
+  if (rangeMatch?.[1] !== undefined && rangeMatch[2] !== undefined && rangeMatch[3] !== undefined) {
+    return {
+      id: rangeMatch[1].trim(),
+      min: Number(rangeMatch[2]),
+      max: Number(rangeMatch[3]),
+    };
+  }
+  const gteMatch = /^([^:>=<]+?)(?:>=|:)(-?\d+(?:\.\d+)?)$/.exec(trimmed);
+  if (gteMatch?.[1] !== undefined && gteMatch[2] !== undefined) {
+    return {
+      id: gteMatch[1].trim(),
+      min: Number(gteMatch[2]),
+    };
+  }
+  const lteMatch = /^([^:>=<]+?)<=(-?\d+(?:\.\d+)?)$/.exec(trimmed);
+  if (lteMatch?.[1] !== undefined && lteMatch[2] !== undefined) {
+    return {
+      id: lteMatch[1].trim(),
+      max: Number(lteMatch[2]),
+    };
+  }
+  return { id: trimmed };
 }
 
 export function localizedRelicBase(spec: RelicShapeSpec, realm: Realm): string {
@@ -105,19 +181,55 @@ export interface BuildRelicTradeQueryOptions {
   readonly realm: Realm;
   readonly league: string;
   readonly shapeKey?: RelicShapeKey | undefined;
+  readonly shape?: RelicShapeKey | string | undefined;
   readonly statFilters?: readonly RelicStatFilterInput[] | undefined;
+  readonly stats?: readonly (string | RelicStatFilterInput)[] | undefined;
   readonly minMatchCount?: number | undefined;
   readonly maxPrice?: number | undefined;
-  readonly priceCurrency?: "exalted" | "chaos" | "divine" | undefined;
+  readonly budget?: number | undefined;
+  readonly priceCurrency?: RelicTradeCurrency | undefined;
+  readonly currency?: RelicTradeCurrency | undefined;
   readonly shapes?: readonly RelicShapeSpec[] | undefined;
+}
+
+function resolveShapeSpecFromOptions(
+  opts: BuildRelicTradeQueryOptions,
+  shapes: readonly RelicShapeSpec[],
+): RelicShapeSpec | null {
+  if (opts.shapeKey !== undefined) {
+    return findRelicShapeByKey(opts.shapeKey, shapes);
+  }
+  if (opts.shape !== undefined && opts.shape.trim().length > 0) {
+    const parsed = parseRelicShapeKey(opts.shape, shapes);
+    if (parsed.ok) {
+      return findRelicShapeByKey(parsed.value, shapes);
+    }
+  }
+  return null;
 }
 
 export function buildRelicTradeQuery(opts: BuildRelicTradeQueryOptions): RelicTradeQueryResult {
   const shapes = opts.shapes ?? SEKHEMA_RELIC_SHAPES;
-  const spec = opts.shapeKey !== undefined ? findRelicShapeByKey(opts.shapeKey, shapes) : null;
+  const spec = resolveShapeSpecFromOptions(opts, shapes);
   const localBase = spec !== null ? localizedRelicBase(spec, opts.realm) : null;
 
-  const filters = (opts.statFilters ?? []).map((sf) => {
+  const rawStatInputs: RelicStatFilterInput[] = [];
+  for (const sf of opts.statFilters ?? []) {
+    if (sf.id.trim().length > 0) {
+      rawStatInputs.push(sf);
+    }
+  }
+  for (const st of opts.stats ?? []) {
+    if (typeof st === "string") {
+      if (st.trim().length > 0) {
+        rawStatInputs.push(parseRelicStatFilter(st));
+      }
+    } else if (st.id.trim().length > 0) {
+      rawStatInputs.push(st);
+    }
+  }
+
+  const filters = rawStatInputs.map((sf) => {
     const val: { min?: number; max?: number } = {};
     if (sf.min !== undefined) {
       val.min = sf.min;
@@ -152,14 +264,16 @@ export function buildRelicTradeQuery(opts: BuildRelicTradeQueryOptions): RelicTr
     }
   }
 
+  const effectiveMaxPrice = opts.maxPrice ?? opts.budget;
+  const effectiveCurrency = opts.priceCurrency ?? opts.currency;
   const tradeFilters =
-    opts.maxPrice !== undefined && opts.maxPrice > 0
+    effectiveMaxPrice !== undefined && effectiveMaxPrice > 0
       ? {
           trade_filters: {
             filters: {
               price: {
-                max: opts.maxPrice,
-                ...(opts.priceCurrency !== undefined ? { option: opts.priceCurrency } : {}),
+                max: effectiveMaxPrice,
+                ...(effectiveCurrency !== undefined ? { option: effectiveCurrency } : {}),
               },
             },
           },

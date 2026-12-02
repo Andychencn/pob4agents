@@ -7,9 +7,11 @@ import { fileURLToPath } from "node:url";
 import {
   buildCnL1DegradedNotice,
   CANONICAL_TABLET_BASES,
-  computeReforgeAudit,
+  DEFAULT_TABLET_SLOTS,
+  evaluateBuildWarnings,
   extractBuildStatsSnapshot,
   inspectTablet,
+  isExcludedDefaultTradeLeague,
   isRecord,
   ONE_USE_TABLET_UNIQUES,
   PSEUDO_USES_REMAINING_ID,
@@ -18,8 +20,10 @@ import {
   type Realm,
   resolveRealmMetaBundle,
   resolveSemanticIntent,
+  selectDefaultTradeLeague,
   TABLET_SEMANTIC_INTENTS,
   TABLET_STRATEGIES,
+  TABLET_VERSION_CONFIG,
   TEN_USE_TABLET_UNIQUES,
   unlockedSlotsForWaystone,
 } from "@pob4agents/solvers";
@@ -61,7 +65,45 @@ describe("Gate 2 (#25) Map Device Tablet Pure Kernel", () => {
     "sample_summary_risky.json",
   );
 
-  it("Layer 1 & 2: auto-discovers 8 bases, 10 uniques, and resolves all 34 semantic intents across 3 realms", () => {
+  it("Layer 1 & 2: auto-discovers 8 bases, 10 uniques, resolves all 34 intents & selects active trade challenge league", () => {
+    // League selection skips Permanent/Standard/Hardcore/HC/SSF/Ruthless across INTL/TW/CN.
+    assert.equal(isExcludedDefaultTradeLeague("Standard"), true);
+    assert.equal(isExcludedDefaultTradeLeague("Hardcore"), true);
+    assert.equal(isExcludedDefaultTradeLeague("HC Forbidden Rites"), true);
+    assert.equal(isExcludedDefaultTradeLeague("SSF Forbidden Rites"), true);
+    assert.equal(isExcludedDefaultTradeLeague("Ruthless Dawn"), true);
+    assert.equal(isExcludedDefaultTradeLeague("永久"), true);
+    assert.equal(isExcludedDefaultTradeLeague("標準模式"), true);
+    assert.equal(isExcludedDefaultTradeLeague("禁忌儀式 專家模式"), true);
+    assert.equal(isExcludedDefaultTradeLeague("Forbidden Rites"), false);
+
+    const selected = selectDefaultTradeLeague({
+      result: [
+        { id: "Standard", text: "Standard" },
+        { id: "Hardcore", text: "Hardcore" },
+        { id: "SSF Forbidden Rites", text: "SSF Forbidden Rites" },
+        { id: "HC Forbidden Rites", text: "HC Forbidden Rites" },
+        { id: "Ruthless Forbidden Rites", text: "Ruthless Forbidden Rites" },
+        { id: "Forbidden Rites", text: "Forbidden Rites" },
+      ],
+    });
+    assert.equal(selected.ok, true);
+    if (selected.ok) {
+      assert.equal(selected.value, "Forbidden Rites");
+    }
+
+    const fallbackStd = selectDefaultTradeLeague({
+      result: [
+        { id: "Standard", text: "Standard" },
+        { id: "Hardcore", text: "Hardcore" },
+        { id: "SSF Standard", text: "SSF Standard" },
+      ],
+    });
+    assert.equal(fallbackStd.ok, true);
+    if (fallbackStd.ok) {
+      assert.equal(fallbackStd.value, "Standard");
+    }
+
     const intlDocs = loadMetaDocs(metaDir, "intl");
     const intlBundle = resolveRealmMetaBundle("intl", intlDocs, intlDocs);
     assert.equal(intlBundle.ok, true);
@@ -70,6 +112,7 @@ describe("Gate 2 (#25) Map Device Tablet Pure Kernel", () => {
     }
     const { intlMeta } = intlBundle.value;
     assert.equal(intlMeta.hasPseudoUses, true);
+    assert.equal(intlMeta.league, "Forbidden Rites");
     for (const base of CANONICAL_TABLET_BASES) {
       assert.equal(intlMeta.canonicalToLocal.get(base), base);
     }
@@ -101,13 +144,17 @@ describe("Gate 2 (#25) Map Device Tablet Pure Kernel", () => {
     }
   });
 
-  it("tablet plan enforces slot rules, securable hard-lock, 4 1-use uniques vs 6 10-use uniques", () => {
+  it("tablet plan supports elastic 1..6 slots, non-blocking mapHints, securable lock & 1-use uniques", () => {
+    assert.equal(DEFAULT_TABLET_SLOTS, 3);
+    assert.equal(TABLET_VERSION_CONFIG.maxElasticSlots, 6);
     assert.equal(unlockedSlotsForWaystone(0), 1);
     assert.equal(unlockedSlotsForWaystone(2), 1);
     assert.equal(unlockedSlotsForWaystone(3), 2);
     assert.equal(unlockedSlotsForWaystone(5), 2);
     assert.equal(unlockedSlotsForWaystone(6), 3);
-    assert.equal(unlockedSlotsForWaystone(8), 3);
+    assert.equal(unlockedSlotsForWaystone(6, 4), 4);
+    assert.equal(unlockedSlotsForWaystone(6, 6), 6);
+    assert.equal(unlockedSlotsForWaystone(undefined, undefined), 3);
 
     const intlDocs = loadMetaDocs(metaDir, "intl");
     const cnDocs = loadMetaDocs(metaDir, "cn");
@@ -130,11 +177,47 @@ describe("Gate 2 (#25) Map Device Tablet Pure Kernel", () => {
       assert.equal(res.minUsesApplied, 10);
       assert.equal(res.fallbackApplied, false);
       assert.equal(res.driftWarnings.length, 0);
+      assert.equal(res.mapHints.length, 0);
       assert.ok(res.tradeUrl.startsWith("https://poe.game.qq.com/trade2/search/poe2/"));
       const usesGroup = res.queryPayload.query.stats[0];
       assert.equal(usesGroup?.filters[0]?.id, PSEUDO_USES_REMAINING_ID);
       assert.equal(usesGroup?.filters[0]?.value?.min, 10);
     }
+
+    // Elastic 4-slot and 5-slot requests succeed cleanly without hard-coded Citadel coupling.
+    const fourSlot = planTablet({
+      strategy: "breach",
+      realm: "cn",
+      targetMeta: cnBundle.value.targetMeta,
+      intlMeta: cnBundle.value.intlMeta,
+      slots: 4,
+    });
+    assert.equal(fourSlot.unlockedSlots, 4);
+    assert.equal(fourSlot.recommendedBases.length, 4);
+
+    // uniqueMap & Grand Project non-tower emit gentle non-blocking mapHints (NEVER throw!).
+    const uniqueMapPlan = planTablet({
+      strategy: "boss",
+      realm: "cn",
+      targetMeta: cnBundle.value.targetMeta,
+      intlMeta: cnBundle.value.intlMeta,
+      uniqueMap: true,
+      uniqueName: "The Grand Project",
+      isTower: false,
+    });
+    assert.equal(uniqueMapPlan.ok, true);
+    assert.equal(uniqueMapPlan.minUsesApplied, 1);
+    assert.equal(uniqueMapPlan.mapHints.length, 2);
+
+    const grandProjectTower = planTablet({
+      strategy: "boss",
+      realm: "cn",
+      targetMeta: cnBundle.value.targetMeta,
+      intlMeta: cnBundle.value.intlMeta,
+      uniqueName: "The Grand Project",
+      isTower: true,
+    });
+    assert.equal(grandProjectTower.mapHints.length, 0);
 
     for (const u of ONE_USE_TABLET_UNIQUES) {
       const res = planTablet({
@@ -196,7 +279,7 @@ describe("Gate 2 (#25) Map Device Tablet Pure Kernel", () => {
     assert.equal(plan.queryPayload.query.status.option, "securable");
   });
 
-  it("Scenario C: fires all 5 build amplifier warnings on sample_summary_risky.json", () => {
+  it("Scenario C: reports ONLY deterministic mechanical conflicts & item-101 cap/overcap (no invented numeric cutoffs)", () => {
     const intlDocs = loadMetaDocs(metaDir, "intl");
     const bundle = resolveRealmMetaBundle("intl", intlDocs, intlDocs);
     const snapRes = extractBuildStatsSnapshot(readJson(riskyPath));
@@ -206,16 +289,14 @@ describe("Gate 2 (#25) Map Device Tablet Pure Kernel", () => {
       return;
     }
 
-    const abyssPlan = planTablet({
-      strategy: "abyss",
+    const breachPlan = planTablet({
+      strategy: "breach",
       realm: "intl",
       targetMeta: bundle.value.targetMeta,
       intlMeta: bundle.value.intlMeta,
       buildSummary: snapRes.value,
     });
-    const abyssCodes = abyssPlan.buildWarnings.map((w) => w.code);
-    assert.ok(abyssCodes.includes("RANDOM_MODS_BRICK_RISK"));
-    assert.ok(abyssCodes.includes("ABYSS_LOW_CHAOS_RES"));
+    assert.ok(breachPlan.buildWarnings.some((w) => w.code === "RANDOM_MODS_BRICK_RISK"));
 
     const bossPlan = planTablet({
       strategy: "boss",
@@ -226,20 +307,7 @@ describe("Gate 2 (#25) Map Device Tablet Pure Kernel", () => {
     });
     assert.ok(
       bossPlan.buildWarnings.some(
-        (w) => w.code === "BOSS_LOW_MAX_HIT" && w.severity === "critical",
-      ),
-    );
-
-    const breachPlan = planTablet({
-      strategy: "breach",
-      realm: "intl",
-      targetMeta: bundle.value.targetMeta,
-      intlMeta: bundle.value.intlMeta,
-      buildSummary: snapRes.value,
-    });
-    assert.ok(
-      breachPlan.buildWarnings.some(
-        (w) => w.code === "BREACH_EFFECTIVENESS_SURGE" && w.severity === "warning",
+        (w) => w.code === "BOSS_DOUBLE_MOD_COMBO" && w.severity === "critical",
       ),
     );
 
@@ -255,9 +323,70 @@ describe("Gate 2 (#25) Map Device Tablet Pure Kernel", () => {
         (w) => w.code === "XP_UNSAFE_AMPLIFIERS" && w.severity === "warning",
       ),
     );
+
+    // Deterministic CI mechanical conflict + mono-damage Expedition immunity + double boss unique combo.
+    const ciWarnings = evaluateBuildWarnings("abyss", null, {
+      FireResist: 75,
+      ColdResist: 75,
+      LightningResist: 75,
+      FireOvercap: 30,
+      ColdOvercap: 20,
+      LightningOvercap: 45,
+      chaosInoculation: true,
+      hasEsStunThreshold: false,
+      usesLifeCost: true,
+    });
+    assert.deepEqual(
+      ciWarnings.map((w) => w.code),
+      ["CI_MECHANICAL_CONFLICT"],
+    );
+
+    const expWarnings = evaluateBuildWarnings("expedition", null, {
+      FireResist: 75,
+      ColdResist: 75,
+      LightningResist: 75,
+      FireOvercap: 25,
+      ColdOvercap: 20,
+      LightningOvercap: 35,
+      primaryDamageType: "Lightning",
+    });
+    assert.deepEqual(
+      expWarnings.map((w) => w.code),
+      ["EXPEDITION_IMMUNITY_RISK"],
+    );
+
+    const doubleBoss = evaluateBuildWarnings(
+      "boss",
+      "Cruel Hegemony",
+      {
+        FireResist: 75,
+        ColdResist: 75,
+        LightningResist: 75,
+        FireOvercap: 30,
+        ColdOvercap: 20,
+        LightningOvercap: 40,
+      },
+      { secondaryUniqueNames: ["Season of the Hunt"] },
+    );
+    assert.deepEqual(
+      doubleBoss.map((w) => w.code),
+      ["BOSS_DOUBLE_MOD_COMBO"],
+    );
+
+    // Item 101: healthy unequal elemental overcaps + no invented chaos/delirium numeric cutoffs -> 0 warnings!
+    const healthyUnequal = evaluateBuildWarnings("delirium", null, {
+      FireResist: 75,
+      ColdResist: 75,
+      LightningResist: 75,
+      FireOvercap: 45,
+      ColdOvercap: 17,
+      LightningOvercap: 23,
+      ChaosResist: 15,
+    });
+    assert.equal(healthyUnequal.length, 0);
   });
 
-  it("tablet inspect matches 100% of golden manifest.json cases (EN/TW/CN, legacy, reverse-roll, reforge, R-10)", () => {
+  it("tablet inspect parses EN/TW/CN fixtures, legacy Precursor base, reverse-roll audit & R-10 disclosure", () => {
     const intlDocs = loadMetaDocs(metaDir, "intl");
     const metas = new Map<Realm, ReturnType<typeof resolveRealmMetaBundle>>();
     for (const r of ["intl", "tw", "cn"] as const) {
@@ -292,6 +421,7 @@ describe("Gate 2 (#25) Map Device Tablet Pure Kernel", () => {
       });
 
       const exp = item.expected;
+      const expectedVerdict = exp.verdict === "REFORGE_FODDER" ? "LOW_VALUE" : exp.verdict;
       assert.equal(res.canonicalBase, exp.canonicalBase, `${id}: canonicalBase`);
       if (typeof exp.baseType === "string") {
         assert.equal(res.baseType, exp.baseType, `${id}: baseType`);
@@ -301,7 +431,7 @@ describe("Gate 2 (#25) Map Device Tablet Pure Kernel", () => {
       assert.equal(res.usesRemaining, exp.usesRemaining, `${id}: usesRemaining`);
       assert.equal(res.maxUses, exp.maxUses, `${id}: maxUses`);
       assert.equal(res.corrupted, exp.corrupted, `${id}: corrupted`);
-      assert.equal(res.verdict, exp.verdict, `${id}: verdict`);
+      assert.equal(res.verdict, expectedVerdict, `${id}: verdict`);
       assert.equal(res.queryPayload.query.status.option, "securable", `${id}: securable lock`);
 
       if (typeof exp.prefixCount === "number") {
@@ -331,48 +461,7 @@ describe("Gate 2 (#25) Map Device Tablet Pure Kernel", () => {
           `${id}: reverseRollAssessment`,
         );
       }
-
-      if (Array.isArray(item.reforgeTests)) {
-        for (const rt of item.reforgeTests) {
-          if (!isRecord(rt)) {
-            continue;
-          }
-          const uses = String(rt.uses)
-            .split(",")
-            .map((x) => Number.parseInt(x.trim(), 10));
-          const rRes = inspectTablet({
-            text,
-            realm,
-            targetMeta: metaRes.value.targetMeta,
-            reforgeUses: uses,
-          });
-          assert.notEqual(rRes.reforgeAudit, null, `${id}: reforgeAudit`);
-          assert.equal(rRes.reforgeAudit?.outUses, rt.outUses, `${id}: outUses`);
-          assert.equal(rRes.reforgeAudit?.wastedUses, rt.wastedUses, `${id}: wastedUses`);
-          assert.equal(
-            rRes.reforgeAudit?.classification,
-            rt.classification,
-            `${id}: classification`,
-          );
-          assert.equal(rRes.reforgeAudit?.blocked, rt.blocked, `${id}: blocked`);
-          if (typeof rt.blockReasonContains === "string") {
-            assert.ok(
-              rRes.reforgeAudit?.blockReasons.includes(rt.blockReasonContains),
-              `${id}: blockReasonContains`,
-            );
-          }
-        }
-      }
     }
-
-    const acceptable = computeReforgeAudit([4, 4, 4], "Magic", false, false, false);
-    assert.equal(acceptable.classification, "ACCEPTABLE");
-    assert.equal(acceptable.outUses, 10);
-    assert.equal(acceptable.wastedUses, 2);
-
-    const mixedBlocked = computeReforgeAudit([3, 3, 4], "Magic", false, false, true);
-    assert.equal(mixedBlocked.blocked, true);
-    assert.ok(mixedBlocked.blockReasons.includes("mixed_base"));
 
     const degraded = buildCnL1DegradedNotice(
       "https://poe.game.qq.com/trade2/search/poe2/Test",

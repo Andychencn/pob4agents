@@ -11,32 +11,20 @@ import {
   type WorkloadDistPair,
   type WorkloadRawAction,
 } from "./mdp_workload_pool.js";
+import {
+  AUGMENT_ORB_FLOORS,
+  CHAOS_ORB_FLOORS,
+  EXALT_ORB_FLOORS,
+  REGAL_ORB_FLOORS,
+  selectBoneTierForIlvl,
+  TRANSMUTE_ORB_FLOORS,
+} from "./version_rules.js";
 
-const TRANSMUTE_ORBS: ReadonlyArray<readonly [string, number]> = [
-  ["Orb of Transmutation", 1],
-  ["Greater Orb of Transmutation", 55],
-  ["Perfect Orb of Transmutation", 70],
-];
-const AUGMENT_ORBS: ReadonlyArray<readonly [string, number]> = [
-  ["Orb of Augmentation", 1],
-  ["Greater Orb of Augmentation", 55],
-  ["Perfect Orb of Augmentation", 70],
-];
-const REGAL_ORBS: ReadonlyArray<readonly [string, number]> = [
-  ["Regal Orb", 1],
-  ["Greater Regal Orb", 35],
-  ["Perfect Regal Orb", 50],
-];
-const EXALT_ORBS: ReadonlyArray<readonly [string, number]> = [
-  ["Exalted Orb", 1],
-  ["Greater Exalted Orb", 35],
-  ["Perfect Exalted Orb", 50],
-];
-const CHAOS_ORBS: ReadonlyArray<readonly [string, number]> = [
-  ["Chaos Orb", 1],
-  ["Greater Chaos Orb", 35],
-  ["Perfect Chaos Orb", 50],
-];
+const TRANSMUTE_ORBS = TRANSMUTE_ORB_FLOORS;
+const AUGMENT_ORBS = AUGMENT_ORB_FLOORS;
+const REGAL_ORBS = REGAL_ORB_FLOORS;
+const EXALT_ORBS = EXALT_ORB_FLOORS;
+const CHAOS_ORBS = CHAOS_ORB_FLOORS;
 
 function appendMagicActions(
   ctx: CompiledWorkloadContext,
@@ -370,8 +358,9 @@ function appendRareAdvancedActions(
     }
   }
   if (ctx.boneFamily !== null && ctx.boneFamily.length > 0 && hd === 0 && (op || os)) {
-    const bname = ctx.ilvl >= 40 ? `Ancient ${ctx.boneFamily}` : `Preserved ${ctx.boneFamily}`;
-    const bfloor = ctx.ilvl >= 40 ? 40 : 1;
+    const boneSpec = selectBoneTierForIlvl(ctx.ilvl, ctx.boneFamily);
+    const bname = boneSpec.name;
+    const bfloor = boneSpec.minModLevelFloor;
     const bonePrice = ctx.priceOf(bname);
     const desecOmens: ReadonlyArray<readonly [string | null, boolean, boolean, boolean]> = [
       [null, op, os, false],

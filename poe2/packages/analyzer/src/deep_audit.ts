@@ -7,6 +7,7 @@ import {
   auditLineageSupportConflicts,
   type CampaignQuestRewardsAudit,
   type LineageSupportAudit,
+  type StructuredQuestRewardMetadata,
   scanUnparsedMods,
   type UnparsedModsAudit,
 } from "./audit_l2_quest_lineage.js";
@@ -48,8 +49,10 @@ export interface DeepAuditOptions {
   readonly overcapTarget?: number | undefined;
   readonly chaosFloor?: number | undefined;
   readonly engineDir?: string | undefined;
+  readonly questMetadata?: readonly StructuredQuestRewardMetadata[] | undefined;
   readonly questKeysOverride?: QuestRewardKeys | undefined;
   readonly importedQuestStats?: readonly string[] | undefined;
+  readonly qualityRules?: readonly QualityBreakpointRule[] | undefined;
   readonly extraQualityRules?: readonly QualityBreakpointRule[] | undefined;
   readonly liveManaProbe?: boolean | undefined;
   readonly evaluateLimbDehydration?: boolean | undefined;
@@ -437,8 +440,12 @@ export async function runDeepAudit(
   const dirtyConfig = auditDirtyConfigAttribution(configPayload);
   const paddingEhpSupports = auditPaddingEhpSupports(skillGroups);
   const unparsedMods = scanUnparsedMods(itemsPayload, configPayload);
+  const diagEngineDir =
+    readStringOr(diag, "engineDir").trim() || readStringOr(diag, "gameDir").trim() || undefined;
+  const resolvedEngineDir = options.engineDir ?? worker.engineDir ?? diagEngineDir;
   const questRewards = auditCampaignQuestRewards(configPayload, {
-    engineDir: options.engineDir ?? worker.engineDir,
+    engineDir: resolvedEngineDir,
+    questMetadata: options.questMetadata,
     questKeysOverride: options.questKeysOverride,
     importedQuestStats: options.importedQuestStats,
   });
@@ -450,6 +457,8 @@ export async function runDeepAudit(
     { liveProbe: options.liveManaProbe },
   );
   const qualityBreakpoints = detectQualityBreakpoints(skillGroups, {
+    engineDir: resolvedEngineDir,
+    qualityRules: options.qualityRules,
     extraRules: options.extraQualityRules,
   });
   const incursionLimbs = await auditIncursionLimbs(worker, itemsPayload, statsPayload, {
