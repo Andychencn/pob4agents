@@ -5,14 +5,21 @@ import zlib from "node:zlib";
 import { buildFactCardIndex, type FactCardIndex, foldHan, parseFactCards } from "@pob4agents/core";
 import { locatePoe2Assets, type Poe2AssetLocations, resolveGameDir } from "@pob4agents/lua-bridge";
 import type { Trade2Realm } from "@pob4agents/schema";
+import { isRecord, normalizeLookupKey, readOptionalString } from "../shared/guards.js";
 import {
-  isRecord,
-  normalizeLookupKey,
-  readOptionalBoolean,
-  readOptionalNumber,
-  readOptionalString,
-  readStringArray,
-} from "../shared/guards.js";
+  parseGemsFromWegamePayload,
+  parseModsViewSummary,
+  parseRuneInstillJson,
+} from "./catalog_parsers.js";
+import {
+  buildGemQualityRulesFromLua,
+  type GemQualityRuleRecord,
+  type GemQualityRulesFilterOptions,
+  type ParsedGemLuaEntry,
+  type ParsedSkillQualityEntry,
+  parseGemsLuaText,
+  parseSkillQualityStatsLuaText,
+} from "./gem_quality_parser.js";
 import {
   type CompanionRecord,
   parseQuestRewardsLuaText,
@@ -114,7 +121,15 @@ export interface GameDataStoreOptions {
   readonly l10nDir?: string | undefined;
   readonly spectresLuaPath?: string | undefined;
   readonly questRewardsLuaPath?: string | undefined;
+  readonly gemsLuaPath?: string | undefined;
+  readonly skillsDir?: string | undefined;
 }
+
+const SKIPPED_SKILLS_LUA_FILES: ReadonlySet<string> = new Set([
+  "skillassets.lua",
+  "minion.lua",
+  "spectre.lua",
+]);
 
 function readJsonFileSync(filePath: string): unknown {
   const buf = fs.readFileSync(filePath);
@@ -122,216 +137,6 @@ function readJsonFileSync(filePath: string): unknown {
     ? zlib.gunzipSync(buf).toString("utf8")
     : buf.toString("utf8");
   return JSON.parse(text);
-}
-
-function parseRuneSlots(rawSlots: unknown): Readonly<Record<string, readonly string[]>> {
-  if (!isRecord(rawSlots)) {
-    return {};
-  }
-  const out: Record<string, readonly string[]> = {};
-  for (const [slotName, slotVal] of Object.entries(rawSlots)) {
-    if (isRecord(slotVal)) {
-      out[slotName] = readStringArray(slotVal, "stats");
-    } else if (Array.isArray(slotVal)) {
-      const strs: string[] = [];
-      for (const s of slotVal) {
-        if (typeof s === "string") {
-          strs.push(s);
-        }
-      }
-      out[slotName] = strs;
-    }
-  }
-  return out;
-}
-
-function parseRuneInstillJson(raw: unknown): RuneInstillData {
-  if (!isRecord(raw)) {
-    return {
-      version: "0.5.5",
-      runes: [],
-      socketBoundNames: new Set(),
-      emotions: [],
-      instills: [],
-      goldRespecPrices: [],
-      spiritSupports: [],
-    };
-  }
-  const runes: CatalogRuneEntry[] = [];
-  const socketBoundNames = new Set<string>();
-  if (Array.isArray(raw.runes)) {
-    for (const item of raw.runes) {
-      if (!isRecord(item)) {
-        continue;
-      }
-      const name = readOptionalString(item, "name") ?? "";
-      if (name.length === 0) {
-        continue;
-      }
-      const isSocketBound = readOptionalBoolean(item, "is_socket_bound") ?? false;
-      if (isSocketBound) {
-        socketBoundNames.add(name);
-      }
-      runes.push({
-        name,
-        zhCn: readOptionalString(item, "zh_cn") ?? "",
-        zhTw: readOptionalString(item, "zh_tw") ?? "",
-        kind: readOptionalString(item, "kind") ?? "Rune",
-        isSocketBound,
-        reqLevel: readOptionalNumber(item, "req_level") ?? 0,
-        slots: parseRuneSlots(item.slots),
-      });
-    }
-  }
-
-  const emotions: CatalogEmotionEntry[] = [];
-  if (Array.isArray(raw.emotions)) {
-    for (const item of raw.emotions) {
-      if (!isRecord(item)) {
-        continue;
-      }
-      const short = readOptionalString(item, "short") ?? "";
-      if (short.length === 0) {
-        continue;
-      }
-      emotions.push({
-        short,
-        legacyName: readOptionalString(item, "legacy_name") ?? `Distilled ${short}`,
-        liveName: readOptionalString(item, "live_name") ?? `Liquid ${short}`,
-        metadataId: readOptionalString(item, "metadata_id") ?? "",
-        tier: readOptionalNumber(item, "tier") ?? 0,
-      });
-    }
-  }
-
-  const instills: CatalogInstillEntry[] = [];
-  if (Array.isArray(raw.instills)) {
-    for (const item of raw.instills) {
-      if (!isRecord(item)) {
-        continue;
-      }
-      const name = readOptionalString(item, "name") ?? "";
-      if (name.length === 0) {
-        continue;
-      }
-      instills.push({
-        nodeId: readOptionalNumber(item, "node_id") ?? 0,
-        name,
-        zhCn: readOptionalString(item, "zh_cn") ?? "",
-        recipe: readStringArray(item, "recipe"),
-        stats: readStringArray(item, "stats"),
-      });
-    }
-  }
-
-  const goldRespecPrices: number[] = [];
-  if (Array.isArray(raw.gold_respec_prices)) {
-    for (const val of raw.gold_respec_prices) {
-      if (typeof val === "number" && Number.isFinite(val)) {
-        goldRespecPrices.push(val);
-      }
-    }
-  }
-
-  const spiritSupports: CatalogSpiritSupportEntry[] = [];
-  if (Array.isArray(raw.spirit_supports)) {
-    for (const item of raw.spirit_supports) {
-      if (!isRecord(item)) {
-        continue;
-      }
-      const name = readOptionalString(item, "name") ?? "";
-      if (name.length === 0) {
-        continue;
-      }
-      spiritSupports.push({
-        name,
-        skillId: readOptionalString(item, "skill_id") ?? "",
-        spiritCost: readOptionalNumber(item, "spirit_cost") ?? 0,
-        zhCn: readOptionalString(item, "zh_cn") ?? "",
-      });
-    }
-  }
-
-  return {
-    version: readOptionalString(raw, "version") ?? "0.5.5",
-    runes,
-    socketBoundNames,
-    emotions,
-    instills,
-    goldRespecPrices,
-    spiritSupports,
-  };
-}
-
-function parseGemsFromWegamePayload(raw: unknown): readonly CatalogGemEntry[] {
-  if (!isRecord(raw) || !Array.isArray(raw.gems)) {
-    return [];
-  }
-  const out: CatalogGemEntry[] = [];
-  for (const row of raw.gems) {
-    if (!Array.isArray(row) || row.length < 8) {
-      continue;
-    }
-    const name = typeof row[0] === "string" ? row[0] : "";
-    if (name.length === 0) {
-      continue;
-    }
-    out.push({
-      name,
-      isSupport: Boolean(row[1]),
-      gemId: typeof row[2] === "string" ? row[2] : "",
-      skillId: typeof row[3] === "string" ? row[3] : "",
-      variantId: typeof row[4] === "string" ? row[4] : "",
-      isItemGranted: Boolean(row[5]),
-      zhCn: typeof row[6] === "string" ? row[6] : "",
-      zhTw: typeof row[7] === "string" ? row[7] : "",
-    });
-  }
-  return out;
-}
-
-function parseModsViewSummary(raw: unknown): readonly ModPoolSummaryEntry[] {
-  if (!isRecord(raw) || !isRecord(raw.classes)) {
-    return [];
-  }
-  const out: ModPoolSummaryEntry[] = [];
-  for (const [slug, clsVal] of Object.entries(raw.classes)) {
-    if (!isRecord(clsVal) || !isRecord(clsVal.pools)) {
-      continue;
-    }
-    const normal = clsVal.pools.normal;
-    if (!Array.isArray(normal)) {
-      continue;
-    }
-    for (const row of normal) {
-      if (!isRecord(row)) {
-        continue;
-      }
-      const modId = readOptionalString(row, "mod_id") ?? "";
-      if (modId.length === 0) {
-        continue;
-      }
-      const genType = readOptionalNumber(row, "gen_type_id");
-      const families = readStringArray(row, "families");
-      out.push({
-        modId,
-        name: readOptionalString(row, "name") ?? modId,
-        affix:
-          readOptionalString(row, "affix") ??
-          (genType === 1 ? "Prefix" : genType === 2 ? "Suffix" : ""),
-        group: readOptionalString(row, "group") ?? families[0] ?? "",
-        ilvl: readOptionalNumber(row, "level") ?? readOptionalNumber(row, "ilvl") ?? 1,
-        weight: readOptionalNumber(row, "drop_chance") ?? readOptionalNumber(row, "weight") ?? 0,
-        text:
-          readOptionalString(row, "stat_text") ??
-          readOptionalString(row, "text") ??
-          readOptionalString(row, "stat") ??
-          "",
-        itemClassSlug: slug,
-      });
-    }
-  }
-  return out;
 }
 
 /**
@@ -344,6 +149,8 @@ export class GameDataStore {
   readonly l10nDir: string | undefined;
   private readonly spectresLuaPath: string | undefined;
   private readonly questRewardsLuaPath: string | undefined;
+  private readonly gemsLuaPath: string | undefined;
+  private readonly skillsDir: string | undefined;
 
   private factIndexCache: FactCardIndex | null = null;
   private craftL10nCache: CraftL10nCatalog | null = null;
@@ -353,6 +160,10 @@ export class GameDataStore {
   private modSummaryCache: readonly ModPoolSummaryEntry[] | null = null;
   private companionsCache: readonly CompanionRecord[] | null = null;
   private questRewardsCache: readonly QuestRewardRecord[] | null = null;
+  private gemQualitySourceCache: {
+    readonly gems: readonly ParsedGemLuaEntry[];
+    readonly skills: readonly ParsedSkillQualityEntry[];
+  } | null = null;
   private uniquesCache: readonly UniqueItemRecord[] | null = null;
 
   constructor(options: GameDataStoreOptions = {}) {
@@ -368,6 +179,8 @@ export class GameDataStore {
     this.l10nDir = options.l10nDir;
     this.spectresLuaPath = options.spectresLuaPath;
     this.questRewardsLuaPath = options.questRewardsLuaPath;
+    this.gemsLuaPath = options.gemsLuaPath;
+    this.skillsDir = options.skillsDir;
   }
 
   getFactCardIndex(): FactCardIndex {
@@ -423,23 +236,17 @@ export class GameDataStore {
         version = readOptionalString(raw, "version") ?? version;
         if (isRecord(raw.base_to_slug)) {
           for (const [k, v] of Object.entries(raw.base_to_slug)) {
-            if (typeof v === "string") {
-              baseToSlug[k] = v;
-            }
+            if (typeof v === "string") baseToSlug[k] = v;
           }
         }
         if (isRecord(raw.zh_to_base)) {
           for (const [k, v] of Object.entries(raw.zh_to_base)) {
-            if (typeof v === "string") {
-              zhToBase[k] = v;
-            }
+            if (typeof v === "string") zhToBase[k] = v;
           }
         }
         if (isRecord(raw.zh_stat_templates)) {
           for (const [k, v] of Object.entries(raw.zh_stat_templates)) {
-            if (typeof v === "string") {
-              zhStatTemplates[k] = v;
-            }
+            if (typeof v === "string") zhStatTemplates[k] = v;
           }
         }
       }
@@ -534,6 +341,64 @@ export class GameDataStore {
     return this.questRewardsCache;
   }
 
+  /**
+   * Dynamically parse PoB2 runtime `Data/Gems.lua` + `Data/Skills/*.lua` to extract
+   * gem `qualityStats` and integer quality breakpoint rules (~159+ rules in 0.5.5, zero 1.0 hardcoding).
+   */
+  getGemQualityRules(options: GemQualityRulesFilterOptions = {}): readonly GemQualityRuleRecord[] {
+    if (this.gemQualitySourceCache === null) {
+      let gems: ParsedGemLuaEntry[] = [];
+      const skills: ParsedSkillQualityEntry[] = [];
+
+      const gemsCandidates: string[] = [];
+      if (this.gemsLuaPath !== undefined) {
+        gemsCandidates.push(this.gemsLuaPath);
+      }
+      if (this.engineDir !== undefined) {
+        gemsCandidates.push(path.join(resolveGameDir(this.engineDir), "Data", "Gems.lua"));
+      }
+      for (const cand of gemsCandidates) {
+        if (fs.existsSync(cand) && fs.statSync(cand).isFile()) {
+          gems = parseGemsLuaText(fs.readFileSync(cand, "utf8"));
+          if (gems.length > 0) {
+            break;
+          }
+        }
+      }
+
+      const skillsDirCandidates: string[] = [];
+      if (this.skillsDir !== undefined) {
+        skillsDirCandidates.push(this.skillsDir);
+      }
+      if (this.engineDir !== undefined) {
+        skillsDirCandidates.push(path.join(resolveGameDir(this.engineDir), "Data", "Skills"));
+      }
+      for (const dir of skillsDirCandidates) {
+        if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) {
+          continue;
+        }
+        const files = fs
+          .readdirSync(dir)
+          .filter((f) => f.endsWith(".lua") && !SKIPPED_SKILLS_LUA_FILES.has(f.toLowerCase()))
+          .sort();
+        for (const f of files) {
+          const parsed = parseSkillQualityStatsLuaText(fs.readFileSync(path.join(dir, f), "utf8"));
+          skills.push(...parsed);
+        }
+        if (skills.length > 0) {
+          break;
+        }
+      }
+
+      this.gemQualitySourceCache = { gems, skills };
+    }
+    return buildGemQualityRulesFromLua(
+      this.gemQualitySourceCache.gems,
+      this.gemQualitySourceCache.skills,
+      options,
+    );
+  }
+
   getUniques(): readonly UniqueItemRecord[] {
     if (this.uniquesCache !== null) {
       return this.uniquesCache;
@@ -618,6 +483,8 @@ export function getGameDataStore(options: GameDataStoreOptions = {}): GameDataSt
     options.l10nDir ?? "",
     options.spectresLuaPath ?? "",
     options.questRewardsLuaPath ?? "",
+    options.gemsLuaPath ?? "",
+    options.skillsDir ?? "",
   ]);
   const existing = STORE_CACHE.get(key);
   if (existing !== undefined) {

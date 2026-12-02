@@ -4,6 +4,20 @@ import { AppError, EXIT_CODES } from "../errors.js";
 import { foldHan } from "../han_fold.js";
 import { checkInput, resolvePoe1ZhAlias } from "./rules.js";
 
+export {
+  evaluateFactCardAssertionValue,
+  FACT_CARD_PROBE_ASSERTIONS,
+  type FactCardProbeAssertion,
+  type FactCardProbeComparator,
+  type FactCardProbeKind,
+  type FactCardProbeOutcome,
+  type FactCardProbeRunner,
+  type FactCardSelfCheckStatus,
+  type GroundVerificationReport,
+  getFactCardProbeAssertions,
+  type VerifiedFactCardEntry,
+} from "./fact_card_probes.js";
+
 const PROVENANCE_RE =
   /(?:\.lua\b|poe2db\.tw|poe2wiki\.net|pathofexile\.com|Patch\s+0\.\d|RePoE\s+[a-z0-9_.[\]]+|EE2\s+[a-z0-9_.]+|PoB2\s+)/i;
 

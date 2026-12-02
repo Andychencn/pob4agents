@@ -6,12 +6,17 @@ export {
   queryGameData,
 } from "./data_query.js";
 export {
+  createEngineDirFactProbeRunner,
+  detectInstalledEnginePatch,
   type EnrichedFactCard,
   type GroundLookupOptions,
   type GroundLookupResult,
   groundQuery,
+  type VerifyGroundFactCardsOptions,
+  verifyGroundFactCards,
 } from "./ground_query.js";
 export {
+  GROUND_1_0_RISK_SLUGS,
   type Ground10RiskLevel,
   type Ground10RiskMeta,
   type Ground10Surface,
@@ -21,8 +26,17 @@ export {
   getGround10RiskSummary,
 } from "./ground_risk_1_0.js";
 export {
+  buildGemQualityRulesFromLua,
   type CompanionRecord,
+  formatQualityStatLabel,
+  type GemQualityRuleRecord,
+  type GemQualityRulesFilterOptions,
+  type GemQualityStatEntry,
+  type ParsedGemLuaEntry,
+  type ParsedSkillQualityEntry,
+  parseGemsLuaText,
   parseQuestRewardsLuaText,
+  parseSkillQualityStatsLuaText,
   parseSpectresLuaText,
   parseUniquesLuaText,
   type QuestRewardRecord,

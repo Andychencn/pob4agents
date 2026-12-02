@@ -359,6 +359,8 @@ export function getGround10RiskMeta(
   return options.hook !== undefined ? options.hook(slug, meta) : meta;
 }
 
+export const GROUND_1_0_RISK_SLUGS: readonly string[] = Object.keys(RAW_RISK_1_0_TABLE);
+
 export function getGround10RiskSummary(): {
   readonly total: number;
   readonly high: number;

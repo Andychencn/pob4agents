@@ -14,6 +14,28 @@ export const COMPLEXITY_BUDGET_GUEST = 45;
 export const MAX_FILTERS_PER_COUNT_GROUP = 30;
 export const MAX_SHARDS_PER_COMMAND = 4;
 
+export const PSEUDO_TOTAL_ELEMENTAL_RESISTANCE_ID =
+  "pseudo.pseudo_total_elemental_resistance" as const;
+export const PSEUDO_TOTAL_ATTRIBUTES_ID = "pseudo.pseudo_total_attributes" as const;
+
+const INDIVIDUAL_ELE_RESIST_IDS: ReadonlySet<string> = new Set([
+  "pseudo.pseudo_total_fire_resistance",
+  "pseudo.pseudo_total_cold_resistance",
+  "pseudo.pseudo_total_lightning_resistance",
+]);
+
+const INDIVIDUAL_ATTR_IDS: ReadonlySet<string> = new Set([
+  "pseudo.pseudo_total_strength",
+  "pseudo.pseudo_total_dexterity",
+  "pseudo.pseudo_total_intelligence",
+]);
+
+export interface ConsolidatedQueryResult {
+  readonly queryPayload: Trade2QueryBody;
+  readonly consolidatedStats: readonly string[];
+  readonly filtersRemoved: number;
+}
+
 export interface ComplexityEstimate {
   readonly estimated: number;
   readonly hasWeightGroup: boolean;
@@ -105,6 +127,158 @@ export function estimateQueryComplexity(body: Trade2QueryBody): ComplexityEstima
   return { estimated: total, hasWeightGroup, breakdown };
 }
 
+function hasHardRangeBound(filter: Trade2StatFilter): boolean {
+  return filter.value?.min !== undefined || filter.value?.max !== undefined;
+}
+
+function consolidateBucketInGroup(
+  filters: readonly Trade2StatFilter[],
+  groupType: Trade2StatGroup["type"],
+  sourceIds: ReadonlySet<string>,
+  targetId: string,
+  blockedIds: ReadonlySet<string>,
+): {
+  readonly filters: readonly Trade2StatFilter[];
+  readonly consolidated: boolean;
+  readonly removed: number;
+} {
+  // Never consolidate `and` / `not` / `if` groups where individual hard minimums apply.
+  if (groupType !== "weight" && groupType !== "count") {
+    return { filters, consolidated: false, removed: 0 };
+  }
+  const eligible: Trade2StatFilter[] = [];
+  for (const f of filters) {
+    if (
+      f.disabled !== true &&
+      sourceIds.has(f.id) &&
+      !blockedIds.has(f.id) &&
+      !hasHardRangeBound(f)
+    ) {
+      eligible.push(f);
+    }
+  }
+  if (eligible.length < 2) {
+    return { filters, consolidated: false, removed: 0 };
+  }
+
+  const eligibleSet = new Set(eligible);
+  const existingTarget = filters.find((f) => f.id === targetId && f.disabled !== true);
+  const weightSum = eligible.reduce((acc, f) => acc + (f.value?.weight ?? 0), 0);
+  const avgWeight = Math.round((weightSum / eligible.length) * 100) / 100;
+  const mergedWeight =
+    existingTarget?.value?.weight !== undefined
+      ? Math.max(existingTarget.value.weight, avgWeight)
+      : avgWeight;
+
+  const next: Trade2StatFilter[] = [];
+  let inserted = false;
+  for (const f of filters) {
+    if (eligibleSet.has(f)) {
+      if (!inserted && existingTarget === undefined) {
+        next.push(
+          groupType === "weight" && mergedWeight > 0
+            ? { id: targetId, value: { weight: mergedWeight } }
+            : { id: targetId },
+        );
+        inserted = true;
+      }
+      continue;
+    }
+    if (f === existingTarget) {
+      next.push(
+        groupType === "weight" && mergedWeight > 0
+          ? { ...f, value: { ...(f.value ?? {}), weight: mergedWeight } }
+          : f,
+      );
+      inserted = true;
+      continue;
+    }
+    next.push(f);
+  }
+  return {
+    filters: next,
+    consolidated: true,
+    removed: filters.length - next.length,
+  };
+}
+
+/**
+ * Stage 1 Complexity Preflight (Zero-Loss Pseudo-Stat Consolidation):
+ * - Consolidates >=2 unbounded elemental resistances into `pseudo.pseudo_total_elemental_resistance`
+ *   (skipping any resistance locked by a hard single-element floor in an `and` group).
+ * - Consolidates >=2 unbounded individual attributes (Str/Dex/Int) into `pseudo.pseudo_total_attributes`
+ *   (skipping any attribute locked by a hard single-attribute floor in an `and` group).
+ * Keeps `query.status.option = "securable"` hard-locked.
+ */
+export function consolidatePseudoStats(body: Trade2QueryBody): ConsolidatedQueryResult {
+  const locked = lockSecurableQuery(body);
+  const groups = locked.query.stats ?? [];
+  if (groups.length === 0) {
+    return { queryPayload: locked, consolidatedStats: [], filtersRemoved: 0 };
+  }
+
+  // Collect single-element / single-attribute IDs that have hard floors in any `and` group.
+  const hardBoundedIds = new Set<string>();
+  for (const grp of groups) {
+    if (grp.disabled === true || grp.type !== "and") {
+      continue;
+    }
+    for (const f of grp.filters) {
+      if (f.disabled !== true && hasHardRangeBound(f)) {
+        hardBoundedIds.add(f.id);
+      }
+    }
+  }
+
+  const consolidatedSet = new Set<string>();
+  let totalRemoved = 0;
+  const nextGroups: Trade2StatGroup[] = groups.map((grp) => {
+    if (grp.disabled === true) {
+      return grp;
+    }
+    let currentFilters: readonly Trade2StatFilter[] = grp.filters;
+    const eleRes = consolidateBucketInGroup(
+      currentFilters,
+      grp.type,
+      INDIVIDUAL_ELE_RESIST_IDS,
+      PSEUDO_TOTAL_ELEMENTAL_RESISTANCE_ID,
+      hardBoundedIds,
+    );
+    if (eleRes.consolidated) {
+      currentFilters = eleRes.filters;
+      totalRemoved += eleRes.removed;
+      consolidatedSet.add(PSEUDO_TOTAL_ELEMENTAL_RESISTANCE_ID);
+    }
+
+    const attrRes = consolidateBucketInGroup(
+      currentFilters,
+      grp.type,
+      INDIVIDUAL_ATTR_IDS,
+      PSEUDO_TOTAL_ATTRIBUTES_ID,
+      hardBoundedIds,
+    );
+    if (attrRes.consolidated) {
+      currentFilters = attrRes.filters;
+      totalRemoved += attrRes.removed;
+      consolidatedSet.add(PSEUDO_TOTAL_ATTRIBUTES_ID);
+    }
+
+    return currentFilters === grp.filters ? grp : { ...grp, filters: [...currentFilters] };
+  });
+
+  if (totalRemoved === 0) {
+    return { queryPayload: locked, consolidatedStats: [], filtersRemoved: 0 };
+  }
+  return {
+    queryPayload: lockSecurableQuery({
+      ...locked,
+      query: { ...locked.query, stats: nextGroups },
+    }),
+    consolidatedStats: [...consolidatedSet],
+    filtersRemoved: totalRemoved,
+  };
+}
+
 function trimWeightGroupToBudget(body: Trade2QueryBody, budget: number): Trade2QueryBody {
   let current = lockSecurableQuery(body);
   while (estimateQueryComplexity(current).estimated > budget) {
@@ -139,10 +313,13 @@ export interface DualModePreparedQuery {
   readonly l0Shortlink: string;
   readonly complexity: ComplexityEstimate;
   readonly localWeights: Readonly<Record<string, number>>;
+  readonly consolidatedStats: readonly string[];
 }
 
 /**
  * Dual-mode L1/L0 preflight:
+ * - Stage 1: Consolidates >=2 unbounded elemental resistances -> `pseudo_total_elemental_resistance`
+ *   and >=2 unbounded Str/Dex/Int -> `pseudo_total_attributes` ahead of Auth/Guest sharding.
  * - Auth L1 (`authTier === "auth"`): preserves `weight` group trimmed to `<= 160` complexity.
  * - Guest L1 (`authTier === "guest"`): NEVER sends `weight` group; converts top-K weighted stats
  *   (`K <= 6`) into `type: "count"` within `<= 45` complexity, preserves `loadBearingGear` `and` group,
@@ -159,16 +336,34 @@ export function prepareDualModeQuery(
   },
 ): DualModePreparedQuery {
   const locked = lockSecurableQuery(body);
-  const authTrimmed = trimWeightGroupToBudget(locked, COMPLEXITY_BUDGET_AUTH);
-  const l0Built = buildTrade2Shortlink(options.realm, options.league, authTrimmed);
-
-  // Extract weight map for local reranking regardless of mode.
+  // Extract pre-consolidation weights so Guest L1 local 24-dim rerank retains full per-stat resolution.
   const localWeights: Record<string, number> = {};
-  for (const grp of authTrimmed.query.stats ?? []) {
+  for (const grp of locked.query.stats ?? []) {
     if (grp.type === "weight") {
       for (const f of grp.filters) {
         if ((f.value?.weight ?? 0) > 0) {
           localWeights[f.id] = f.value?.weight ?? 0;
+        }
+      }
+    }
+  }
+
+  // Stage 1: Pseudo-stat consolidation ahead of Auth L1 (`<=160`) and Guest L1 (`<=45`) sharding.
+  const stage1 = consolidatePseudoStats(locked);
+  const consolidated = stage1.queryPayload;
+  const authTrimmed = trimWeightGroupToBudget(consolidated, COMPLEXITY_BUDGET_AUTH);
+  const l0Built = buildTrade2Shortlink(options.realm, options.league, authTrimmed);
+
+  // Merge consolidated weight IDs for Guest L1 top-K selection.
+  const consolidatedWeights: Record<string, number> = {};
+  for (const grp of authTrimmed.query.stats ?? []) {
+    if (grp.type === "weight") {
+      for (const f of grp.filters) {
+        if ((f.value?.weight ?? 0) > 0) {
+          consolidatedWeights[f.id] = f.value?.weight ?? 0;
+          if (localWeights[f.id] === undefined) {
+            localWeights[f.id] = f.value?.weight ?? 0;
+          }
         }
       }
     }
@@ -182,6 +377,7 @@ export function prepareDualModeQuery(
       l0Shortlink: l0Built.url,
       complexity: estimateQueryComplexity(authTrimmed),
       localWeights,
+      consolidatedStats: stage1.consolidatedStats,
     };
   }
 
@@ -193,12 +389,13 @@ export function prepareDualModeQuery(
       l0Shortlink: l0Built.url,
       complexity: estimateQueryComplexity(authTrimmed),
       localWeights,
+      consolidatedStats: stage1.consolidatedStats,
     };
   }
 
   // Guest L1: strictly ZERO weight groups and complexity <= 45!
-  const nonWeightGroups = (locked.query.stats ?? []).filter((g) => g.type !== "weight");
-  const rankedWeights = Object.entries(localWeights).sort((a, b) => b[1] - a[1]);
+  const nonWeightGroups = (consolidated.query.stats ?? []).filter((g) => g.type !== "weight");
+  const rankedWeights = Object.entries(consolidatedWeights).sort((a, b) => b[1] - a[1]);
   let k = Math.min(options.guestTopK ?? 6, rankedWeights.length);
 
   const buildGuestCandidate = (
@@ -216,7 +413,7 @@ export function prepareDualModeQuery(
     }
     return lockSecurableQuery({
       query: {
-        ...locked.query,
+        ...consolidated.query,
         stats: groups,
       },
       sort: { price: "asc" },
@@ -239,6 +436,7 @@ export function prepareDualModeQuery(
     l0Shortlink: l0Built.url,
     complexity: estimateQueryComplexity(guestQuery),
     localWeights,
+    consolidatedStats: stage1.consolidatedStats,
   };
 }
 

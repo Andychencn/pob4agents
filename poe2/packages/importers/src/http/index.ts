@@ -5,7 +5,10 @@ export {
   type FetchCxPriceBookOptions,
   fetchOfficialCxPriceBook,
   GGG_CX_API_BASE,
+  POE_NINJA_EXCHANGE_URL,
   POE2SCOUT_CURRENCY_URL,
+  type ResolveCxPriceBookOptions,
+  resolveCxPriceBook,
 } from "./cx_fetcher.js";
 export {
   buildCxPriceBook,

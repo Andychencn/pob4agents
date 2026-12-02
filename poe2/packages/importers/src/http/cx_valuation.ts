@@ -250,22 +250,40 @@ function collectAnchorCandidates(
   return candidatesByKey;
 }
 
+const SOURCE_PRIORITY: Readonly<Record<CxPriceQuote["source"], number>> = {
+  ggg_cx_api: 3,
+  "poe.ninja": 2,
+  poe2scout: 1,
+  baseline: 0,
+};
+
 function mergeSecondaryAndBaselines(
   quotes: Map<string, CxPriceQuote>,
   sourcesUsed: Set<string>,
   secondaryFeeds: readonly SecondaryPriceFeed[],
   extraMetaMap?: Readonly<Record<string, string>> | undefined,
 ): void {
-  for (const feed of secondaryFeeds) {
+  // Enforce strict §1.4 priority: 1st ggg_cx_api -> 2nd poe.ninja -> 3rd poe2scout -> 4th baseline.
+  const orderedFeeds = [...secondaryFeeds].sort(
+    (a, b) => SOURCE_PRIORITY[b.source] - SOURCE_PRIORITY[a.source],
+  );
+  for (const feed of orderedFeeds) {
     let addedFromFeed = false;
+    const incomingPriority = SOURCE_PRIORITY[feed.source];
     for (const [rawKey, rawPrice] of Object.entries(feed.pricesEx)) {
       if (!Number.isFinite(rawPrice) || rawPrice <= 0) {
         continue;
       }
       const key = resolveCxCanonicalKey(rawKey, extraMetaMap);
       const existing = quotes.get(key);
-      if (existing !== undefined && existing.volumeDiv >= MIN_TRUSTED_VOLUME_DIV) {
-        continue;
+      if (existing !== undefined) {
+        const existingPriority = SOURCE_PRIORITY[existing.source];
+        if (existingPriority > incomingPriority) {
+          continue;
+        }
+        if (existingPriority === incomingPriority && existing.volumeDiv >= MIN_TRUSTED_VOLUME_DIV) {
+          continue;
+        }
       }
       const vol = feed.volumesDiv[rawKey] ?? feed.volumesDiv[key] ?? 0;
       quotes.set(key, {
@@ -498,6 +516,11 @@ export function parsePoeNinjaExchangePayload(
   const core = isRecord(payload.core) ? payload.core : {};
   const rates = isRecord(core.rates) ? core.rates : {};
   const exPerPrimary = readOptionalNumber(rates, "exalted") ?? divineRateEx;
+  const primaryId = (readOptionalString(core, "primary") ?? "divine").trim().toLowerCase();
+  if (primaryId === "divine" && Number.isFinite(exPerPrimary) && exPerPrimary > 0) {
+    pricesEx.divine_orb = exPerPrimary;
+    volumesDiv.divine_orb = 100;
+  }
 
   const idToName = new Map<string, string>();
   if (Array.isArray(payload.items)) {

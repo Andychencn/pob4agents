@@ -10,7 +10,15 @@ import {
   rewriteGithubUrl,
   USER_AGENT,
 } from "./constants.js";
-import { parseSha256Sums, SIG_NAME, SUMS_NAME, verifySums } from "./signature.js";
+import {
+  extractHeaderSignature,
+  parseSha256Sums,
+  SIG_NAME,
+  type SignatureVerificationResult,
+  SUMS_NAME,
+  verifyManifestSignature,
+  verifySums,
+} from "./signature.js";
 
 export interface HttpFetchInit {
   readonly method?: "GET" | "HEAD" | undefined;
@@ -174,4 +182,56 @@ export async function fetchSignedSums(
   } catch {
     return null;
   }
+}
+
+/**
+ * Verify Ed25519 signature metadata on a fetched manifest or archive response.
+ * Checks `X-Ed25519-Signature` header, inline metadata signature, or `<url>.sig` sidecar.
+ * Fail-closed (`SignatureVerificationError`) on invalid/tampered signature or missing required sig.
+ */
+export async function verifyFetchedPayloadSignature(
+  url: string,
+  resp: HttpFetchResponse,
+  fetcher: HttpFetcher,
+  options: {
+    readonly label: string;
+    readonly inlineSignature?: string | null | undefined;
+    readonly publicKeys?: readonly string[] | undefined;
+    readonly requireSignature?: boolean | undefined;
+    readonly timeoutMs?: number | undefined;
+  },
+): Promise<SignatureVerificationResult> {
+  const headerSig = extractHeaderSignature(resp.headers);
+  if (headerSig !== null) {
+    return verifyManifestSignature(resp.body, headerSig, {
+      label: options.label,
+      publicKeys: options.publicKeys,
+      requireSignature: options.requireSignature,
+      source: "header",
+    });
+  }
+  const inline = options.inlineSignature?.trim();
+  if (inline !== undefined && inline.length > 0) {
+    return verifyManifestSignature(resp.body, inline, {
+      label: options.label,
+      publicKeys: options.publicKeys,
+      requireSignature: options.requireSignature,
+      source: "metadata_field",
+    });
+  }
+  let sidecarSig: string | null = null;
+  try {
+    const sigResp = await fetcher(`${url}.sig`, { timeoutMs: options.timeoutMs ?? 5_000 });
+    if (sigResp.status === 200) {
+      sidecarSig = decodeResponseText(sigResp).trim();
+    }
+  } catch {
+    // Missing or unreachable optional .sig sidecar handled below.
+  }
+  return verifyManifestSignature(resp.body, sidecarSig, {
+    label: options.label,
+    publicKeys: options.publicKeys,
+    requireSignature: options.requireSignature,
+    source: "sidecar_sig",
+  });
 }

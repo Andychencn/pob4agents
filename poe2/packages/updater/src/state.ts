@@ -63,6 +63,7 @@ export interface UpdateStateSnapshot {
   readonly deletedFilesCount?: number | undefined;
   readonly pobFilesChanged?: number | undefined;
   readonly pobFilesDeleted?: number | undefined;
+  readonly signatureVerified?: boolean | undefined;
   readonly probe?: Readonly<Record<string, unknown>> | undefined;
 }
 

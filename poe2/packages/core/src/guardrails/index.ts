@@ -10,12 +10,23 @@ export {
 } from "./advisories.js";
 export {
   buildFactCardIndex,
+  evaluateFactCardAssertionValue,
+  FACT_CARD_PROBE_ASSERTIONS,
   type FactCard,
   type FactCardIndex,
+  type FactCardProbeAssertion,
+  type FactCardProbeComparator,
+  type FactCardProbeKind,
+  type FactCardProbeOutcome,
+  type FactCardProbeRunner,
+  type FactCardSelfCheckStatus,
   type GroundQueryResult,
+  type GroundVerificationReport,
+  getFactCardProbeAssertions,
   parseFactCards,
   type QueryFactCardsOptions,
   queryFactCards,
+  type VerifiedFactCardEntry,
   validateFactProvenance,
 } from "./fact_cards.js";
 export {

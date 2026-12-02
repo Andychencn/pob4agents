@@ -87,6 +87,10 @@ function classifySessionFailure(
   authTier: Trade2AuthTier,
   outcome: RawSearchCallOutcome,
 ): boolean {
+  // Only classify as an expired/rejected configured cookie when an authenticated session was actually sent.
+  if (authTier !== "auth") {
+    return false;
+  }
   if (outcome.httpStatus === 401 || outcome.httpStatus === 403) {
     return true;
   }
@@ -94,7 +98,7 @@ function classifySessionFailure(
     return true;
   }
   const msgLow = (outcome.errorMessage ?? "").toLowerCase();
-  return authTier === "auth" && outcome.errorCode === 2 && msgLow.includes("logging in");
+  return outcome.errorCode === 2 && msgLow.includes("logging in");
 }
 
 function isComplexityError(outcome: RawSearchCallOutcome): boolean {
@@ -384,7 +388,9 @@ export class Trade2Client {
     if (classifySessionFailure(options.realm, rawRes.authTierUsed, outcome)) {
       state.degradedReason = this.auth.markSessionExpired(options.realm);
       state.authFallback = true;
-      state.warnings.push(this.auth.getSessionExpiredNotice(options.realm));
+      if (this.auth.hasConfiguredSession(options.realm)) {
+        state.warnings.push(this.auth.redact(this.auth.getSessionExpiredNotice(options.realm)));
+      }
       if (options.realm === "cn") {
         return makeL0Result({
           realm: options.realm,

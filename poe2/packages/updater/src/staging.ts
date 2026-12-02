@@ -417,6 +417,9 @@ export function makeSnapshotRecord(
       : {}),
     ...(fields.pobFilesChanged !== undefined ? { pobFilesChanged: fields.pobFilesChanged } : {}),
     ...(fields.pobFilesDeleted !== undefined ? { pobFilesDeleted: fields.pobFilesDeleted } : {}),
+    ...(fields.signatureVerified !== undefined
+      ? { signatureVerified: fields.signatureVerified }
+      : {}),
     ...(fields.probe !== undefined ? { probe: fields.probe } : {}),
   };
   saveUpdateState(snapshot, rtDir, env);

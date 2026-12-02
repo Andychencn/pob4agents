@@ -53,6 +53,7 @@ export interface Trade2AuthHeadersResolution {
  */
 export interface Trade2AuthProvider {
   getAuthContext(realm: Trade2Realm): Trade2AuthContext;
+  hasConfiguredSession(realm: Trade2Realm): boolean;
   getBaseUrl(realm: Trade2Realm): string;
   resolveRequestHeaders(realm: Trade2Realm, targetUrl: string): Trade2AuthHeadersResolution;
   markSessionExpired(realm: Trade2Realm): Trade2DegradedReason;
@@ -314,6 +315,10 @@ export function createTrade2AuthProvider(
       };
     },
 
+    hasConfiguredSession(realm: Trade2Realm): boolean {
+      return privateHeaders.has(realm);
+    },
+
     getBaseUrl(realm: Trade2Realm): string {
       return baseUrls[realm];
     },
@@ -364,9 +369,9 @@ export function createTrade2AuthProvider(
 
     getSessionExpiredNotice(realm: Trade2Realm): string {
       if (realm === "cn") {
-        return "CN Trade2 session rejected (HTTP 401/403 or code 8); refresh local POB2_CN_POESESSID. Degraded cleanly to L0 shortlink.";
+        return "Configured POB2_CN_POESESSID expired or was rejected by Trade2 (HTTP 401/403/code 8); downgraded to L0 shortlink mode. Refresh or unset local POB2_CN_POESESSID.";
       }
-      return "INTL/TW Trade2 session rejected; update or clear local POB2_POESESSID. Degraded cleanly to Guest L1 + L0 shortlink.";
+      return "Configured POB2_POESESSID expired or was rejected by Trade2; downgraded to Guest L1 + L0 shortlink mode. Refresh or unset local POB2_POESESSID.";
     },
 
     redact,

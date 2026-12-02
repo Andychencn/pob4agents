@@ -1,4 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
+export {
+  buildGemQualityRulesFromLua,
+  formatQualityStatLabel,
+  type GemQualityRuleRecord,
+  type GemQualityRulesFilterOptions,
+  type GemQualityStatEntry,
+  type ParsedGemLuaEntry,
+  type ParsedSkillQualityEntry,
+  parseGemsLuaText,
+  parseSkillQualityStatsLuaText,
+} from "./gem_quality_parser.js";
+
 export interface CompanionRecord {
   readonly id: string;
   readonly name: string;
@@ -16,10 +28,18 @@ export interface CompanionRecord {
 export interface QuestRewardRecord {
   readonly id: string;
   readonly act: string;
+  readonly actNumber: number | null;
+  readonly description: string;
   readonly area: string;
+  readonly info: string;
   readonly type: string;
+  readonly stat: string;
   readonly reward: string;
+  readonly questPoints: number;
+  readonly areaLevel: number | null;
+  readonly useConfig: boolean;
   readonly configKey: string | null;
+  readonly options: readonly string[];
   readonly hasOptions: boolean;
   readonly isPermanent: boolean;
 }
@@ -104,6 +124,14 @@ function matchLuaBoolField(block: string, field: string): boolean | undefined {
   return undefined;
 }
 
+function unescapeLuaString(raw: string): string {
+  return raw
+    .replaceAll("\\n", "\n")
+    .replaceAll("\\t", "\t")
+    .replaceAll('\\"', '"')
+    .replaceAll("\\\\", "\\");
+}
+
 function matchLuaStringListField(block: string, field: string): string[] {
   const re = new RegExp(`(?:\\[\\s*"${field}"\\s*\\]|\\b${field}\\b)\\s*=\\s*\\{`);
   const m = re.exec(block);
@@ -117,11 +145,11 @@ function matchLuaStringListField(block: string, field: string): string[] {
   }
   const body = block.slice(openIdx + 1, closeIdx);
   const out: string[] = [];
-  const strRe = /"([^"]+)"/g;
+  const strRe = /"((?:[^"\\]|\\.)+)"/g;
   let sm = strRe.exec(body);
   while (sm !== null) {
     if (sm[1] !== undefined) {
-      out.push(sm[1]);
+      out.push(unescapeLuaString(sm[1]));
     }
     sm = strRe.exec(body);
   }
@@ -225,31 +253,57 @@ export function parseQuestRewardsLuaText(source: string): QuestRewardRecord[] {
       break;
     }
     const block = body.slice(nextOpen + 1, nextClose);
+    const actNum = matchLuaNumberField(block, "Act") ?? matchLuaNumberField(block, "act");
+    const description = matchLuaStringField(block, "Description") ?? "";
     const actStr =
-      matchLuaStringField(block, "Act") ??
-      matchLuaStringField(block, "act") ??
-      String(matchLuaNumberField(block, "Act") ?? matchLuaNumberField(block, "act") ?? "");
+      description ||
+      matchLuaStringField(block, "Act") ||
+      matchLuaStringField(block, "act") ||
+      (actNum !== undefined ? String(actNum) : "");
     const area = matchLuaStringField(block, "Area") ?? matchLuaStringField(block, "area") ?? "";
-    const type = matchLuaStringField(block, "Type") ?? matchLuaStringField(block, "type") ?? "";
-    const reward =
+    const info = matchLuaStringField(block, "Info") ?? matchLuaStringField(block, "info") ?? "";
+    const rawType = matchLuaStringField(block, "Type") ?? matchLuaStringField(block, "type") ?? "";
+    const stat = unescapeLuaString(
       matchLuaStringField(block, "Stat") ??
-      matchLuaStringField(block, "Reward") ??
-      matchLuaStringField(block, "reward") ??
-      "";
+        matchLuaStringField(block, "Reward") ??
+        matchLuaStringField(block, "reward") ??
+        "",
+    );
+    const questPoints = matchLuaNumberField(block, "questPoints") ?? 0;
+    const areaLevel = matchLuaNumberField(block, "AreaLevel") ?? null;
     const useConfig = matchLuaBoolField(block, "useConfig") ?? false;
-    const hasOptions = /(?:\[\s*"Options"\s*\]|\bOptions\b)\s*=\s*\{/.test(block);
+    const options = matchLuaStringListField(block, "Options");
+    const hasOptions =
+      options.length > 0 || /(?:\[\s*"Options"\s*\]|\bOptions\b)\s*=\s*\{/.test(block);
     const isPermanent = matchLuaBoolField(block, "Permanent") ?? true;
 
     if (actStr.length > 0 && area.length > 0) {
-      const actPrefix = actStr.startsWith("Act") ? actStr : `Act${actStr}`;
-      const configKey = useConfig && type.length > 0 ? `quest${actPrefix}${type}${area}` : null;
+      let configKey: string | null = null;
+      if (useConfig) {
+        if (description.length > 0 && info.length > 0) {
+          // Exact PoB2 Modules/ConfigOptions.lua:72 formula: "quest" .. Description .. Area .. Info
+          configKey = `quest${description}${area}${info}`;
+        } else if (rawType.length > 0) {
+          const actPrefix = actStr.startsWith("Act") ? actStr : `Act${actStr}`;
+          configKey = `quest${actPrefix}${rawType}${area}`;
+        }
+      }
+      const effectiveType = rawType || info || "Reward";
       out.push({
-        id: `${actStr}:${area}:${type || String(idx)}`,
+        id: `${actStr}:${area}:${effectiveType || String(idx)}`,
         act: actStr,
+        actNumber: actNum !== undefined ? Math.trunc(actNum) : null,
+        description: description || (actNum !== undefined ? `Act ${Math.trunc(actNum)}` : actStr),
         area,
-        type: type || "Reward",
-        reward,
+        info: info || rawType,
+        type: effectiveType,
+        stat,
+        reward: stat,
+        questPoints,
+        areaLevel: areaLevel !== null ? Math.trunc(areaLevel) : null,
+        useConfig,
         configKey,
+        options,
         hasOptions,
         isPermanent,
       });

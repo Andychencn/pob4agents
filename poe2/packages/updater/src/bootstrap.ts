@@ -22,7 +22,13 @@ import { ensureWritableDir, type WritableDirFsOps } from "./json_io.js";
 import { diffPobManifest, type PobManifest, parsePobManifest } from "./manifest.js";
 import { fetchPobToolsLatestInfo, stagePobToolsAssets } from "./pobtools_zip.js";
 import { ensurePosixPermissions } from "./posix_runtime.js";
-import { decodeResponseText, defaultHttpFetch, type HttpFetcher } from "./releases.js";
+import {
+  decodeResponseText,
+  defaultHttpFetch,
+  type HttpFetcher,
+  verifyFetchedPayloadSignature,
+} from "./releases.js";
+import { isSignatureVerificationError, verifyLocalDirSignature } from "./signature.js";
 import {
   applyStagedFilesWithGate,
   collectFilesMap,
@@ -64,6 +70,8 @@ export interface BootstrapEngineOptions {
   readonly platform?: NodeJS.Platform | undefined;
   readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
   readonly runtimeDirFsOps?: WritableDirFsOps | undefined;
+  readonly publicKeys?: readonly string[] | undefined;
+  readonly requireSignature?: boolean | undefined;
 }
 
 export interface IncrementalUpdateOptions {
@@ -80,6 +88,8 @@ export interface IncrementalUpdateOptions {
   readonly platform?: NodeJS.Platform | undefined;
   readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
   readonly runtimeDirFsOps?: WritableDirFsOps | undefined;
+  readonly publicKeys?: readonly string[] | undefined;
+  readonly requireSignature?: boolean | undefined;
 }
 
 export async function bootstrapEngine(
@@ -105,6 +115,10 @@ export async function bootstrapEngine(
     }
 
     if (options.fromDir) {
+      const localSig = verifyLocalDirSignature(options.fromDir, {
+        publicKeys: options.publicKeys,
+        requireSignature: options.requireSignature,
+      });
       const stagingDir = path.join(engDir, STAGING_DIRNAME);
       fs.rmSync(stagingDir, { recursive: true, force: true });
       fs.mkdirSync(stagingDir, { recursive: true });
@@ -126,6 +140,7 @@ export async function bootstrapEngine(
         remotePobVersion: ver,
         source: "offline-seed",
         updatedFilesCount: staged.size,
+        signatureVerified: localSig.verified,
         ...(applyRes.probe !== null ? { probe: applyRes.probe } : {}),
       });
     }
@@ -144,7 +159,14 @@ export async function bootstrapEngine(
     const effMirror = resolveMirror(options.mirror, env);
     const manifestUrl = rewriteGithubUrl(POB2_MANIFEST_URL, effMirror, env);
     const [toolsInfo, mResp] = await Promise.all([
-      fetchPobToolsLatestInfo({ fetcher, mirror: effMirror, env, timeoutMs: 8_000 }),
+      fetchPobToolsLatestInfo({
+        fetcher,
+        mirror: effMirror,
+        env,
+        timeoutMs: 8_000,
+        publicKeys: options.publicKeys,
+        requireSignature: options.requireSignature,
+      }),
       fetcher(manifestUrl, { timeoutMs: 8_000 }),
     ]);
     if (mResp.status !== 200) {
@@ -153,6 +175,12 @@ export async function bootstrapEngine(
         `Failed to fetch PoB2 manifest.xml (HTTP ${mResp.status}).`,
       );
     }
+    const manifestSig = await verifyFetchedPayloadSignature(manifestUrl, mResp, fetcher, {
+      label: "PoE2 manifest.xml",
+      publicKeys: options.publicKeys,
+      requireSignature: options.requireSignature,
+      timeoutMs: 5_000,
+    });
     const manifest = parsePobManifest(decodeResponseText(mResp), {
       includeWin32Runtime: plat === "win32",
       slim: true,
@@ -173,6 +201,8 @@ export async function bootstrapEngine(
         includeZh: options.includeZh,
         mirror: effMirror,
         env,
+        publicKeys: options.publicKeys,
+        requireSignature: options.requireSignature,
       }),
       downloadManifestEntriesToStaging(manifest, diff.toDownload, stagingDir, {
         fetcher,
@@ -212,6 +242,7 @@ export async function bootstrapEngine(
       dataVersion: pobToolsRes.dataVersion,
       pobManifestEtag: etag,
       updatedFilesCount: staged.size,
+      signatureVerified: manifestSig.verified || pobToolsRes.signatureVerified === true,
       ...(applyRes.probe !== null ? { probe: applyRes.probe } : {}),
     });
   });
@@ -248,6 +279,8 @@ export async function checkAndApplyUpdates(
       probeFn: options.probeFn,
       platform: plat,
       env,
+      publicKeys: options.publicKeys,
+      requireSignature: options.requireSignature,
     });
   }
 
@@ -271,11 +304,19 @@ export async function checkAndApplyUpdates(
 
   let remoteManifest: PobManifest | null = null;
   let newEtag: string | null = prevEtag;
+  let manifestSigVerified = false;
   try {
     const resp = await fetcher(manifestUrl, { headers, timeoutMs: options.force ? 8_000 : 5_000 });
     if (resp.status === 304) {
       newEtag = resp.headers.etag ?? prevEtag;
     } else if (resp.status === 200) {
+      const sigRes = await verifyFetchedPayloadSignature(manifestUrl, resp, fetcher, {
+        label: "PoE2 manifest.xml",
+        publicKeys: options.publicKeys,
+        requireSignature: options.requireSignature,
+        timeoutMs: 5_000,
+      });
+      manifestSigVerified = sigRes.verified;
       remoteManifest = parsePobManifest(decodeResponseText(resp), {
         includeWin32Runtime: plat === "win32",
         slim: true,
@@ -285,6 +326,9 @@ export async function checkAndApplyUpdates(
       throw new UpdateAppError("POE2-UPDATE-ERROR", `HTTP ${resp.status} fetching PoB2 manifest`);
     }
   } catch (err) {
+    if (isSignatureVerificationError(err)) {
+      throw err;
+    }
     const detail = err instanceof Error ? err.message : String(err);
     return makeSnapshotRecord(STATE_DEGRADED_NETWORK, activeDir, rtDir, env, {
       localPobVersion: localVers.localPobVersion,
@@ -358,6 +402,7 @@ export async function checkAndApplyUpdates(
         pobManifestEtag: newEtag,
         updatedFilesCount: staged.size,
         deletedFilesCount: diff.toDelete.length,
+        signatureVerified: manifestSigVerified,
         ...(applyRes.probe !== null ? { probe: applyRes.probe } : {}),
       });
     });

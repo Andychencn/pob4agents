@@ -286,13 +286,24 @@ export {
   latestReleaseTag,
   type ReleaseFetchOptions,
   releasePlatformTag,
+  verifyFetchedPayloadSignature,
 } from "./releases.js";
 export {
+  ED25519_SIGNATURE_HEADERS,
   ed25519Verify,
+  extractHeaderSignature,
+  isSignatureVerificationError,
   parseSha256Sums,
   RELEASE_PUBLIC_KEYS,
   SIG_NAME,
+  SignatureVerificationError,
+  type SignatureVerificationOptions,
+  type SignatureVerificationResult,
   SUMS_NAME,
+  verifyArchiveSignature,
+  verifyLocalDirSignature,
+  verifyManifestSignature,
+  verifySignedSha256Sums,
   verifySums,
 } from "./signature.js";
 export { defaultEngineGateProbe } from "./staging.js";

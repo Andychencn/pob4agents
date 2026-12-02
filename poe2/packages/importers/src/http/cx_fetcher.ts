@@ -7,14 +7,23 @@ import {
   buildCxPriceBook,
   type CxPriceBook,
   parsePoe2ScoutPayload,
+  parsePoeNinjaExchangePayload,
   type SecondaryPriceFeed,
 } from "./cx_valuation.js";
-import { createNetHttpClient, type NetHttpClient, writeFileAtomic } from "./net_http.js";
+import {
+  createNetHttpClient,
+  isOfflineEnv,
+  type NetHttpClient,
+  writeFileAtomic,
+} from "./net_http.js";
 
 export const GGG_CX_API_BASE = "https://web.poecdn.com/api/currency-exchange/poe2" as const;
+export const POE_NINJA_EXCHANGE_URL =
+  "https://poe.ninja/poe2/api/economy/exchange/current/overview" as const;
 export const POE2SCOUT_CURRENCY_URL = "https://poe2scout.com/api/items/currency/currency" as const;
 
 const CX_CACHE_RETENTION_HOURS = 24;
+const DEFAULT_CX_TIMEOUT_MS = 6_000;
 
 /**
  * Return the latest sealed UTC hour timestamp (`cur_hour - 3600`).
@@ -35,12 +44,20 @@ export interface FetchCxPriceBookOptions {
   readonly client?: NetHttpClient | undefined;
   readonly cacheDir?: string | undefined;
   readonly baseUrl?: string | undefined;
+  readonly poeNinjaUrl?: string | undefined;
   readonly poe2ScoutUrl?: string | undefined;
+  readonly includePoeNinjaFallback?: boolean | undefined;
   readonly includePoe2ScoutFallback?: boolean | undefined;
   readonly windowHours?: number | undefined;
   readonly nowMs?: number | undefined;
   readonly extraMetaMap?: Readonly<Record<string, string>> | undefined;
+  readonly offline?: boolean | undefined;
+  readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
+  readonly proxy?: string | undefined;
+  readonly timeoutMs?: number | undefined;
 }
+
+export type ResolveCxPriceBookOptions = FetchCxPriceBookOptions;
 
 function readHourlyCache(cacheDir: string, hourTs: number): unknown | null {
   const filePath = path.join(cacheDir, "cx", `cx_poe2_${hourTs}.json.gz`);
@@ -119,19 +136,99 @@ function findLatestCachedSnapshots(
   return { hours, snapshots };
 }
 
+function safeResolveCacheDir(
+  options: FetchCxPriceBookOptions,
+  client: NetHttpClient,
+): string | null {
+  if (options.cacheDir !== undefined && options.cacheDir.trim().length > 0) {
+    return options.cacheDir;
+  }
+  if (client.cacheDir !== undefined && client.cacheDir.trim().length > 0) {
+    return client.cacheDir;
+  }
+  try {
+    return resolveCacheDir(undefined, options.env);
+  } catch {
+    return null;
+  }
+}
+
+async function fetchPoeNinjaSecondary(
+  client: NetHttpClient,
+  options: FetchCxPriceBookOptions,
+  timeoutMs: number,
+  warnings: string[],
+): Promise<SecondaryPriceFeed | null> {
+  const ninjaBase = options.poeNinjaUrl ?? POE_NINJA_EXCHANGE_URL;
+  const sep = ninjaBase.includes("?") ? "&" : "?";
+  const leagueName = (options.league ?? "Standard").trim() || "Standard";
+  const url = `${ninjaBase}${sep}league=${encodeURIComponent(leagueName)}&type=Currency`;
+  try {
+    const resp = await client.request({ method: "GET", url, timeoutMs });
+    if (resp.status === 200) {
+      const parsed: unknown = JSON.parse(resp.body.toString("utf8"));
+      const feed = parsePoeNinjaExchangePayload(parsed);
+      if (Object.keys(feed.pricesEx).length > 0) {
+        return feed;
+      }
+    }
+  } catch {
+    warnings.push("poe.ninja/poe2 secondary fallback unavailable.");
+  }
+  return null;
+}
+
+async function fetchPoe2ScoutSecondary(
+  client: NetHttpClient,
+  options: FetchCxPriceBookOptions,
+  timeoutMs: number,
+  warnings: string[],
+): Promise<SecondaryPriceFeed | null> {
+  const scoutUrl = options.poe2ScoutUrl ?? POE2SCOUT_CURRENCY_URL;
+  const sep = scoutUrl.includes("?") ? "&" : "?";
+  const leagueParam = options.league ? `${sep}league=${encodeURIComponent(options.league)}` : "";
+  try {
+    const resp = await client.request({
+      method: "GET",
+      url: `${scoutUrl}${leagueParam}`,
+      timeoutMs,
+    });
+    if (resp.status === 200) {
+      const parsed: unknown = JSON.parse(resp.body.toString("utf8"));
+      const feed = parsePoe2ScoutPayload(parsed);
+      if (Object.keys(feed.pricesEx).length > 0) {
+        return feed;
+      }
+    }
+  } catch {
+    warnings.push("poe2scout tertiary fallback unavailable; using available sources + baseline.");
+  }
+  return null;
+}
+
 /**
- * Fetch GGG Official Zero-Auth CDN Currency Exchange (`GET .../poe2/{hour_ts}`) with:
- * - Sealed-hour alignment & up to 3h 404 rollback (never hits bare genesis URL or open cur_hour),
- * - Multi-hour (default 3h) volume aggregation,
- * - Immutable hourly `.json.gz` atomic disk cache + `[cx-stale]` offline/error fallback,
- * - Optional `poe2scout` secondary fallback for missing/low-volume assets.
+ * Fetch currency exchange prices following strict §1.4 source priority:
+ * 1st: GGG Official Zero-Auth CDN CX (`GET .../poe2/{hour_ts}`, 3h rolling VWAP, hourly `.json.gz` cache)
+ * 2nd: `poe.ninja/poe2` (`parsePoeNinjaExchangePayload`)
+ * 3rd: `poe2scout.com` (`parsePoe2ScoutPayload`)
+ * 4th: `buildCxPriceBook([])` (`offline_baseline`)
  */
 export async function fetchOfficialCxPriceBook(
   options: FetchCxPriceBookOptions = {},
 ): Promise<CxPriceBook> {
   const nowMs = options.nowMs ?? Date.now();
-  const client = options.client ?? createNetHttpClient({ cacheDir: options.cacheDir });
-  const cacheDir = options.cacheDir ?? client.cacheDir ?? resolveCacheDir();
+  const offline = options.offline === true || isOfflineEnv(options.env);
+  const timeoutMs = options.timeoutMs ?? DEFAULT_CX_TIMEOUT_MS;
+  const client =
+    options.client ??
+    createNetHttpClient({
+      cacheDir: options.cacheDir,
+      offline,
+      env: options.env,
+      proxy: options.proxy,
+    });
+  const effectiveOffline = offline || client.offline;
+  const cacheDir = safeResolveCacheDir(options, client);
   const baseUrl = options.baseUrl ?? GGG_CX_API_BASE;
   const windowHours = Math.max(1, Math.min(6, options.windowHours ?? 3));
   const warnings: string[] = [];
@@ -141,25 +238,31 @@ export async function fetchOfficialCxPriceBook(
   const hoursAggregated: number[] = [];
   let stale = false;
 
-  // Probe up to 3 lookback hours to find the first sealed hour (handles 0-180s top-of-hour lag).
+  // 1st priority: GGG Official Zero-Auth CDN CX (up to 3h lookback; never bare genesis or open cur_hour).
   let anchorHour: number | null = null;
   for (let shift = 0; shift < 3; shift += 1) {
     const cand = firstClosed - shift * 3600;
-    const cached = readHourlyCache(cacheDir, cand);
+    const cached = cacheDir !== null ? readHourlyCache(cacheDir, cand) : null;
     if (cached !== null) {
       anchorHour = cand;
       snapshots.push(cached);
       hoursAggregated.push(cand);
       break;
     }
-    if (client.offline) {
+    if (effectiveOffline) {
       continue;
     }
     try {
-      const resp = await client.request({ method: "GET", url: buildGggCxHourUrl(cand, baseUrl) });
+      const resp = await client.request({
+        method: "GET",
+        url: buildGggCxHourUrl(cand, baseUrl),
+        timeoutMs,
+      });
       if (resp.status === 200) {
         const parsed: unknown = JSON.parse(resp.body.toString("utf8"));
-        writeHourlyCache(cacheDir, cand, parsed);
+        if (cacheDir !== null) {
+          writeHourlyCache(cacheDir, cand, parsed);
+        }
         anchorHour = cand;
         snapshots.push(parsed);
         hoursAggregated.push(cand);
@@ -178,24 +281,29 @@ export async function fetchOfficialCxPriceBook(
     }
   }
 
-  // Fetch remaining hours in the rolling window.
   if (anchorHour !== null) {
     for (let i = 1; i < windowHours; i += 1) {
       const h = anchorHour - i * 3600;
-      const cached = readHourlyCache(cacheDir, h);
+      const cached = cacheDir !== null ? readHourlyCache(cacheDir, h) : null;
       if (cached !== null) {
         snapshots.push(cached);
         hoursAggregated.push(h);
         continue;
       }
-      if (client.offline) {
+      if (effectiveOffline) {
         continue;
       }
       try {
-        const resp = await client.request({ method: "GET", url: buildGggCxHourUrl(h, baseUrl) });
+        const resp = await client.request({
+          method: "GET",
+          url: buildGggCxHourUrl(h, baseUrl),
+          timeoutMs,
+        });
         if (resp.status === 200) {
           const parsed: unknown = JSON.parse(resp.body.toString("utf8"));
-          writeHourlyCache(cacheDir, h, parsed);
+          if (cacheDir !== null) {
+            writeHourlyCache(cacheDir, h, parsed);
+          }
           snapshots.push(parsed);
           hoursAggregated.push(h);
         }
@@ -203,8 +311,10 @@ export async function fetchOfficialCxPriceBook(
         // Keep partial rolling window rather than failing.
       }
     }
-    pruneOldHourlyCaches(cacheDir, anchorHour);
-  } else {
+    if (cacheDir !== null) {
+      pruneOldHourlyCaches(cacheDir, anchorHour);
+    }
+  } else if (cacheDir !== null) {
     const staleLocal = findLatestCachedSnapshots(cacheDir, windowHours);
     if (staleLocal.snapshots.length > 0) {
       snapshots.push(...staleLocal.snapshots);
@@ -214,18 +324,31 @@ export async function fetchOfficialCxPriceBook(
     }
   }
 
+  // Secondary/tertiary fallbacks in strict §1.4 priority order: 2nd poe.ninja -> 3rd poe2scout.
   const secondaryFeeds: SecondaryPriceFeed[] = [];
-  if (options.includePoe2ScoutFallback === true && !client.offline) {
-    const scoutUrl = options.poe2ScoutUrl ?? POE2SCOUT_CURRENCY_URL;
-    const leagueParam = options.league ? `?league=${encodeURIComponent(options.league)}` : "";
-    try {
-      const resp = await client.request({ method: "GET", url: `${scoutUrl}${leagueParam}` });
-      if (resp.status === 200) {
-        const parsed: unknown = JSON.parse(resp.body.toString("utf8"));
-        secondaryFeeds.push(parsePoe2ScoutPayload(parsed));
+  const needSecondary = snapshots.length === 0 || stale;
+  if (!effectiveOffline) {
+    const tryNinja =
+      options.includePoeNinjaFallback === true ||
+      (options.includePoeNinjaFallback !== false &&
+        (needSecondary || options.poeNinjaUrl !== undefined));
+    let ninjaFeed: SecondaryPriceFeed | null = null;
+    if (tryNinja) {
+      ninjaFeed = await fetchPoeNinjaSecondary(client, options, timeoutMs, warnings);
+      if (ninjaFeed !== null) {
+        secondaryFeeds.push(ninjaFeed);
       }
-    } catch {
-      warnings.push("poe2scout secondary fallback unavailable; using GGG CDN CX + baseline.");
+    }
+
+    const tryScout =
+      options.includePoe2ScoutFallback === true ||
+      (options.includePoe2ScoutFallback !== false &&
+        ((needSecondary && ninjaFeed === null) || options.poe2ScoutUrl !== undefined));
+    if (tryScout) {
+      const scoutFeed = await fetchPoe2ScoutSecondary(client, options, timeoutMs, warnings);
+      if (scoutFeed !== null) {
+        secondaryFeeds.push(scoutFeed);
+      }
     }
   }
 
@@ -237,4 +360,24 @@ export async function fetchOfficialCxPriceBook(
     extraMetaMap: options.extraMetaMap,
     extraWarnings: warnings,
   });
+}
+
+/**
+ * Shared non-throwing CX resolver for all Trade2 & Craft M2/M3 CLI commands.
+ * Honors `offline` / `POB2_OFFLINE`, hourly `.json.gz` disk cache, and strict priority:
+ * 1st GGG official CDN CX -> 2nd `poe.ninja/poe2` -> 3rd `poe2scout.com` -> 4th `offline_baseline`.
+ */
+export async function resolveCxPriceBook(
+  options: ResolveCxPriceBookOptions = {},
+): Promise<CxPriceBook> {
+  try {
+    return await fetchOfficialCxPriceBook(options);
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    return buildCxPriceBook([], {
+      league: options.league,
+      extraMetaMap: options.extraMetaMap,
+      extraWarnings: [`CX live resolution failed (${detail}); fell back to offline_baseline.`],
+    });
+  }
 }
