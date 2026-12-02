@@ -178,7 +178,7 @@ export async function withEngineUpdateLock<T>(
       throw createRuntimeDirPermissionError(eng, err);
     }
     throw new EngineLockError(
-      `Cannot write to PoB2 engine folder ${echoPath(eng)}: ${boundedErrorMessage(err)}`,
+      `Cannot write to PoB2 engine folder ${echoPath(eng)}: Error: ${boundedErrorMessage(err)}`,
       {
         cause: err,
       },

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /** Craft domain errors: AppErrors, so every caller reports the right code and exit status. */
-import { AppError, EXIT_CODES, echoArg } from "@pob4agents/core";
+import { AppError, EXIT_CODES, echoArg, echoText } from "@pob4agents/core";
 
 export class RemovedLeverError extends AppError {
   readonly leverName: string;
@@ -66,7 +66,7 @@ export class UnknownBaseError extends AppError {
     super(
       "POE2-UNKNOWN-BASE",
       "UnknownBase",
-      `[POE2-UNKNOWN-BASE] Unknown PoE2 0.5.5 base item or class slug: ${JSON.stringify(echoArg(query))}.${sugTxt}`,
+      `[POE2-UNKNOWN-BASE] Unknown PoE2 0.5.5 base item or class slug: ${JSON.stringify(echoText(query))}.${sugTxt}`,
       { exitCode: EXIT_CODES.INVALID_ARGS, ...suggestionDetails(suggestions) },
     );
     this.name = "UnknownBaseError";
@@ -88,7 +88,7 @@ export class UnknownTargetError extends AppError {
   ) {
     const msg =
       detail ??
-      `Could not match modifier target ${JSON.stringify(echoArg(query))} on \`${baseSlug}\`.`;
+      `Could not match modifier target ${JSON.stringify(echoText(query))} on \`${baseSlug}\`.`;
     const sugTxt =
       suggestions.length > 0
         ? ` Valid examples for \`${baseSlug}\`: ${suggestions.join(", ")}`

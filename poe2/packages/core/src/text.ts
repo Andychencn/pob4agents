@@ -41,6 +41,15 @@ export function roundDecimals(value: number, decimals: number): number {
 }
 
 /** Longest argument an error message repeats; longer ones are named by size only. */
+/** Code points, as the inline-input guard counts them, so an emoji is one character, not two. */
+function codePointLength(text: string): number {
+  let n = 0;
+  for (const _ of text) {
+    n += 1;
+  }
+  return n;
+}
+
 const MAX_ECHOED_ARG_CHARS = 40;
 
 /**
@@ -48,7 +57,21 @@ const MAX_ECHOED_ARG_CHARS = 40;
  * the inline-input guard promises never to echo, so only its length is shown.
  */
 export function echoArg(token: string): string {
-  return token.length <= MAX_ECHOED_ARG_CHARS ? token : `<${token.length}-char argument>`;
+  const n = codePointLength(token);
+  return n <= MAX_ECHOED_ARG_CHARS ? token : `<${n}-char argument>`;
+}
+
+/** Longest URL, mod or base name an error message repeats in full. */
+const MAX_ECHOED_TEXT_CHARS = 120;
+
+/**
+ * `text` as an error message may show it, for values people must see to fix them: proxy and
+ * mirror URLs, mod and base names. One line up to MAX_ECHOED_TEXT_CHARS is shown; anything
+ * longer or multi-line may be a pasted build or item and is named by size only.
+ */
+export function echoText(text: string): string {
+  const n = codePointLength(text);
+  return n <= MAX_ECHOED_TEXT_CHARS && !/[\r\n]/.test(text) ? text : `<${n}-char argument>`;
 }
 
 /** Longest path an error message repeats: the classic Windows MAX_PATH, past which a real path is rare. */
@@ -60,7 +83,6 @@ const MAX_ECHOED_PATH_CHARS = 260;
  * and is named by size only.
  */
 export function echoPath(filePath: string): string {
-  return filePath.length <= MAX_ECHOED_PATH_CHARS && !/[\r\n]/.test(filePath)
-    ? filePath
-    : `<${filePath.length}-char path>`;
+  const n = codePointLength(filePath);
+  return n <= MAX_ECHOED_PATH_CHARS && !/[\r\n]/.test(filePath) ? filePath : `<${n}-char path>`;
 }

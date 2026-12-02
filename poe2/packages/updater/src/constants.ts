@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import os from "node:os";
 import path from "node:path";
-import { APP_DIR_NAME, EXIT_CODES, echoArg, redactUrlCredentials } from "@pob4agents/core";
+import {
+  APP_DIR_NAME,
+  EXIT_CODES,
+  echoArg,
+  echoText,
+  redactUrlCredentials,
+} from "@pob4agents/core";
 import { isValidEngineDir, POSIX_LUAJIT_COMMIT, POSIX_LUAUTF8_TAG } from "@pob4agents/lua-bridge";
 import { UpdateAppError } from "./errors.js";
 
@@ -121,7 +127,7 @@ export function resolveProxy(
 
 export function validateProxyUrl(proxy: string): string {
   const cleaned = proxy.trim();
-  const safe = echoArg(redactUrlCredentials(cleaned));
+  const safe = echoText(redactUrlCredentials(cleaned));
   if (cleaned.length === 0 || hasControlOrWhitespace(cleaned)) {
     throw new UpdateAppError(
       "POE2-INVALID-ARGS",
@@ -227,7 +233,7 @@ export function resolveMirror(
   if (cleaned.length === 0) {
     return null;
   }
-  const safe = echoArg(redactUrlCredentials(cleaned));
+  const safe = echoText(redactUrlCredentials(cleaned));
   if (hasControlOrWhitespace(cleaned)) {
     throw new UpdateAppError(
       "POE2-UPDATE-ERROR",

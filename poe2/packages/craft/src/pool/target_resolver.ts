@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { AppError, EXIT_CODES, echoArg, ownValue } from "@pob4agents/core";
+import { AppError, EXIT_CODES, echoText, ownValue } from "@pob4agents/core";
 /**
  * Lever alias resolution (with PoE1 & 0.4/0.5 removed lever guards),
  * roll-bound extraction, and fuzzy crafting target query matching.
@@ -134,7 +134,7 @@ export function resolveLeverEntry(
     throw new AppError(
       "POE2-INVALID-ARGS",
       "InvalidArgs",
-      `Unknown PoE2 0.5.5 crafting lever: ${JSON.stringify(echoArg(nameOrId))}`,
+      `Unknown PoE2 0.5.5 crafting lever: ${JSON.stringify(echoText(nameOrId))}`,
       { exitCode: EXIT_CODES.INVALID_ARGS },
     );
   }
@@ -394,7 +394,7 @@ export function resolveTargetSpec(
       rawQuery,
       baseSlug,
       sugs,
-      `Target ${JSON.stringify(echoArg(rawQuery))} on \`${baseSlug}\` requires ilvl >= ${minReq} (got ilvl=${ilvl}).`,
+      `Target ${JSON.stringify(echoText(rawQuery))} on \`${baseSlug}\` requires ilvl >= ${minReq} (got ilvl=${ilvl}).`,
     );
   }
 

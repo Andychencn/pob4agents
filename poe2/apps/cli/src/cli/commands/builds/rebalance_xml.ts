@@ -2,7 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { AppError, EXIT_CODES, shareCodeToXml, validateBuildXml } from "@pob4agents/core";
+import { AppError, EXIT_CODES, echoPath, shareCodeToXml, validateBuildXml } from "@pob4agents/core";
 import { decodeXmlEntities } from "@pob4agents/importers/pure";
 import {
   type EquippedSlotAudit,
@@ -225,7 +225,7 @@ export function loadOfflineBuildInput(rawSpec: string, cwd: string): OfflineBuil
       throw new AppError(
         "POE2-INVALID-ARGS",
         "InvalidArgs",
-        `Build file not found: '${resolved}'.`,
+        `Build file not found: '${echoPath(resolved)}'.`,
         { exitCode: EXIT_CODES.INVALID_ARGS },
       );
     }

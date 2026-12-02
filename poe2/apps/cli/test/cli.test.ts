@@ -113,6 +113,8 @@ describe("@pob4agents/pob2-cli unified CLI kernel", () => {
         ["tablet", "regex", "--strategy", "breach", "--preset", pasted, "--json"],
         ["load", "--file", pasted, "--json"],
         ["fix-gaps", "--build-summary", pasted, "--json"],
+        ["fix-gaps", "--build", `${pasted}=`, "--json"],
+        ["tablet", "plan", "--strategy", "breach", "--build", `${pasted}=`, "--json"],
         ["bootstrap", "--source", pasted, "--json"],
         ["bootstrap", "--proxy", pasted, "--json"],
         ["bootstrap", "--from-dir", pasted, "--json"],
@@ -137,6 +139,26 @@ describe("@pob4agents/pob2-cli unified CLI kernel", () => {
       // A short value is still repeated as given.
       const shortFormat = await captureCli(["export", "--format", "yaml", "--json"], { env });
       assert.match(shortFormat.stdout + shortFormat.stderr, /Unsupported --format 'yaml'/);
+      // A URL or mod name someone must fix stays readable past echoArg's 40 characters.
+      const mirror = "https://mirror.ghproxy.example.com/https://github.com?x=1";
+      const badMirror = await captureCli(["bootstrap", "--mirror", mirror, "--json"], { env });
+      assert.ok(badMirror.stdout.includes(mirror), badMirror.stdout);
+      // The odds input is read before its base is checked.
+      const oddsOrder = await captureCli(
+        [
+          "craft",
+          "odds",
+          "--base",
+          "NotABase",
+          "--want",
+          "Life",
+          "--file",
+          "missing.txt",
+          "--json",
+        ],
+        { env, cwd: runtimeDir },
+      );
+      assert.match(oddsOrder.stdout, /Input file not found/);
 
       const query = await captureCli(["rune", "inspect", "Iron", "Rune", "--json"], { env });
       assert.doesNotMatch(query.stdout + query.stderr, /positional/);

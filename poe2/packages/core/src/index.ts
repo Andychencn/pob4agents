@@ -140,6 +140,7 @@ export {
 export {
   echoArg,
   echoPath,
+  echoText,
   escapeRegExp,
   normalizeLookupKey,
   normalizeZhPunct,
