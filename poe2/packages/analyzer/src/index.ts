@@ -234,13 +234,7 @@ export {
   runDeepAudit,
 } from "./deep_audit.js";
 
-export {
-  detectWorkerResOverrideLines,
-  type EquippedItemRaw,
-  type ResOverrideMatch,
-  type ResOverrideScanResult,
-  scanResOverrideLinesInItems,
-} from "./res_override.js";
+export { detectWorkerResOverrideLines } from "./res_override.js";
 
 // ============================================================================
 // 5-Dim Compare, Tree Diff, Unique Ranker, #37 Ablation & Live Rune/Instill Eval

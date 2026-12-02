@@ -32,10 +32,19 @@ export interface EquippedItemRawTuple {
   readonly rawText: string;
 }
 
+export type ResistanceElement = "Fire" | "Cold" | "Lightning" | "Chaos";
+
+const RESISTANCE_ELEMENTS: Readonly<Record<string, ResistanceElement>> = {
+  fire: "Fire",
+  cold: "Cold",
+  lightning: "Lightning",
+  chaos: "Chaos",
+};
+
 export interface ResOverrideMatch {
   readonly slot: string;
   readonly itemName: string;
-  readonly element: string;
+  readonly element: ResistanceElement;
   readonly value: number;
   readonly rawValue: string;
   readonly line: string;
@@ -57,7 +66,7 @@ export function scanResOverrideLinesInItems(
   equippedItems: readonly EquippedItemRawTuple[],
 ): ResOverrideScanResult {
   const matches: ResOverrideMatch[] = [];
-  const seenElems: string[] = [];
+  const seenElems: ResistanceElement[] = [];
   const seenSlots: string[] = [];
 
   for (const { slotName, itemName, rawText } of equippedItems) {
@@ -98,8 +107,10 @@ export function scanResOverrideLinesInItems(
       if (mRes?.[1] === undefined || mRes[2] === undefined) {
         continue;
       }
-      const rawElem = mRes[1];
-      const elem = `${rawElem.charAt(0).toUpperCase()}${rawElem.slice(1).toLowerCase()}`;
+      const elem = RESISTANCE_ELEMENTS[mRes[1].toLowerCase()];
+      if (elem === undefined) {
+        continue;
+      }
       const rawNum = mRes[2];
       const val = Number.parseInt(rawNum, 10);
       const poB2Effect: "ignored" | "override" = rawNum.startsWith("+") ? "ignored" : "override";

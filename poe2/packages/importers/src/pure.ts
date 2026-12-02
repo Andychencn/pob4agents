@@ -21,6 +21,7 @@ export {
 } from "./build_import/classify.js";
 export {
   type EquippedItemRawTuple,
+  type ResistanceElement,
   type ResOverrideMatch,
   type ResOverrideScanResult,
   scanResOverrideLinesInItems,

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { type BridgeTransport, GAME_ID } from "@pob4agents/core";
+import type { ResOverrideScanResult } from "@pob4agents/importers/pure";
 import type { QuestRewardKeys } from "@pob4agents/lua-bridge";
 import type { DiagnoseFinding, ResistanceAudit } from "@pob4agents/schema";
 import {
@@ -30,7 +31,7 @@ import {
   type PaddingEhpSupportWarning,
 } from "./audit_rules.js";
 import { type BuildSummaryResult, buildSummary, fetchCleanNotesData } from "./inspect.js";
-import { detectWorkerResOverrideLines, type ResOverrideScanResult } from "./res_override.js";
+import { detectWorkerResOverrideLines } from "./res_override.js";
 import { attachVersionStamp, type VersionStampMeta } from "./version_stamp.js";
 import {
   type AnalyzerWorker,

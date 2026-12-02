@@ -28,9 +28,9 @@ import {
   inspectSkillGroups,
   PADDING_EHP_SUPPORT_GEMS,
   runDeepAudit,
-  scanResOverrideLinesInItems,
   scanUnparsedMods,
 } from "@pob4agents/analyzer";
+import { scanResOverrideLinesInItems } from "@pob4agents/importers/pure";
 import { BridgeClient, isValidEngineDir } from "@pob4agents/lua-bridge";
 import { DiagnoseOutputSchema, RESISTANCE_POLICY, SummaryOutputSchema } from "@pob4agents/schema";
 import { createStatefulMockBridge } from "./mock_bridge.js";
@@ -315,7 +315,7 @@ describe("@pob4agents/analyzer — core inspection, golden summary/diagnose & de
 
     const resOverride = scanResOverrideLinesInItems([
       {
-        slot: "Body Armour",
+        slotName: "Body Armour",
         itemName: "Veil of the Night",
         rawText: "Rarity: UNIQUE\nImplicits: 0\nFire Resistance is -20%\nCold Resistance is +15%",
       },
