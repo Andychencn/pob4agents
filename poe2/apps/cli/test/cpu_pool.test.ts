@@ -86,6 +86,18 @@ describe("@pob4agents/pob2-cli CpuWorkerPool", () => {
     });
   });
 
+  it("fails an invalid request without restarting the worker", async () => {
+    const pool = new CpuWorkerPool(1, {});
+    await pool.init();
+    try {
+      const before = (await pool.ping("a")).workerId;
+      await assert.rejects(pool.runCraft(""), isWorkerError(/Invalid worker request/));
+      assert.equal((await pool.ping("b")).workerId, before);
+    } finally {
+      await pool.close();
+    }
+  });
+
   it("fails queued tasks instead of respawning a worker that cannot start", async () => {
     await withWorkerScript('throw new Error("broken worker");\n', async (workerScriptPath) => {
       const pool = new CpuWorkerPool(1, {}, { workerScriptPath });

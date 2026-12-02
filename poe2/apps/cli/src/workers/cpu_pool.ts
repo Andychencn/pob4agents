@@ -92,9 +92,12 @@ export interface CpuWorkerPoolOptions {
   readonly workerScriptPath?: string | undefined;
   /** Per-task limit; a worker that overruns it is terminated and replaced. */
   readonly taskTimeoutMs?: number | undefined;
+  /** Limit for a new worker to report ready (default 30 s). */
+  readonly startTimeoutMs?: number | undefined;
 }
 
 const DEFAULT_TASK_TIMEOUT_MS = 120_000;
+const DEFAULT_START_TIMEOUT_MS = 30_000;
 // Workers that die before `ready` this many times in a row mean a broken
 // worker script: stop respawning and fail the queue instead of looping.
 const MAX_START_FAILURES = 3;
@@ -110,6 +113,7 @@ export class CpuWorkerPool {
   private readonly initData: WorkerInitData;
   private readonly workerScriptPath: string | undefined;
   private readonly taskTimeoutMs: number;
+  private readonly startTimeoutMs: number;
   private readonly workers = new Set<WorkerSlot>();
   private readonly idle: WorkerSlot[] = [];
   private readonly queue: QueuedTask[] = [];
@@ -124,6 +128,7 @@ export class CpuWorkerPool {
     this.initData = initData;
     this.workerScriptPath = options.workerScriptPath;
     this.taskTimeoutMs = options.taskTimeoutMs ?? DEFAULT_TASK_TIMEOUT_MS;
+    this.startTimeoutMs = options.startTimeoutMs ?? DEFAULT_START_TIMEOUT_MS;
   }
 
   /** Start the workers and wait until each is ready. */
@@ -147,8 +152,8 @@ export class CpuWorkerPool {
     const slot: WorkerSlot = { worker, ready: false, task: null, timer: null, failure: null };
     this.workers.add(slot);
     slot.timer = setTimeout(() => {
-      this.retire(slot, workerError(`CPU worker did not start within ${this.taskTimeoutMs} ms`));
-    }, this.taskTimeoutMs);
+      this.retire(slot, workerError(`CPU worker did not start within ${this.startTimeoutMs} ms`));
+    }, this.startTimeoutMs);
     slot.timer.unref();
     return new Promise<void>((resolve, reject) => {
       worker.on("message", (raw: unknown) => {
@@ -181,7 +186,8 @@ export class CpuWorkerPool {
         this.finishTask(slot, msg);
       });
       worker.on("error", (err: Error) => {
-        slot.failure ??= err;
+        // The worker is exiting: its exit handler reports `err`.
+        this.retire(slot, err);
       });
       worker.on("exit", (code: number) => {
         const failure = slot.failure ?? workerError(`CPU worker exited (code=${code})`);

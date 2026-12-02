@@ -23,9 +23,13 @@ port.postMessage({
 port.on("message", (raw: unknown) => {
   const parsed = WorkerTaskRequestSchema.safeParse(raw);
   if (!parsed.success) {
+    // Answer with the request's own id when it has one, so the pool fails
+    // that task instead of taking the worker for out of step.
+    const rawId: unknown =
+      typeof raw === "object" && raw !== null ? Reflect.get(raw, "id") : undefined;
     port.postMessage({
       type: "result",
-      id: -1,
+      id: typeof rawId === "number" && Number.isInteger(rawId) ? rawId : -1,
       ok: false,
       code: "POE2-WORKER-ERROR",
       error: `Invalid worker request: ${parsed.error.issues.map((i) => i.message).join("; ")}`,
