@@ -28,8 +28,13 @@ def _members(dist: Path) -> set[str]:
 
 
 def dist_problems(dist_dir: Path, assets_dir: Path = ASSETS_DIR) -> list[str]:
+    # Hidden files (.DS_Store and the like) are local clutter, never assets.
     want = sorted(
-        f"{group}/{f.name}" for group in ("lua", "data") if (assets_dir / group).is_dir() for f in (assets_dir / group).iterdir() if f.is_file()
+        f"{group}/{f.name}"
+        for group in ("lua", "data")
+        if (assets_dir / group).is_dir()
+        for f in (assets_dir / group).iterdir()
+        if f.is_file() and not f.name.startswith(".")
     )
     dists = sorted(dist_dir.glob("*.whl")) + sorted(dist_dir.glob("*.tar.gz"))
     if not want or not dists:

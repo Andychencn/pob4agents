@@ -222,7 +222,7 @@ def run_self_test(pob2_root: Path) -> int:
                 _copy_tree_filtered(pob2_root / sub, staged / sub)
         if (pob2_root.parent / "assets").is_dir():
             _copy_tree_filtered(pob2_root.parent / "assets", tmp_root / "assets")
-        for root_file in ("pyproject.toml", "AGENTS.md", "ATTRIBUTION.md"):
+        for root_file in ("pyproject.toml", "setup.py", "AGENTS.md", "ATTRIBUTION.md"):
             src_f = pob2_root / root_file
             if src_f.is_file():
                 (staged / root_file).write_bytes(src_f.read_bytes())
@@ -290,6 +290,13 @@ def run_self_test(pob2_root: Path) -> int:
                 "local-path-leak",
                 "local-path-leak (hardcoded local path)",
                 pkg / "compat.py",
+                f'\n_LEAK = "{leak_path}"\n',
+                None,
+            ),
+            (
+                "local-path-leak",
+                "local-path-leak (setup.py)",
+                staged / "setup.py",
                 f'\n_LEAK = "{leak_path}"\n',
                 None,
             ),
