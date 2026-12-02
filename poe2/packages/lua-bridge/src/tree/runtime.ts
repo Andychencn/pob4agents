@@ -6,11 +6,10 @@ import { ownValue } from "@pob4agents/core";
 import { resolveGameDir } from "../engine_command.js";
 import {
   extractLuaTableBody,
-  forEachLuaIdBlock,
-  luaTopLevelFields,
   parseLuaIntTable,
   splitTopLevelLuaEntries,
 } from "./lua_table_parser.js";
+import { readTreeLuaNodes } from "./nodes.js";
 
 export {
   extractLuaTableBody,
@@ -20,12 +19,6 @@ export {
 
 const TREE_DIR_VER_RE = /^(\d+)_(\d+)$/;
 const LUA_INT_ID_RE = /(?:\[\s*"integerId"\s*\]|\bintegerId\b)\s*=\s*(\d+)/;
-const LUA_CLASS_START_RE = /(?:\[\s*"classStartIndex"\s*\]|\bclassStartIndex\b)\s*=\s*(\d+)/;
-const LUA_ASC_START_RE = /(?:\[\s*"isAscendancyStart"\s*\]|\bisAscendancyStart\b)\s*=\s*true\b/;
-const LUA_JEWEL_SOCKET_RE = /(?:\[\s*"isJewelSocket"\s*\]|\bisJewelSocket\b)\s*=\s*true\b/;
-const LUA_KEYSTONE_RE = /(?:\[\s*"isKeystone"\s*\]|\bisKeystone\b)\s*=\s*true\b/;
-const LUA_NOTABLE_RE = /(?:\[\s*"isNotable"\s*\]|\bisNotable\b)\s*=\s*true\b/;
-const LUA_MASTERY_RE = /(?:\[\s*"isMastery"\s*\]|\bisMastery\b)\s*=\s*true\b/;
 const LUA_USE_CONFIG_RE = /(?:\[\s*"useConfig"\s*\]|\buseConfig\b)\s*=\s*true\b/;
 const LUA_OPTIONS_RE = /(?:\[\s*"Options"\s*\]|\bOptions\b)\s*=\s*\{/;
 const LUA_QUEST_ACT_RE = /(?:\[\s*"Act"\s*\]|\bAct\b)\s*=\s*(?:"([^"]*)"|(\d+))/;
@@ -115,47 +108,32 @@ export function parseJewelSlotsFromLua(treeLuaText: string): Map<number, number>
   return out;
 }
 
-function scanLuaNodeEntries(
-  nodesBody: string,
-  jewelSlotNodeIds: ReadonlySet<number>,
-): Map<number, TreeNodeMeta> {
-  const out = new Map<number, TreeNodeMeta>();
-  forEachLuaIdBlock(nodesBody, (nodeId, entry) => {
-    const block = luaTopLevelFields(entry);
-    const name = matchStrField(block, "name");
-    const ascendancyName = matchStrField(block, "ascendancyName");
-    const classesStartBody = extractLuaTableBody(entry, "classesStart");
-    const hasClassesStart = classesStartBody !== null && classesStartBody.trim().length > 0;
-    const isClassStart = hasClassesStart || LUA_CLASS_START_RE.test(block);
-    const isAscendancyStart = LUA_ASC_START_RE.test(block);
-    const isJewelSocket =
-      LUA_JEWEL_SOCKET_RE.test(block) ||
-      jewelSlotNodeIds.has(nodeId) ||
-      name.toLowerCase() === "jewel socket";
-
-    out.set(nodeId, {
-      nodeId,
-      name,
-      ascendancyName,
-      isAscendancy: ascendancyName.length > 0,
-      isClassStart,
-      isAscendancyStart,
-      isJewelSocket,
-      isKeystone: LUA_KEYSTONE_RE.test(block),
-      isNotable: LUA_NOTABLE_RE.test(block),
-      isMastery: LUA_MASTERY_RE.test(block),
-    });
-  });
-  return out;
-}
-
 export function parseTreeNodesFromLua(treeLuaText: string): Map<number, TreeNodeMeta> {
-  const nodesBody = extractLuaTableBody(treeLuaText, "nodes", { topLevelReturn: true });
-  if (nodesBody === null) {
-    return new Map();
+  const out = new Map<number, TreeNodeMeta>();
+  const nodes = readTreeLuaNodes(treeLuaText);
+  if (nodes.length === 0) {
+    return out;
   }
-  const jewelNodeIds = new Set<number>(parseJewelSlotsFromLua(treeLuaText).values());
-  return scanLuaNodeEntries(nodesBody, jewelNodeIds);
+  const jewelSlotNodeIds = new Set<number>(parseJewelSlotsFromLua(treeLuaText).values());
+  for (const node of nodes) {
+    out.set(node.id, {
+      nodeId: node.id,
+      name: node.name,
+      ascendancyName: node.ascendancyName,
+      isAscendancy: node.ascendancyName.length > 0,
+      isClassStart:
+        node.hasClassesStart || (node.classStartIndex !== null && node.classStartIndex >= 0),
+      isAscendancyStart: node.isAscendancyStart,
+      isJewelSocket:
+        node.isJewelSocket ||
+        jewelSlotNodeIds.has(node.id) ||
+        node.name.toLowerCase() === "jewel socket",
+      isKeystone: node.isKeystone,
+      isNotable: node.isNotable,
+      isMastery: node.isMastery,
+    });
+  }
+  return out;
 }
 
 export function enumerateJewelSocketsFromLua(treeLuaText: string): readonly number[] {

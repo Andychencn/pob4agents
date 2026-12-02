@@ -1,16 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import fs from "node:fs";
-import { extractLuaTableBody, forEachLuaIdBlock, luaTopLevelFields } from "./lua_table_parser.js";
+import { readTreeLuaNodes } from "./nodes.js";
 import { findTreeLua, parseClassSpecsFromLua } from "./runtime.js";
-
-const LUA_CONN_ID_RE = /(?:\[\s*"id"\s*\]|\bid\b)\s*=\s*(\d+)/g;
-const LUA_INT_TOKEN_RE = /\b(\d+)\b/g;
-const LUA_QUOTED_STR_RE = /"([^"]+)"/g;
-const LUA_CLASS_START_IDX_RE = /(?:\[\s*"classStartIndex"\s*\]|\bclassStartIndex\b)\s*=\s*(\d+)/;
-const LUA_ASC_START_RE = /(?:\[\s*"isAscendancyStart"\s*\]|\bisAscendancyStart\b)\s*=\s*true\b/;
-const LUA_MASTERY_RE = /(?:\[\s*"isMastery"\s*\]|\bisMastery\b)\s*=\s*true\b/;
-const LUA_ONLY_IMAGE_RE = /(?:\[\s*"isOnlyImage"\s*\]|\bisOnlyImage\b)\s*=\s*true\b/;
-const LUA_ASC_NAME_RE = /(?:\[\s*"ascendancyName"\s*\]|\bascendancyName\b)\s*=\s*"([^"]*)"/;
 
 export interface TreeGraphData {
   readonly validNodeIds: ReadonlySet<number>;
@@ -70,36 +61,6 @@ function addMapSetEntry<K>(map: Map<K, Set<number>>, key: K, value: number): voi
   set.add(value);
 }
 
-function extractNodeNeighbors(block: string): number[] {
-  const neighbors: number[] = [];
-  const connBody = extractLuaTableBody(block, "connections");
-  if (connBody !== null) {
-    LUA_CONN_ID_RE.lastIndex = 0;
-    let m = LUA_CONN_ID_RE.exec(connBody);
-    while (m !== null) {
-      if (m[1] !== undefined) {
-        neighbors.push(Number.parseInt(m[1], 10));
-      }
-      m = LUA_CONN_ID_RE.exec(connBody);
-    }
-  }
-  for (const field of ["out", "in"] as const) {
-    const listBody = extractLuaTableBody(block, field);
-    if (listBody === null) {
-      continue;
-    }
-    LUA_INT_TOKEN_RE.lastIndex = 0;
-    let m = LUA_INT_TOKEN_RE.exec(listBody);
-    while (m !== null) {
-      if (m[1] !== undefined) {
-        neighbors.push(Number.parseInt(m[1], 10));
-      }
-      m = LUA_INT_TOKEN_RE.exec(listBody);
-    }
-  }
-  return neighbors;
-}
-
 function freezeNumberSetMap<K>(src: Map<K, Set<number>>): Map<K, readonly number[]> {
   const out = new Map<K, readonly number[]>();
   for (const [k, s] of src.entries()) {
@@ -115,7 +76,6 @@ function freezeNumberSetMap<K>(src: Map<K, Set<number>>): Map<K, readonly number
  * Parse passive-tree graph adjacency, class start nodes, and ascendancy start nodes from PoB2 `tree.lua`.
  */
 export function parseTreeGraphFromLua(treeLuaText: string): TreeGraphData {
-  const nodesBody = extractLuaTableBody(treeLuaText, "nodes", { topLevelReturn: true });
   const validNodeIds = new Set<number>();
   const adjMut = new Map<number, Set<number>>();
   const classStartByNameMut = new Map<string, Set<number>>();
@@ -125,75 +85,51 @@ export function parseTreeGraphFromLua(treeLuaText: string): TreeGraphData {
   const masteryNodeIds = new Set<number>();
   const ascendancyNodeIds = new Set<number>();
 
-  if (nodesBody === null) {
-    return {
-      validNodeIds,
-      adjacency: new Map(),
-      classStartByName: new Map(),
-      classStartById: new Map(),
-      ascendancyStartByName: new Map(),
-      allAscendancyStartIds,
-      masteryNodeIds,
-      ascendancyNodeIds,
-    };
-  }
-
+  const nodes = readTreeLuaNodes(treeLuaText);
   const classIdByName = new Map<string, number>();
-  for (const entry of parseClassSpecsFromLua(treeLuaText)) {
-    if (entry.ascendancyName.length === 0) {
-      classIdByName.set(entry.className.toLowerCase(), entry.classId);
+  if (nodes.length > 0) {
+    for (const entry of parseClassSpecsFromLua(treeLuaText)) {
+      if (entry.ascendancyName.length === 0) {
+        classIdByName.set(entry.className.toLowerCase(), entry.classId);
+      }
     }
   }
 
   const edges: Array<readonly [number, number]> = [];
   const onlyImageIds = new Set<number>();
-  forEachLuaIdBlock(nodesBody, (nodeId, entry) => {
-    const block = luaTopLevelFields(entry);
+  for (const node of nodes) {
+    const nodeId = node.id;
     validNodeIds.add(nodeId);
-    if (LUA_ONLY_IMAGE_RE.test(block)) {
+    if (node.isOnlyImage) {
       onlyImageIds.add(nodeId);
     }
-    for (const neighbor of extractNodeNeighbors(entry)) {
+    for (const neighbor of node.connections) {
       edges.push([nodeId, neighbor]);
     }
-
-    if (LUA_MASTERY_RE.test(block)) {
+    if (node.isMastery) {
       masteryNodeIds.add(nodeId);
     }
-
-    const ascName = LUA_ASC_NAME_RE.exec(block)?.[1]?.trim() ?? "";
-    if (ascName.length > 0) {
+    if (node.ascendancyName.length > 0) {
       ascendancyNodeIds.add(nodeId);
     }
-    if (LUA_ASC_START_RE.test(block)) {
+    if (node.isAscendancyStart) {
       allAscendancyStartIds.add(nodeId);
-      if (ascName.length > 0) {
-        addMapSetEntry(ascStartByNameMut, ascName.toLowerCase(), nodeId);
+      if (node.ascendancyName.length > 0) {
+        addMapSetEntry(ascStartByNameMut, node.ascendancyName.toLowerCase(), nodeId);
       }
     }
-
-    const classesStartBody = extractLuaTableBody(entry, "classesStart");
-    if (classesStartBody !== null) {
-      LUA_QUOTED_STR_RE.lastIndex = 0;
-      let cm = LUA_QUOTED_STR_RE.exec(classesStartBody);
-      while (cm !== null) {
-        const clsKey = (cm[1] ?? "").trim().toLowerCase();
-        if (clsKey.length > 0) {
-          addMapSetEntry(classStartByNameMut, clsKey, nodeId);
-          const mappedId = classIdByName.get(clsKey);
-          if (mappedId !== undefined) {
-            addMapSetEntry(classStartByIdMut, mappedId, nodeId);
-          }
-        }
-        cm = LUA_QUOTED_STR_RE.exec(classesStartBody);
+    for (const cls of node.classesStart) {
+      const clsKey = cls.toLowerCase();
+      addMapSetEntry(classStartByNameMut, clsKey, nodeId);
+      const mappedId = classIdByName.get(clsKey);
+      if (mappedId !== undefined) {
+        addMapSetEntry(classStartByIdMut, mappedId, nodeId);
       }
     }
-
-    const csiMatch = LUA_CLASS_START_IDX_RE.exec(block);
-    if (csiMatch?.[1] !== undefined) {
-      addMapSetEntry(classStartByIdMut, Number.parseInt(csiMatch[1], 10), nodeId);
+    if (node.classStartIndex !== null && node.classStartIndex >= 0) {
+      addMapSetEntry(classStartByIdMut, Math.trunc(node.classStartIndex), nodeId);
     }
-  });
+  }
 
   // As the engine's PassiveTree: no link to an image-only node, a missing node or itself.
   for (const [a, b] of edges) {

@@ -6,9 +6,9 @@ import {
   extractLuaTableBody,
   findTreeLua,
   forEachLuaIdBlock,
-  luaTopLevelFields,
   parseJewelSlotsFromLua,
   parseLuaIntTable,
+  readTreeLuaNodes,
 } from "@pob4agents/lua-bridge";
 import {
   type AnalyzerWorker,
@@ -61,24 +61,9 @@ export const JEWEL_RADIUS_SIZES: Readonly<
 
 const NUM_FIELD = (field: string): RegExp =>
   new RegExp(`(?:\\[\\s*"${field}"\\s*\\]|\\b${field}\\b)\\s*=\\s*(-?\\d+(?:\\.\\d+)?)`);
-const STR_FIELD = (field: string): RegExp =>
-  new RegExp(`(?:\\[\\s*"${field}"\\s*\\]|\\b${field}\\b)\\s*=\\s*"([^"]*)"`);
-const BOOL_TRUE = (field: string): RegExp =>
-  new RegExp(`(?:\\[\\s*"${field}"\\s*\\]|\\b${field}\\b)\\s*=\\s*true\\b`);
 
 const RE_X = NUM_FIELD("x");
 const RE_Y = NUM_FIELD("y");
-const RE_GROUP = NUM_FIELD("group");
-const RE_ORBIT = NUM_FIELD("orbit");
-const RE_ORBIT_INDEX = NUM_FIELD("orbitIndex");
-const RE_NAME = STR_FIELD("name");
-const RE_ASC_NAME = STR_FIELD("ascendancyName");
-const RE_IS_SOCKET = BOOL_TRUE("isJewelSocket");
-const RE_IS_KEYSTONE = BOOL_TRUE("isKeystone");
-const RE_IS_NOTABLE = BOOL_TRUE("isNotable");
-const RE_IS_ASC_START = BOOL_TRUE("isAscendancyStart");
-const RE_IS_ONLY_IMAGE = BOOL_TRUE("isOnlyImage");
-const RE_CLASS_START = NUM_FIELD("classStartIndex");
 
 function extractGroupCoords(
   treeLuaText: string,
@@ -124,20 +109,6 @@ function extractOrbitConstants(treeLuaText: string): {
   return { radii, skillsPerOrbit };
 }
 
-// tree.lua stores each edge as `[i]={ id=N, orbit=K }`; only `id` is a node id.
-const CONNECTION_ID_RE = /(?:\[\s*"id"\s*\]|\bid\b)\s*=\s*(\d+)/g;
-
-function parseConnectionIds(block: string): number[] {
-  const connBody = extractLuaTableBody(block, "connections");
-  if (connBody === null) return [];
-  const ids = new Set<number>();
-  for (const m of connBody.matchAll(CONNECTION_ID_RE)) {
-    const n = Number.parseInt(m[1] ?? "", 10);
-    if (Number.isFinite(n) && n > 0) ids.add(n);
-  }
-  return [...ids];
-}
-
 /**
  * 100% dynamic runtime parser for `TreeData/<ver>/tree.lua` — ZERO hardcoded socket IDs,
  * coordinates, or socket counts! Survives PoE2 1.0 passive tree expansions cleanly.
@@ -146,7 +117,6 @@ export function parseTreeTopologyFromLua(
   treeLuaText: string,
   treeVersion = "runtime",
 ): RuntimeTreeTopology {
-  const nodesBody = extractLuaTableBody(treeLuaText, "nodes", { topLevelReturn: true });
   const jewelSlotIds = new Set<number>(parseJewelSlotsFromLua(treeLuaText).values());
   const groups = extractGroupCoords(treeLuaText);
   const { radii, skillsPerOrbit } = extractOrbitConstants(treeLuaText);
@@ -158,70 +128,63 @@ export function parseTreeTopologyFromLua(
   const keystones: TopologyNode[] = [];
   const classStartNodeIds: number[] = [];
 
-  if (nodesBody !== null) {
-    forEachLuaIdBlock(nodesBody, (nodeId, fullBlock) => {
-      const block = luaTopLevelFields(fullBlock);
-      // Mastery art: PoB never links or allocates these.
-      if (RE_IS_ONLY_IMAGE.test(block)) return;
-      const name = RE_NAME.exec(block)?.[1]?.trim() ?? "";
-      const ascName = RE_ASC_NAME.exec(block)?.[1]?.trim() ?? "";
-      const isAscendancy = ascName.length > 0;
-      const isJewelSocket =
-        !isAscendancy &&
-        name.toLowerCase() !== "charm socket" &&
-        (RE_IS_SOCKET.test(block) ||
-          jewelSlotIds.has(nodeId) ||
-          name.toLowerCase() === "jewel socket");
-      const isKeystone = RE_IS_KEYSTONE.test(block);
-      const isNotable = RE_IS_NOTABLE.test(block);
-      const classesStart = extractLuaTableBody(fullBlock, "classesStart");
-      const isClassStart =
-        (classesStart !== null && classesStart.trim().length > 0) || RE_CLASS_START.test(block);
-      const isAscStart = RE_IS_ASC_START.test(block);
-      const groupId = Number.parseInt(RE_GROUP.exec(block)?.[1] ?? "-1", 10);
+  for (const raw of readTreeLuaNodes(treeLuaText)) {
+    const nodeId = raw.id;
+    // Mastery art: PoB never links or allocates these.
+    if (raw.isOnlyImage) continue;
+    const name = raw.name;
+    const isAscendancy = raw.ascendancyName.length > 0;
+    const isJewelSocket =
+      !isAscendancy &&
+      name.toLowerCase() !== "charm socket" &&
+      (raw.isJewelSocket || jewelSlotIds.has(nodeId) || name.toLowerCase() === "jewel socket");
+    const isKeystone = raw.isKeystone;
+    const isNotable = raw.isNotable;
+    const isClassStart = raw.hasClassesStart || raw.classStartIndex !== null;
+    const isAscStart = raw.isAscendancyStart;
+    const groupId = raw.group === null ? -1 : Math.trunc(raw.group);
 
-      let x = Number.parseFloat(RE_X.exec(block)?.[1] ?? "NaN");
-      let y = Number.parseFloat(RE_Y.exec(block)?.[1] ?? "NaN");
-      if (!Number.isFinite(x) || !Number.isFinite(y)) {
-        const grp = groups.get(groupId);
-        if (grp !== undefined) {
-          const orbit = Number.parseInt(RE_ORBIT.exec(block)?.[1] ?? "0", 10);
-          const orbitIdx = Number.parseInt(RE_ORBIT_INDEX.exec(block)?.[1] ?? "0", 10);
-          const r = radii.get(orbit) ?? 0;
-          const cnt = Math.max(1, skillsPerOrbit.get(orbit) ?? 1);
-          const angle = (2 * Math.PI * orbitIdx) / cnt;
-          x = grp.x + r * Math.sin(angle);
-          y = grp.y - r * Math.cos(angle);
-        } else {
-          x = 0;
-          y = 0;
-        }
+    let x = raw.x ?? Number.NaN;
+    let y = raw.y ?? Number.NaN;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      const grp = groups.get(groupId);
+      if (grp !== undefined) {
+        const orbit = Math.trunc(raw.orbit ?? 0);
+        const orbitIdx = Math.trunc(raw.orbitIndex ?? 0);
+        const r = radii.get(orbit) ?? 0;
+        const cnt = Math.max(1, skillsPerOrbit.get(orbit) ?? 1);
+        const angle = (2 * Math.PI * orbitIdx) / cnt;
+        x = grp.x + r * Math.sin(angle);
+        y = grp.y - r * Math.cos(angle);
+      } else {
+        x = 0;
+        y = 0;
       }
+    }
 
-      const neighbors: number[] = [];
-      neighborLists.set(nodeId, neighbors);
-      rawConnections.set(nodeId, parseConnectionIds(fullBlock));
-      const node: TopologyNode = {
-        nodeId,
-        name,
-        x,
-        y,
-        isJewelSocket,
-        isKeystone,
-        isNotable,
-        isSmall: !isJewelSocket && !isKeystone && !isNotable && !isClassStart && !isAscStart,
-        isClassStart,
-        isAscendancyStart: isAscStart,
-        isAscendancy,
-        groupId,
-        stats: [],
-        neighbors,
-      };
-      nodes.set(nodeId, node);
-      if (isJewelSocket) jewelSockets.push(node);
-      if (isKeystone) keystones.push(node);
-      if (isClassStart) classStartNodeIds.push(nodeId);
-    });
+    const neighbors: number[] = [];
+    neighborLists.set(nodeId, neighbors);
+    rawConnections.set(nodeId, [...new Set(raw.connections.filter((n) => n > 0))]);
+    const node: TopologyNode = {
+      nodeId,
+      name,
+      x,
+      y,
+      isJewelSocket,
+      isKeystone,
+      isNotable,
+      isSmall: !isJewelSocket && !isKeystone && !isNotable && !isClassStart && !isAscStart,
+      isClassStart,
+      isAscendancyStart: isAscStart,
+      isAscendancy,
+      groupId,
+      stats: [],
+      neighbors,
+    };
+    nodes.set(nodeId, node);
+    if (isJewelSocket) jewelSockets.push(node);
+    if (isKeystone) keystones.push(node);
+    if (isClassStart) classStartNodeIds.push(nodeId);
   }
 
   // tree.lua lists most edges on one end only; the solvers expect both. Like

@@ -110,6 +110,7 @@ export {
   parseLuaIntTable,
   splitTopLevelLuaEntries,
 } from "./tree/lua_table_parser.js";
+export { readTreeLuaNodes, type TreeLuaNode } from "./tree/nodes.js";
 export {
   discoverLatestTreeVersion,
   enumerateJewelSocketsFromLua,
