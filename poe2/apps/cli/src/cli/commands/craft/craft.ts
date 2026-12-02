@@ -173,7 +173,6 @@ async function handleCraftOdds(ctx: CliCommandContext, args: readonly string[]):
     cwd: ctx.cwd,
     env: ctx.env,
   });
-  const stale = staleBaseFields(engine, baseName);
 
   const state =
     textArg !== undefined || fileArg !== undefined || useClipboard
@@ -194,6 +193,8 @@ async function handleCraftOdds(ctx: CliCommandContext, args: readonly string[]):
           rarity:
             lever !== undefined ? defaultRarityForLever(engine.resolveLever(lever)) : "NORMAL",
         });
+  // After the input is read, so a missing --file is reported before an unknown --base.
+  const stale = staleBaseFields(engine, baseName);
 
   const outcomesPayload = showOutcomes
     ? computeNextStepOutcomes(engine, state, {
