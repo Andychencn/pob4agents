@@ -240,3 +240,4 @@ export {
   scanSpecialJewelRadar,
   type TopologyNode,
 } from "./jewel/radar.js";
+export { topologyToTreeGraph } from "./jewel/solver_graph.js";

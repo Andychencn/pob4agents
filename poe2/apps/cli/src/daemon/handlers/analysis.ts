@@ -20,6 +20,7 @@ import {
   SPECIAL_JEWEL_FAMILIES,
   type SpecialJewelFamily,
   scanSpecialJewelRadar,
+  topologyToTreeGraph,
 } from "@pob4agents/analyzer";
 import {
   AppError,
@@ -32,14 +33,11 @@ import {
 } from "@pob4agents/core";
 import { normalizeSlotName } from "@pob4agents/lua-bridge";
 import {
-  buildTreeGraph,
-  type PassiveNodeKind,
   planWeaponSetAllocation,
   pruneNodes,
   rankWheels,
   scoreStatLinesOffline,
   steinerShortestPath,
-  type TreeNode,
   type WeaponSetCandidateNode,
 } from "@pob4agents/solvers";
 import { loadRuneInstillCatalog } from "../../assets/data_loader.js";
@@ -146,21 +144,6 @@ function parseRadiusTier(raw: string | undefined): keyof typeof JEWEL_RADIUS_SIZ
   return undefined;
 }
 
-function toPassiveKind(node: {
-  readonly isClassStart: boolean;
-  readonly isAscendancy: boolean;
-  readonly isJewelSocket: boolean;
-  readonly isKeystone: boolean;
-  readonly isNotable: boolean;
-}): PassiveNodeKind {
-  if (node.isClassStart) return "start";
-  if (node.isJewelSocket) return "jewel";
-  if (node.isKeystone) return "keystone";
-  if (node.isNotable) return "notable";
-  if (node.isAscendancy) return "ascendancy";
-  return "small";
-}
-
 async function handleTreeOptimizeRpc(
   host: DaemonRpcHost,
   params: Readonly<Record<string, unknown>>,
@@ -190,22 +173,7 @@ async function handleTreeOptimizeRpc(
       goldPrices = [];
     }
 
-    const graphNodes: TreeNode[] = [];
-    for (const tn of topology.nodes.values()) {
-      graphNodes.push({
-        id: tn.nodeId,
-        name: tn.name,
-        kind: toPassiveKind(tn),
-        isAscendancy: tn.isAscendancy,
-        isClassStart: tn.isClassStart,
-        isAscendancyStart: false,
-        isJewelSocket: tn.isJewelSocket,
-        groupId: Math.floor(tn.nodeId / 100),
-        stats: tn.stats,
-        neighbors: tn.neighbors,
-      });
-    }
-    const graph = buildTreeGraph(graphNodes, goldPrices);
+    const { graph, nodes: graphNodes } = topologyToTreeGraph(topology, goldPrices);
     const allocatedIds = treeState.allocatedNodes;
 
     const metricMap = new Map<number, number>();

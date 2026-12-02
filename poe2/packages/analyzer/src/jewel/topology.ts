@@ -28,7 +28,10 @@ export interface TopologyNode {
   readonly isNotable: boolean;
   readonly isSmall: boolean;
   readonly isClassStart: boolean;
+  readonly isAscendancyStart: boolean;
   readonly isAscendancy: boolean;
+  /** The tree's own group (a wheel of nodes around one centre); -1 when unknown. */
+  readonly groupId: number;
   readonly hash?: string | undefined;
   readonly stats: readonly string[];
   readonly neighbors: readonly number[];
@@ -175,12 +178,12 @@ export function parseTreeTopologyFromLua(
       const isClassStart =
         (classesStart !== null && classesStart.trim().length > 0) || RE_CLASS_START.test(block);
       const isAscStart = RE_IS_ASC_START.test(block);
+      const groupId = Number.parseInt(RE_GROUP.exec(block)?.[1] ?? "-1", 10);
 
       let x = Number.parseFloat(RE_X.exec(block)?.[1] ?? "NaN");
       let y = Number.parseFloat(RE_Y.exec(block)?.[1] ?? "NaN");
       if (!Number.isFinite(x) || !Number.isFinite(y)) {
-        const gId = Number.parseInt(RE_GROUP.exec(block)?.[1] ?? "-1", 10);
-        const grp = groups.get(gId);
+        const grp = groups.get(groupId);
         if (grp !== undefined) {
           const orbit = Number.parseInt(RE_ORBIT.exec(block)?.[1] ?? "0", 10);
           const orbitIdx = Number.parseInt(RE_ORBIT_INDEX.exec(block)?.[1] ?? "0", 10);
@@ -208,7 +211,9 @@ export function parseTreeTopologyFromLua(
         isNotable,
         isSmall: !isJewelSocket && !isKeystone && !isNotable && !isClassStart && !isAscStart,
         isClassStart,
+        isAscendancyStart: isAscStart,
         isAscendancy,
+        groupId,
         stats: [],
         neighbors,
       };
@@ -292,6 +297,7 @@ export async function discoverRuntimeTreeTopology(
           readBooleanOr(rn, "isNotable", false) ||
           readStringOr(rn, "type").toLowerCase() === "notable";
         const isClassStart = readBooleanOr(rn, "isClassStart", false);
+        const isAscendancyStart = readBooleanOr(rn, "isAscendancyStart", false);
         const rawStats = Array.isArray(rn.stats)
           ? rn.stats.filter((s): s is string => typeof s === "string")
           : Array.isArray(rn.sd)
@@ -305,9 +311,12 @@ export async function discoverRuntimeTreeTopology(
           isJewelSocket,
           isKeystone,
           isNotable,
-          isSmall: !isJewelSocket && !isKeystone && !isNotable && !isClassStart,
+          isSmall:
+            !isJewelSocket && !isKeystone && !isNotable && !isClassStart && !isAscendancyStart,
           isClassStart,
+          isAscendancyStart,
           isAscendancy: isAsc,
+          groupId: readInteger(rn, "group", readInteger(rn, "groupId", -1)),
           ...(readStringOr(rn, "hash").length > 0 ? { hash: readStringOr(rn, "hash") } : {}),
           stats: rawStats,
           neighbors: readNumberArray(rn, "neighbors").map((n) => Math.trunc(n)),
