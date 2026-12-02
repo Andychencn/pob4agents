@@ -22,7 +22,8 @@ interface Kernel32SpawnBindings {
 
 let cachedBindings: Kernel32SpawnBindings | null = null;
 
-function toNum(val: unknown): number {
+/** A koffi integer result (`number` or `bigint`) as a number; 0 for anything else. */
+export function toNum(val: unknown): number {
   if (typeof val === "number") {
     return val;
   }

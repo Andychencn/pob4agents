@@ -4,7 +4,7 @@ import type { StaleBasePrefix, StaleBaseWarning } from "@pob4agents/schema";
 import { CrossGameError } from "../errors.js";
 import { ownValue } from "../guards.js";
 import { foldHan } from "../i18n/han_fold.js";
-import { escapeRegExp } from "../text.js";
+import { escapeRegExp, isAscii } from "../text.js";
 import { extractScannableItemParts } from "./matcher.js";
 
 const STALE_PREFIX_RE = /^(Expert|Advanced)\s+(.+)$/i;
@@ -140,15 +140,6 @@ export const POE1_ONLY_BASES: Readonly<Record<string, string>> = {
   水银药剂: "PoE1 功能药剂（Quicksilver Flask），PoE2 仅保留血/蓝药与腰带咒符。",
   坚岩药剂: "PoE1 功能药剂（Granite Flask），PoE2 仅保留血/蓝药与腰带咒符。",
 };
-
-function isAscii(text: string): boolean {
-  for (let i = 0; i < text.length; i += 1) {
-    if (text.charCodeAt(i) > 0x7f) {
-      return false;
-    }
-  }
-  return true;
-}
 
 const POE1_CJK_KEYS: readonly string[] = Object.keys(POE1_ONLY_BASES).filter((k) => !isAscii(k));
 const POE1_ASCII_RE = new RegExp(

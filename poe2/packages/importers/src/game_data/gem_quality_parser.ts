@@ -1,3 +1,4 @@
+import { findMatchingBrace } from "./lua_parsers.js";
 // SPDX-License-Identifier: GPL-3.0-only
 export interface ParsedGemLuaEntry {
   readonly gemId: string;
@@ -50,49 +51,6 @@ export interface GemQualityRuleRecord {
 export interface GemQualityRulesFilterOptions {
   readonly integerBreakpointsOnly?: boolean | undefined;
   readonly includeAltQuality?: boolean | undefined;
-}
-
-function findMatchingBrace(source: string, openIdx: number): number {
-  let depth = 0;
-  let inDouble = false;
-  let inSingle = false;
-  let escaped = false;
-  for (let i = openIdx; i < source.length; i += 1) {
-    const ch = source[i];
-    if (inDouble) {
-      if (escaped) {
-        escaped = false;
-      } else if (ch === "\\") {
-        escaped = true;
-      } else if (ch === '"') {
-        inDouble = false;
-      }
-      continue;
-    }
-    if (inSingle) {
-      if (escaped) {
-        escaped = false;
-      } else if (ch === "\\") {
-        escaped = true;
-      } else if (ch === "'") {
-        inSingle = false;
-      }
-      continue;
-    }
-    if (ch === '"') {
-      inDouble = true;
-    } else if (ch === "'") {
-      inSingle = true;
-    } else if (ch === "{") {
-      depth += 1;
-    } else if (ch === "}") {
-      depth -= 1;
-      if (depth === 0) {
-        return i;
-      }
-    }
-  }
-  return -1;
 }
 
 function matchStringField(block: string, field: string): string | undefined {

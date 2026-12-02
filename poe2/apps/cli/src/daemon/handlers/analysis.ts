@@ -42,6 +42,7 @@ import {
 } from "@pob4agents/solvers";
 import { loadRuneInstillCatalog } from "../../assets/data_loader.js";
 import type { DaemonRpcHost } from "../types.js";
+import { requireBridgePool } from "./engine.js";
 import {
   createDaemonBuildSourceResolver,
   ensureCodeAndXml,
@@ -81,21 +82,6 @@ function readRecordList(
   return out;
 }
 
-function requireEngineAvailable(
-  host: DaemonRpcHost,
-): NonNullable<ReturnType<DaemonRpcHost["getBridgePool"]>> {
-  const pool = host.getBridgePool();
-  if (pool === null) {
-    throw new AppError(
-      "POE2-ENGINE-NOT-FOUND",
-      "EngineUnavailable",
-      `No valid PoB2 LuaJIT engine found at '${host.engineDir}'. Run 'pob2 bootstrap' first.`,
-      { exitCode: EXIT_CODES.ENGINE_UNAVAILABLE },
-    );
-  }
-  return pool;
-}
-
 async function runAnalyzerOnSlot<T extends object>(
   host: DaemonRpcHost,
   rawTarget: string | undefined,
@@ -103,7 +89,7 @@ async function runAnalyzerOnSlot<T extends object>(
 ): Promise<Record<string, unknown>> {
   const target = normalizeSlotName(rawTarget);
   const rec = host.requireLoadedSlot(target);
-  const pool = requireEngineAvailable(host);
+  const pool = requireBridgePool(host);
   return pool.runOnSlot(target, async (client) => {
     await host.ensureSlotRehydrated(target, client);
     const worker = wrapBridgeClientAsAnalyzerWorker(client, rec, host.engineDir, () =>
@@ -364,7 +350,7 @@ async function handleCompareRpc(
     env: host.getEnv(),
     platform: host.getPlatform(),
   });
-  requireEngineAvailable(host);
+  requireBridgePool(host);
 
   if (refSource === undefined && refXml === undefined && refTarget !== undefined) {
     const normRef = normalizeSlotName(refTarget);

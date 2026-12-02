@@ -101,6 +101,20 @@ async function handleLang(
 }
 
 /** One raw bridge method on a slot's engine (the `bridge_rpc` action). */
+/** The daemon's engine pool, or the error that tells the user to run `pob2 bootstrap`. */
+export function requireBridgePool(host: DaemonRpcHost): BridgePool {
+  const pool = host.getBridgePool();
+  if (pool === null) {
+    throw new AppError(
+      "POE2-ENGINE-NOT-FOUND",
+      "EngineUnavailable",
+      `No valid PoB2 LuaJIT engine found at '${host.engineDir}'. Run 'pob2 bootstrap' first.`,
+      { exitCode: EXIT_CODES.ENGINE_UNAVAILABLE },
+    );
+  }
+  return pool;
+}
+
 export async function handleBridgeRpc(
   host: DaemonRpcHost,
   params: Readonly<Record<string, unknown>>,
@@ -119,15 +133,7 @@ export async function handleBridgeRpc(
   if (!exempt) {
     host.requireLoadedSlot(target);
   }
-  const pool = host.getBridgePool();
-  if (pool === null) {
-    throw new AppError(
-      "POE2-ENGINE-NOT-FOUND",
-      "EngineUnavailable",
-      `No valid PoB2 LuaJIT engine found at '${host.engineDir}'. Run 'pob2 bootstrap' first.`,
-      { exitCode: EXIT_CODES.ENGINE_UNAVAILABLE },
-    );
-  }
+  const pool = requireBridgePool(host);
   const rpcParams = isRecord(params.params) ? params.params : {};
   const result = await pool.runOnSlot(target, async (client) => {
     if (!exempt) {

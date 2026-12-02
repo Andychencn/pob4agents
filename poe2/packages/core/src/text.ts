@@ -8,6 +8,27 @@ export function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/** Full-width Chinese comma, colon, parentheses, percent and enumeration comma as ASCII. */
+export function normalizeZhPunct(text: string): string {
+  return text
+    .replaceAll("，", ",")
+    .replaceAll("：", ":")
+    .replaceAll("（", "(")
+    .replaceAll("）", ")")
+    .replaceAll("％", "%")
+    .replaceAll("、", ",");
+}
+
+/** Every UTF-16 unit of `text` is ASCII. */
+export function isAscii(text: string): boolean {
+  for (let i = 0; i < text.length; i += 1) {
+    if (text.charCodeAt(i) > 0x7f) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /** A name as a lookup key: trimmed, lower-case, inner whitespace runs as one space. */
 export function normalizeLookupKey(text: string): string {
   return text.trim().replace(/\s+/g, " ").toLowerCase();

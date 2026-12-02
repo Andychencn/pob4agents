@@ -2,6 +2,7 @@
 import { FactCardSchema, type HallucinationWarning } from "@pob4agents/schema";
 import { AppError, EXIT_CODES } from "../errors.js";
 import { foldHan } from "../i18n/han_fold.js";
+import { isAscii } from "../text.js";
 import { checkInput, resolvePoe1ZhAlias } from "./rules.js";
 
 export {
@@ -22,15 +23,6 @@ const PROVENANCE_RE =
   /(?:\.lua\b|poe2db\.tw|poe2wiki\.net|pathofexile\.com|Patch\s+0\.\d|RePoE\s+[a-z0-9_.[\]]+|EE2\s+[a-z0-9_.]+|PoB2\s+)/i;
 
 const TOKEN_SPLIT_RE = /[^a-z0-9\u3400-\u9fff]+/;
-
-function isAscii(text: string): boolean {
-  for (let i = 0; i < text.length; i += 1) {
-    if (text.charCodeAt(i) > 0x7f) {
-      return false;
-    }
-  }
-  return true;
-}
 
 const GROUND_STOPWORDS: ReadonlySet<string> = new Set([
   "a",

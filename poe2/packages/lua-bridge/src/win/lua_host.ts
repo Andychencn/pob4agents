@@ -4,6 +4,7 @@ import path from "node:path";
 import { AppError, EXIT_CODES, POB2_ENV_KEYS } from "@pob4agents/core";
 import { toPosixPath } from "../paths.js";
 import { type KoffiApi, type KoffiLibrary, type KoffiNativeFn, loadKoffi } from "./koffi_loader.js";
+import { toNum } from "./spawn.js";
 
 export const LUA_GLOBALSINDEX = -10002;
 export const LUA_TTABLE = 5;
@@ -31,16 +32,6 @@ interface LuaBindings {
   lua_tolstring: KoffiNativeFn;
   lua_gettop: KoffiNativeFn;
   lua_settop: KoffiNativeFn;
-}
-
-function asInt(val: unknown): number {
-  if (typeof val === "number") {
-    return val;
-  }
-  if (typeof val === "bigint") {
-    return Number(val);
-  }
-  return 0;
 }
 
 function bindLuaDll(koffi: KoffiApi, lib: KoffiLibrary): LuaBindings {
@@ -87,7 +78,7 @@ function readLuaString(koffi: KoffiApi, lua: LuaBindings, state: unknown, idx: n
   if (Array.isArray(decoded)) {
     const bytes = new Uint8Array(decoded.length);
     for (let i = 0; i < decoded.length; i += 1) {
-      bytes[i] = asInt(decoded[i]);
+      bytes[i] = toNum(decoded[i]);
     }
     return Buffer.from(bytes).toString("utf8");
   }
@@ -123,7 +114,7 @@ function populateLuaGlobals(
 
 function pushTracebackHandler(lua: LuaBindings, state: unknown): number {
   lua.lua_getfield(state, LUA_GLOBALSINDEX, "debug");
-  if (asInt(lua.lua_type(state, -1)) !== LUA_TTABLE) {
+  if (toNum(lua.lua_type(state, -1)) !== LUA_TTABLE) {
     lua.lua_settop(state, -2);
     return 0;
   }
@@ -131,7 +122,7 @@ function pushTracebackHandler(lua: LuaBindings, state: unknown): number {
   lua.lua_setfield(state, LUA_GLOBALSINDEX, "__POB_HOST_TB_TMP");
   lua.lua_settop(state, -2);
   lua.lua_getfield(state, LUA_GLOBALSINDEX, "__POB_HOST_TB_TMP");
-  return asInt(lua.lua_gettop(state));
+  return toNum(lua.lua_gettop(state));
 }
 
 function loadLua51(
@@ -212,14 +203,14 @@ export function runLuaScript(
     const chunkName = `@${toPosixPath(runnerResolved)}`;
     const errIdx = pushTracebackHandler(lua, state);
 
-    const loadRc = asInt(lua.luaL_loadbuffer(state, rawScript, rawScript.length, chunkName));
+    const loadRc = toNum(lua.luaL_loadbuffer(state, rawScript, rawScript.length, chunkName));
     if (loadRc !== 0) {
       const errMsg = readLuaString(koffi, lua, state, -1);
       process.stderr.write(`win_lua_host load error: ${errMsg}\n`);
       return 1;
     }
 
-    const callRc = asInt(lua.lua_pcall(state, 0, 0, errIdx));
+    const callRc = toNum(lua.lua_pcall(state, 0, 0, errIdx));
     if (callRc !== 0) {
       const errMsg = readLuaString(koffi, lua, state, -1);
       process.stderr.write(`win_lua_host runtime error: ${errMsg}\n`);

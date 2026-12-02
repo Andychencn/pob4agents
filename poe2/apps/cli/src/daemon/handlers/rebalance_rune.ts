@@ -31,21 +31,9 @@ import {
 } from "@pob4agents/solvers";
 import { loadCraftEngine, loadRuneInstillCatalog } from "../../assets/data_loader.js";
 import type { DaemonRpcHost } from "../types.js";
+import { requireBridgePool } from "./engine.js";
 import { runLiveFixGaps } from "./live_rebalance.js";
 import { runKeepingRev, wrapBridgeClientAsAnalyzerWorker } from "./worker_bridge.js";
-
-function requirePool(host: DaemonRpcHost): NonNullable<ReturnType<DaemonRpcHost["getBridgePool"]>> {
-  const pool = host.getBridgePool();
-  if (pool === null) {
-    throw new AppError(
-      "POE2-ENGINE-NOT-FOUND",
-      "EngineUnavailable",
-      `No valid PoB2 LuaJIT engine found at '${host.engineDir}'. Run 'pob2 bootstrap' first.`,
-      { exitCode: EXIT_CODES.ENGINE_UNAVAILABLE },
-    );
-  }
-  return pool;
-}
 
 async function runOnSlot<T extends object>(
   host: DaemonRpcHost,
@@ -54,7 +42,7 @@ async function runOnSlot<T extends object>(
 ): Promise<Record<string, unknown>> {
   const target = normalizeSlotName(rawTarget);
   const rec = host.requireLoadedSlot(target);
-  const pool = requirePool(host);
+  const pool = requireBridgePool(host);
   return pool.runOnSlot(target, async (client) => {
     await host.ensureSlotRehydrated(target, client);
     const worker = wrapBridgeClientAsAnalyzerWorker(client, rec, host.engineDir, () =>

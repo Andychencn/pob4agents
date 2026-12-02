@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { foldHan } from "@pob4agents/core";
+import { foldHan, normalizeZhPunct } from "@pob4agents/core";
 
 const LEADING_TAGS_RE = /^((?:\{\s*[^{}]+\s*\})+)\s*/;
 const RICH_LINK_RE = /\[[^\]|]+\|([^\]]+)\]|\[([^\]]+)\]/g;
@@ -27,16 +27,6 @@ export function splitLeadingModTags(raw: string): SplitTagsResult {
     return { tags: m[1], body: trimmed.slice(m[0].length).trim() };
   }
   return { tags: "", body: trimmed };
-}
-
-export function normalizePunct(text: string): string {
-  return text
-    .replaceAll("，", ",")
-    .replaceAll("：", ":")
-    .replaceAll("（", "(")
-    .replaceAll("）", ")")
-    .replaceAll("％", "%")
-    .replaceAll("、", ",");
 }
 
 export function stripDupSign(tmpl: string): string {
@@ -89,7 +79,7 @@ export function buildStatSkeleton(text: string): {
     vals.length = 0;
     vals.push(...finalVals);
   }
-  pat = normalizePunct(pat.replace(PLUS_SPACE_RE, "").toLowerCase());
+  pat = normalizeZhPunct(pat.replace(PLUS_SPACE_RE, "").toLowerCase());
   return { pat, vals };
 }
 

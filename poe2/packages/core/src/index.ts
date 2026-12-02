@@ -130,7 +130,7 @@ export {
   shareCodeToXml,
   xmlToShareCode,
 } from "./share_codec.js";
-export { escapeRegExp, normalizeLookupKey, roundDecimals } from "./text.js";
+export { escapeRegExp, normalizeLookupKey, normalizeZhPunct, roundDecimals } from "./text.js";
 export type {
   BridgeHealth,
   BridgeRequest,

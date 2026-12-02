@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { foldHan, hasCjk } from "@pob4agents/core";
+import { foldHan, hasCjk, normalizeZhPunct } from "@pob4agents/core";
 
 /**
  * Pure isomorphic tri-realm base whitelist and CN/TW stat template translator.
@@ -33,16 +33,6 @@ const NON_ALNUM_RE = /[^a-z0-9]+/;
 const LEADING_TO_RE = /^\d+(?:\.\d+)?%?\s+to\s+/i;
 const WAYSTONE_TIER_RE =
   /^(?:waystone\s*\(\s*tier\s*(\d+)\s*\)|(?:引路石|换界石)\s*[（(]\s*(?:阶级\s*)?(\d+)\s*(?:阶)?\s*[）)])$/i;
-
-function normalizeZhPunct(text: string): string {
-  return text
-    .replaceAll("，", ",")
-    .replaceAll("：", ":")
-    .replaceAll("（", "(")
-    .replaceAll("）", ")")
-    .replaceAll("％", "%")
-    .replaceAll("、", ",");
-}
 
 interface StatTemplateEntry {
   readonly enTmpl: string;

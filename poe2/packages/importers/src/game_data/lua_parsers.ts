@@ -54,7 +54,7 @@ export interface UniqueItemRecord {
   readonly mods: readonly string[];
 }
 
-function findMatchingBrace(source: string, openIdx: number): number {
+export function findMatchingBrace(source: string, openIdx: number): number {
   let depth = 0;
   let inDouble = false;
   let inSingle = false;
