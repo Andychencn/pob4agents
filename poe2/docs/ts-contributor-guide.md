@@ -308,7 +308,7 @@ Phase 1 按 **5 个清晰波次**把业务逻辑逐包填实。认领原则：**
 | **W1A** | `@pob4agents/schema`<br>`@pob4agents/core` | 补全全量命令输入/输出 Zod v4 Schema 与 JSON Schema 导出；完善错误码体系、大小写不敏感 `--section`/`--fields` 严格投影、凭证脱敏与 PoE1/PoE2 跨游戏护栏原语 | 无（Pure Isomorphic，可最先独立落地） |
 | **W1B** | `@pob4agents/lua-bridge`<br>`@pob4agents/updater` | 补齐 NDJSON 桥接客户端、槽位互斥锁、超时/崩溃自愈、CoW 快照 RPC、POSIX 定制 LuaJIT 启动；实现 `bootstrap`、SHA-1 增量更新、Ed25519 签名验证与热重载锁 | W1A |
 | **W1C** | `@pob4agents/craft`<br>`@pob4agents/solvers` | 补齐 PoE2 `0.5.5+` 做装词缀解析、`Crafted`/`Desecrated` 合法性、单步概率与 MDP 路线求解；实现 5 阶段 `fix-gaps`（抗性补满留余量，绝不三抗配平）、精魂背包、碑牌 `plan`/`inspect`（三层防 `1.0` 漂移）、涂灌/符文与 `<=50` 字符三服正则压缩 | W1A（可与 W1B 完全并行） |
-| **W1D** | `@pob4agents/importers`<br>`@pob4agents/analyzer` | 补齐分享码/XML/pobb.in/poe2db/poe.ninja/WeGame 免密分享链接导入（`#32` 国际服 OAuth 角色导入因 GGG 暂停审批已暂缓）、Trade2 三服 `POB2_*` 鉴权收口（`src/trade/auth_guard.ts` 单文件退场边界 + `securable` 硬锁 + 三层降级）、`<15ms` 离线 `ground` 索引与 `/pure` 纯解析子路径；实现 `summary`、`diagnose`、4 维脱水 `audit`、5 维 `compare`、结构 `diff` 与 CoW `what-if` 事务编排 | W1B + W1C |
+| **W1D** | `@pob4agents/importers`<br>`@pob4agents/analyzer` | 补齐分享码/XML/pobb.in/poe2db/poe.ninja/WeGame 免密分享链接导入（`#32` 国际服 OAuth 角色导入因 GGG 暂停审批已暂缓）、Trade2 三服 `POB2_*` 鉴权收口（`src/trade/live/auth_guard.ts` 单文件退场边界 + `securable` 硬锁 + 三层降级）、`<15ms` 离线 `ground` 索引与 `/pure` 纯解析子路径；实现 `summary`、`diagnose`、4 维脱水 `audit`、5 维 `compare`、结构 `diff` 与 CoW `what-if` 事务编排 | W1B + W1C |
 | **W1E** | `poe2/apps/cli` | 接入全部 CLI 子命令（对齐 CLI 契约，含统一 JSON 错误信封与 `--fields` 投影）、常驻 `127.0.0.1` HTTP/JSON Daemon（`X-PoB2-Token`）、`cpu_pool` 重算调度、中英文 Markdown/JSON 双模渲染与跨平台 SEA 打包冒烟 | W1D |
 
 ---
