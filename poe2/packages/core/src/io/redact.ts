@@ -75,7 +75,8 @@ export function redactSecrets(text: string, extraSecrets: readonly string[] = []
 }
 
 /**
- * Recursively redact all string leaves in a JSON-compatible structure via `redactSecrets` (crash-proof against malformed ports like `:notaport`).
+ * Recursively redact all string leaves in a JSON-compatible structure via `redactSecrets`
+ * (crash-proof against malformed ports like `:notaport`).
  */
 export function redactJsonValue(value: unknown, depth = 0): unknown {
   if (depth > 32) {

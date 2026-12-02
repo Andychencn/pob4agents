@@ -5,6 +5,7 @@ import {
   applyTextOutputValve,
   EXIT_CODES,
   GAME_ID,
+  isRecord,
   POE1_INSTALL_URL,
   POE1_PRODUCT,
   poe1Redirect,
@@ -17,10 +18,6 @@ import {
 import type { CliErrorEnvelope } from "@pob4agents/schema";
 import { currentLang } from "@pob4agents/updater";
 import type { CliCommandContext } from "./types.js";
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 export function normalizeCliEnvelope(
   payload: Readonly<Record<string, unknown>>,
@@ -183,7 +180,7 @@ function redactErrorEnvelope(envelope: CliErrorEnvelope): CliErrorEnvelope {
   }
   if (envelope.details !== undefined) {
     const redacted = redactJsonValue(envelope.details);
-    if (isPlainRecord(redacted)) {
+    if (isRecord(redacted)) {
       out.details = redacted;
     }
   }
