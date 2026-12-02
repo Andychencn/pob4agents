@@ -164,12 +164,15 @@ function extractOrbitConstants(treeLuaText: string): {
   return { radii, skillsPerOrbit };
 }
 
+// tree.lua stores each edge as `[i]={ id=N, orbit=K }`; only `id` is a node id.
+const CONNECTION_ID_RE = /(?:\[\s*"id"\s*\]|\bid\b)\s*=\s*(\d+)/g;
+
 function parseConnectionIds(block: string): number[] {
   const connBody = extractLuaTableBody(block, "connections") ?? extractLuaTableBody(block, "out");
   if (connBody === null) return [];
   const ids = new Set<number>();
-  for (const m of connBody.matchAll(/\b\d+\b/g)) {
-    const n = Number.parseInt(m[0], 10);
+  for (const m of connBody.matchAll(CONNECTION_ID_RE)) {
+    const n = Number.parseInt(m[1] ?? "", 10);
     if (Number.isFinite(n) && n > 0) ids.add(n);
   }
   return [...ids];

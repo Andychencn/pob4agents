@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import zlib from "node:zlib";
 import {
+  computeShortestPathHops,
   createInMemorySlotHistory,
   createTransportWorkerAdapter,
   optimizeCraftForSlot,
@@ -227,13 +228,13 @@ describe("@pob4agents/analyzer — CoW what-if, #TG-TS3 POE2-NO-OP, #34-B4, #14 
         [3] = { x = 3500, y = 0 },
       },
       nodes = {
-        [100] = { name = "Shadow Start", classStartIndex = 6, x = 0, y = 0, connections = { 101 } },
-        [101] = { name = "Small Node A", x = 200, y = 0, connections = { 100, 102, 77001 } },
-        [102] = { name = "Deadly Precision", isNotable = true, x = 350, y = 100, connections = { 101, 103 } },
-        [103] = { name = "Vicious Aim", isNotable = true, x = 450, y = -120, connections = { 102, 77002 } },
-        [77001] = { name = "Jewel Socket", isJewelSocket = true, x = 300, y = 0, connections = { 101 } },
-        [77002] = { name = "Jewel Socket", isJewelSocket = true, x = 3400, y = 0, connections = { 103 } },
-        [88001] = { name = "Giant's Blood", isKeystone = true, x = 400, y = 50, connections = { 102 } },
+        [100] = { name = "Shadow Start", classStartIndex = 6, x = 0, y = 0, connections = { [1] = { id = 101, orbit = 7 } } },
+        [101] = { name = "Small Node A", x = 200, y = 0, connections = { [1] = { id = 100, orbit = 7 }, [2] = { id = 102, orbit = 2 }, [3] = { id = 77001, orbit = -4 } } },
+        [102] = { name = "Deadly Precision", isNotable = true, x = 350, y = 100, connections = { [1] = { id = 101, orbit = 7 }, [2] = { id = 103, orbit = 2 } } },
+        [103] = { name = "Vicious Aim", isNotable = true, x = 450, y = -120, connections = { [1] = { id = 102, orbit = 7 }, [2] = { id = 77002, orbit = 2 } } },
+        [77001] = { name = "Jewel Socket", isJewelSocket = true, x = 300, y = 0, connections = { [1] = { id = 101, orbit = 7 } } },
+        [77002] = { name = "Jewel Socket", isJewelSocket = true, x = 3400, y = 0, connections = { [1] = { id = 103, orbit = 7 } } },
+        [88001] = { name = "Giant's Blood", isKeystone = true, x = 400, y = 50, connections = { [1] = { id = 102, orbit = 7 } } },
       },
     }`;
     const topo = parseTreeTopologyFromLua(syntheticTree10Lua, "1_0");
@@ -241,6 +242,9 @@ describe("@pob4agents/analyzer — CoW what-if, #TG-TS3 POE2-NO-OP, #34-B4, #14 
       topo.jewelSockets.map((s) => s.nodeId),
       [77001, 77002],
     );
+    // Array indexes and orbit values in `connections` are not node ids.
+    assert.deepEqual(topo.nodes.get(101)?.neighbors, [100, 102, 77001]);
+    assert.equal(computeShortestPathHops(topo, [100], 77002), 4);
 
     const { transport } = createStatefulMockBridge({
       treeVersion: "1_0",
