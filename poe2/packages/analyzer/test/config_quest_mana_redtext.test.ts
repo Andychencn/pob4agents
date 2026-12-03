@@ -8,6 +8,7 @@ import {
   auditCampaignQuestRewards,
   createTransportWorkerAdapter,
   diagnoseBuild,
+  evaluateInstillsLive,
   evaluateManaSustainabilityCurve,
   evaluateRunesLive,
   inspectBuildConfig,
@@ -427,5 +428,230 @@ describe("Config XML inputs, quest rewards alignment, mainSocketGroup mana, boun
     assert.ok(reload?.message.includes("already includes reload cycle"));
     assert.ok(bonded?.message.includes("primary modifiers still apply"));
     assert.ok(diag.summary.warnings[0]?.includes("副手 WS2 达标"));
+  });
+
+  it("attributes deflection_ehp_illusion jointly to Evade + Deflection when EvadeChance > 0 and purely to Deflection when EvadeChance === 0", async () => {
+    const deflProbe = {
+      isIllusionRisk: true,
+      chance: 62,
+      chanceCap: 95,
+      totalEhp: 27491,
+      rawPhysMaxHit: 3029,
+      rawEleMinMaxHit: 10739,
+    };
+    const withEvade = await diagnoseBuild(
+      makeOverrideTransport({
+        get_stats: {
+          stats: { CombinedDPS: 53829, TotalEHP: 27491, Life: 2668, EvadeChance: 65 },
+        },
+        deep_audit_probe: {
+          pob2Version: "0.23.1",
+          treeVersion: "0_5",
+          deflection: deflProbe,
+        },
+        eval_honest_dehydration: { dpsInflationRatio: 1.0, ehpInflationRatio: 1.0, scenarios: {} },
+      }),
+    );
+    const joint = withEvade.findings.find((f) => f.category === "deflection_ehp_illusion");
+    assert.ok(
+      joint?.message.includes("Avoidance/Deflection (Evade 65%, Deflection 62% / 95% cap)"),
+    );
+    assert.ok(joint?.message.includes("un-evaded/un-deflected MaxHit is 3029 Phys / 10739 Ele"));
+    assert.equal(joint?.details?.evadeChance, 65);
+
+    const noEvade = await diagnoseBuild(
+      makeOverrideTransport({
+        get_stats: {
+          stats: { CombinedDPS: 53829, TotalEHP: 27491, Life: 2668, EvadeChance: 0 },
+        },
+        deep_audit_probe: {
+          pob2Version: "0.23.1",
+          treeVersion: "0_5",
+          deflection: deflProbe,
+        },
+        eval_honest_dehydration: { dpsInflationRatio: 1.0, ehpInflationRatio: 1.0, scenarios: {} },
+      }),
+    );
+    const pureDefl = noEvade.findings.find((f) => f.category === "deflection_ehp_illusion");
+    assert.ok(pureDefl?.message.startsWith("Deflection (62% / 95% cap) inflates"));
+  });
+
+  it("ranks evaluateInstillsLive by net gainVsEquipped with deltaEhp exposure across anointed, optimal, and unanointed amulets", async () => {
+    const parsedCat = parseRuneInstillCatalog({
+      runes: [],
+      emotions: [
+        { short: "Ire", live_name: "Distilled Ire", legacy_name: "Distilled Ire", tier_level: 1 },
+        {
+          short: "Guilt",
+          live_name: "Distilled Guilt",
+          legacy_name: "Distilled Guilt",
+          tier_level: 2,
+        },
+        {
+          short: "Greed",
+          live_name: "Distilled Greed",
+          legacy_name: "Distilled Greed",
+          tier_level: 3,
+        },
+      ],
+      instills: [
+        {
+          node_id: 1001,
+          name: "Reusable Ammunition",
+          zh_cn: "复用弹药",
+          recipe: ["Ire", "Guilt", "Greed"],
+          stats: ["30% chance to not consume Bolts if you have Reloaded Recently"],
+        },
+        {
+          node_id: 1002,
+          name: "Coming Calamity",
+          zh_cn: "灾难使者",
+          recipe: ["Greed", "Greed", "Greed"],
+          stats: ["50% increased Cold Damage while affected by Herald of Ice"],
+        },
+      ],
+      spirit_supports: [],
+    });
+    assert.equal(parsedCat.ok, true);
+    const catalog = parsedCat.value;
+
+    const makeInstillTransport = (
+      amuletRaw: string,
+      deltasByName: Readonly<Record<string, { dps: number; ehp: number }>>,
+      unanointedDelta: { dps: number; ehp: number },
+    ): BridgeTransport => {
+      const base = createStatefulMockBridge().transport;
+      return {
+        async start() {
+          return base.start();
+        },
+        async health() {
+          return base.health();
+        },
+        async close() {
+          await base.close();
+        },
+        async request(req) {
+          if (req.method === "list_items") {
+            return ok({
+              id: req.id,
+              ok: true,
+              durationMs: 1,
+              result: {
+                slots: [{ name: "Amulet", selItemId: 17 }],
+                items: [
+                  { id: 17, name: "Doom Beads", baseName: "Bloodstone Amulet", raw: amuletRaw },
+                ],
+              },
+            });
+          }
+          if (req.method === "get_tree_state") {
+            return ok({ id: req.id, ok: true, durationMs: 1, result: { allocatedNodes: [] } });
+          }
+          if (req.method === "get_stats") {
+            return ok({
+              id: req.id,
+              ok: true,
+              durationMs: 1,
+              result: { stats: { CombinedDPS: 53829, TotalEHP: 27491 } },
+            });
+          }
+          if (req.method === "item_tooltip") {
+            const raw = typeof req.params?.raw === "string" ? req.params.raw : "";
+            let chosen = unanointedDelta;
+            for (const [k, v] of Object.entries(deltasByName)) {
+              if (raw.includes(`Allocates ${k}`)) {
+                chosen = v;
+                break;
+              }
+            }
+            return ok({
+              id: req.id,
+              ok: true,
+              durationMs: 1,
+              result: {
+                lines: [
+                  "Equipping this item will give you:",
+                  `${chosen.dps >= 0 ? "+" : ""}${chosen.dps.toFixed(1)} Combined DPS`,
+                  `${chosen.ehp >= 0 ? "+" : ""}${chosen.ehp.toFixed(1)} Effective Hit Pool`,
+                ],
+              },
+            });
+          }
+          return base.request(req);
+        },
+      };
+    };
+
+    const anointedAmulet = [
+      "Rarity: RARE",
+      "Doom Beads",
+      "Bloodstone Amulet",
+      "Implicits: 1",
+      "{crafted}Allocates Grace of the Ancestors",
+      "+5% to Quality of all Skills",
+    ].join("\n");
+
+    // Case 1: Already anointed — Reusable Ammunition gives only +10.8 DPS (+0.02%) net while losing -4764 EHP (-17.33%).
+    const repAnointed = await evaluateInstillsLive(
+      makeInstillTransport(
+        anointedAmulet,
+        {
+          "Reusable Ammunition": { dps: 10.8, ehp: -4764 },
+          "Coming Calamity": { dps: -1200, ehp: -4764 },
+        },
+        { dps: -4226, ehp: -4764 },
+      ),
+      { catalog, metric: "CombinedDPS" },
+    );
+    assert.equal(repAnointed.currentAnoint, "Grace of the Ancestors");
+    assert.equal(repAnointed.topCandidates[0]?.name, "Reusable Ammunition");
+    assert.equal(repAnointed.topCandidates[0]?.gain, 10.8);
+    assert.equal(repAnointed.topCandidates[0]?.deltaEhp, -4764);
+    assert.equal(repAnointed.topCandidates[0]?.deltaEhpPct, -17.33);
+    assert.equal(repAnointed.topCandidates[0]?.details.gainVsUnanointed, 4236.8);
+    assert.ok(repAnointed.warnings.some((w) => w.includes("[instill-ehp-tradeoff]")));
+
+    // Case 2: Current anoint beats all candidates (all net gains <= 0) -> currentAnointStatus = optimal.
+    const repOptimal = await evaluateInstillsLive(
+      makeInstillTransport(
+        anointedAmulet,
+        {
+          "Reusable Ammunition": { dps: -500, ehp: -4764 },
+          "Coming Calamity": { dps: -1200, ehp: -4764 },
+        },
+        { dps: -4226, ehp: -4764 },
+      ),
+      { catalog, metric: "CombinedDPS" },
+    );
+    assert.equal(repOptimal.currentAnoint, "Grace of the Ancestors");
+    assert.equal(repOptimal.currentAnointStatus, "optimal");
+    assert.equal(repOptimal.bisAnchor, null);
+    assert.ok(repOptimal.warnings.some((w) => w.includes("[current-anoint-optimal]")));
+
+    // Case 3: Unanointed bare amulet -> gainVsEquipped === gainVsUnanointed.
+    const bareAmulet = [
+      "Rarity: RARE",
+      "Bare Amulet",
+      "Bloodstone Amulet",
+      "Implicits: 0",
+      "+50 to maximum Life",
+    ].join("\n");
+    const repBare = await evaluateInstillsLive(
+      makeInstillTransport(
+        bareAmulet,
+        {
+          "Reusable Ammunition": { dps: 4200, ehp: 0 },
+          "Coming Calamity": { dps: 2800, ehp: 150 },
+        },
+        { dps: 0, ehp: 0 },
+      ),
+      { catalog, metric: "CombinedDPS" },
+    );
+    assert.equal(repBare.currentAnoint, null);
+    assert.equal(repBare.currentAnointStatus, "unanointed");
+    assert.equal(repBare.topCandidates[0]?.name, "Reusable Ammunition");
+    assert.equal(repBare.topCandidates[0]?.gain, 4200);
+    assert.equal(repBare.topCandidates[0]?.details.gainVsUnanointed, 4200);
   });
 });

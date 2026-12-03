@@ -5,6 +5,28 @@ import { callDaemon, readDaemonState, readSlotRecoveryFile } from "../../../daem
 import type { CliCommandContext } from "../../types.js";
 import { isNoBuildError } from "../live_build.js";
 
+function formatSigned(val: number, decimals: number): string {
+  return `${val >= 0 ? "+" : ""}${val.toFixed(decimals)}`;
+}
+
+function formatCandidateMetrics(row: Readonly<Record<string, unknown>>): string {
+  const gain = readNumberOr(row, "gain", 0);
+  const gainPct = readNumberOr(row, "gainPct", 0);
+  const cost = readNumberOr(row, "costEx", 0);
+  const deltaEhp =
+    typeof row.deltaEhp === "number" && Number.isFinite(row.deltaEhp) ? row.deltaEhp : null;
+  const deltaEhpPct =
+    typeof row.deltaEhpPct === "number" && Number.isFinite(row.deltaEhpPct)
+      ? row.deltaEhpPct
+      : null;
+  const ehpPart =
+    deltaEhp !== null &&
+    (Math.abs(deltaEhp) >= 0.5 || (deltaEhpPct !== null && Math.abs(deltaEhpPct) >= 0.05))
+      ? ` | dEHP=${formatSigned(deltaEhp, 0)}${deltaEhpPct !== null ? ` (${formatSigned(deltaEhpPct, 1)}%)` : ""}`
+      : "";
+  return `gain=${formatSigned(gain, 2)} (${formatSigned(gainPct, 2)}%)${ehpPart} | cost=${cost.toFixed(1)} Ex`;
+}
+
 export function formatParetoMarkdown(data: Readonly<Record<string, unknown>>): string {
   const mode = readStringOr(data, "evalMode", "offline_heuristic");
   const kind = readStringOr(data, "kind", "rune");
@@ -14,6 +36,15 @@ export function formatParetoMarkdown(data: Readonly<Record<string, unknown>>): s
   const lines = [
     `### PoE2 Pareto Ranking (${kind} | mode=${mode}${slot ? ` | slot=${slot}` : ""} | metric=${metric} | evaluated=${evaluated})`,
   ];
+  const currentAnoint = readStringOr(data, "currentAnoint");
+  if (currentAnoint.length > 0) {
+    const status = readStringOr(data, "currentAnointStatus");
+    const note =
+      status === "optimal"
+        ? "当前涂灌已最优或无正向净提升，以下均为相对替换当前涂灌的净变化"
+        : "以下 gain/dEHP 均为相对替换当前涂灌的真实净变化";
+    lines.push(`- [Current Anoint] ${currentAnoint} (${note})`);
+  }
   const lockedSockets: readonly unknown[] = isUnknownArray(data.lockedSockets)
     ? data.lockedSockets
     : [];
@@ -28,22 +59,28 @@ export function formatParetoMarkdown(data: Readonly<Record<string, unknown>>): s
   const bis = isRecord(data.bisAnchor) ? data.bisAnchor : null;
   if (bis !== null) {
     lines.push(
-      `- [BiS Anchor] ${readStringOr(bis, "name")} (${readStringOr(bis, "zhCn")}) | gain=${readNumberOr(bis, "gain").toFixed(2)} | cost=${readNumberOr(bis, "costEx").toFixed(1)} Ex`,
+      `- [BiS Anchor] ${readStringOr(bis, "name")} (${readStringOr(bis, "zhCn")}) | ${formatCandidateMetrics(bis)}`,
     );
   }
   const champ = isRecord(data.budgetChampion) ? data.budgetChampion : null;
   if (champ !== null) {
     lines.push(
-      `- [Budget Pareto] ${readStringOr(champ, "name")} (${readStringOr(champ, "zhCn")}) | ${readNumberOr(champ, "pctOfBis").toFixed(1)}% BiS | cost=${readNumberOr(champ, "costEx").toFixed(1)} Ex`,
+      `- [Budget Pareto] ${readStringOr(champ, "name")} (${readStringOr(champ, "zhCn")}) | ${readNumberOr(champ, "pctOfBis").toFixed(1)}% BiS | ${formatCandidateMetrics(champ)}`,
     );
   }
   const frontier: readonly unknown[] = isUnknownArray(data.paretoFrontier)
     ? data.paretoFrontier
     : [];
-  for (const row of frontier.slice(0, 12)) {
+  const displayRows =
+    frontier.length > 0
+      ? frontier.slice(0, 12)
+      : isUnknownArray(data.topCandidates)
+        ? data.topCandidates.slice(0, 5)
+        : [];
+  for (const row of displayRows) {
     if (!isRecord(row)) continue;
     lines.push(
-      `- ${readStringOr(row, "name")}: gain=${readNumberOr(row, "gain").toFixed(2)} (${readNumberOr(row, "pctOfBis").toFixed(1)}% BiS), cost=${readNumberOr(row, "costEx").toFixed(1)} Ex`,
+      `- ${readStringOr(row, "name")}: ${formatCandidateMetrics(row)} (${readNumberOr(row, "pctOfBis").toFixed(1)}% BiS)`,
     );
   }
   const warnings: readonly unknown[] = isUnknownArray(data.warnings) ? data.warnings : [];

@@ -143,6 +143,8 @@ export interface RankedCandidate {
   readonly gain: number;
   readonly gainPct: number;
   readonly efficiencyPerEx: number;
+  readonly deltaEhp?: number | undefined;
+  readonly deltaEhpPct?: number | undefined;
   readonly priceSource: string;
   readonly isPareto: boolean;
   readonly isBisAnchor: boolean;

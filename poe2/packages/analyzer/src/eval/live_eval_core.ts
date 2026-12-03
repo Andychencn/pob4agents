@@ -265,8 +265,7 @@ export function parseTooltipMetricDelta(
   return { delta: bestVal, supported: true };
 }
 
-export async function readMetricValue(worker: AnalyzerWorker, metric: string): Promise<number> {
-  const stats = readRecord(await worker.call("get_stats", {}), "stats");
+function extractMetricFromStats(stats: Readonly<Record<string, unknown>>, metric: string): number {
   if (stats[metric] !== undefined) {
     return readFiniteNumber(stats, metric, 0);
   }
@@ -277,6 +276,106 @@ export async function readMetricValue(worker: AnalyzerWorker, metric: string): P
     }
   }
   return readFiniteNumber(stats, "CombinedDPS", readFiniteNumber(stats, "TotalDPS", 0));
+}
+
+export async function readMetricValue(worker: AnalyzerWorker, metric: string): Promise<number> {
+  const stats = readRecord(await worker.call("get_stats", {}), "stats");
+  return extractMetricFromStats(stats, metric);
+}
+
+export async function readMetricAndEhp(
+  worker: AnalyzerWorker,
+  metric: string,
+): Promise<{ readonly metricValue: number; readonly totalEhp: number }> {
+  const stats = readRecord(await worker.call("get_stats", {}), "stats");
+  return {
+    metricValue: extractMetricFromStats(stats, metric),
+    totalEhp: readFiniteNumber(stats, "TotalEHP", 0),
+  };
+}
+
+export interface LiveItemMetricDelta {
+  readonly delta: number;
+  readonly deltaEhp: number;
+}
+
+export async function evalItemRawMetricAndEhpDeltasLive(
+  worker: AnalyzerWorker,
+  slotName: string,
+  rawItems: readonly string[],
+  metric: string,
+  baseline: number,
+  baselineEhp: number,
+  warnings?: string[],
+): Promise<LiveItemMetricDelta[]> {
+  const [firstRaw, ...restRaw] = rawItems;
+  if (firstRaw === undefined) {
+    return [];
+  }
+  const metricIsEhp = metric.toLowerCase().includes("ehp");
+  const deltas: LiveItemMetricDelta[] = [];
+  let useTooltip = true;
+  try {
+    const tt0 = await worker.call("item_tooltip", {
+      raw: firstRaw,
+      slotName,
+      compare: true,
+    });
+    const parsed0 = parseTooltipMetricDelta(tt0, metric);
+    const ehp0 = metricIsEhp ? parsed0 : parseTooltipMetricDelta(tt0, "TotalEHP");
+    if (parsed0.supported && ehp0.supported) {
+      deltas.push({ delta: parsed0.delta, deltaEhp: ehp0.delta });
+    } else {
+      useTooltip = false;
+    }
+  } catch (error) {
+    useTooltip = false;
+    warnings?.push(
+      `[live-eval-degraded] item_tooltip probe failed on \`${slotName}\` (${error instanceof Error ? error.message : String(error)}); fell back to BuildTransaction CoW.`,
+    );
+  }
+
+  if (useTooltip) {
+    try {
+      for (const raw of restRaw) {
+        const tt = await worker.call("item_tooltip", {
+          raw,
+          slotName,
+          compare: true,
+        });
+        const p = parseTooltipMetricDelta(tt, metric);
+        const e = metricIsEhp ? p : parseTooltipMetricDelta(tt, "TotalEHP");
+        deltas.push({ delta: p.delta, deltaEhp: e.delta });
+      }
+      return deltas;
+    } catch (error) {
+      warnings?.push(
+        `[live-eval-degraded] item_tooltip batch failed mid-run on \`${slotName}\` (${error instanceof Error ? error.message : String(error)}); fell back to BuildTransaction CoW.`,
+      );
+    }
+  }
+
+  const out: LiveItemMetricDelta[] = [];
+  const baseDigest = await captureDigest(worker);
+  const tx = new BuildTransaction(worker, { scope: "ACTIVE_SETS", willCommit: false });
+  await tx.begin(baseDigest);
+  const snap = tx.base ?? (await takeSnapshot(worker, { baselineDigest: baseDigest }));
+  try {
+    for (const [idx, raw] of rawItems.entries()) {
+      if (idx > 0) {
+        await restoreSnapshot(worker, snap, { drop: false, rebuild: false });
+      }
+      await worker.call("add_item", { raw, slotName });
+      const after = await readMetricAndEhp(worker, metric);
+      out.push({
+        delta: roundTo(after.metricValue - baseline, 4),
+        deltaEhp: roundTo(after.totalEhp - baselineEhp, 4),
+      });
+    }
+  } finally {
+    await tx.rollbackVerified(baseDigest);
+  }
+  return out;
 }
 
 export async function evalItemRawDeltasLive(

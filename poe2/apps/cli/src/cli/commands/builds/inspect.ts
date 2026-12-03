@@ -94,10 +94,58 @@ export function formatSummaryMarkdown(
     formatSingleResist("Chaos", chRes, resolveOvercap("Chaos"), isCI),
   ].join(" / ");
 
+  const armour = readNumberOr(def, "Armour", 0);
+  const evasion = readNumberOr(def, "Evasion", 0);
+  const evadeChance = readNumberOr(def, "EvadeChance", 0);
+  const deflectChance =
+    readFiniteOptional(def, "DeflectChance") ?? readFiniteOptional(def, "DeflectionChance") ?? 0;
+  const blockChance = readNumberOr(def, "EffectiveBlockChance", 0);
+  const defParts: string[] = [];
+  if (energyShield > 0) {
+    defParts.push(`ES ${Math.round(energyShield)}`);
+  }
+  if (armour > 0) {
+    defParts.push(`Armour ${Math.round(armour)}`);
+  }
+  if (evasion > 0 || evadeChance > 0) {
+    defParts.push(
+      evadeChance > 0
+        ? `Evasion ${Math.round(evasion)} (${Math.round(evadeChance)}%)`
+        : `Evasion ${Math.round(evasion)}`,
+    );
+  }
+  if (deflectChance > 0) {
+    defParts.push(`Deflect ${Math.round(deflectChance)}%`);
+  }
+  if (blockChance > 0) {
+    defParts.push(`Block ${Math.round(blockChance)}%`);
+  }
+
+  const physHit = readFiniteOptional(def, "PhysicalMaximumHitTaken");
+  const fireHit = readFiniteOptional(def, "FireMaximumHitTaken");
+  const coldHit = readFiniteOptional(def, "ColdMaximumHitTaken");
+  const lightHit = readFiniteOptional(def, "LightningMaximumHitTaken");
+  const eleHits = [fireHit, coldHit, lightHit].filter((v): v is number => v !== null && v > 0);
+  const eleHit =
+    readFiniteOptional(def, "EleMaxHit") ?? (eleHits.length > 0 ? Math.min(...eleHits) : null);
+  const chaosHit = readFiniteOptional(def, "ChaosMaximumHitTaken");
+  const maxHitParts: string[] = [];
+  if (physHit !== null && physHit > 0) {
+    maxHitParts.push(`Phys ${Math.round(physHit)}`);
+  }
+  if (eleHit !== null && eleHit > 0) {
+    maxHitParts.push(`Ele ${Math.round(eleHit)}`);
+  }
+  if (chaosHit !== null && chaosHit > 0) {
+    maxHitParts.push(`Chaos ${Math.round(chaosHit)}`);
+  }
+
   const lines = [
     `### PoE2 Build Summary — ${cls}${asc ? ` (${asc})` : ""} Lv${lvl}`,
     `- ${dpsKey}: **${dps.toFixed(1)}** | TotalEHP: **${ehp.toFixed(1)}** | Life: **${life.toFixed(0)}** | Spirit: **${spirit.toFixed(0)}**`,
     `- Resists: ${resistLine}`,
+    ...(defParts.length > 0 ? [`- Defences: ${defParts.join(" | ")}`] : []),
+    ...(maxHitParts.length > 0 ? [`- MaxHit: ${maxHitParts.join(" / ")}`] : []),
   ];
   const warns: readonly unknown[] = isUnknownArray(res.warnings) ? res.warnings : [];
   for (const w of warns) {

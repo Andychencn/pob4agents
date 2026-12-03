@@ -108,9 +108,10 @@ local function handle_agent_probe_build(_params)
 	local defence_slack = {
 		armour = output.Armour or 0,
 		evasion = output.Evasion or 0,
+		evadeChance = output.EvadeChance or 0,
 		energyShield = output.EnergyShield or 0,
 		blockChance = output.EffectiveBlockChance or output.BlockChance or 0,
-		deflectionChance = output.DeflectionChance or output.EffectiveDeflectionChance or 0,
+		deflectionChance = output.DeflectChance or output.DeflectionChance or output.EffectiveDeflectionChance or 0,
 		totalEhp = output.TotalEHP or 0,
 	}
 

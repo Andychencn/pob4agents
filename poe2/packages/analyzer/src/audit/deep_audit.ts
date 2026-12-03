@@ -212,8 +212,9 @@ export async function runDeepAudit(
   const currentPrimaryDps =
     readFiniteNumber(statsPayload, "CombinedDPS", 0) ||
     readFiniteNumber(statsPayload, "TotalDPS", 0);
+  const evadeChance = readFiniteNumber(statsPayload, "EvadeChance", 0);
   const findings: DiagnoseFinding[] = [];
-  appendCoreProbeFindings(probe, dehydration, findings, currentPrimaryDps);
+  appendCoreProbeFindings(probe, dehydration, findings, currentPrimaryDps, evadeChance);
   appendExtensionFindings(
     resAudit,
     resOverride,

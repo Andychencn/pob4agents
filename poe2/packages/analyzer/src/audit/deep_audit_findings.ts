@@ -52,6 +52,7 @@ export function appendCoreProbeFindings(
   dehydration: Readonly<Record<string, unknown>>,
   findings: DiagnoseFinding[],
   currentPrimaryDps = 0,
+  evadeChance = 0,
 ): void {
   const conv = readRecord(probe, "conversion");
   for (const dm of readRecordArray(conv, "deadMods")) {
@@ -94,11 +95,16 @@ export function appendCoreProbeFindings(
     const tehp = readFiniteNumber(defl, "totalEhp", 0);
     const rPhys = readFiniteNumber(defl, "rawPhysMaxHit", 0);
     const rEle = readFiniteNumber(defl, "rawEleMinMaxHit", 0);
+    const evade = Math.max(evadeChance, readFiniteNumber(defl, "evadeChance", 0));
+    const message =
+      evade > 0
+        ? `Avoidance/Deflection (Evade ${evade.toFixed(0)}%, Deflection ${ch.toFixed(0)}% / ${cap.toFixed(0)}% cap) inflate expected TotalEHP (${tehp.toFixed(0)}), while raw un-evaded/un-deflected MaxHit is ${rPhys.toFixed(0)} Phys / ${rEle.toFixed(0)} Ele.`
+        : `Deflection (${ch.toFixed(0)}% / ${cap.toFixed(0)}% cap) inflates expected TotalEHP (${tehp.toFixed(0)}), but raw un-deflected MaxHit is ${rPhys.toFixed(0)} Phys / ${rEle.toFixed(0)} Ele.`;
     findings.push({
       category: "deflection_ehp_illusion",
       severity: "warning",
-      message: `Deflection (${ch.toFixed(0)}% / ${cap.toFixed(0)}% cap) inflates expected TotalEHP (${tehp.toFixed(0)}), but raw un-deflected MaxHit is ${rPhys.toFixed(0)} Phys / ${rEle.toFixed(0)} Ele.`,
-      details: defl,
+      message,
+      details: evade > 0 ? { ...defl, evadeChance: evade } : defl,
     });
   }
 

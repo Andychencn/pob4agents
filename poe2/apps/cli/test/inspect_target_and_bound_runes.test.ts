@@ -13,9 +13,11 @@ import {
   type BridgeChildSpawner,
   BridgeClient,
   type BridgeClientFactory,
+  compactDigestSummary,
 } from "@pob4agents/lua-bridge";
 import { readDaemonState, startDaemonServer } from "@pob4agents/pob2-cli";
 import { formatSummaryMarkdown } from "../src/cli/commands/builds/inspect.js";
+import { formatParetoMarkdown } from "../src/cli/commands/craft/rune_instill_helpers.js";
 import { captureCli } from "./support/cli.js";
 
 const SAMPLE_BUILD_XML = [
@@ -287,7 +289,38 @@ function startMockDaemon(tmpDir: string) {
 }
 
 describe("CLI Markdown formatting, non-main target routing, bound-rune inspection, red-text gate & load fail-fast", () => {
-  it("formats resist overcap parens and Chaos 100% (CI) in formatSummaryMarkdown", () => {
+  it("formats resist overcap parens, Chaos 100% (CI), Defences/MaxHit lines, and populates EvadeChance/DeflectChance in digest", () => {
+    const digest = compactDigestSummary({
+      game: "poe2",
+      stats: {
+        CombinedDPS: 53829,
+        TotalEHP: 27491,
+        Life: 2668,
+        Evasion: 18400,
+        EvadeChance: 65,
+        DeflectionRating: 9200,
+        DeflectChance: 62,
+      },
+      warnings: [],
+      buildInfo: {},
+      buildHeader: {},
+      primaryDpsKey: "CombinedDPS",
+      primaryDps: 53829,
+      totalEhp: 27491,
+      life: 2668,
+      spirit: 122,
+    });
+    assert.ok(isRecord(digest.defence));
+    assert.ok(isRecord(digest.coreStats));
+    assert.equal(digest.defence.EvadeChance, 65);
+    assert.equal(digest.defence.DeflectChance, 62);
+    assert.equal(digest.defence.DeflectionRating, 9200);
+    assert.equal(Object.hasOwn(digest.defence, "DeflectionChance"), false);
+    assert.equal(digest.coreStats.EvadeChance, 65);
+    assert.equal(digest.coreStats.DeflectChance, 62);
+    assert.equal(digest.coreStats.DeflectionRating, 9200);
+    assert.equal(Object.hasOwn(digest.coreStats, "DeflectionChance"), false);
+
     const md = formatSummaryMarkdown({
       build: { className: "Mercenary", ascendClassName: "Gemling Legionnaire", level: 94 },
       primaryDpsKey: "CombinedDPS",
@@ -297,6 +330,13 @@ describe("CLI Markdown formatting, non-main target routing, bound-rune inspectio
       spirit: 122,
       defence: {
         EnergyShield: 6200,
+        Armour: 234,
+        Evasion: 18400,
+        EvadeChance: 65,
+        DeflectChance: 62,
+        PhysicalMaximumHitTaken: 3029,
+        EleMaxHit: 10739,
+        ChaosMaximumHitTaken: 4100,
         FireResist: 75,
         FireResistOverCap: 31,
         ColdResist: 75,
@@ -310,6 +350,32 @@ describe("CLI Markdown formatting, non-main target routing, bound-rune inspectio
     assert.ok(md.includes("Cold 75% (+15%)"));
     assert.ok(md.includes("Lightning 75% (+28%)"));
     assert.ok(md.includes("Chaos 100% (CI)"));
+    assert.ok(md.includes("Defences: ES 6200 | Armour 234 | Evasion 18400 (65%) | Deflect 62%"));
+    assert.ok(md.includes("MaxHit: Phys 3029 / Ele 10739 / Chaos 4100"));
+
+    const paretoMd = formatParetoMarkdown({
+      kind: "instill",
+      evalMode: "live_cow",
+      metric: "CombinedDPS",
+      evaluatedCount: 2,
+      currentAnoint: "Grace of the Ancestors",
+      currentAnointStatus: "upgrade_available",
+      bisAnchor: {
+        name: "Reusable Ammunition",
+        zhCn: "复用弹药",
+        gain: 10.8,
+        gainPct: 0.02,
+        deltaEhp: -4764,
+        deltaEhpPct: -17.33,
+        costEx: 25,
+        pctOfBis: 100,
+      },
+      paretoFrontier: [],
+      topCandidates: [],
+      warnings: [],
+    });
+    assert.ok(paretoMd.includes("[Current Anoint] Grace of the Ancestors"));
+    assert.ok(paretoMd.includes("dEHP=-4764 (-17.3%)"));
   });
 
   it("marks isSocketBound runes in pob2 item inspect with SOCKET_BOUND_RUNE warning and 0 replaceable sockets", async () => {
@@ -433,9 +499,19 @@ describe("CLI Markdown formatting, non-main target routing, bound-rune inspectio
       "utf8",
     );
     assert.ok(skillText.includes("默认 Markdown 优先"));
+    assert.ok(skillText.includes("禁 `;`/`&&` 串烧"));
+    assert.ok(skillText.includes("禁整块回读截断文件"));
+    assert.ok(skillText.includes("慢命令务必单跑"));
     assert.ok(skillText.includes("instill rank"));
     assert.ok(skillText.includes("diagnose --node-power"));
     assert.ok(skillText.includes("fix-gaps"));
     assert.ok(skillText.includes("pob2 regex waystone --avoid"));
+    assert.equal(skillText.includes("跑 1 次真 `--json` 自省键名"), false);
+
+    const refText = fs.readFileSync(
+      path.resolve(cliRoot, "..", "..", "skill", "references", "audit-and-whatif.md"),
+      "utf8",
+    );
+    assert.equal(refText.includes("&& pob2"), false);
   });
 });
