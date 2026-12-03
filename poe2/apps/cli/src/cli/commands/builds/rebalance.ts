@@ -417,7 +417,7 @@ export function registerRebalanceCommands(registry: CliCommandRegistry): void {
     summary:
       "PoE2 discrete Spirit knapsack solver (offline --budget packing, --build-summary, or daemon slot).",
     usage:
-      "[--budget <N>] [--build-summary <path|json>] [--target <slot>] [--metric CombinedDPS|TotalEHP] [--apply]",
+      "[--budget <N>] [--build-summary <path|json>] [--target <slot>] [--metric CombinedDPS|TotalEHP] [--full-repack] [--apply]",
     handler: handleSpiritCommand,
   });
 }

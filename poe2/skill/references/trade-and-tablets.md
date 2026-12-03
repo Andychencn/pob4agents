@@ -8,8 +8,7 @@
 pob2 trade link --slot S [--league L] [--budget N --currency exalted|divine] [--min-weight W] [--no-check]
 ```
 - Computes PoB2 stat weights (all enabled skills if none ticked for Full DPS) and generates a Trade2 `?q=` link sorted by weight with `status.option="securable"` locked.
-- Runs an anonymous count check first to confirm listings exist; open the resulting link in a browser logged into `pathofexile.com`.
-- **Network behavior**: league lookup (when `--league` omitted) + count check (unless `--no-check`). Passing `--league L --no-check` stays completely local.
+- Makes no request to the trade site: the league is `--league` or the bundled Trade2 metadata's, and listings are not counted (`--no-check` is accepted and changes nothing). Open the link in a browser logged into `pathofexile.com`.
 - **Locking**: weight generation runs in the daemon and blocks other calls on that build slot until complete (seconds; longer on large builds).
 
 ### `pob2 trade recommend` (Live Top-N PoB2 Slot Evaluation)

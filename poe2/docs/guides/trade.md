@@ -51,10 +51,10 @@ All cookie handling is in one file, `packages/importers/src/trade/live/auth_guar
 ### `pob2 trade link`
 
 ```text
-pob2 trade link (--slot <S> | --type <B> | --name <U> | --query <json|@file>) [--stat <s>] [--ehp-weight 0.5] [--budget N] [--currency C] [--max-filters 20] [--min-weight W] [--max-level N] [--realm R] [--league L] [--target <slot>]
+pob2 trade link (--slot <S> | --type <B> | --name <U> | --query <json|@file>) [--stat <s>] [--ehp-weight 0.5] [--budget N] [--currency C] [--max-filters 20] [--min-weight W] [--max-level N] [--realm R] [--league L] [--target <slot>] [--no-check]
 ```
 
-A Trade2 link (L0, no request to the trade site). With `--slot` alone and a running daemon, the engine builds the weighted query from the equipped item (`trade_generate_query`); without a daemon, or when that fails, it is a plain category link with a warning. `--max-filters` is 1..35.
+A Trade2 link (L0, no request to the trade site, so listings are never counted; `--no-check` is accepted and changes nothing). With `--slot` alone and a running daemon, the engine builds the weighted query from the equipped item (`trade_generate_query`); without a daemon, or when that fails, it is a plain category link with a warning. `--max-filters` is 1..35.
 
 ### `pob2 trade search`
 
