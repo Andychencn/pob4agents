@@ -57,16 +57,32 @@ export interface WhatIfExecutionResult extends VersionStampMeta {
 
 const CUSTOM_MODS_KEY_RE = /^custom_?mods$/i;
 
+function isNonEmptyCustomModValue(val: unknown): boolean {
+  if (val === undefined || val === null) {
+    return false;
+  }
+  if (typeof val === "string") {
+    return val.trim().length > 0;
+  }
+  return true;
+}
+
 function specUsesCustomMods(spec: WhatIfMutationSpec): boolean {
   if (typeof spec.customMods === "string" && spec.customMods.trim().length > 0) {
     return true;
   }
-  if (typeof spec.configKey === "string" && CUSTOM_MODS_KEY_RE.test(spec.configKey.trim())) {
+  if (
+    typeof spec.configKey === "string" &&
+    CUSTOM_MODS_KEY_RE.test(spec.configKey.trim()) &&
+    isNonEmptyCustomModValue(spec.configValue)
+  ) {
     return true;
   }
   if (
     spec.configVars !== undefined &&
-    Object.keys(spec.configVars).some((k) => CUSTOM_MODS_KEY_RE.test(k.trim()))
+    Object.entries(spec.configVars).some(
+      ([k, v]) => CUSTOM_MODS_KEY_RE.test(k.trim()) && isNonEmptyCustomModValue(v),
+    )
   ) {
     return true;
   }

@@ -295,8 +295,7 @@ function ingestItems(
       rawFailure === "radius_inner_dropped" ? "radius_inner_dropped" : "extra";
     const extraFragment = readStringOr(item, "extraFragment").trim();
     const isUnique = readStringOr(item, "rarity").toUpperCase() === "UNIQUE";
-    const isInactiveNonShamanBonded =
-      canUseBonded === false && !isFoxSlot && isBondedPrefixedLine(line);
+    const isInactiveNonShamanBonded = canUseBonded === false && isBondedPrefixedLine(line);
     const isCore =
       inWeaponSetActive &&
       !isInactiveNonShamanBonded &&

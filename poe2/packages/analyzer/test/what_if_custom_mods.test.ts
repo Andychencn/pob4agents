@@ -6,6 +6,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import {
   createTransportWorkerAdapter,
+  inspectBuildConfig,
   runWhatIf,
   runWhatIfVariants,
   whatIfConfig,
@@ -133,6 +134,15 @@ describe("@pob4agents/analyzer — what-if customMods real-engine calculation, C
     assert.equal(viaNestedOp.hypothetical, true);
     assert.equal(viaNestedOp.label, HYPOTHETICAL_LABEL);
 
+    // Clearing customMods to "" via configKey or configVars is NOT adding a hypothetical mod.
+    const clearByKey = await whatIfConfig(worker, { configKey: "customMods", configValue: "" });
+    assert.equal(clearByKey.hypothetical, undefined);
+    assert.equal(clearByKey.label, undefined);
+
+    const clearByVars = await whatIfConfig(worker, { configVars: { customMods: "   " } });
+    assert.equal(clearByVars.hypothetical, undefined);
+    assert.equal(clearByVars.label, undefined);
+
     // Item-targeted modEdits must NOT be falsely stamped as hypothetical.
     const itemModEdit = await runWhatIf(worker, {
       modEdits: [
@@ -250,6 +260,8 @@ describe("@pob4agents/analyzer — what-if customMods real-engine calculation, C
         "+100 to maximum Life",
         `list_config shape: keys=${JSON.stringify(Object.keys(preCfg))} customMods=${JSON.stringify(preCfg.customMods)}`,
       );
+      const inspectedCfg = await inspectBuildConfig(worker);
+      assert.equal(inspectedCfg.customMods, "+100 to maximum Life");
       await assert.rejects(
         () => runWhatIf(worker, { customMods: "+100 to maximum Life" }),
         /POE2-NO-OP/,

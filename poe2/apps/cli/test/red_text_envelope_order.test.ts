@@ -291,6 +291,14 @@ describe("CLI — top-of-JSON redTextGate order, anti-self-ack banners/prompts, 
 
     const plain = normalizeCliEnvelope({ summary: { life: 3000 } });
     assert.deepEqual(Object.keys(plain), ["ok", "game", "summary"]);
+
+    const protoPayload: unknown = JSON.parse(
+      '{"__proto__":{"polluted":true},"summary":{"life":1}}',
+    );
+    const safeOut = normalizeCliEnvelope(isRecord(protoPayload) ? protoPayload : {});
+    assert.equal(Object.hasOwn(safeOut, "__proto__"), false);
+    assert.equal(Object.getPrototypeOf(safeOut), Object.prototype);
+    assert.deepEqual(Object.keys(safeOut), ["ok", "game", "summary"]);
   });
 
   it("emits redTextGate on lines 4-8 of diagnose/audit JSON, strips --red-text-ack from confirmPrompts, hardens banner/warning, and stamps configKey customMods", async () => {

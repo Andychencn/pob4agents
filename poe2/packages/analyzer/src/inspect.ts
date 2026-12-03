@@ -16,6 +16,7 @@ import {
 } from "@pob4agents/lua-bridge";
 import type { BuildInfo, BuildPoints } from "@pob4agents/schema";
 import { attachVersionStamp, type VersionStampMeta } from "./version_stamp.js";
+import { extractNormalizedCustomMods } from "./what_if/helpers.js";
 import {
   type AnalyzerWorker,
   ensureAnalyzerWorker,
@@ -486,7 +487,7 @@ export async function inspectBuildConfig(
       sections: readRecordArray(cfg, "sections"),
       vars: readRecord(cfg, "vars"),
       inputs: readRecord(cfg, "inputs"),
-      customMods: readStringOr(cfg, "customMods"),
+      customMods: extractNormalizedCustomMods(cfg),
       raw: cfg,
     },
     workerStampOptions(worker, info),

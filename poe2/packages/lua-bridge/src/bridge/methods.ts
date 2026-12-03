@@ -68,7 +68,7 @@ export type EngineMethodParams = {
   };
   list_config: NoParams;
   set_config: { readonly var: string; readonly value: unknown };
-  // The current bridge.lua reads only `list`.
+  // fast_calc_cow.lua overrides set_custom_mods for PoB2 (reading `text` or `list`); bridge.lua fallback reads `list`.
   set_custom_mods: {
     readonly text: string;
     readonly list: readonly {

@@ -168,6 +168,57 @@ describe("@pob4agents/analyzer — redTextGate key order, prompt hygiene, Fox Id
     assert.equal(nonShaman.impactful[0]?.directionHint, "uncertain");
     assert.equal(nonShaman.impactful[0]?.impactSummary, INACTIVE_NON_SHAMAN_BONDED_MSG);
 
+    // Non-Idol Bonded: rune inside a Fox Idol UNIQUE chest is NOT activated by Fox Idol either.
+    const nonIdolOnFoxChest = triageRedTextProbe({
+      activeWeaponSet: 1,
+      canUseBonded: false,
+      items: [
+        {
+          slot: "Body Armour",
+          itemId: 1,
+          itemName: "Morior Invictus",
+          rarity: "UNIQUE",
+          isJewel: false,
+          isFlaskOrCharm: false,
+          weaponSet: null,
+          inWeaponSetActive: true,
+          line: "{rune}Bonded: +5% to Quality of all Skills",
+          extraFragment: "Bonded: +5% to Quality of all Skills",
+          parseFailure: "extra",
+        },
+        {
+          slot: "Body Armour",
+          itemId: 1,
+          itemName: "Morior Invictus",
+          rarity: "UNIQUE",
+          isJewel: false,
+          isFlaskOrCharm: false,
+          weaponSet: null,
+          inWeaponSetActive: true,
+          line: "{rune}Bonded: Non-Idol Rune Effect on Chest",
+          extraFragment: "Non-Idol Rune Effect on Chest",
+          parseFailure: "extra",
+        },
+      ],
+      foxIdolUnsimulated: [
+        {
+          slot: "Body Armour",
+          itemId: 1,
+          itemName: "Morior Invictus",
+          rarity: "UNIQUE",
+          idolRunes: ["Fox Idol"],
+          bondedLines: ["Bonded: +5% to Quality of all Skills"],
+          enablerDetected: true,
+        },
+      ],
+    });
+    UnsupportedModsAuditSchema.parse(nonIdolOnFoxChest);
+    assert.equal(nonIdolOnFoxChest.coreSuspects.length, 1);
+    assert.equal(nonIdolOnFoxChest.coreSuspects[0]?.kind, "unsimulated_mechanic");
+    assert.equal(nonIdolOnFoxChest.impactful.length, 1);
+    assert.equal(nonIdolOnFoxChest.impactful[0]?.directionHint, "uncertain");
+    assert.equal(nonIdolOnFoxChest.impactful[0]?.impactSummary, INACTIVE_NON_SHAMAN_BONDED_MSG);
+
     // When canUseBonded is true (Shaman), active unique Bonded: remains core_suspect.
     const shaman = triageRedTextProbe({
       activeWeaponSet: 1,
