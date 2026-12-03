@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import type { OutputValveTracker } from "@pob4agents/core";
 
 export interface CliIo {
   readonly stdout: (text: string) => void;
@@ -27,7 +26,6 @@ export interface CliRunOptions {
   readonly bricksPath?: string | undefined;
   readonly platform?: NodeJS.Platform | undefined;
   readonly clipboardRunner?: ClipboardExecRunner | undefined;
-  readonly outputValveTracker?: OutputValveTracker | undefined;
   readonly skillsSourceDir?: string | undefined;
 }
 
@@ -55,7 +53,6 @@ export interface CliCommandContext {
   readonly env: Readonly<NodeJS.ProcessEnv>;
   readonly cwd: string;
   readonly runtimeDir: string;
-  readonly outputValveTracker: OutputValveTracker;
   readonly registry: CliCommandRegistry;
 }
 

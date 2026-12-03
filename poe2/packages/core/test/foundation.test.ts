@@ -13,7 +13,6 @@ import {
   checkInput,
   checkPoe1BaseHallucination,
   countCodepoints,
-  createOutputValveTracker,
   DOMAIN_GUARDRAIL_RULES,
   detectStaleBase,
   detectStaleBaseInItemText,
@@ -288,49 +287,49 @@ return {
     assert.ok(JSON.stringify(redactJsonValue(deep)).includes("[TRUNCATED]"));
   });
 
-  it("enforces #TG-TS4 high-water text safety valve with codepoint safety and untouched --json", () => {
+  it("enforces #TG-TS4 stateless high-water text safety valve with 16,000-codepoint boundary and untouched --json", () => {
+    assert.equal(OUTPUT_HIGH_WATER_CHARS, 16_000);
     const astralPair = "\u{20000}";
+    const emoji = "🔥";
     assert.equal(astralPair.length, 2);
+    assert.equal(emoji.length, 2);
     assert.equal(countCodepoints(astralPair), 1);
+    assert.equal(countCodepoints(emoji), 1);
     assert.equal(sliceCodepoints(`甲${astralPair}乙`, 2), `甲${astralPair}`);
+    assert.equal(sliceCodepoints(`汉${emoji}字`, 2), `汉${emoji}`);
 
-    const hugeUnicode = `汉${astralPair}`.repeat(OUTPUT_HIGH_WATER_CHARS / 2);
-    assert.equal(countCodepoints(hugeUnicode), OUTPUT_HIGH_WATER_CHARS);
+    const atLimit = `汉${emoji}`.repeat(OUTPUT_HIGH_WATER_CHARS / 2);
+    assert.equal(countCodepoints(atLimit), OUTPUT_HIGH_WATER_CHARS);
+    const overLimit = `${atLimit}${astralPair}`;
+    assert.equal(countCodepoints(overLimit), OUTPUT_HIGH_WATER_CHARS + 1);
 
-    // JSON mode must NEVER be altered
-    const jsonRes = applyTextOutputValve(hugeUnicode, { isJson: true });
+    // Exact <= 16,000 codepoints passes through unchanged
+    const passRes = applyTextOutputValve(atLimit, { isJson: false });
+    assert.equal(passRes.action, "passthrough");
+    assert.equal(passRes.truncated, false);
+    assert.equal(passRes.codepoints, OUTPUT_HIGH_WATER_CHARS);
+    assert.equal(passRes.text, atLimit);
+
+    // JSON mode must NEVER be altered even above 16,000 codepoints
+    const jsonRes = applyTextOutputValve(overLimit, { isJson: true });
     assert.equal(jsonRes.action, "passthrough");
-    assert.equal(jsonRes.text, hugeUnicode);
+    assert.equal(jsonRes.truncated, false);
+    assert.equal(jsonRes.text, overLimit);
 
-    // Text mode >= 48,000 codepoints triggers guidance without splitting surrogate pairs
-    const guided = applyTextOutputValve(hugeUnicode, { isJson: false });
+    // Text mode > 16,000 codepoints (16,001) triggers guidance without splitting surrogate pairs
+    const guided = applyTextOutputValve(overLimit, { isJson: false });
     assert.equal(guided.action, "high_water_guided");
     assert.equal(guided.truncated, true);
+    assert.equal(guided.codepoints, OUTPUT_HIGH_WATER_CHARS + 1);
+    assert.ok(guided.text.includes("[POE2-OUTPUT-VALVE]"));
     assert.ok(guided.text.includes("--fields"));
     assert.ok(guided.text.includes("--section"));
     assert.ok(guided.text.includes("--slot"));
     assert.equal(guided.text.includes("\ufffd"), false);
-
-    // 3rd repeat > 8,000 codepoints on same (rev, commandKey) folds into summary
-    const tracker = createOutputValveTracker();
-    const repeatBody = "抗".repeat(9_000);
     assert.equal(
-      tracker.evaluate(repeatBody, { rev: 1, commandKey: "diagnose" }).action,
-      "passthrough",
-    );
-    assert.equal(
-      tracker.evaluate(repeatBody, { rev: 1, commandKey: "diagnose" }).action,
-      "passthrough",
-    );
-    const third = tracker.evaluate(repeatBody, { rev: 1, commandKey: "diagnose" });
-    assert.equal(third.action, "repeat_folded");
-    assert.equal(third.folded, true);
-    assert.ok(third.text.length < repeatBody.length);
-
-    // New rev resets count
-    assert.equal(
-      tracker.evaluate(repeatBody, { rev: 2, commandKey: "diagnose" }).action,
-      "passthrough",
+      /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(guided.text),
+      false,
+      "must never split UTF-16 surrogate pairs",
     );
   });
 

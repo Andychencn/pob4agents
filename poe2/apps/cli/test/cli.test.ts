@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { createOutputValveTracker, escapeRegExp, OUTPUT_HIGH_WATER_CHARS } from "@pob4agents/core";
+import { escapeRegExp, OUTPUT_HIGH_WATER_CHARS } from "@pob4agents/core";
 import { findUpDir } from "@pob4agents/lua-bridge";
 import {
   CLI_VERSION,
@@ -319,94 +319,91 @@ describe("@pob4agents/pob2-cli unified CLI kernel", () => {
     assert.match(leakProbe.stdout, /POESESSID=<REDACTED>/);
   });
 
-  it("enforces #TG-TS4 high-water text valve on Markdown only while keeping --json untouched and zero disk spill", async () => {
+  it("enforces #TG-TS4 stateless 16,000-codepoint text valve on Markdown only while keeping --json untouched and zero disk spill", async () => {
     const tmpRuntime = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-cli-valve-"));
     try {
       const registry = createDefaultCommandRegistry();
-      const hugeText = "测".repeat(OUTPUT_HIGH_WATER_CHARS + 500);
+      const atLimitText = "测🔥".repeat(OUTPUT_HIGH_WATER_CHARS / 2);
+      const overLimitText = `${atLimitText}字`;
       registry.register({
-        name: "_test-huge",
-        summary: "Test huge output",
+        name: "_test-at-limit",
+        summary: "Test exact high-water boundary",
         usage: "",
         hidden: true,
-        handler: (ctx) => emitCommandOutput(ctx, { hugeText }, hugeText, { rev: 1 }),
+        handler: (ctx) => emitCommandOutput(ctx, { atLimitText }, atLimitText),
+      });
+      registry.register({
+        name: "_test-over-limit",
+        summary: "Test over high-water boundary",
+        usage: "",
+        hidden: true,
+        handler: (ctx) => emitCommandOutput(ctx, { overLimitText }, overLimitText),
       });
 
-      let mdOut = "";
-      const mdCode = await runCli(
-        ["_test-huge"],
+      const env = { POB2_RUNTIME_DIR: tmpRuntime, POB2_NO_CHANGELOG_NOTICE: "1" };
+
+      // Exact 16,000 codepoints passes through unaltered
+      let atLimitOut = "";
+      const atCode = await runCli(
+        ["_test-at-limit"],
         {
           stdout: (c) => {
-            mdOut += c;
+            atLimitOut += c;
           },
           stderr: () => {},
         },
-        {
-          env: { POB2_RUNTIME_DIR: tmpRuntime, POB2_NO_CHANGELOG_NOTICE: "1" },
-          outputValveTracker: createOutputValveTracker(),
-        },
+        { env },
         registry,
       );
-      assert.equal(mdCode, 0);
-      assert.match(mdOut, /\[POE2-OUTPUT-VALVE\]/);
-      assert.ok(mdOut.length < hugeText.length);
+      assert.equal(atCode, 0);
+      assert.equal(atLimitOut.includes("[POE2-OUTPUT-VALVE]"), false);
+      assert.equal(atLimitOut.trimEnd(), atLimitText);
+
+      // 16,001 codepoints triggers high-water preview without splitting surrogate pairs or spilling files
+      let overOut = "";
+      const overCode = await runCli(
+        ["_test-over-limit"],
+        {
+          stdout: (c) => {
+            overOut += c;
+          },
+          stderr: () => {},
+        },
+        { env },
+        registry,
+      );
+      assert.equal(overCode, 0);
+      assert.match(overOut, /\[POE2-OUTPUT-VALVE\]/);
+      assert.ok(overOut.length < overLimitText.length);
+      assert.equal(overOut.includes("\ufffd"), false);
+      assert.equal(
+        /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(overOut),
+        false,
+      );
       assert.deepEqual(
         fs.readdirSync(tmpRuntime),
         [],
         "must write ZERO spill files to runtime dir",
       );
 
-      // 3rd repeat > 8,000 codepoints on same (rev, commandKey) folds into concise summary
-      const repeatTracker = createOutputValveTracker();
-      const medText = "字".repeat(9_000);
-      registry.register({
-        name: "_test-repeat",
-        summary: "Test repeat fold",
-        usage: "",
-        hidden: true,
-        handler: (ctx) => emitCommandOutput(ctx, { medText }, medText, { rev: 7 }),
-      });
-      const outs: string[] = [];
-      for (let i = 0; i < 3; i += 1) {
-        let out = "";
-        const c = await runCli(
-          ["_test-repeat"],
-          {
-            stdout: (chunk) => {
-              out += chunk;
-            },
-            stderr: () => {},
-          },
-          {
-            env: { POB2_RUNTIME_DIR: tmpRuntime, POB2_NO_CHANGELOG_NOTICE: "1" },
-            outputValveTracker: repeatTracker,
-          },
-          registry,
-        );
-        assert.equal(c, 0);
-        outs.push(out);
-      }
-      assert.equal(outs[0]?.includes("[POE2-OUTPUT-FOLDED]"), false);
-      assert.equal(outs[1]?.includes("[POE2-OUTPUT-FOLDED]"), false);
-      assert.match(outs[2] ?? "", /\[POE2-OUTPUT-FOLDED\]/);
-
+      // --json above 16,000 codepoints is NEVER altered
       let jsonOut = "";
       const jsonCode = await runCli(
-        ["_test-huge", "--json"],
+        ["_test-over-limit", "--json"],
         {
           stdout: (c) => {
             jsonOut += c;
           },
           stderr: () => {},
         },
-        { env: { POB2_RUNTIME_DIR: tmpRuntime, POB2_NO_CHANGELOG_NOTICE: "1" } },
+        { env },
         registry,
       );
       assert.equal(jsonCode, 0);
       const parsed: unknown = JSON.parse(jsonOut);
       assert.equal(
-        Reflect.get(Object(parsed), "hugeText"),
-        hugeText,
+        Reflect.get(Object(parsed), "overLimitText"),
+        overLimitText,
         "--json must NEVER be altered",
       );
     } finally {

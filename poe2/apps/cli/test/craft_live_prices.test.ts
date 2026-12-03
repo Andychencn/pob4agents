@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import zlib from "node:zlib";
-import { createOutputValveTracker, isRecord, isUnknownArray } from "@pob4agents/core";
+import { isRecord, isUnknownArray } from "@pob4agents/core";
 import {
   buildQueryFromSpecialJewelDescriptor,
   computeClosedHourTs,
@@ -366,7 +366,6 @@ describe("Wave 4 CLI Polish — Live CX in craft odds/plan/next & Cookie Warning
         cwd: process.cwd(),
         env: { POB2_OFFLINE: "1", POB2_RUNTIME_DIR: tmpDir },
         runtimeDir: tmpDir,
-        outputValveTracker: createOutputValveTracker(),
         registry: new DefaultCommandRegistry(),
       };
       const radarRes: Record<string, unknown> = {
