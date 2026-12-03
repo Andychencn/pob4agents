@@ -12,15 +12,25 @@
   ```powershell
   pob2 load <source> [--target main|ref]
   pob2 import <source> [--load] [--xml-out out.xml]
-  pob2 diagnose [--target main] [--overcap 20] [--chaos-floor 0] [--node-power] [--section S] [--fields F]
+  pob2 diagnose [--target main] [--overcap 20] [--chaos-floor 0] [--node-power] [--all-red] [--section S] [--fields F]
   pob2 summary [--target main] [--section S] [--fields F]     # Fast snapshot with PoB2 patch stamp
-  pob2 audit [--target main] [--overcap 20] [--chaos-floor 0] # 4-dim dehydration + [PoB2未模拟] warnings
+  pob2 audit [--target main] [--overcap 20] [--chaos-floor 0] [--all-red] # 4-dim dehydration + red-text/unsimulated triage
   pob2 compare [REF_SOURCE] [--ref-target ref] [--target main] # 5-dim Compare Power Report
   pob2 diff <source> [--target main]                          # Structural diff against another source
   pob2 items [--slot S] | pob2 skills | pob2 tree | pob2 config | pob2 notes | pob2 export [--xml]
   pob2 ground "<kw>" [--category C] [--limit 10]              # <15ms daemon-free grounding
   ```
-- `--section <s1,s2>` and `--fields <p1,p2>` project core read responses; invalid field paths fail fast with exit `1` (`POE2-INVALID-FIELD`).
+- `--section <s1,s2>` and `--fields <p1,p2>` project core read responses; invalid field paths fail fast with exit `1` (`POE2-INVALID-FIELD`). Top-level `redTextGate` always survives `--fields`/`--section` on `diagnose` and `audit`.
+
+## 1.5 PoB2 Red-Text / Unsimulated Mechanic Gate (Plan A Protocol)
+1. **Phase 1 (Recon)**: Run `pob2 load` + `pob2 diagnose` (or `summary` + `audit`) to read native baseline numbers alongside top-level `redTextGate` and `audit.unsupportedMods` (pass `--all-red` only when you need inactive weapon-set `lowRelevance` lines).
+2. **Branch when `redTextGate.required === true`**:
+   - **Inspect / Panel / Health-Check requests**: Output **one** complete report with strictly separated sections — "PoB2 原生实算基线" + "PoB2 红字 / 未模拟影响清单（来源、字面机制、影响方向）" + top core confirmation reminder. Never fabricate DPS/EHP multipliers.
+   - **Optimize / Regear / Tree Prune / Trade Recommend / Craft For-Slot requests**: **STOP IMMEDIATELY before calling `trade recommend`, `tree prune`, `what-if`, `craft for-slot`, or `rune rank`**. Present baseline numbers, `coreSuspects` (max 3), and `confirmPrompts`, and confirm: (a) how those core red-text/unsimulated mechanics trigger in actual play, and (b) which unique slots or key passives must stay locked.
+3. **Phase 2 (Constrained Execution after User Confirmation)**:
+   - Lock user-confirmed core uniques/key passives as hard constraints (e.g., `pob2 tree prune --protect <ids>`, skipping protected slots in `trade recommend` / `craft for-slot`), and pass `--red-text-ack <gateKey>` to silence the passive `[RED-TEXT-GATE]` warning on downstream commands (`trade recommend`, `tree prune`, `what-if`, `craft for-slot`, `rune rank`).
+   - Only run `pob2 what-if config --custom-mods "<txt>"` when the user explicitly requests a hypothetical projection with explicit assumptions; ALWAYS preserve its `hypothetical: true` / `[用户假设推演，非 PoB2 原生实算]` label side-by-side with native calculations.
+   - **Enemy-Side Mod Hard Ban (`wont-do E-01`)**: PoB2 `customMods` injects strictly into player `modList` and completely ignores `enemyModList` (`ConfigOptions.lua:2280-2296`). Never put monster-side or map-damage red-text lines into `--custom-mods`, even for hypothetical runs.
 
 ## 2. CoW Zero-Residue What-If
 All `what-if` subcommands execute inside an in-memory CoW snapshot (`applied=false`) and roll back by default. Pass `--apply` to persist the mutation, and use `pob2 undo` / `pob2 redo` to revert. No-op mutations fail fast (`POE2-NO-OP`, exit `1`) instead of silently reporting zero delta.

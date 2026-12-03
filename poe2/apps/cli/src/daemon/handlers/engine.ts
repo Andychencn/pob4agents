@@ -12,6 +12,7 @@ import { clearGameDataStoreCache } from "@pob4agents/importers";
 import { type BridgePool, normalizeSlotName, validateRpcMethod } from "@pob4agents/lua-bridge";
 import { checkAndApplyUpdates, getActiveLang, setActiveLang } from "@pob4agents/updater";
 import type { DaemonRpcHost } from "../types.js";
+import { ensureSlotRedTextGate, recordSlotRedTextAck } from "./red_text_gate.js";
 
 // Methods that create or replace a build, or only read the engine, so they
 // need no loaded build in the slot first.
@@ -130,14 +131,19 @@ export async function handleBridgeRpc(
   }
   validateRpcMethod(method);
   const exempt = BRIDGE_RPC_SLOT_EXEMPT_METHODS.has(method);
-  if (!exempt) {
-    host.requireLoadedSlot(target);
-  }
+  const rec = exempt ? undefined : host.requireLoadedSlot(target);
+  const ack = readOptionalString(params, "red_text_ack");
   const pool = requireBridgePool(host);
   const rpcParams = isRecord(params.params) ? params.params : {};
   const result = await pool.runOnSlot(target, async (client) => {
     if (!exempt) {
       await host.ensureSlotRehydrated(target, client);
+      if (rec !== undefined && (method === "trade_generate_query" || ack !== undefined)) {
+        const gate = await ensureSlotRedTextGate(rec, client).catch(() => null);
+        if (gate !== null) {
+          recordSlotRedTextAck(rec, gate, ack);
+        }
+      }
     }
     return client.callRaw(method, rpcParams);
   });

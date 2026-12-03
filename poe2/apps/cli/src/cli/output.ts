@@ -75,10 +75,14 @@ export function emitCommandOutput(
       (ctx.flags.fields !== undefined && ctx.flags.fields.trim().length > 0));
 
   if (hasProjection) {
+    const envelopeKeys = Object.hasOwn(effectivePayload, "redTextGate")
+      ? (["ok", "game", "redTextGate"] as const)
+      : undefined;
     effectivePayload = projectPayload(effectivePayload, {
       sectionsRaw: ctx.flags.section,
       fieldsRaw: ctx.flags.fields,
       allowedSections: options.allowedSections,
+      envelopeKeys,
     });
     if (!ctx.flags.json) {
       effectiveMd = renderProjectedMarkdown(effectivePayload, {

@@ -88,6 +88,17 @@ function formatWhatIfMarkdown(res: Readonly<Record<string, unknown>>): string {
   const applied = res.applied === true;
   const target = typeof res.target === "string" ? res.target : "main";
   const lines = [`### PoE2 CoW What-If (${mode} | slot=\`${target}\` | applied=${applied})`];
+  if (typeof res.label === "string" && res.label.length > 0) {
+    lines.push(`> ${res.label}`);
+  }
+  if (Array.isArray(res.results)) {
+    for (let i = 0; i < res.results.length; i += 1) {
+      const entry = res.results[i];
+      if (isRecord(entry) && typeof entry.label === "string" && entry.label.length > 0) {
+        lines.push(`- Variant #${i + 1}: ${entry.label}`);
+      }
+    }
+  }
 
   const delta = isRecord(res.delta) ? res.delta : {};
   for (const [metric, entry] of Object.entries(delta)) {
@@ -119,7 +130,12 @@ async function dispatchWhatIf(
 ): Promise<number> {
   const res = await callDaemon(
     "what_if",
-    { target: resolveTargetSlot(target, ctx.env), apply, ...params },
+    {
+      target: resolveTargetSlot(target, ctx.env),
+      apply,
+      ...(ctx.flags.redTextAck !== undefined ? { red_text_ack: ctx.flags.redTextAck } : {}),
+      ...params,
+    },
     { runtimeDir: ctx.runtimeDir, env: ctx.env, platform: ctx.options.platform, timeoutMs: 90_000 },
   );
   return emitCommandOutput(ctx, res, formatWhatIfMarkdown(res));

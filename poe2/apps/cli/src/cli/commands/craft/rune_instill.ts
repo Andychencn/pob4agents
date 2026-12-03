@@ -76,6 +76,12 @@ function formatParetoMarkdown(data: Readonly<Record<string, unknown>>): string {
       `- ${readStringOr(row, "name")}: gain=${readNumberOr(row, "gain").toFixed(2)} (${readNumberOr(row, "pctOfBis").toFixed(1)}% BiS), cost=${readNumberOr(row, "costEx").toFixed(1)} Ex`,
     );
   }
+  const warnings: readonly unknown[] = isUnknownArray(data.warnings) ? data.warnings : [];
+  for (const w of warnings) {
+    if (typeof w === "string" && w.length > 0) {
+      lines.push(`- [warning] ${w}`);
+    }
+  }
   return lines.join("\n");
 }
 
@@ -288,6 +294,7 @@ async function handleRuneRank(ctx: CliCommandContext, args: readonly string[]): 
         top_live_eval: topLive,
         ...(charLevel !== undefined ? { level: charLevel } : {}),
         ...(isShaman !== undefined ? { shaman: isShaman } : {}),
+        ...(ctx.flags.redTextAck !== undefined ? { red_text_ack: ctx.flags.redTextAck } : {}),
       },
       explicitTarget !== undefined || itemType.length === 0,
     );

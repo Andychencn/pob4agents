@@ -3,7 +3,7 @@
 Every subcommand of the TypeScript `pob2` (`apps/cli`) with its flags, in one place. For when to use which, start with the recipes in [the skill](../../skill/SKILL.md); `pob2 help <command>`, `pob2 help --brief` and the flag lists in `apps/cli/src/cli/commands/` are authoritative when this list and the CLI disagree.
 
 ```text
-# Global options, anywhere on the line: --json (one JSON envelope on stdout) | --compact (one-line JSON) | --fields <a.b,c> (case-insensitive dot-path projection; list elements are traversed) | --section <s1,s2> (top-level section filter) | --out, -o <file> | --offline (no update or live market checks; same as POB2_OFFLINE=1) | --quiet, -q (no changelog notice) | -V, --version | -h, --help | -- (end of options)
+# Global options, anywhere on the line: --json (one JSON envelope on stdout) | --compact (one-line JSON) | --fields <a.b,c> (case-insensitive dot-path projection; list elements are traversed; top-level redTextGate is preserved on diagnose/audit) | --section <s1,s2> (top-level section filter) | --out, -o <file> | --red-text-ack <gateKey> (acknowledge confirmed core red-text gateKey on downstream optimization commands) | --offline (no update or live market checks; same as POB2_OFFLINE=1) | --quiet, -q (no changelog notice) | -V, --version | -h, --help | -- (end of options)
 # Build slots: --target <slot> (default POB2_SLOT, else main; compare is the usual second slot; [a-zA-Z0-9._-], at most 48 characters). Commands without an equipment slot also take --slot as an alias of --target; items, item, craft, rune, tablet and trade use --slot for the equipment slot.
 # Inline input guard (#TG-TS1): a bare argument longer than 4,096 characters exits 1 with POE2-INPUT-TOO-LARGE and is never echoed; pass --clipboard, @<file>, - (stdin), a URL or a file path.
 # Refused everywhere: --cookie / --poesessid / --cn-poesessid / --session-cookie (POE2-COOKIE-LEAK-BLOCK) and --status (Trade2 is locked to securable).
@@ -25,8 +25,8 @@ pob2 update [--check] [--force] [--engine-dir <dir>] [--proxy <url>] [--mirror <
 
 # Inspection, audit, compare & what-if (build numbers come from the engine)
 pob2 summary [--target <slot>]                                                   # DPS, EHP, Life, Spirit, resistances, version stamp
-pob2 diagnose [<source>] [--clipboard] [--file <path>] [--target <slot>] [--overcap 15] [--chaos-floor 0] [--node-power]   # Optional load, then summary + deep audit + notes in one call
-pob2 audit [--target <slot>] [--overcap 15] [--chaos-floor 0]                    # 4-dimension dewatering, unparsed mods, quest rewards, Lineage conflicts, mana curve; resistances use cap + overcap and are never equalized
+pob2 diagnose [<source>] [--clipboard] [--file <path>] [--target <slot>] [--overcap 15] [--chaos-floor 0] [--node-power] [--all-red]   # Optional load, then summary + deep audit + notes + top-level redTextGate in one call
+pob2 audit [--target <slot>] [--overcap 15] [--chaos-floor 0] [--all-red]        # 4-dimension dewatering, red-text/unsimulated triage (--all-red expands inactive weapon-set lowRelevance), quest rewards, Lineage conflicts, mana curve; resistances use cap + overcap and are never equalized
 pob2 compare [<other-source>] [--clipboard] [--file <path>] [--ref-target <slot>] [--target <slot>]   # 5-dimension power report (items, tree, main skill, supports, config) + treeDiff
 pob2 diff <other-source> [--clipboard] [--file <path>] [--target <slot>]         # Stats, passives, WS1/WS2 and gold respec against another build
 pob2 items [--slot <equipment slot>] [--include-raw] [--target <slot>]
@@ -41,7 +41,7 @@ pob2 tree jewel-radar [--target <slot>] [--families <csv>] [--radius large] [--i
 pob2 what-if equip [--slot <S> (--item-text <T>|--item-file <F>|--clipboard)] [--mod-edit <edit>]... [--unequip [S]] [--weapon-swap true|false] [--target <slot>] [--apply]
 pob2 what-if tree [--tree-node <id>] [--alloc-mode 0|1|2] [--isolated-node] [--anoint-preview] [--attribute-node <id> --attribute str|dex|int] [--target <slot>] [--apply]
 pob2 what-if skill --gem-group <n> [--gem-index <n>] [--gem-level <n>] [--gem-quality <n>] [--gem-enabled true|false] [--set1 true|false] [--set2 true|false] [--target <slot>] [--apply]
-pob2 what-if config [--level <n>] [--config-key <k> --config-value <v>] [--custom-mods <txt>] [--target <slot>] [--apply]
+pob2 what-if config [--level <n>] [--config-key <k> --config-value <v>] [--custom-mods <txt>] [--target <slot>] [--apply]   # --custom-mods stamps hypothetical=true + label="[用户假设推演，非 PoB2 原生实算]"
 pob2 what-if apply (--spec <json|@file> | --spec-file <path> | --variants <json|@file>) [--target <slot>] [--apply|--commit]   # Several domains in one CoW transaction, or a variant batch
 # what-if rolls back unless --apply/--commit; an edit that changes nothing exits 1 with POE2-NO-OP (#TG-TS3); a non-empty restoreFallback means the build was re-imported to restore it.
 

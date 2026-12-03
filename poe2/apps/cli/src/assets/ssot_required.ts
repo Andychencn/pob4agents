@@ -3,7 +3,7 @@
 // staged bundle. The CLI's asset health check uses the lua, data and trade2_meta lists.
 
 /** Files each SSOT asset group must hold, as POSIX paths relative to the group's directory. */
-export const REQUIRED_SSOT_LUA_FILES = ["headless_runner.lua"] as const;
+export const REQUIRED_SSOT_LUA_FILES = ["headless_runner.lua", "red_text_probe.lua"] as const;
 
 export const REQUIRED_SSOT_DATA_FILES = [
   "mechanics_facts.json",

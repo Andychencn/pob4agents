@@ -6,6 +6,7 @@ import {
   isRecord,
   isUnknownArray,
   normalizePoe2EquipmentSlot,
+  readBooleanOr,
   readNumberOr,
   readStringOr,
 } from "@pob4agents/core";
@@ -53,13 +54,116 @@ export function formatSummaryMarkdown(res: Readonly<Record<string, unknown>>): s
   return lines.join("\n");
 }
 
-export function formatAuditMarkdown(res: Readonly<Record<string, unknown>>): string {
+function formatRedTextBanner(rawGate: unknown): string | null {
+  if (!isRecord(rawGate) || readBooleanOr(rawGate, "required", false) !== true) {
+    return null;
+  }
+  const coreCount = readNumberOr(rawGate, "coreCount", 0);
+  const gateKey = readStringOr(rawGate, "gateKey", "");
+  if (coreCount <= 0 || gateKey.length === 0) {
+    return null;
+  }
+  return `> **[RED-TEXT-GATE]** 检测到 ${coreCount} 条核心红字/未模拟机制未计入 PoB2 面板（gateKey=\`${gateKey}\`）；优化/换装/改天赋/市集推荐前请先向用户确认保护范围（详见下方红字清单）。`;
+}
+
+function formatRedTextEntryLine(entry: unknown, tag: string): string | null {
+  if (!isRecord(entry)) {
+    return null;
+  }
+  const slot = readStringOr(entry, "slot");
+  const sourceName = readStringOr(entry, "sourceName", "Unknown");
+  const label = slot.length > 0 ? `${slot} / ${sourceName}` : sourceName;
+  const line = readStringOr(entry, "line");
+  const summary = readStringOr(entry, "impactSummary");
+  const extraFlags: string[] = [];
+  if (readBooleanOr(entry, "demotedFromCore", false)) {
+    extraFlags.push("溢出降级");
+  }
+  const untranslatedCount = readNumberOr(entry, "untranslatedLineCount", 0);
+  if (untranslatedCount > 0) {
+    extraFlags.push(`${untranslatedCount}条未译`);
+  }
+  const flagSuffix = extraFlags.length > 0 ? ` [${extraFlags.join(" / ")}]` : "";
+  return `- [${tag}] ${label}${flagSuffix}: ${line}${summary.length > 0 ? ` — ${summary}` : ""}`;
+}
+
+function formatUnsupportedModsMarkdown(raw: unknown): string {
+  if (!isRecord(raw)) {
+    return "";
+  }
+  const core = isUnknownArray(raw.coreSuspects) ? raw.coreSuspects : [];
+  const impactful = isUnknownArray(raw.impactful) ? raw.impactful : [];
+  const lowRel = isUnknownArray(raw.lowRelevance) ? raw.lowRelevance : null;
+  const lowCount = readNumberOr(raw, "lowRelevanceCount", 0);
+  const filteredCount = readNumberOr(raw, "filteredLowNoiseCount", 0);
+
+  if (core.length === 0 && impactful.length === 0 && lowCount === 0) {
+    return "";
+  }
+
+  const lines = [
+    "#### PoB2 红字 / 未模拟影响清单",
+    `- 核心待确认: **${core.length}** | 中度影响: **${impactful.length}** | 低相关（非激活武器组）: **${lowCount}** | 已过滤低噪: ${filteredCount}`,
+  ];
+  for (const item of core) {
+    const formatted = formatRedTextEntryLine(item, "CORE");
+    if (formatted !== null) {
+      lines.push(formatted);
+    }
+  }
+  for (const item of impactful.slice(0, 15)) {
+    const formatted = formatRedTextEntryLine(item, "IMPACT");
+    if (formatted !== null) {
+      lines.push(formatted);
+    }
+  }
+  if (impactful.length > 15) {
+    lines.push(`- ... 其余 ${impactful.length - 15} 条中度红字请用 \`--json\` 查看`);
+  }
+  if (lowRel !== null && lowRel.length > 0) {
+    for (const item of lowRel.slice(0, 15)) {
+      const formatted = formatRedTextEntryLine(item, "LOW");
+      if (formatted !== null) {
+        lines.push(formatted);
+      }
+    }
+  } else if (lowCount > 0) {
+    lines.push(`- 另有 ${lowCount} 条非激活武器组低相关词条已折叠（传 \`--all-red\` 展开）。`);
+  }
+  const prompts = isUnknownArray(raw.confirmPrompts) ? raw.confirmPrompts : [];
+  for (const p of prompts) {
+    if (typeof p === "string" && p.length > 0) {
+      lines.push(`- [待确认] ${p}`);
+    }
+  }
+  const guardrail = readStringOr(raw, "guardrailNotice");
+  if (guardrail.length > 0) {
+    lines.push(`- [红线] ${guardrail}`);
+  }
+  return lines.join("\n");
+}
+
+export function formatAuditMarkdown(
+  res: Readonly<Record<string, unknown>>,
+  options: { readonly includeBanner?: boolean } = {},
+): string {
   const resAudit = isRecord(res.resistances) ? res.resistances : {};
   const policy = readStringOr(resAudit, "policy", "cap_plus_overcap_buffer_no_equalization");
   const findings: readonly unknown[] = isUnknownArray(res.findings) ? res.findings : [];
+  const sections: string[] = [];
+  if (options.includeBanner !== false) {
+    const banner = formatRedTextBanner(res.redTextGate);
+    if (banner !== null) {
+      sections.push(banner);
+    }
+  }
   const lines = [
     `### PoE2 Deep Audit | Resistance Policy: \`${policy}\` | Findings: ${findings.length}`,
   ];
+  const redTextSection = formatUnsupportedModsMarkdown(res.unsupportedMods);
+  if (redTextSection.length > 0) {
+    lines.push("", redTextSection, "");
+  }
   for (const item of findings.slice(0, 25)) {
     if (!isRecord(item)) continue;
     const sev = readStringOr(item, "severity", "info").toUpperCase();
@@ -75,7 +179,8 @@ export function formatAuditMarkdown(res: Readonly<Record<string, unknown>>): str
   if (mana !== null && typeof mana.firstOomLevelDelta === "number") {
     lines.push(`- Mana OOM curve: first OOM at +${mana.firstOomLevelDelta} gem level(s)`);
   }
-  return lines.join("\n");
+  sections.push(lines.join("\n"));
+  return sections.join("\n\n");
 }
 
 async function handleSummaryCommand(ctx: CliCommandContext): Promise<number> {
@@ -92,7 +197,10 @@ async function handleSummaryCommand(ctx: CliCommandContext): Promise<number> {
 async function handleAuditCommand(ctx: CliCommandContext): Promise<number> {
   const parsed = parseSubFlags(
     ctx.subArgs,
-    { strings: ["--target", "--slot", "--overcap", "--chaos-floor"] },
+    {
+      booleans: ["--all-red"],
+      strings: ["--target", "--slot", "--overcap", "--chaos-floor"],
+    },
     "audit",
   );
   const target = resolveTarget(parsed, ctx.env);
@@ -106,9 +214,10 @@ async function handleAuditCommand(ctx: CliCommandContext): Promise<number> {
     max: 90,
     fallback: 0,
   });
+  const allRed = parsed.booleans.get("--all-red") === true;
   const res = await callDaemon(
     "audit",
-    { target, overcap, chaos_floor: chaosFloor },
+    { target, overcap, chaos_floor: chaosFloor, ...(allRed ? { all_red: true } : {}) },
     { runtimeDir: ctx.runtimeDir, env: ctx.env, platform: ctx.options.platform },
   );
   return emitCommandOutput(ctx, res, formatAuditMarkdown(res));
@@ -119,7 +228,7 @@ async function handleDiagnoseCommand(ctx: CliCommandContext): Promise<number> {
     ctx.subArgs,
     {
       positionals: 1,
-      booleans: ["--clipboard", "--node-power"],
+      booleans: ["--clipboard", "--node-power", "--all-red"],
       strings: ["--target", "--slot", "--overcap", "--chaos-floor", "--file"],
     },
     "diagnose",
@@ -137,6 +246,7 @@ async function handleDiagnoseCommand(ctx: CliCommandContext): Promise<number> {
     fallback: 0,
   });
   const includeNodePower = parsed.booleans.get("--node-power") === true;
+  const allRed = parsed.booleans.get("--all-red") === true;
 
   const useClipboard = parsed.booleans.get("--clipboard") === true;
   const fileFlag = parsed.strings.get("--file");
@@ -147,6 +257,7 @@ async function handleDiagnoseCommand(ctx: CliCommandContext): Promise<number> {
     overcap,
     chaos_floor: chaosFloor,
     node_power: includeNodePower,
+    ...(allRed ? { all_red: true } : {}),
   };
 
   if (useClipboard || fileFlag !== undefined || inlinePos !== undefined) {
@@ -179,8 +290,13 @@ async function handleDiagnoseCommand(ctx: CliCommandContext): Promise<number> {
   });
   const summaryRec = isRecord(res.summary) ? res.summary : {};
   const auditRec = isRecord(res.audit) ? res.audit : {};
-  const md = `${formatSummaryMarkdown(summaryRec)}\n\n${formatAuditMarkdown(auditRec)}`;
-  return emitCommandOutput(ctx, res, md);
+  const banner = formatRedTextBanner(res.redTextGate ?? auditRec.redTextGate);
+  const mdParts = [
+    ...(banner !== null ? [banner] : []),
+    formatSummaryMarkdown(summaryRec),
+    formatAuditMarkdown(auditRec, { includeBanner: false }),
+  ];
+  return emitCommandOutput(ctx, res, mdParts.join("\n\n"));
 }
 
 async function handleItemsCommand(ctx: CliCommandContext): Promise<number> {
@@ -270,15 +386,15 @@ export function registerInspectCommands(registry: CliCommandRegistry): void {
     summary:
       "One-shot PoE2 build diagnosis (optional <source>/--clipboard load + summary + deep audit + notes).",
     usage:
-      "[<source>] [--clipboard] [--target main|compare] [--overcap 15] [--chaos-floor 0] [--node-power]",
+      "[<source>] [--clipboard] [--target main|compare] [--overcap 15] [--chaos-floor 0] [--node-power] [--all-red]",
     handler: handleDiagnoseCommand,
   });
 
   registry.register({
     name: "audit",
     summary:
-      "Run PoE2 deep audit (4-dim dehydration, L2 unparsed mods, QuestRewards, Lineage conflicts, OOM curve, Vaal limbs).",
-    usage: "[--target main|compare] [--overcap 15] [--chaos-floor 0]",
+      "Run PoE2 deep audit (4-dim dehydration, red-text/unsimulated triage, QuestRewards, Lineage conflicts, OOM curve, Vaal limbs).",
+    usage: "[--target main|compare] [--overcap 15] [--chaos-floor 0] [--all-red]",
     handler: handleAuditCommand,
   });
 

@@ -37,6 +37,7 @@ export interface GlobalCliFlags {
   readonly fields: string | undefined;
   readonly section: string | undefined;
   readonly outPath: string | undefined;
+  readonly redTextAck: string | undefined;
   readonly offline: boolean;
   readonly quiet: boolean;
   readonly help: boolean;
