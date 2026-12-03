@@ -47,7 +47,7 @@ pob2 fix-gaps [--overcap 20] [--chaos-target 0] [--apply] | pob2 spirit [--budge
 pob2 trade <link|recommend> --slot S [--league L] [--budget N] [--ehp-weight W]
 pob2 tablet <plan|inspect|regex> [--realm intl|tw|cn] | pob2 regex waystone --list
 pob2 craft <inspect|odds|plan|next> --base "<Base>" --ilvl 82 --want "<mod>" [--buy-price P]
-pob2 bootstrap [--proxy URL] [--mirror URL] | pob2 status [--no-start] | pob2 lang [zh-CN|zh-TW|en] | pob2 stop
+pob2 bootstrap [--proxy URL] [--mirror URL] | pob2 update [--check [--cli]] | pob2 status [--no-start] | pob2 lang [zh-CN|zh-TW|en] | pob2 stop
 ```
 
 ## 4. 按需深潜参考（不预读）

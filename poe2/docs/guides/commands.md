@@ -22,6 +22,7 @@ pob2 stop [--runtime-dir <dir>]
 pob2 serve [--runtime-dir <dir>] [--engine-dir <dir>] [--lua-dir <dir>] [--data-dir <dir>] [--host <h>] [--port <n>] [--warm-engine]   # Foreground daemon, no idle shutdown
 pob2 bootstrap [--from-dir <dir>] [--target-dir <dir>] [--proxy <url>] [--mirror <url>] [--source github|gitcode] [--force]   # Install or seed the slim PoB2 engine; a 5 s connectivity precheck fails with POE2-BOOTSTRAP-PRECHECK-FAILED and names the next step
 pob2 update [--check] [--force] [--engine-dir <dir>] [--proxy <url>] [--mirror <url>] [--source github|gitcode]   # Incremental SHA-1-checked engine update (through the running daemon, which restarts its engines; otherwise in the CLI process)
+pob2 update --check --cli                                                        # The pob2 CLI's own release: reads bucket/pob2.json (never /releases/latest), `cli: {current, latest, upToDate, releasesUrl}`, exits 0 whether or not a newer CLI exists; latest/upToDate are null offline or when the channel cannot be read
 
 # Inspection, audit, compare & what-if (build numbers come from the engine)
 pob2 summary [--target <slot>]                                                   # DPS, EHP, Life, Spirit, resistances, version stamp
