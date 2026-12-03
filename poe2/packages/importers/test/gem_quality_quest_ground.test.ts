@@ -209,12 +209,12 @@ describe("@pob4agents/importers #19 gem qualityStats, #36 structured QuestReward
     assert.equal(act5?.configKey, "questAct 5Oriath DocksAct 5 Boss");
   });
 
-  it("verifies 51/51 mechanics_facts coverage and #38 verifyGroundFactCards auto-marks drift as needs_review ([待复核])", async () => {
+  it("verifies 54/54 mechanics_facts coverage and #38 verifyGroundFactCards auto-marks drift as needs_review ([待复核])", async () => {
     const store = new GameDataStore();
     const cards = store.getFactCardIndex().cards;
-    assert.equal(cards.length, 51);
+    assert.equal(cards.length, 54);
     const riskSet = new Set(GROUND_1_0_RISK_SLUGS);
-    assert.equal(riskSet.size, 51);
+    assert.equal(riskSet.size, 54);
     for (const c of cards) {
       assert.equal(riskSet.has(c.slug), true, `Missing 1.0 risk entry for card '${c.slug}'`);
     }

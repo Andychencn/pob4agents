@@ -928,5 +928,65 @@
     "formula_expr": "Target: Res_i >= MaxRes_i (+ OvercapBuffer for curses/exposure/minus-res maps)",
     "source_ref": "PoB2 Modules/CalcDefence.lua:2360-2410; Modules/ConfigOptions.lua (`resistancePenalty`)",
     "patch_verified": "0.5.5"
+  },
+  {
+    "slug": "verglas_ice_crystal_extra_cold",
+    "title": "Verglas (雨淞) Support: +1% Gain as Extra Cold per 2,000 Ice Crystal Life Destroyed (Unsimulated in PoB2)",
+    "category": "gems",
+    "tags": [
+      "verglas",
+      "雨淞",
+      "ice crystal",
+      "glacial bolt",
+      "frost wall",
+      "extra cold",
+      "unsimulated",
+      "0.5.5"
+    ],
+    "poe1_or_stale_trap": "Dropping Verglas because PoB2 shows 0% DPS change when toggling it off.",
+    "poe2_live_rule": "PoB2 does not natively simulate Verglas (雨淞): destroying Ice Crystals grants 1% of damage as extra Cold damage per 2,000 crystal maximum life destroyed for 6 seconds. When paired with reliable self/warcry crystal shatters (e.g. Infernal Cry + Vruun's Aftermath), a Lv30 Glacial Bolt crystal (~20k+ life) grants substantial extra Cold damage in real combat — never cut Verglas solely on 0% PoB2 panel delta.",
+    "formula_expr": "ExtraColdPct = floor(DestroyedIceCrystalLife / 2000) for 6s (unsimulated in PoB2)",
+    "source_ref": "PoB2 Data/Skills/sup_int.lua:8539 (`SupportVerglasPlayer`); PoB2 Data/Skills/act_str.lua",
+    "patch_verified": "0.5.5"
+  },
+  {
+    "slug": "verisium_manifestations_unsimulated",
+    "title": "Verisium Manifestations (维金化形): Temporary Minion Cadence & Runic Ward Unsimulated in PoB2",
+    "category": "gems",
+    "tags": [
+      "verisium manifestations",
+      "维金化形",
+      "runic ward",
+      "minion",
+      "unsimulated",
+      "0.5.5"
+    ],
+    "poe1_or_stale_trap": "Treating PoB2's 0-DPS line for Verisium Manifestations as zero combat contribution or ignoring minion hits on freshly placed Ice Crystals.",
+    "poe2_live_rule": "PoB2 does not natively model Verisium Manifestations (维金化形) minion attack cadence or Runic Ward expenditure. Note also that rapid minion hits shattering newly spawned Ice Crystals within 500ms may trigger non-self crystal explosion penalties; verify actual crystal shatter ownership in combat.",
+    "formula_expr": "PoB2 simulation = unmodeled (Runic Ward & minion cadence)",
+    "source_ref": "PoB2 Data/Skills/other.lua:19732 (`Verisium Manifestations`); PoE2 Patch 0.5.5 Notes",
+    "patch_verified": "0.5.5"
+  },
+  {
+    "slug": "glacial_bolt_crystal_overlap_and_500ms_penalty",
+    "title": "Glacial Bolt (冰川弩箭): Single-Crystal PoB2 Baseline & 500ms Non-Self -80% Less Shatter Penalty",
+    "category": "gems",
+    "tags": [
+      "glacial bolt",
+      "冰川弩箭",
+      "ice crystal",
+      "overlap",
+      "ahn's citadel",
+      "kaom's madness",
+      "500ms",
+      "act_str.lua",
+      "unsimulated",
+      "0.5.5"
+    ],
+    "poe1_or_stale_trap": "Assuming PoB2 Glacial Bolt DPS already multiplies overlapping Ice Crystal explosions, or dividing headline CombinedDPS again by reload/dehydration factors.",
+    "poe2_live_rule": "PoB2 computes Glacial Bolt Wall DPS for a single Ice Crystal explosion (while already deducting Ahn's Citadel / Kaom's Madness damage and speed penalties and crossbow reload cycle). Multi-crystal overlap is not multiplied automatically. Additionally, PoB2 Data/Skills/act_str.lua encodes `ice_crystals_damage_+%_final_for_first_500_ms_when_not_killed_by_self = -80`: crystals shattered within 500ms by non-self sources (e.g. minions/allies) deal 80% less damage (only 20% effective damage).",
+    "formula_expr": "PoB2_SingleCrystalDPS (includes reload & Ahn/Kaom penalties); NonSelfShatter(<500ms) = 0.20x (-80% Less)",
+    "source_ref": "PoB2 Data/Skills/act_str.lua:9892 (`ice_crystals_damage_+%_final_for_first_500_ms_when_not_killed_by_self = -80`)",
+    "patch_verified": "0.5.5"
   }
 ]

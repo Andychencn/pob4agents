@@ -3,6 +3,7 @@ import { escapeRegExp, readStringOr } from "@pob4agents/core";
 import { getGameDataStore } from "@pob4agents/importers";
 import { loadQuestKeysFromLua, type QuestRewardKeys } from "@pob4agents/lua-bridge";
 import { readRecord } from "../worker_adapter.js";
+import { extractConfigValuesFromSections } from "../xml_utils.js";
 
 export type PermanentQuestCategory = "spirit" | "resistance" | "skill_points" | "life" | "choice";
 
@@ -270,10 +271,13 @@ export function auditCampaignQuestRewards(
     };
   }
 
-  const inputs = {
-    ...readRecord(configPayload, "vars"),
-    ...readRecord(configPayload, "inputs"),
-  };
+  const inputsMap = extractConfigValuesFromSections(configPayload);
+  for (const [k, v] of Object.entries(readRecord(configPayload, "vars"))) {
+    inputsMap.set(k, v);
+  }
+  for (const [k, v] of Object.entries(readRecord(configPayload, "inputs"))) {
+    inputsMap.set(k, v);
+  }
   const customMods = readStringOr(configPayload, "customMods");
   const importedLines = [
     ...(options.importedQuestStats ?? []),
@@ -286,7 +290,7 @@ export function auditCampaignQuestRewards(
   const missingResists: Record<string, number> = {};
 
   for (const spec of resolved.specs) {
-    const val = inputs[spec.key];
+    const val = inputsMap.get(spec.key);
     const satisfiedInConfig =
       spec.kind === "boolean"
         ? val === true

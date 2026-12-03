@@ -106,6 +106,7 @@ export {
 export {
   computeShortestPathHops,
   discoverRuntimeTreeTopology,
+  findNodesInRadius,
   JEWEL_RADIUS_SIZES,
   type JewelTradeQueryDescriptor,
   parseTreeTopologyFromLua,

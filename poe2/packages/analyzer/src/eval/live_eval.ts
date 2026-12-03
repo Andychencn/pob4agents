@@ -50,6 +50,8 @@ export interface LiveParetoRankingReport extends ParetoRankingReport {
   readonly shortlistedFrom?: number | undefined;
   readonly slot?: string | undefined;
   readonly itemType?: string | undefined;
+  readonly replaceableSocketCount?: number | undefined;
+  readonly lockedSockets?: readonly string[] | undefined;
 }
 
 function stripAnointFromAmuletRaw(rawText: string): {
@@ -99,6 +101,31 @@ export interface EvaluateRunesLiveOptions {
   readonly priceBook?: PriceLookup | undefined;
 }
 
+function buildEmptyRuneRankingReport(opts: {
+  readonly metric: string;
+  readonly slotName: string;
+  readonly itemType: string;
+  readonly warning: string;
+  readonly lockedSockets: readonly string[];
+}): LiveParetoRankingReport {
+  return {
+    game: GAME_ID,
+    kind: "rune",
+    metric: opts.metric,
+    evaluatedCount: 0,
+    bisAnchor: null,
+    budgetChampion: null,
+    paretoFrontier: [],
+    topCandidates: [],
+    warnings: [opts.warning],
+    evalMode: "live_cow",
+    slot: opts.slotName,
+    itemType: opts.itemType || undefined,
+    replaceableSocketCount: 0,
+    ...(opts.lockedSockets.length > 0 ? { lockedSockets: opts.lockedSockets } : {}),
+  };
+}
+
 export async function evaluateRunesLive(
   workerOrTransport: AnalyzerWorker | BridgeTransport,
   options: EvaluateRunesLiveOptions,
@@ -124,21 +151,34 @@ export async function evaluateRunesLive(
     baseName,
     socketBoundNames: options.catalog.socketBoundNames,
   });
+  const lockedSockets = parity.lockedSocketIndices
+    .map((idx) => parity.existingRunes[idx])
+    .filter((rn): rn is string => rn !== undefined);
+  const replaceableSocketCount =
+    parity.runeSocketCount > 0 ? Math.max(0, parity.runeSocketCount - lockedSockets.length) : 0;
+
   if (parity.isMirrored) {
-    return {
-      game: GAME_ID,
-      kind: "rune",
+    return buildEmptyRuneRankingReport({
       metric,
-      evaluatedCount: 0,
-      bisAnchor: null,
-      budgetChampion: null,
-      paretoFrontier: [],
-      topCandidates: [],
-      warnings: ["Target item is Mirrored; socketed runes cannot be changed."],
-      evalMode: "live_cow",
-      slot: slotName,
-      itemType: itemType || undefined,
-    };
+      slotName,
+      itemType,
+      warning: "Target item is Mirrored; socketed runes cannot be changed.",
+      lockedSockets,
+    });
+  }
+  if (lockedSockets.length > 0 && parity.runeSocketCount > 0 && replaceableSocketCount === 0) {
+    return buildEmptyRuneRankingReport({
+      metric,
+      slotName,
+      itemType,
+      warning: `[socket-bound-locked] All ${parity.runeSocketCount} rune socket(s) on '${slotName}' are permanently locked by isSocketBound augment(s) (${lockedSockets.join(", ")}); 0 replaceable sockets available (cannot overwrite).`,
+      lockedSockets,
+    });
+  }
+  if (lockedSockets.length > 0) {
+    warnings.push(
+      `[socket-bound-partial] Preserving ${lockedSockets.length} locked isSocketBound socket(s) on '${slotName}' (${lockedSockets.join(", ")}); evaluating ${replaceableSocketCount} replaceable socket(s).`,
+    );
   }
 
   let eligible = eligibleRunesForItem(
@@ -173,12 +213,14 @@ export async function evaluateRunesLive(
       readonly mutatedRaw: string;
     }> = [];
     for (const entry of shortlist) {
-      const applied = applyRunesToItemRaw(rawItemText, [entry.rune.name], options.catalog, {
+      const targetRunes =
+        lockedSockets.length > 0 ? [...lockedSockets, entry.rune.name] : [entry.rune.name];
+      const applied = applyRunesToItemRaw(rawItemText, targetRunes, options.catalog, {
         itemType,
         baseName,
         charLevel: options.charLevel,
         isShaman: options.isShaman,
-        allowOverwriteBound: true,
+        allowOverwriteBound: false,
       });
       if (!applied.ok) {
         warnings.push(
@@ -265,6 +307,8 @@ export async function evaluateRunesLive(
     shortlistedFrom: evalMode === "live_cow" ? eligible.length : undefined,
     slot: slotName,
     itemType: itemType || undefined,
+    ...(parity.runeSocketCount > 0 || lockedSockets.length > 0 ? { replaceableSocketCount } : {}),
+    ...(lockedSockets.length > 0 ? { lockedSockets } : {}),
   };
 }
 
