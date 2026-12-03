@@ -13,7 +13,7 @@ import { callDaemon, readDaemonState } from "../../../daemon/index.js";
 import { parseFloatFlag, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext } from "../../types.js";
-import { isNoBuildError } from "../live_build.js";
+import { fetchLiveSlotRedTextGateWarning, isNoBuildError } from "../live_build.js";
 import {
   createCliSecurableMarketPricer,
   cxToCraftPriceBook,
@@ -360,6 +360,7 @@ export async function runCraftForSlotCommand(
           realm,
           nSims,
           seed,
+          ...(ctx.flags.redTextAck !== undefined ? { red_text_ack: ctx.flags.redTextAck } : {}),
         },
         {
           runtimeDir: ctx.runtimeDir,
@@ -369,11 +370,14 @@ export async function runCraftForSlotCommand(
           timeoutMs: 90_000,
         },
       );
-      return emitCommandOutput(
-        ctx,
-        liveRes,
+      const liveWarnings = Array.isArray(liveRes.warnings)
+        ? liveRes.warnings.filter((w): w is string => typeof w === "string" && w.length > 0)
+        : [];
+      const liveMd = [
         `### PoE2 Craft For-Slot M3 (#18) — ${canonSlot} (live daemon)`,
-      );
+        ...liveWarnings.map((w) => `- [warning] ${w}`),
+      ].join("\n");
+      return emitCommandOutput(ctx, liveRes, liveMd);
     } catch (err) {
       if (explicitTarget !== undefined && isNoBuildError(err)) {
         throw err;
@@ -402,7 +406,15 @@ export async function runCraftForSlotCommand(
     nSims,
     seed,
   });
-  const warnings = mergeDeduplicatedWarnings(report.warnings, pricer.getTradeWarnings());
+  const gateWarn = await fetchLiveSlotRedTextGateWarning(
+    ctx,
+    resolveTargetSlot(explicitTarget, ctx.env),
+  );
+  const warnings = mergeDeduplicatedWarnings(
+    report.warnings,
+    pricer.getTradeWarnings(),
+    gateWarn !== null ? [gateWarn] : [],
+  );
   return emitCommandOutput(
     ctx,
     { ...report, warnings, cxSource: cxBook.sourceSummary },

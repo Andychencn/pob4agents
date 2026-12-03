@@ -229,7 +229,7 @@ async function captureCli(
 }
 
 describe("CLI & Daemon 7-Fix Integration (P1-1, P1-3, P2-4, P2-5, P2-7)", () => {
-  it("P1-1: deep_audit emits [PoB2未模拟] Fox Idol warning while preserving other-slot inactive_bonded_runes", async () => {
+  it("P1-1: deep_audit routes Fox Idol into unsupportedMods coreSuspects + red_text_summary while preserving other-slot inactive_bonded_runes", async () => {
     const worker = {
       slotName: "main",
       lastGoodCode: null,
@@ -259,7 +259,6 @@ describe("CLI & Daemon 7-Fix Integration (P1-1, P1-3, P2-4, P2-5, P2-7)", () => 
               Lightning: { final: 75, total: 95, cap: 75 },
               Chaos: { final: 0, total: 0, cap: 75 },
             },
-            unsimulatedRedCards: [],
             weaponSetSwapAudit: { checked: false },
             bondedRunes: {
               ascendClassName: "Smith of Kitava",
@@ -275,20 +274,46 @@ describe("CLI & Daemon 7-Fix Integration (P1-1, P1-3, P2-4, P2-5, P2-7)", () => 
                   bondedLines: ["Bonded: Gain 13% of Physical Damage as extra Chaos Damage"],
                 },
               ],
-              foxIdolUnsimulated: [
-                {
-                  slot: "Body Armour",
-                  itemId: 1,
-                  itemName: "Expert Plate",
-                  idolRunes: ["Fox Idol", "Panther Idol"],
-                  bondedLines: [
-                    "Bonded: +5% to Quality of all Skills",
-                    "Bonded: +8% to Chaos Resistance",
-                  ],
-                  enablerDetected: true,
-                },
-              ],
             },
+          };
+        }
+        if (method === "red_text_probe") {
+          return {
+            game: "poe2",
+            activeWeaponSet: 1,
+            items: [
+              {
+                slot: "Body Armour",
+                itemId: 1,
+                itemName: "Expert Plate",
+                rarity: "RARE",
+                isJewel: false,
+                isFlaskOrCharm: false,
+                weaponSet: null,
+                inWeaponSetActive: true,
+                line: "Idols socketed in this item gain the benefits of their Bonded modifiers",
+                extraFragment:
+                  "Idols socketed in this item gain the benefits of their Bonded modifiers",
+                parseFailure: "extra",
+              },
+            ],
+            passives: [],
+            customMods: [],
+            unsimulatedSkills: [],
+            foxIdolUnsimulated: [
+              {
+                slot: "Body Armour",
+                itemId: 1,
+                itemName: "Expert Plate",
+                rarity: "RARE",
+                idolRunes: ["Fox Idol", "Panther Idol"],
+                bondedLines: [
+                  "Bonded: +5% to Quality of all Skills",
+                  "Bonded: +8% to Chaos Resistance",
+                ],
+                enablerDetected: true,
+              },
+            ],
           };
         }
         if (method === "eval_honest_dehydration") {
@@ -306,12 +331,13 @@ describe("CLI & Daemon 7-Fix Integration (P1-1, P1-3, P2-4, P2-5, P2-7)", () => 
     };
 
     const audit = await runDeepAudit(worker);
-    const foxFinding = audit.findings.find(
-      (f) => f.category === "pob2_unsimulated_fox_idol_bonded",
-    );
-    assert.ok(foxFinding !== undefined);
-    assert.ok(foxFinding.message.startsWith("[PoB2未模拟]"));
-    assert.ok(foxFinding.message.includes("Fox Idol"));
+    assert.equal(audit.redTextGate.required, true);
+    assert.equal(audit.unsupportedMods.coreSuspects.length, 1);
+    assert.ok(audit.unsupportedMods.coreSuspects[0]?.line.includes("Fox Idol"));
+    assert.equal(audit.unsupportedMods.filteredByRule.duplicate, 1);
+    const summaryFinding = audit.findings.find((f) => f.category === "red_text_summary");
+    assert.ok(summaryFinding !== undefined);
+    assert.equal(summaryFinding.code, "POE2-UNSIMULATED-R06");
     const inactiveFinding = audit.findings.find((f) => f.category === "inactive_bonded_runes");
     assert.ok(inactiveFinding !== undefined);
     assert.ok(inactiveFinding.message.includes("Weapon 1"));

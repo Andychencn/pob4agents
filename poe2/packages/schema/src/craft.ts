@@ -330,6 +330,8 @@ export const WhatIfOutputSchema = z.object({
   ops: z.array(WhatIfOpResultSchema),
   delta: z.record(z.string(), WhatIfMetricDeltaSchema),
   restoreFallback: z.string().min(1).nullable().optional(),
+  hypothetical: z.boolean().exactOptional(),
+  label: z.string().min(1).exactOptional(),
   warnings: z.array(z.string()).optional(),
 });
 export type WhatIfOutput = z.infer<typeof WhatIfOutputSchema>;

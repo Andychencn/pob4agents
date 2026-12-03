@@ -33,6 +33,12 @@ import { loadCraftEngine, loadRuneInstillCatalog } from "../../assets/data_loade
 import type { DaemonRpcHost } from "../types.js";
 import { requireBridgePool } from "./engine.js";
 import { runLiveFixGaps } from "./live_rebalance.js";
+import {
+  appendRedTextGateWarningIfNeeded,
+  ensureSlotRedTextGate,
+  markSlotRedTextProbeDegraded,
+  refreshSlotRedTextGate,
+} from "./red_text_gate.js";
 import { runKeepingRev, wrapBridgeClientAsAnalyzerWorker } from "./worker_bridge.js";
 
 async function runOnSlot<T extends object>(
@@ -249,10 +255,12 @@ export function registerRebalanceRuneRpcHandlers(host: DaemonRpcHost): void {
 
   host.registerRpcHandler("rune_rank", async (params) => {
     const target = readNonBlankString(params, "target");
-    host.requireLoadedSlot(target);
+    const rec = host.requireLoadedSlot(target);
+    const ack = readNonBlankString(params, "red_text_ack");
     const catalog = loadRuneInstillCatalog({ assetsDir: host.assetsDir, env: host.getEnv() });
-    const report = await runOnSlot(host, target, (worker) =>
-      evaluateRunesLive(worker, {
+    const report = await runOnSlot(host, target, async (worker) => {
+      const gate = await ensureSlotRedTextGate(rec, worker);
+      const out = await evaluateRunesLive(worker, {
         catalog,
         slot: readNonBlankString(params, "slot"),
         itemType: readNonBlankString(params, "item_type"),
@@ -263,9 +271,15 @@ export function registerRebalanceRuneRpcHandlers(host: DaemonRpcHost): void {
         maxBudgetEx: readOptionalNumber(params, "budget"),
         limit: readOptionalNumber(params, "limit") ?? 12,
         topLiveEval: readOptionalNumber(params, "top_live_eval") ?? 28,
-      }),
-    );
-    return { ...report, ok: true, game: GAME_ID, patch: catalog.version };
+      });
+      return appendRedTextGateWarningIfNeeded(rec, gate, ack, {
+        ...out,
+        ok: true,
+        game: GAME_ID,
+        patch: catalog.version,
+      });
+    });
+    return report;
   });
 
   host.registerRpcHandler("rank_instill", async (params) => {
@@ -292,9 +306,13 @@ export function registerRebalanceRuneRpcHandlers(host: DaemonRpcHost): void {
     const apply = readOptionalBoolean(params, "apply") === true;
     const catalog = loadRuneInstillCatalog({ assetsDir: host.assetsDir, env: host.getEnv() });
 
-    return runOnSlot(host, target, (worker) => {
+    return runOnSlot(host, target, async (worker) => {
       const run = () => runLiveFixGaps(worker, catalog, { overcapTarget, chaosTarget, apply });
-      return apply ? run() : runKeepingRev(rec, run);
+      const res = await (apply ? run() : runKeepingRev(rec, run));
+      if (apply) {
+        await refreshSlotRedTextGate(rec, worker).catch(() => markSlotRedTextProbeDegraded(rec));
+      }
+      return res;
     });
   });
 
@@ -302,7 +320,8 @@ export function registerRebalanceRuneRpcHandlers(host: DaemonRpcHost): void {
 
   host.registerRpcHandler("craft_for_slot", async (params) => {
     const target = readNonBlankString(params, "target");
-    host.requireLoadedSlot(target);
+    const rec = host.requireLoadedSlot(target);
+    const ack = readNonBlankString(params, "red_text_ack");
     const slot = readNonBlankString(params, "slot");
     const budgetEx = readOptionalNumber(params, "budgetEx");
     if (slot === undefined || budgetEx === undefined || budgetEx <= 0) {
@@ -318,8 +337,9 @@ export function registerRebalanceRuneRpcHandlers(host: DaemonRpcHost): void {
     const rawRealm = readNonBlankString(params, "realm");
     const realm = rawRealm === "tw" || rawRealm === "cn" ? rawRealm : "intl";
 
-    return runOnSlot(host, target, (worker) =>
-      optimizeCraftForSlot({
+    return runOnSlot(host, target, async (worker) => {
+      const gate = await ensureSlotRedTextGate(rec, worker);
+      const out = await optimizeCraftForSlot({
         slot,
         budgetEx,
         engine,
@@ -328,7 +348,8 @@ export function registerRebalanceRuneRpcHandlers(host: DaemonRpcHost): void {
         realm,
         nSims: readOptionalNumber(params, "nSims"),
         seed: readOptionalNumber(params, "seed"),
-      }),
-    );
+      });
+      return appendRedTextGateWarningIfNeeded(rec, gate, ack, { ...out });
+    });
   });
 }

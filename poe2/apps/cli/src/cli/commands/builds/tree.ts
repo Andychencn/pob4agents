@@ -322,15 +322,26 @@ async function handleTreePrune(ctx: CliCommandContext, args: readonly string[]):
   );
   const res = await callDaemon(
     "tree_optimize",
-    { mode: "prune", target, metric, maxClusterSize, protectedNodeIds, limit },
+    {
+      mode: "prune",
+      target,
+      metric,
+      maxClusterSize,
+      protectedNodeIds,
+      limit,
+      ...(ctx.flags.redTextAck !== undefined ? { red_text_ack: ctx.flags.redTextAck } : {}),
+    },
     { runtimeDir: ctx.runtimeDir, env: ctx.env, platform: ctx.options.platform },
   );
   const cands = Array.isArray(res.candidates) ? res.candidates : [];
-  return emitCommandOutput(
-    ctx,
-    res,
+  const warns = Array.isArray(res.warnings)
+    ? res.warnings.filter((w): w is string => typeof w === "string" && w.length > 0)
+    : [];
+  const md = [
     `### PoE2 Tree Prune Candidates (${metric}, ${cands.length} candidate(s))`,
-  );
+    ...warns.map((w) => `- [warning] ${w}`),
+  ].join("\n");
+  return emitCommandOutput(ctx, res, md);
 }
 
 async function handleTreeSteiner(ctx: CliCommandContext, args: readonly string[]): Promise<number> {

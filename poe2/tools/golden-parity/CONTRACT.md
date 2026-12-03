@@ -24,7 +24,8 @@ This document is the normative contract for the **TypeScript CLI (`apps/cli`)**,
 
 ### 2.1 Global Flags
 - `--json`: emit single JSON object to stdout.
-- `--fields <a.b,c.d>`: case-insensitive dot-path projection preserving top-level `"ok"` and `"game"`, supporting list element traversal (`items.name` projects `name` across list elements). Unknown path exits `1` with `code: "POE2-INVALID-FIELD"`.
+- `--fields <a.b,c.d>`: case-insensitive dot-path projection preserving top-level `"ok"`, `"game"`, and (when present on `diagnose`/`audit`) `"redTextGate"`, supporting list element traversal (`items.name` projects `name` across list elements). Unknown path exits `1` with `code: "POE2-INVALID-FIELD"`.
+- `--red-text-ack <gateKey>`: optional global confirmation token matching `redTextGate.gateKey` to silence passive `[RED-TEXT-GATE]` warnings on downstream optimization commands (`trade recommend`, `tree prune`, `what-if`, `craft for-slot`, `rune rank`).
 - `--version`: prints `<name> <version> (poe2)` (or `{"ok":true,"game":"poe2","name":"<name>","version":"<version>"}` with `--json`), exits `0`.
 - `--help`: prints usage summary, exits `0`.
 
@@ -63,7 +64,7 @@ Exit codes: `0` success; `1` usage / validation / field / cross-game / token-gua
 - Spawn flags: `CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB` (`0x08000000 | 0x01000000`) + `SW_HIDE`. On `ERROR_ACCESS_DENIED (5)` retry without `CREATE_BREAKAWAY_FROM_JOB`. **NEVER** use `DETACHED_PROCESS` (`0x00000008`).
 - Bind `127.0.0.1:0`, authenticate `POST /rpc` via `X-PoB2-Token`, persist `<runtime-dir>/daemon_poe2.json`:
   `{"game":"poe2","pid":1234,"host":"127.0.0.1","port":54321,"token":"...","started_at":"...","pob_dir":"..."}`.
-  The TS daemon adds `"protocol":1,"cli_version":"..."`; a TS CLI that would start a daemon sends `stop` to, and replaces, a live daemon whose pair differs from its own (an oracle daemon has neither, so it is replaced too); a look-only call (`status --no-start`) leaves it running and reports `compatible: false`.
+  The TS daemon adds `"protocol":2,"cli_version":"..."` (`DAEMON_PROTOCOL_VERSION = 2`); a TS CLI that would start a daemon sends `stop` to, and replaces, a live daemon whose pair differs from its own (an oracle daemon has neither, so it is replaced too); a look-only call (`status --no-start`) leaves it running and reports `compatible: false`.
 
 ### 3.3 Core Daemon Subcommands
 - `status [--no-start] --json`:
@@ -73,8 +74,10 @@ Exit codes: `0` success; `1` usage / validation / field / cross-game / token-gua
 - `summary [--target main] [--fields ...] --json`:
   Reading an unloaded build slot (e.g. `summary --target nosuchslot`) MUST fail-fast with exit `1` and `code: "POE2-NO-BUILD"` without creating a phantom slot or returning a Lv1 default Ranger. For loaded slots, emit `{ok, game:"poe2", build:{level,classId,className,ascendClassName,treeVersion,points:{used,total,ascendancyUsed,ascUsed,...}}, primaryDpsKey, primaryDps, totalEhp, life, spirit, offence, defence, warnings}`.
   Golden reference values on sample build XML: `level=92`, `classId=9`, `className="Mercenary"`, `ascendClassName="Gemling Legionnaire"`, `treeVersion="0_5"`, `primaryDpsKey="CombinedDPS"`, `primaryDps≈123729.47` (`<= 0.1%` tolerance), `totalEhp≈10702.30`, `life=2409`, `spirit=160`, `FireResist=-10`, `ColdResist=4`, `LightningResist=-50`, `ChaosResist=75`.
-- `diagnose [--target main] [--overcap 15] [--chaos-floor 0] --json`:
-  `{ok, game:"poe2", summary, audit:{resistances:{policy:"cap_plus_overcap_buffer_no_equalization", overcapTargetPct, elements, allElementalCapped, issues}, dehydration}, findings}`. Never equalize Fire/Cold/Lightning resists.
+- `diagnose [--target main] [--overcap 15] [--chaos-floor 0] [--all-red] --json`:
+  `{ok, game:"poe2", summary, audit:{resistances:{policy:"cap_plus_overcap_buffer_no_equalization", overcapTargetPct, elements, allElementalCapped, issues}, dehydration, unsupportedMods, redTextGate}, redTextGate, findings}`. Never equalize Fire/Cold/Lightning resists.
+  - **Single-Source Red-Text & Unsimulated Convergence**: `audit.unsupportedMods` (triaged from `red_text_probe.lua` with `filteredByRule: { qol, comment, zero, duplicate }`, 3-tier `coreSuspects` capped at 3 / `impactful` / `lowRelevanceCount`, with `lowRelevance` expanded only under `--all-red`) is the sole full payload; top-level `redTextGate` (`{ required, coreCount, gateKey }`, `< 60 B`) penetrates `--fields`/`--section`; `findings` emits at most 1 summary entry (`category: "red_text_summary"`, `code: "POE2-UNSIMULATED-R06"` when unsimulated mechanics are present). Intentional deviation on `customMods`: lines beginning with `#` or `//` are classified as `filteredByRule.comment` rather than `invalid_custom_mod`.
+  - **Downstream Passive Gate & Hypothetical Stamp**: While a slot holds an unconfirmed `redTextGate.required === true`, `trade recommend`, `tree prune`, `what-if`, `craft for-slot`, and `rune rank` passively append `[RED-TEXT-GATE] <N> core red-text lines unconfirmed (gateKey=<key>; see pob2 audit)` to `warnings[]` (exit code `0`; silenced by `--red-text-ack <gateKey>` until `gateKey` changes). `what-if` specs containing non-empty `customMods` stamp `hypothetical: true` and `label: "[用户假设推演，非 PoB2 原生实算]"`.
 - `stop --json`:
   `{ok, game:"poe2", stopped:true|false}`.
 

@@ -204,6 +204,19 @@ export {
   toJsonSchema,
 } from "./json_schema.js";
 export {
+  type RedTextAffectedDimension,
+  type RedTextDirectionHint,
+  type RedTextGateSummary,
+  RedTextGateSummarySchema,
+  type RedTextModEntry,
+  RedTextModEntrySchema,
+  type RedTextModKind,
+  type RedTextParseFailure,
+  type RedTextSourceKind,
+  type UnsupportedModsAudit,
+  UnsupportedModsAuditSchema,
+} from "./red_text.js";
+export {
   type BuildAmplifierWarning,
   type BuildAmplifierWarningCode,
   BuildAmplifierWarningCodeSchema,

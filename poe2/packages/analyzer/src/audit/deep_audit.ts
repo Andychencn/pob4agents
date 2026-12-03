@@ -2,7 +2,12 @@
 import { type BridgeTransport, GAME_ID, readBooleanOr, readStringOr } from "@pob4agents/core";
 import type { ResOverrideScanResult } from "@pob4agents/importers/pure";
 import type { QuestRewardKeys } from "@pob4agents/lua-bridge";
-import type { DiagnoseFinding, ResistanceAudit } from "@pob4agents/schema";
+import type {
+  DiagnoseFinding,
+  RedTextGateSummary,
+  ResistanceAudit,
+  UnsupportedModsAudit,
+} from "@pob4agents/schema";
 import { type BuildSummaryResult, buildSummary, fetchCleanNotesData } from "../inspect.js";
 import { attachVersionStamp, type VersionStampMeta } from "../version_stamp.js";
 import {
@@ -21,8 +26,6 @@ import {
   type CampaignQuestRewardsAudit,
   type LineageSupportAudit,
   type StructuredQuestRewardMetadata,
-  scanUnparsedMods,
-  type UnparsedModsAudit,
 } from "./l2_quest_lineage.js";
 import {
   auditIncursionLimbs,
@@ -33,6 +36,7 @@ import {
   type QualityBreakpointRule,
   type QualityBreakpointsAudit,
 } from "./mana_limbs.js";
+import { buildRedTextSummaryFinding, probeAndTriageRedText } from "./red_text.js";
 import { detectWorkerResOverrideLines } from "./res_override.js";
 import {
   auditDirtyConfigAttribution,
@@ -55,6 +59,7 @@ export interface DeepAuditOptions {
   readonly extraQualityRules?: readonly QualityBreakpointRule[] | undefined;
   readonly liveManaProbe?: boolean | undefined;
   readonly evaluateLimbDehydration?: boolean | undefined;
+  readonly allRed?: boolean | undefined;
 }
 
 export interface DeepAuditResult extends VersionStampMeta {
@@ -75,10 +80,10 @@ export interface DeepAuditResult extends VersionStampMeta {
   readonly weaponSetSwapAudit: Readonly<Record<string, unknown>>;
   readonly resistances: ResistanceAudit;
   readonly resOverride: ResOverrideScanResult;
-  readonly unsimulatedRedCards: ReadonlyArray<Readonly<Record<string, unknown>>>;
+  readonly unsupportedMods: UnsupportedModsAudit;
+  readonly redTextGate: RedTextGateSummary;
   readonly dirtyConfig: DirtyConfigAudit;
   readonly paddingEhpSupports: readonly PaddingEhpSupportWarning[];
-  readonly unparsedMods: UnparsedModsAudit;
   readonly questRewards: CampaignQuestRewardsAudit;
   readonly lineageSupports: LineageSupportAudit;
   readonly manaSustainability: ManaSustainabilityAudit;
@@ -106,7 +111,7 @@ export interface DiagnoseResult extends VersionStampMeta {
     readonly rawLength: number;
     readonly hasNotes: boolean;
   };
-  readonly unsimulatedRedCards: ReadonlyArray<Readonly<Record<string, unknown>>>;
+  readonly redTextGate: RedTextGateSummary;
   readonly findings: readonly DiagnoseFinding[];
   readonly warnings?: readonly string[] | undefined;
   readonly nodePower?: Readonly<Record<string, unknown>> | undefined;
@@ -244,28 +249,6 @@ function appendCoreProbeFindings(
     });
   }
 
-  const foxIdolEntries = readRecordArray(bonded, "foxIdolUnsimulated");
-  if (foxIdolEntries.length > 0 && !canUseBonded) {
-    let localLineCount = 0;
-    for (const entry of foxIdolEntries) {
-      const bl = entry.bondedLines;
-      if (Array.isArray(bl)) {
-        localLineCount += bl.length;
-      }
-    }
-    findings.push({
-      category: "pob2_unsimulated_fox_idol_bonded",
-      severity: "warning",
-      code: "POE2-UNSIMULATED-R06",
-      message: `[PoB2未模拟] Fox Idol in Body Armour activates Bonded modifiers of all Idols socketed in that Body Armour in-game (${localLineCount} line(s)) on ${bondedAsc}, while upstream PoB2 0.23.1 does not yet simulate local Idol Bonded activation.`,
-      details: {
-        tag: "[PoB2未模拟]",
-        ascendClassName: bondedAsc,
-        foxIdolUnsimulated: foxIdolEntries,
-      },
-    });
-  }
-
   const cb = readRecord(probe, "charmBloat");
   if (readBooleanOr(cb, "hasForUtopia", false) || readBooleanOr(cb, "conditionUsingCharm", false)) {
     findings.push({
@@ -287,16 +270,6 @@ function appendCoreProbeFindings(
       details: { dpsInflationRatio: dpsRatio, ehpInflationRatio: ehpRatio },
     });
   }
-
-  for (const rc of readRecordArray(probe, "unsimulatedRedCards")) {
-    findings.push({
-      category: "pob2_unsimulated_red_card",
-      severity: "warning",
-      code: "POE2-UNSIMULATED-R06",
-      message: `[PoB2未模拟] ${readStringOr(rc, "skillName")} (${readStringOr(rc, "issue")}): ${readStringOr(rc, "reason")}`,
-      details: { tag: "[PoB2未模拟]", ...rc },
-    });
-  }
 }
 
 function appendExtensionFindings(
@@ -304,7 +277,7 @@ function appendExtensionFindings(
   resOverride: ResOverrideScanResult,
   dirtyConfig: DirtyConfigAudit,
   paddingSupports: readonly PaddingEhpSupportWarning[],
-  unparsedMods: UnparsedModsAudit,
+  unsupportedMods: UnsupportedModsAudit,
   questRewards: CampaignQuestRewardsAudit,
   lineage: LineageSupportAudit,
   manaAudit: ManaSustainabilityAudit,
@@ -350,13 +323,9 @@ function appendExtensionFindings(
       details: { supportId: pad.supportId, mechanism: pad.mechanism },
     });
   }
-  for (const up of unparsedMods.entries) {
-    findings.push({
-      category: "l2_unparsed_mod",
-      severity: "advisory",
-      message: `[L2-unparsed] ${up.slot ? `[${up.slot}] ` : ""}\`${up.line}\`: ${up.reason}`,
-      details: { source: up.source, slot: up.slot, itemName: up.itemName },
-    });
+  const redTextFinding = buildRedTextSummaryFinding(unsupportedMods);
+  if (redTextFinding !== null) {
+    findings.push(redTextFinding);
   }
   if (questRewards.missedRewards.length > 0) {
     findings.push({
@@ -461,7 +430,8 @@ export async function runDeepAudit(
   const skillGroups = readRecordArray(skillsPayload, "groups");
   const dirtyConfig = auditDirtyConfigAttribution(configPayload);
   const paddingEhpSupports = auditPaddingEhpSupports(skillGroups);
-  const unparsedMods = scanUnparsedMods(itemsPayload, configPayload);
+  const redTextRun = await probeAndTriageRedText(worker, { allRed: options.allRed });
+  const unsupportedMods = redTextRun.audit;
   const diagEngineDir =
     readStringOr(diag, "engineDir").trim() || readStringOr(diag, "gameDir").trim() || undefined;
   const resolvedEngineDir = options.engineDir ?? worker.engineDir ?? diagEngineDir;
@@ -494,7 +464,7 @@ export async function runDeepAudit(
     resOverride,
     dirtyConfig,
     paddingEhpSupports,
-    unparsedMods,
+    unsupportedMods,
     questRewards,
     lineageSupports,
     manaSustainability,
@@ -503,6 +473,11 @@ export async function runDeepAudit(
   );
 
   const warnings: string[] = [...resOverride.warnings];
+  if (!redTextRun.probeOk) {
+    warnings.push(
+      "[red-text-probe-degraded] red_text_probe failed; red-text gate cache skipped for this call.",
+    );
+  }
   if (incursionLimbs.lostOnDeathWarning !== null) {
     warnings.push(incursionLimbs.lostOnDeathWarning);
   }
@@ -525,10 +500,10 @@ export async function runDeepAudit(
     weaponSetSwapAudit: readRecord(probe, "weaponSetSwapAudit"),
     resistances: resAudit,
     resOverride,
-    unsimulatedRedCards: readRecordArray(probe, "unsimulatedRedCards"),
+    unsupportedMods,
+    redTextGate: unsupportedMods.gate,
     dirtyConfig,
     paddingEhpSupports,
-    unparsedMods,
     questRewards,
     lineageSupports,
     manaSustainability,
@@ -584,7 +559,7 @@ export async function diagnoseBuild(
       summary,
       audit,
       notes,
-      unsimulatedRedCards: audit.unsimulatedRedCards,
+      redTextGate: audit.redTextGate,
       findings: audit.findings,
       ...(diagWarnings.length > 0 ? { warnings: diagWarnings } : {}),
       ...(nodePower !== undefined ? { nodePower } : {}),

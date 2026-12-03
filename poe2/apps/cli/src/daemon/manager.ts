@@ -33,6 +33,11 @@ import {
 } from "./handlers/load_fixups.js";
 import { registerRebalanceRuneRpcHandlers } from "./handlers/rebalance_rune.js";
 import {
+  clearSlotRedTextGate,
+  markSlotRedTextProbeDegraded,
+  refreshSlotRedTextGate,
+} from "./handlers/red_text_gate.js";
+import {
   ensureCodeAndXml,
   extractNotesFromXmlFallback,
   parseBuildInfoFromXml,
@@ -382,6 +387,7 @@ export class DaemonManager implements DaemonRpcHost {
       rec.buildInfo = buildInfo;
       rec.pendingRehydrate = false;
       rec.rev += 1;
+      clearSlotRedTextGate(rec);
       this.persistSlotsRecovery();
     };
 
@@ -394,6 +400,7 @@ export class DaemonManager implements DaemonRpcHost {
         fixupWarnings = res.fixupWarnings;
         loadExtras = res.loadExtras;
         commitRecord();
+        await refreshSlotRedTextGate(rec, client).catch(() => markSlotRedTextProbeDegraded(rec));
       });
     } else {
       const aug = await augmentPostLoadFixups({
@@ -462,7 +469,11 @@ export class DaemonManager implements DaemonRpcHost {
       rec.buildInfo = nextEntry.buildInfo;
       rec.pendingRehydrate = false;
       rec.rev += 1;
+      clearSlotRedTextGate(rec);
       this.persistSlotsRecovery();
+      if (client !== null) {
+        await refreshSlotRedTextGate(rec, client).catch(() => markSlotRedTextProbeDegraded(rec));
+      }
 
       return {
         ok: true,

@@ -59,6 +59,7 @@ export function parseGlobalArgs(argv: readonly string[]): ParsedGlobalArgs {
   let fields: string | undefined;
   let section: string | undefined;
   let outPath: string | undefined;
+  let redTextAck: string | undefined;
   let offline = false;
   let quiet = false;
   let help = false;
@@ -135,6 +136,26 @@ export function parseGlobalArgs(argv: readonly string[]): ParsedGlobalArgs {
       }
       continue;
     }
+    if (token === "--red-text-ack" || token.startsWith("--red-text-ack=")) {
+      const rawAck =
+        token === "--red-text-ack"
+          ? readNextValue(argv, i, "--red-text-ack")
+          : token.slice("--red-text-ack=".length);
+      if (token === "--red-text-ack") {
+        i += 1;
+      }
+      const trimmedAck = rawAck.trim();
+      if (trimmedAck.length === 0) {
+        throw new AppError(
+          "POE2-INVALID-ARGS",
+          "InvalidArgs",
+          "Option '--red-text-ack' requires a non-empty gateKey.",
+          { exitCode: EXIT_CODES.INVALID_ARGS },
+        );
+      }
+      redTextAck = trimmedAck;
+      continue;
+    }
     rest.push(token);
   }
 
@@ -153,6 +174,7 @@ export function parseGlobalArgs(argv: readonly string[]): ParsedGlobalArgs {
       fields,
       section,
       outPath,
+      redTextAck,
       offline,
       quiet,
       help,

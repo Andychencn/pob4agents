@@ -36,6 +36,7 @@ const EngineRpcParams = z.object({
   ...target,
   method: z.string(),
   params: record,
+  red_text_ack: str,
 });
 
 const CraftCandidate = z.object({
@@ -76,7 +77,8 @@ export const DAEMON_RPC_PARAMS = {
   export: z.object({ ...target, include_xml: bool, format: str }),
   notes: TargetOnly,
   summary: TargetOnly,
-  audit: z.object({ ...target, overcap: num, chaos_floor: num }),
+  audit: z.object({ ...target, overcap: num, chaos_floor: num, all_red: bool }),
+  slot_red_text_gate: z.object({ ...target, red_text_ack: str }),
   diagnose: z.object({
     ...target,
     source: str,
@@ -86,6 +88,7 @@ export const DAEMON_RPC_PARAMS = {
     overcap: num,
     chaos_floor: num,
     node_power: bool,
+    all_red: bool,
   }),
   compare: z.object({ ...target, ref_source: str, ref_xml: str, ref_target: str }),
   diff: z.object({ ...target, source: str, xml: str }),
@@ -112,12 +115,14 @@ export const DAEMON_RPC_PARAMS = {
     maxWeaponSetPoints: num,
     protectedNodeIds: z.array(z.number()).readonly().nullish(),
     targetNodeIds: z.array(z.number()).readonly().nullish(),
+    red_text_ack: str,
   }),
   // Every other key is the mutation spec, which the analyzer validates.
   what_if: z.looseObject({
     ...target,
     apply: bool,
     variants: z.array(z.unknown()).readonly().nullish(),
+    red_text_ack: str,
   }),
   item_ablate: z.object({ ...target, slot: str, raw_item_text: str, include_implicits: bool }),
   uniques: z.object({
@@ -148,6 +153,7 @@ export const DAEMON_RPC_PARAMS = {
     budget: num,
     limit: num,
     top_live_eval: num,
+    red_text_ack: str,
   }),
   rank_instill: z.object({ ...target, metric: str, budget: num, limit: num, top_live_eval: num }),
   fix_gaps: z.object({ ...target, overcap: num, chaos_target: num, apply: bool }),
@@ -161,6 +167,7 @@ export const DAEMON_RPC_PARAMS = {
     realm: str,
     nSims: num,
     seed: num,
+    red_text_ack: str,
   }),
 } as const;
 

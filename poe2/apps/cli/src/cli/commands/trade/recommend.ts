@@ -20,7 +20,7 @@ import { callDaemon, readDaemonState } from "../../../daemon/index.js";
 import { parseFloatFlag, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext } from "../../types.js";
-import { isNoBuildError } from "../live_build.js";
+import { fetchLiveSlotRedTextGateWarning, isNoBuildError } from "../live_build.js";
 import {
   buildBasicSecurableQuery,
   collectRedactedTradeWarnings,
@@ -102,6 +102,7 @@ export async function handleTradeRecommend(
           target,
           method: "trade_generate_query",
           params: { slotName: canonSlot, league, stat: statName, ehpWeight },
+          ...(ctx.flags.redTextAck !== undefined ? { red_text_ack: ctx.flags.redTextAck } : {}),
         },
         {
           runtimeDir: ctx.runtimeDir,
@@ -182,6 +183,10 @@ export async function handleTradeRecommend(
     authFallback: rec.authFallback,
     degradedReason: rec.degradedReason,
   });
+  const redTextGateWarning = await fetchLiveSlotRedTextGateWarning(ctx, target);
+  if (redTextGateWarning !== null && !safeWarnings.includes(redTextGateWarning)) {
+    safeWarnings.push(redTextGateWarning);
+  }
   const payload = {
     ...rec,
     cxSource: priceBook.sourceSummary,

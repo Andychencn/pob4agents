@@ -26,7 +26,7 @@ import {
   inspectSkillGroups,
   PADDING_EHP_SUPPORT_GEMS,
   runDeepAudit,
-  scanUnparsedMods,
+  triageRedTextProbe,
 } from "@pob4agents/analyzer";
 import { scanResOverrideLinesInItems } from "@pob4agents/importers/pure";
 import { BridgeClient, isValidEngineDir } from "@pob4agents/lua-bridge";
@@ -70,7 +70,9 @@ describe("@pob4agents/analyzer — core inspection, golden summary/diagnose & de
     assert.equal(parsedDiag.audit.resistances.elements.Chaos.status, "healthy");
     assert.equal(diag.notes.hasNotes, true);
     assert.ok(!diag.notes.text.includes("^xFF8800"));
-    assert.ok(diag.unsimulatedRedCards.length >= 1);
+    assert.equal(diag.redTextGate.required, true);
+    assert.equal(diag.audit.unsupportedMods.coreSuspects.length, 1);
+    assert.equal(diag.audit.unsupportedMods.coreSuspects[0]?.sourceName, "Tempest Bell");
 
     // Parameterless baseline read stays valid under #TG-TS3.
     const baseline = await inspectBaseline(transport);
@@ -174,21 +176,33 @@ describe("@pob4agents/analyzer — core inspection, golden summary/diagnose & de
     ]);
     assert.equal(padding.length, 3);
 
-    const unparsed = scanUnparsedMods(
-      {
-        slots: [{ name: "Ring 1", selItemId: 7 }],
-        items: [
-          {
-            id: 7,
-            name: "Broken Ring",
-            unparsedMods: ["+5 to Unmodeled Ritual Affinity"],
-            raw: "Rarity: RARE\nBroken Ring\nRuby Ring\nImplicits: 0\nDesecrated: +10% Meta Energy Gain",
-          },
-        ],
-      },
-      { customMods: "[unparsed] unknown stat line" },
-    );
-    assert.ok(unparsed.count >= 3);
+    const redText = triageRedTextProbe({
+      items: [
+        {
+          slot: "Ring 1",
+          itemId: 7,
+          itemName: "Broken Ring",
+          rarity: "RARE",
+          isJewel: false,
+          isFlaskOrCharm: false,
+          weaponSet: null,
+          inWeaponSetActive: true,
+          line: "+5 to Unmodeled Ritual Affinity",
+          extraFragment: "Unmodeled Ritual Affinity",
+          parseFailure: "extra",
+        },
+      ],
+      customMods: [
+        {
+          line: "unknown stat line",
+          isComment: false,
+          parseFailure: "invalid_custom_mod",
+          extraFragment: "unknown stat line",
+        },
+      ],
+    });
+    assert.equal(redText.impactful.length, 2);
+    assert.equal(redText.gate.required, false);
 
     // #36 Campaign quest rewards: skipped cleanly when QuestRewards.lua is unavailable (0 hardcoded Interlude false positives!).
     const skippedQuests = auditCampaignQuestRewards({});

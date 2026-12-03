@@ -12,24 +12,6 @@ local HIT_LADDER = { 1000, 5000, 10000, 20000 }
 local RESISTS = { "Fire", "Cold", "Lightning", "Chaos" }
 local ATTRS = { "Str", "Dex", "Int" }
 
-local META_REASON = "PoB2 does not simulate PoE2 Meta Energy generation / trigger rate."
-local UNSIMULATED_PATTERNS = {
-	{ match = "tempest bell", issue = "#2123", name = "Tempest Bell",
-	  reason = "PoB2 does not simulate Bell strike cadence, combo hit rate, or shockwave overlap." },
-	{ match = "infernal cry", issue = "#714", name = "Infernal Cry",
-	  reason = "PoB2 does not simulate Infernal Cry exert cadence or combust explosion overlap." },
-	{ match = "ember fusillade", issue = "#1850", name = "Ember Fusillade",
-	  reason = "PoB2 does not simulate multi-projectile volley delay / overlapping shotgunning." },
-	{ match = "cast on critical", issue = "#181/#2166", name = "Cast on Critical (Meta Energy)", reason = META_REASON },
-	{ match = "cast on freeze", issue = "#181/#2166", name = "Cast on Freeze (Meta Energy)", reason = META_REASON },
-	{ match = "cast on shock", issue = "#181/#2166", name = "Cast on Shock (Meta Energy)", reason = META_REASON },
-	{ match = "cast on ignite", issue = "#181/#2166", name = "Cast on Ignite (Meta Energy)", reason = META_REASON },
-	{ match = "cast on minion death", issue = "#181/#2166", name = "Cast on Minion Death (Meta Energy)", reason = META_REASON },
-	{ match = "cast on dodge", issue = "#181/#2166", name = "Cast on Dodge (Meta Energy)", reason = META_REASON },
-	{ match = "invocation", issue = "#181/#2166", name = "Meta Invocation",
-	  reason = "PoB2 does not simulate Meta Invocation Energy accumulation or release cadence." },
-}
-
 local function primary_dps(out)
 	if (out.FullDPS or 0) > 0 then return out.FullDPS, "FullDPS" end
 	return out.CombinedDPS or out.TotalDPS or 0, "CombinedDPS"
@@ -146,27 +128,6 @@ local function scan_armour_ladder(env, output)
 	}
 end
 
-local function scan_unsimulated_skills(build)
-	local hits, seen = {}, {}
-	for gi, grp in ipairs((build.skillsTab and build.skillsTab.socketGroupList) or {}) do
-		if grp and grp.enabled ~= false then
-			for _, gem in ipairs(grp.gemList or {}) do
-				if gem and gem.enabled ~= false then
-					local nm = tostring(gem.nameSpec or (gem.gemData and gem.gemData.name) or "")
-					local low = nm:lower()
-					for _, pat in ipairs(UNSIMULATED_PATTERNS) do
-						if low:find(pat.match, 1, true) and not seen[pat.issue .. "|" .. nm] then
-							seen[pat.issue .. "|" .. nm] = true
-							hits[#hits + 1] = { tag = "[PoB2未模拟]", issue = pat.issue, skillName = nm, groupIndex = gi, label = pat.name, reason = pat.reason }
-						end
-					end
-				end
-			end
-		end
-	end
-	return hits
-end
-
 local function norm_b(s)
 	s = tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", "")
 	while s:match("^%b{}") do s = s:gsub("^%b{}%s*", "") end
@@ -196,7 +157,7 @@ local function scan_bonded_runes(build, mod_db)
 	local spec = build and build.spec
 	local asc_name = tostring((spec and spec.curAscendClassName) or "")
 	local can_use = (mod_db and mod_db:Flag(nil, "Condition:CanUseBondedModifiers")) and true or false
-	local affected, fox_unsim, seen_ids, all_ba_idol = {}, {}, {}, {}
+	local affected, seen_ids, all_ba_idol = {}, {}, {}
 	local itab = build and build.itemsTab
 	local rune_db = data and data.itemMods and data.itemMods.Runes or {}
 	for _, re in pairs(rune_db) do
@@ -239,12 +200,11 @@ local function scan_bonded_runes(build, mod_db)
 					end
 				end
 				if fox_ba and not can_use then
-					local loc, inact, nr = {}, {}, #(it.runes or {})
+					local inact, nr = {}, #(it.runes or {})
 					for _, bl in ipairs(blines) do
 						local nb = norm_b(bl)
-						if (#non_idol_b == 0 and nr > 0) or sock_idol_b[nb] or all_ba_idol[nb] or nr == 0 then loc[#loc + 1] = bl else inact[#inact + 1] = bl end
+						if not ((#non_idol_b == 0 and nr > 0) or sock_idol_b[nb] or all_ba_idol[nb] or nr == 0) then inact[#inact + 1] = bl end
 					end
-					fox_unsim[#fox_unsim + 1] = { slot = slot_name, itemId = iid, itemName = it.name or it.title or "Item", idolRunes = idols, bondedLines = loc, enablerDetected = true }
 					if #inact > 0 or #non_idol_b > 0 then affected[#affected + 1] = { slot = slot_name, itemId = iid, itemName = it.name or it.title or "Item", runes = non_idol_b, bondedLines = inact } end
 				elseif #blines > 0 or #r_bonded > 0 then
 					affected[#affected + 1] = { slot = slot_name, itemId = iid, itemName = it.name or it.title or "Item", runes = r_bonded, bondedLines = blines }
@@ -253,7 +213,7 @@ local function scan_bonded_runes(build, mod_db)
 		end
 	end
 	table.sort(affected, function(a, b) return tostring(a.slot) < tostring(b.slot) end)
-	return { ascendClassName = asc_name, isShaman = asc_name:lower() == "shaman", canUseBonded = can_use, affectedItemCount = #affected, affectedItems = affected, foxIdolUnsimulated = fox_unsim }
+	return { ascendClassName = asc_name, isShaman = asc_name:lower() == "shaman", canUseBonded = can_use, affectedItemCount = #affected, affectedItems = affected }
 end
 
 local function check_weapon_set_swap_gaps(build)
@@ -461,7 +421,6 @@ local function handle_deep_audit_probe(_params)
 			conditionUsingCharm = build.configTab and build.configTab.input and (build.configTab.input.conditionUsingCharm and true or false) or false,
 			hasForUtopia = has_utopia, charms = active_charms,
 		},
-		unsimulatedRedCards = scan_unsimulated_skills(build),
 		bondedRunes = scan_bonded_runes(build, mod_db),
 		weaponSetSwapAudit = check_weapon_set_swap_gaps(build),
 		elapsedMs = now_ms() - t0,
@@ -470,9 +429,11 @@ end
 
 M.rpc_handlers = { deep_audit_probe = handle_deep_audit_probe }
 
-local ok_df, df = pcall(require, "dehydration_and_fixup")
-if ok_df and type(df) == "table" and type(df.rpc_handlers) == "table" then
-	for k, v in pairs(df.rpc_handlers) do M.rpc_handlers[k] = v end
+for _, mod_name in ipairs({ "dehydration_and_fixup", "red_text_probe" }) do
+	local ok_m, sub = pcall(require, mod_name)
+	if ok_m and type(sub) == "table" and type(sub.rpc_handlers) == "table" then
+		for k, v in pairs(sub.rpc_handlers) do M.rpc_handlers[k] = v end
+	end
 end
 
 return M

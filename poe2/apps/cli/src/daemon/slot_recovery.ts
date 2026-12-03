@@ -148,6 +148,10 @@ export function buildSlotStatusSnapshot(
     undoDepth: rec.undoStack.length,
     redoDepth: rec.redoStack.length,
     ...(rec.sourceLabel !== null ? { sourceLabel: rec.sourceLabel } : {}),
+    ...(rec.redTextGate !== undefined && rec.redTextGate.rev === rec.rev
+      ? { redTextGate: rec.redTextGate.summary }
+      : {}),
+    ...(rec.ackedGateKey !== undefined ? { ackedGateKey: rec.ackedGateKey } : {}),
   };
 }
 

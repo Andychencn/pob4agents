@@ -118,6 +118,7 @@ export type EngineMethodParams = {
   compute_grad_build: { readonly includeResists: boolean };
   deep_audit_probe: NoParams;
   eval_honest_dehydration: NoParams;
+  red_text_probe: NoParams;
 };
 
 export type EngineMethod = keyof EngineMethodParams;

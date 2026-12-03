@@ -26,6 +26,8 @@ export {
   type WhatIfMutationSpec,
 } from "./spec.js";
 
+const WHAT_IF_HYPOTHETICAL_LABEL = "[用户假设推演，非 PoB2 原生实算]" as const;
+
 export interface WhatIfExecutionOptions {
   readonly apply?: boolean | undefined;
   readonly target?: string | undefined;
@@ -46,9 +48,21 @@ export interface WhatIfExecutionResult extends VersionStampMeta {
   readonly diff: DigestDiff;
   readonly verified: boolean;
   readonly restoreFallback?: string | undefined;
+  readonly hypothetical?: boolean | undefined;
+  readonly label?: string | undefined;
   readonly undoDepth?: number | undefined;
   readonly redoDepth?: number | undefined;
   readonly warnings?: readonly string[] | undefined;
+}
+
+function specUsesCustomMods(spec: WhatIfMutationSpec): boolean {
+  if (typeof spec.customMods === "string" && spec.customMods.trim().length > 0) {
+    return true;
+  }
+  if (spec.ops !== undefined) {
+    return spec.ops.some((sub) => specUsesCustomMods(sub));
+  }
+  return false;
 }
 
 function buildDeltaMap(diff: DigestDiff): Record<string, WhatIfMetricDelta> {
@@ -148,6 +162,7 @@ export async function runWhatIf(
     warnings.push(cowRes.restoreFallback);
   }
 
+  const isHypothetical = specUsesCustomMods(spec);
   return attachVersionStamp(
     {
       ok: true as const,
@@ -162,6 +177,7 @@ export async function runWhatIf(
       diff: cowRes.diff,
       verified: cowRes.verified,
       ...(cowRes.restoreFallback !== undefined ? { restoreFallback: cowRes.restoreFallback } : {}),
+      ...(isHypothetical ? { hypothetical: true, label: WHAT_IF_HYPOTHETICAL_LABEL } : {}),
       ...(undoDepth !== undefined ? { undoDepth } : {}),
       ...(redoDepth !== undefined ? { redoDepth } : {}),
       ...(warnings.length > 0 ? { warnings } : {}),
@@ -178,6 +194,8 @@ export async function runWhatIfVariants(
   readonly ok: true;
   readonly game: "poe2";
   readonly variantCount: number;
+  readonly hypothetical?: boolean | undefined;
+  readonly label?: string | undefined;
   readonly results: readonly WhatIfExecutionResult[];
 }> {
   if (variants.length === 0) {
@@ -188,10 +206,12 @@ export async function runWhatIfVariants(
   for (const v of variants) {
     results.push(await runWhatIf(worker, v, { ...options, apply: false }));
   }
+  const anyHypothetical = results.some((r) => r.hypothetical === true);
   return {
     ok: true,
     game: GAME_ID,
     variantCount: results.length,
+    ...(anyHypothetical ? { hypothetical: true, label: WHAT_IF_HYPOTHETICAL_LABEL } : {}),
     results,
   };
 }

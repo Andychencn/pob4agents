@@ -25,8 +25,8 @@ const PUNCT_FOLD: Readonly<Record<string, string>> = {
 };
 
 const COMBINING_MARK_RE = /\p{Mn}/gu;
-/** A CJK Unified Ideograph (U+4E00..U+9FFF); non-global, so `.test` is stateless. */
-export const HAS_CJK_RE = /[\u4e00-\u9fff]/;
+/** CJK Unified + Ext-A + Compatibility Ideographs + Kana; non-global, so `.test` is stateless. */
+export const HAS_CJK_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/u;
 
 /**
  * `#34-B2`: Tencent CN & TW local modifier prefixes that must be stripped/normalized

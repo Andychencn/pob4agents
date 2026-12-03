@@ -28,7 +28,7 @@ import { callDaemon, readDaemonState } from "../../../daemon/index.js";
 import { parseFloatFlag, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../../types.js";
-import { isNoBuildError } from "../live_build.js";
+import { fetchLiveSlotRedTextGateWarning, isNoBuildError } from "../live_build.js";
 
 const UNIQUE_TYPE_TO_SLOT: Readonly<Record<string, string>> = {
   "body armour": "Body Armour",
@@ -75,6 +75,12 @@ function formatParetoMarkdown(data: Readonly<Record<string, unknown>>): string {
     lines.push(
       `- ${readStringOr(row, "name")}: gain=${readNumberOr(row, "gain").toFixed(2)} (${readNumberOr(row, "pctOfBis").toFixed(1)}% BiS), cost=${readNumberOr(row, "costEx").toFixed(1)} Ex`,
     );
+  }
+  const warnings: readonly unknown[] = isUnknownArray(data.warnings) ? data.warnings : [];
+  for (const w of warnings) {
+    if (typeof w === "string" && w.length > 0) {
+      lines.push(`- [warning] ${w}`);
+    }
   }
   return lines.join("\n");
 }
@@ -288,6 +294,7 @@ async function handleRuneRank(ctx: CliCommandContext, args: readonly string[]): 
         top_live_eval: topLive,
         ...(charLevel !== undefined ? { level: charLevel } : {}),
         ...(isShaman !== undefined ? { shaman: isShaman } : {}),
+        ...(ctx.flags.redTextAck !== undefined ? { red_text_ack: ctx.flags.redTextAck } : {}),
       },
       explicitTarget !== undefined || itemType.length === 0,
     );
@@ -319,6 +326,17 @@ async function handleRuneRank(ctx: CliCommandContext, args: readonly string[]): 
       maxBudgetEx,
       limit,
     });
+    const gateWarn = await fetchLiveSlotRedTextGateWarning(
+      ctx,
+      resolveTargetSlot(explicitTarget, ctx.env),
+    );
+    const offlineWarnings =
+      fallbackNote !== null && !offlineHeuristic
+        ? [...report.warnings, fallbackNote]
+        : [...report.warnings];
+    if (gateWarn !== null && !offlineWarnings.includes(gateWarn)) {
+      offlineWarnings.push(gateWarn);
+    }
     dataOut = {
       ...report,
       ok: true,
@@ -327,10 +345,7 @@ async function handleRuneRank(ctx: CliCommandContext, args: readonly string[]): 
       evalMode: "offline_heuristic",
       slot: canonSlot,
       itemType,
-      warnings:
-        fallbackNote !== null && !offlineHeuristic
-          ? [...report.warnings, fallbackNote]
-          : [...report.warnings],
+      warnings: offlineWarnings,
     };
   }
 

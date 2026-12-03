@@ -44,6 +44,14 @@ import { loadRuneInstillCatalog } from "../../assets/data_loader.js";
 import type { DaemonRpcHost } from "../types.js";
 import { requireBridgePool } from "./engine.js";
 import {
+  appendRedTextGateWarningIfNeeded,
+  ensureSlotRedTextGate,
+  markSlotRedTextProbeDegraded,
+  RED_TEXT_PROBE_DEGRADED_PREFIX,
+  refreshSlotRedTextGate,
+  updateSlotRedTextGate,
+} from "./red_text_gate.js";
+import {
   createDaemonBuildSourceResolver,
   ensureCodeAndXml,
   extractNotesFromXmlFallback,
@@ -203,6 +211,8 @@ async function handleTreeOptimizeRpc(
     }
 
     if (mode === "prune") {
+      const rec = host.requireLoadedSlot(target);
+      const gate = await ensureSlotRedTextGate(rec, worker);
       const protectedIds = new Set(readNumList(params, "protectedNodeIds"));
       const candidates = pruneNodes({
         graph,
@@ -214,15 +224,20 @@ async function handleTreeOptimizeRpc(
         maxClusterSize: readOptionalNumber(params, "maxClusterSize") ?? 6,
         limit,
       });
-      return {
-        ok: true,
-        game: GAME_ID,
-        mode,
-        topologySource: topology.source,
-        characterLevel: charLevel,
-        metric,
-        candidates,
-      };
+      return appendRedTextGateWarningIfNeeded(
+        rec,
+        gate,
+        readNonBlankString(params, "red_text_ack"),
+        {
+          ok: true,
+          game: GAME_ID,
+          mode,
+          topologySource: topology.source,
+          characterLevel: charLevel,
+          metric,
+          candidates,
+        },
+      );
     }
 
     if (mode === "steiner") {
@@ -388,6 +403,7 @@ function registerMutationAndItemRpcHandlers(host: DaemonRpcHost): void {
   host.registerRpcHandler("what_if", async (params) => {
     const target = normalizeSlotName(readNonBlankString(params, "target"));
     const apply = readOptionalBoolean(params, "apply") === true;
+    const ack = readNonBlankString(params, "red_text_ack");
     const rec = host.requireLoadedSlot(target);
     const rawVariants = params.variants;
     if (Array.isArray(rawVariants)) {
@@ -395,15 +411,33 @@ function registerMutationAndItemRpcHandlers(host: DaemonRpcHost): void {
         isRecord(item),
       );
       return runAnalyzerOnSlot(host, target, async (worker) => {
+        const gate = await ensureSlotRedTextGate(rec, worker);
         const out = await runKeepingRev(rec, () => runWhatIfVariants(worker, variants, { target }));
-        return { ...out, rev: rec.rev };
+        return appendRedTextGateWarningIfNeeded(rec, gate, ack, { ...out, rev: rec.rev });
       });
     }
-    const { target: _ignoredTarget, apply: _ignoredApply, ...spec } = params;
+    const {
+      target: _ignoredTarget,
+      apply: _ignoredApply,
+      red_text_ack: _ignoredAck,
+      ...spec
+    } = params;
     return runAnalyzerOnSlot(host, target, async (worker) => {
+      const gateRev = rec.rev;
+      const gate = await ensureSlotRedTextGate(rec, worker);
       const run = () => runWhatIf(worker, spec, { apply, target });
       const out = await (apply ? run() : runKeepingRev(rec, run));
-      return { ...out, rev: rec.rev };
+      const stamped = appendRedTextGateWarningIfNeeded(
+        rec,
+        gate,
+        ack,
+        { ...out, rev: rec.rev },
+        gateRev,
+      );
+      if (apply) {
+        await refreshSlotRedTextGate(rec, worker).catch(() => markSlotRedTextProbeDegraded(rec));
+      }
+      return stamped;
     });
   });
 
@@ -480,15 +514,25 @@ export function registerAnalysisRpcHandlers(host: DaemonRpcHost): void {
     return { ...res, rev: rec.rev };
   });
 
-  host.registerRpcHandler("audit", async (params) =>
-    runAnalyzerOnSlot(host, readNonBlankString(params, "target"), (worker) =>
-      runDeepAudit(worker, {
+  host.registerRpcHandler("audit", async (params) => {
+    const target = normalizeSlotName(readNonBlankString(params, "target"));
+    const rec = host.requireLoadedSlot(target);
+    return runAnalyzerOnSlot(host, target, async (worker) => {
+      const res = await runDeepAudit(worker, {
         overcapTarget: readOptionalNumber(params, "overcap"),
         chaosFloor: readOptionalNumber(params, "chaos_floor"),
         engineDir: host.engineDir,
-      }),
-    ),
-  );
+        allRed: readOptionalBoolean(params, "all_red"),
+      });
+      const probeDegraded = res.warnings.some((w) => w.startsWith(RED_TEXT_PROBE_DEGRADED_PREFIX));
+      if (probeDegraded) {
+        markSlotRedTextProbeDegraded(rec);
+      } else {
+        updateSlotRedTextGate(rec, res.redTextGate);
+      }
+      return res;
+    });
+  });
 
   host.registerRpcHandler("diagnose", async (params) => {
     const target = normalizeSlotName(readNonBlankString(params, "target"));
@@ -503,14 +547,25 @@ export function registerAnalysisRpcHandlers(host: DaemonRpcHost): void {
         sourceLabel: readNonBlankString(params, "sourceLabel"),
       });
     }
-    return runAnalyzerOnSlot(host, target, (worker) =>
-      diagnoseBuild(worker, {
+    const rec = host.requireLoadedSlot(target);
+    return runAnalyzerOnSlot(host, target, async (worker) => {
+      const res = await diagnoseBuild(worker, {
         overcapTarget: readOptionalNumber(params, "overcap"),
         chaosFloor: readOptionalNumber(params, "chaos_floor"),
         includeNodePower: readOptionalBoolean(params, "node_power"),
         engineDir: host.engineDir,
-      }),
-    );
+        allRed: readOptionalBoolean(params, "all_red"),
+      });
+      const probeDegraded = res.audit.warnings.some((w) =>
+        w.startsWith(RED_TEXT_PROBE_DEGRADED_PREFIX),
+      );
+      if (probeDegraded) {
+        markSlotRedTextProbeDegraded(rec);
+      } else {
+        updateSlotRedTextGate(rec, res.redTextGate);
+      }
+      return res;
+    });
   });
 
   host.registerRpcHandler("compare", (params) => handleCompareRpc(host, params));

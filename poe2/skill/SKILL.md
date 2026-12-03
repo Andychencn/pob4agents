@@ -18,10 +18,11 @@ description: PoE2 (流放之路2/降临) headless PoB2 (`pob2`): diagnose, what-
    - 本地文件不存在（`not found`）只试 1 次即停，直报缺失并请用户提供正确路径，禁重试与编造。
 4. **`--json` 信封与核心错误码速查**：
    - 成功（`rc=0`）：`{"ok": true, "game": "poe2", ...}`（跑 1 次真 `--json` 自省键名，用 `--fields a,b`/`--section` 投影）。
-   - 失败（`rc=1`）：`{"ok": false, "game": "poe2", "errorKind": "...", "code": "POE2-...", "error": "..."}`（顶层 `code`/`error`，零半截业务字段；汇报时连同错误码与 `rc=1` 一并报出）。
-   - `POE2-REQUEST-ERROR` / `POE2-INVALID-ARGS` / `POE2-INVALID-FIELD` / `POE2-NO-BUILD`（`rc=1`）：参数、槽位未加载或投影字段非法。
-   - `POE2-UNKNOWN-BASE` / `POE2-CROSS-GAME-BLOCK`（`rc=1`）：基底目录缺口（非物品不存在）；PoE1 基底（如 `Viridian Jewel`）拦截并给 PoE2 替代。
-   - `POE2-NO-OP` / `POE2-CLI-MIGRATION`（`rc=1`）：空试算或旧命令拦截；`rc=5` 为守护进程/LuaJIT 故障（`pob2 status`/`stop`/`bootstrap`）。
+   - 失败（`rc=1`）：`{"ok": false, "game": "poe2", "errorKind", "code": "POE2-...", "error"}`（顶层报错，连同错误码与 `rc=1` 汇报）。
+   - `POE2-REQUEST-ERROR`/`POE2-INVALID-ARGS`/`POE2-INVALID-FIELD`/`POE2-NO-BUILD`（`rc=1`）：参数、空槽或投影字段非法。
+   - `POE2-UNKNOWN-BASE`/`POE2-CROSS-GAME-BLOCK`（`rc=1`）：基底缺口或 PoE1 基底拦截（给 PoE2 替代）。
+   - `POE2-NO-OP`/`POE2-CLI-MIGRATION`（`rc=1`）：空试算或旧命令拦截；`rc=5` 为守护进程/引擎故障（`status`/`stop`/`bootstrap`）。
+5. **红字闸门**：`redTextGate.required=true` 时优化/换装/市集先停问用户；红字禁入 `--custom-mods`/面板（详见 `references/audit-and-whatif.md`）。
 
 ## 2. PoE2 `0.5.5+` / `1.0` 核心铁律
 - **实测数字唯一真源**：DPS、EHP、抗性、精魂、做装概率必须来自 `pob2` 输出，禁记忆估算或套 PoE1 规则。

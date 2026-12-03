@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import type http from "node:http";
 import type { BridgeClient, BridgeClientFactory, BridgePool } from "@pob4agents/lua-bridge";
-import type { DaemonRpcAction, DaemonStateFile } from "@pob4agents/schema";
+import type { DaemonRpcAction, DaemonStateFile, RedTextGateSummary } from "@pob4agents/schema";
 import type { CpuWorkerPool, CpuWorkerPoolOptions } from "../workers/cpu_pool.js";
 import type { WorkerInitData } from "../workers/cpu_worker_protocol.js";
 
@@ -40,6 +40,10 @@ export interface DaemonSlotRecord {
   readonly undoStack: SlotSnapshotEntry[];
   readonly redoStack: SlotSnapshotEntry[];
   pendingRehydrate?: boolean | undefined;
+  redTextGate?: { readonly rev: number; readonly summary: RedTextGateSummary } | undefined;
+  /** In-memory only (never persisted to slots_recovery.json): rev where red_text_probe failed with no verified gate. */
+  redTextProbeDegradedRev?: number | undefined;
+  ackedGateKey?: string | undefined;
 }
 
 export interface DaemonManagerOptions {

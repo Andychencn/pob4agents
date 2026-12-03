@@ -10,8 +10,15 @@ import {
 } from "@pob4agents/core";
 import { clearGameDataStoreCache } from "@pob4agents/importers";
 import { type BridgePool, normalizeSlotName, validateRpcMethod } from "@pob4agents/lua-bridge";
+import type { RedTextGateSummary } from "@pob4agents/schema";
 import { checkAndApplyUpdates, getActiveLang, setActiveLang } from "@pob4agents/updater";
 import type { DaemonRpcHost } from "../types.js";
+import {
+  ensureSlotRedTextGate,
+  markSlotRedTextProbeDegraded,
+  recordSlotRedTextAck,
+  resolveSlotRedTextGateWarning,
+} from "./red_text_gate.js";
 
 // Methods that create or replace a build, or only read the engine, so they
 // need no loaded build in the slot first.
@@ -130,18 +137,84 @@ export async function handleBridgeRpc(
   }
   validateRpcMethod(method);
   const exempt = BRIDGE_RPC_SLOT_EXEMPT_METHODS.has(method);
-  if (!exempt) {
-    host.requireLoadedSlot(target);
-  }
+  const rec = exempt ? undefined : host.requireLoadedSlot(target);
+  const ack = readOptionalString(params, "red_text_ack");
   const pool = requireBridgePool(host);
   const rpcParams = isRecord(params.params) ? params.params : {};
   const result = await pool.runOnSlot(target, async (client) => {
     if (!exempt) {
       await host.ensureSlotRehydrated(target, client);
+      if (rec !== undefined && (method === "trade_generate_query" || ack !== undefined)) {
+        const gate = await ensureSlotRedTextGate(rec, client).catch(() => {
+          markSlotRedTextProbeDegraded(rec);
+          return null;
+        });
+        if (gate !== null) {
+          recordSlotRedTextAck(rec, gate, ack);
+        }
+      }
     }
     return client.callRaw(method, rpcParams);
   });
   return { ok: true, game: GAME_ID, target, method, result };
+}
+
+async function handleSlotRedTextGate(
+  host: DaemonRpcHost,
+  params: Readonly<Record<string, unknown>>,
+): Promise<Record<string, unknown>> {
+  const target = normalizeSlotName(
+    readOptionalString(params, "target") ?? host.getEnv()[POB2_ENV_KEYS.SLOT],
+  );
+  const ack = readOptionalString(params, "red_text_ack");
+  if (!host.hasLoadedSlot(target)) {
+    return {
+      ok: true,
+      game: GAME_ID,
+      target,
+      loaded: false,
+      gate: { required: false, coreCount: 0, gateKey: null },
+      ackedGateKey: null,
+      warning: null,
+    };
+  }
+  const rec = host.requireLoadedSlot(target);
+  const pool = host.getBridgePool();
+  let gate: RedTextGateSummary;
+  if (pool !== null) {
+    try {
+      gate = await pool.runOnSlot(target, async (client) => {
+        await host.ensureSlotRehydrated(target, client);
+        const summary = await ensureSlotRedTextGate(rec, client);
+        recordSlotRedTextAck(rec, summary, ack);
+        return summary;
+      });
+    } catch {
+      if (rec.redTextGate !== undefined && rec.redTextGate.rev === rec.rev) {
+        gate = rec.redTextGate.summary;
+        recordSlotRedTextAck(rec, gate, ack);
+      } else {
+        markSlotRedTextProbeDegraded(rec);
+        gate = { required: false, coreCount: 0, gateKey: null };
+      }
+    }
+  } else {
+    gate =
+      rec.redTextGate?.rev === rec.rev
+        ? rec.redTextGate.summary
+        : { required: false, coreCount: 0, gateKey: null };
+    recordSlotRedTextAck(rec, gate, ack);
+  }
+  const warning = resolveSlotRedTextGateWarning(rec, gate);
+  return {
+    ok: true,
+    game: GAME_ID,
+    target,
+    loaded: true,
+    gate,
+    ackedGateKey: rec.ackedGateKey ?? null,
+    warning,
+  };
 }
 
 /** Engine lifecycle, language, raw bridge calls and CPU-pool probes. */
@@ -149,6 +222,7 @@ export function registerEngineRpcHandlers(host: DaemonRpcHost): void {
   host.registerRpcHandler("update", (params) => handleUpdate(host, params));
   host.registerRpcHandler("lang", (params) => handleLang(host, params));
   host.registerRpcHandler("bridge_rpc", (params) => handleBridgeRpc(host, params));
+  host.registerRpcHandler("slot_red_text_gate", (params) => handleSlotRedTextGate(host, params));
   host.registerRpcHandler("cpu_ping", async (params) => {
     const pool = await host.getCpuPool();
     const res = await pool.ping(readOptionalString(params, "payload") ?? "ping");
