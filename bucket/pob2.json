@@ -6,7 +6,7 @@
     "architecture": {
         "64bit": {
             "url": "https://github.com/exilemoulei/pob4agents/releases/download/poe2-v0.1.0/pob4agents2-0.1.0-windows-x64.zip",
-            "hash": "0000000000000000000000000000000000000000000000000000000000000000"
+            "hash": "f34cc2d056d7cdefe0ee108604227b72c634ccc5872a76429b56b93d58de327a"
         }
     },
     "bin": "pob2.exe",
