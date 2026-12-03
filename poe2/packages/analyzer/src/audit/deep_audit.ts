@@ -101,14 +101,20 @@ export interface DeepAuditResult extends VersionStampMeta {
 export interface DiagnoseOptions extends DeepAuditOptions {
   readonly includeNodePower?: boolean | undefined;
   readonly maxDepth?: number | undefined;
+  readonly full?: boolean | undefined;
 }
+
+export type DiagnoseAuditResult = Omit<DeepAuditResult, "findings" | "engineDiagnostics"> & {
+  readonly findings?: readonly DiagnoseFinding[] | undefined;
+  readonly engineDiagnostics?: Readonly<Record<string, unknown>> | undefined;
+};
 
 export interface DiagnoseResult extends VersionStampMeta {
   readonly ok: true;
   readonly game: "poe2";
   readonly redTextGate: RedTextGateSummary;
   readonly summary: BuildSummaryResult;
-  readonly audit: DeepAuditResult;
+  readonly audit: DiagnoseAuditResult;
   readonly notes: {
     readonly text: string;
     readonly preview: string;
@@ -280,8 +286,9 @@ export async function diagnoseBuild(
   workerOrTransport: AnalyzerWorker | BridgeTransport,
   options: DiagnoseOptions = {},
 ): Promise<DiagnoseResult> {
+  const full = options.full === true;
   const worker = ensureAnalyzerWorker(workerOrTransport);
-  const rawSummary = await buildSummary(worker);
+  const rawSummary = await buildSummary(worker, { full });
   const audit = await runDeepAudit(worker, options);
   const summary = annotateWs2MetAttributeWarnings(rawSummary, audit.weaponSetSwapAudit);
   const notes = await fetchCleanNotesData(worker);
@@ -309,13 +316,23 @@ export async function diagnoseBuild(
     }
   }
 
+  let auditPayload: DiagnoseAuditResult = audit;
+  if (!full) {
+    const {
+      findings: _dupFindings,
+      engineDiagnostics: _dupEngineDiagnostics,
+      ...slimAudit
+    } = audit;
+    auditPayload = slimAudit;
+  }
+
   return attachVersionStamp(
     {
       ok: true as const,
       game: GAME_ID,
       redTextGate: audit.redTextGate,
       summary,
-      audit,
+      audit: auditPayload,
       notes,
       findings: audit.findings,
       ...(diagWarnings.length > 0 ? { warnings: diagWarnings } : {}),

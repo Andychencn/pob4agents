@@ -309,7 +309,8 @@ export function registerAnalysisRpcHandlers(host: DaemonRpcHost): void {
   host.registerRpcHandler("summary", async (params) => {
     const target = normalizeSlotName(readNonBlankString(params, "target"));
     const rec = host.requireLoadedSlot(target);
-    const res = await runAnalyzerOnSlot(host, target, (worker) => buildSummary(worker));
+    const full = readOptionalBoolean(params, "full") === true;
+    const res = await runAnalyzerOnSlot(host, target, (worker) => buildSummary(worker, { full }));
     return { ...res, rev: rec.rev };
   });
 
@@ -358,6 +359,7 @@ export function registerAnalysisRpcHandlers(host: DaemonRpcHost): void {
         includeNodePower,
         engineDir: host.engineDir,
         allRed: readOptionalBoolean(params, "all_red"),
+        full: readOptionalBoolean(params, "full") === true,
       });
       const probeDegraded = res.audit.warnings.some((w) =>
         w.startsWith(RED_TEXT_PROBE_DEGRADED_PREFIX),
@@ -393,13 +395,16 @@ export function registerAnalysisRpcHandlers(host: DaemonRpcHost): void {
       inspectEquippedItems(worker, {
         slot: readNonBlankString(params, "slot"),
         includeRaw: readOptionalBoolean(params, "include_raw"),
+        full: readOptionalBoolean(params, "full") === true,
       }),
     ),
   );
 
   host.registerRpcHandler("skills", async (params) =>
     runAnalyzerOnSlot(host, readNonBlankString(params, "target"), (worker) =>
-      inspectSkillGroups(worker),
+      inspectSkillGroups(worker, {
+        full: readOptionalBoolean(params, "full") === true,
+      }),
     ),
   );
 
@@ -408,7 +413,11 @@ export function registerAnalysisRpcHandlers(host: DaemonRpcHost): void {
   ): Promise<Record<string, unknown>> => {
     const target = normalizeSlotName(readNonBlankString(params, "target"));
     const rec = host.requireLoadedSlot(target);
-    const res = await runAnalyzerOnSlot(host, target, (worker) => inspectBuildConfig(worker));
+    const full = readOptionalBoolean(params, "full") === true;
+    const res = await runAnalyzerOnSlot(host, target, (worker) =>
+      inspectBuildConfig(worker, { full }),
+    );
+    res.rev = rec.rev;
     if (isRecord(res.raw) && typeof res.raw.rev === "number") {
       res.raw = { ...res.raw, rev: rec.rev };
     }

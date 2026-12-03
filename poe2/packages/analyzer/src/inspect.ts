@@ -15,6 +15,13 @@ import {
   parseNumericOrNull,
 } from "@pob4agents/lua-bridge";
 import type { BuildInfo, BuildPoints } from "@pob4agents/schema";
+import {
+  hasEngineDiagnosticIssues,
+  slimItemSlot,
+  slimSkillGroup,
+  slimWeaponSetState,
+  slotSelectedItemId,
+} from "./inspect_slim.js";
 import { attachVersionStamp, type VersionStampMeta } from "./version_stamp.js";
 import { extractNormalizedCustomMods } from "./what_if/helpers.js";
 import {
@@ -36,6 +43,10 @@ import { extractConfigValuesFromSections, parseActiveConfigSetInputsFromXml } fr
 export type BuildSummaryPoints = BuildPoints & {
   readonly ascUsed?: number | undefined;
 };
+
+export interface BuildSummaryOptions {
+  readonly full?: boolean | undefined;
+}
 
 export interface BuildSummaryResult extends VersionStampMeta {
   readonly ok: true;
@@ -71,6 +82,7 @@ export interface BuildNotesResult extends VersionStampMeta {
 export interface InspectItemsOptions {
   readonly slot?: string | undefined;
   readonly includeRaw?: boolean | undefined;
+  readonly full?: boolean | undefined;
 }
 
 export interface EquippedItemsResult extends VersionStampMeta {
@@ -81,6 +93,10 @@ export interface EquippedItemsResult extends VersionStampMeta {
   readonly activeItemSetId: number | string | null;
   readonly slot?: string | undefined;
   readonly raw?: string | null | undefined;
+}
+
+export interface InspectSkillsOptions {
+  readonly full?: boolean | undefined;
 }
 
 export interface SkillGroupsResult extends VersionStampMeta {
@@ -104,14 +120,21 @@ export interface AllocatedTreeResult extends VersionStampMeta {
   readonly weaponSetState: Readonly<Record<string, unknown>>;
 }
 
+export interface InspectConfigOptions {
+  readonly full?: boolean | undefined;
+}
+
 export interface BuildConfigResult extends VersionStampMeta {
   readonly ok: true;
   readonly game: "poe2";
-  readonly sections: ReadonlyArray<Readonly<Record<string, unknown>>>;
   readonly vars: Readonly<Record<string, unknown>>;
   readonly inputs: Readonly<Record<string, unknown>>;
   readonly customMods: string;
-  readonly raw: Readonly<Record<string, unknown>>;
+  readonly activeConfigSetId?: number | string | null | undefined;
+  readonly configSets?: ReadonlyArray<Readonly<Record<string, unknown>>> | undefined;
+  readonly rev?: number | undefined;
+  readonly sections?: ReadonlyArray<Readonly<Record<string, unknown>>> | undefined;
+  readonly raw?: Readonly<Record<string, unknown>> | undefined;
 }
 
 function toNullableFiniteRecord(raw: unknown): Record<string, number | null> {
@@ -206,7 +229,9 @@ export async function fetchCleanNotesData(worker: AnalyzerWorker): Promise<{
 
 export async function buildSummary(
   workerOrTransport: AnalyzerWorker | BridgeTransport,
+  options: BuildSummaryOptions = {},
 ): Promise<BuildSummaryResult> {
+  const full = options.full === true;
   const worker = ensureAnalyzerWorker(workerOrTransport);
   const digest = await captureDigest(worker);
   const compact = compactDigestSummary(digest);
@@ -232,6 +257,17 @@ export async function buildSummary(
     const msg = error instanceof Error ? error.message : String(error);
     warnings.push(`[summary-degraded] get_weapon_set_state failed (${msg}).`);
   }
+
+  const effectiveDiagnostics =
+    engineDiagnostics !== undefined && (full || hasEngineDiagnosticIssues(engineDiagnostics))
+      ? engineDiagnostics
+      : undefined;
+  const effectiveWeaponSetState =
+    weaponSetState !== undefined
+      ? full
+        ? weaponSetState
+        : slimWeaponSetState(weaponSetState)
+      : undefined;
 
   const level = Math.max(1, Math.min(100, readInteger(buildRaw, "level", 1)));
   const classId = Math.max(0, readInteger(buildRaw, "classId", 0));
@@ -264,8 +300,8 @@ export async function buildSummary(
     defence: toNullableFiniteRecord(compact.defence),
     coreStats: toCoreStatsRecord(compact.coreStats),
     warnings,
-    ...(engineDiagnostics !== undefined ? { engineDiagnostics } : {}),
-    ...(weaponSetState !== undefined ? { weaponSetState } : {}),
+    ...(effectiveDiagnostics !== undefined ? { engineDiagnostics: effectiveDiagnostics } : {}),
+    ...(effectiveWeaponSetState !== undefined ? { weaponSetState: effectiveWeaponSetState } : {}),
   };
 
   return attachVersionStamp(basePayload, {
@@ -404,11 +440,19 @@ export async function inspectEquippedItems(
   const activeItemSetId =
     typeof rawSetId === "number" || typeof rawSetId === "string" ? rawSetId : null;
 
+  const full = options.full === true;
+  const outputSlots = full
+    ? slots
+    : (canonSlot !== undefined
+        ? slots
+        : slots.filter((s) => slotSelectedItemId(s) > 0 || s.shown === true)
+      ).map(slimItemSlot);
+
   return attachVersionStamp(
     {
       ok: true as const,
       game: GAME_ID,
-      slots,
+      slots: outputSlots,
       items,
       activeItemSetId,
       ...(canonSlot !== undefined ? { slot: canonSlot } : {}),
@@ -420,6 +464,7 @@ export async function inspectEquippedItems(
 
 export async function inspectSkillGroups(
   workerOrTransport: AnalyzerWorker | BridgeTransport,
+  options: InspectSkillsOptions = {},
 ): Promise<SkillGroupsResult> {
   const worker = ensureAnalyzerWorker(workerOrTransport);
   const res = await worker.call("list_skills", {});
@@ -430,13 +475,15 @@ export async function inspectSkillGroups(
     ws = {};
   }
   const info = await fetchBuildInfoOrEmpty(worker);
+  const rawGroups = readRecordArray(res, "groups");
+  const groups = options.full === true ? rawGroups : rawGroups.map(slimSkillGroup);
 
   return attachVersionStamp(
     {
       ok: true as const,
       game: GAME_ID,
       mainSocketGroup: readInteger(res, "mainSocketGroup", 1),
-      groups: readRecordArray(res, "groups"),
+      groups,
       skillWeaponSets: readRecordArray(ws, "skillWeaponSets"),
     },
     workerStampOptions(worker, info),
@@ -476,7 +523,9 @@ export async function inspectAllocatedTree(
 
 export async function inspectBuildConfig(
   workerOrTransport: AnalyzerWorker | BridgeTransport,
+  options: InspectConfigOptions = {},
 ): Promise<BuildConfigResult> {
+  const full = options.full === true;
   const worker = ensureAnalyzerWorker(workerOrTransport);
   const cfg = await worker.call("list_config", {});
   const info = await fetchBuildInfoOrEmpty(worker);
@@ -485,15 +534,18 @@ export async function inspectBuildConfig(
   const rawInputs = readRecord(cfg, "inputs");
   const rawVars = readRecord(cfg, "vars");
 
+  const rawSetId = cfg.activeConfigSetId;
+  const activeConfigSetId =
+    typeof rawSetId === "number" || typeof rawSetId === "string" || rawSetId === null
+      ? rawSetId
+      : undefined;
+
   const inputsMap = new Map<string, unknown>();
   if (Object.keys(rawInputs).length === 0) {
     try {
       const xmlRes = await worker.call("save_xml", {});
       const xmlStr = readStringOr(xmlRes, "xml");
-      const rawSetId = cfg.activeConfigSetId;
-      const activeSetId =
-        typeof rawSetId === "number" || typeof rawSetId === "string" ? rawSetId : null;
-      for (const [k, v] of parseActiveConfigSetInputsFromXml(xmlStr, activeSetId)) {
+      for (const [k, v] of parseActiveConfigSetInputsFromXml(xmlStr, activeConfigSetId ?? null)) {
         inputsMap.set(k, v);
       }
     } catch {
@@ -512,15 +564,21 @@ export async function inspectBuildConfig(
     varsMap.set(k, v);
   }
 
+  const configSets = readRecordArray(cfg, "configSets");
+  const cfgRev =
+    typeof cfg.rev === "number" && Number.isFinite(cfg.rev) ? Math.trunc(cfg.rev) : undefined;
+
   return attachVersionStamp(
     {
       ok: true as const,
       game: GAME_ID,
-      sections: readRecordArray(cfg, "sections"),
       vars: Object.fromEntries(varsMap),
       inputs: Object.fromEntries(inputsMap),
       customMods: extractNormalizedCustomMods(cfg),
-      raw: cfg,
+      ...(activeConfigSetId !== undefined ? { activeConfigSetId } : {}),
+      ...(Array.isArray(cfg.configSets) ? { configSets } : {}),
+      ...(cfgRev !== undefined ? { rev: cfgRev } : {}),
+      ...(full ? { sections: readRecordArray(cfg, "sections"), raw: cfg } : {}),
     },
     workerStampOptions(worker, info),
   );

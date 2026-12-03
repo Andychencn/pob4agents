@@ -16,7 +16,7 @@ import {
   compactDigestSummary,
 } from "@pob4agents/lua-bridge";
 import { readDaemonState, startDaemonServer } from "@pob4agents/pob2-cli";
-import { formatSummaryMarkdown } from "../src/cli/commands/builds/inspect.js";
+import { formatSummaryMarkdown } from "../src/cli/commands/builds/inspect_format.js";
 import { formatParetoMarkdown } from "../src/cli/commands/craft/rune_instill_helpers.js";
 import { discoverIndependentJumpRoots } from "../src/daemon/handlers/tree_optimize.js";
 import { captureCli } from "./support/cli.js";

@@ -77,7 +77,7 @@ export const DAEMON_RPC_PARAMS = {
 
   export: z.object({ ...target, include_xml: bool, format: str }),
   notes: TargetOnly,
-  summary: TargetOnly,
+  summary: z.object({ ...target, full: bool }),
   audit: z.object({ ...target, overcap: num, chaos_floor: num, all_red: bool }),
   slot_red_text_gate: z.object({ ...target, red_text_ack: str }),
   diagnose: z.object({
@@ -90,6 +90,7 @@ export const DAEMON_RPC_PARAMS = {
     chaos_floor: num,
     node_power: bool,
     all_red: bool,
+    full: bool,
     offline: bool,
     red_text_ack: str,
   }),
@@ -101,10 +102,10 @@ export const DAEMON_RPC_PARAMS = {
     offline: bool,
   }),
   diff: z.object({ ...target, source: str, xml: str, offline: bool }),
-  items: z.object({ ...target, slot: str, include_raw: bool }),
-  skills: TargetOnly,
-  config: TargetOnly,
-  config_list: TargetOnly,
+  items: z.object({ ...target, slot: str, include_raw: bool, full: bool }),
+  skills: z.object({ ...target, full: bool }),
+  config: z.object({ ...target, full: bool }),
+  config_list: z.object({ ...target, full: bool }),
   tree: TargetOnly,
   tree_jewel_radar: z.object({
     ...target,
