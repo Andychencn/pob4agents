@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { isRecord, readStringOr } from "@pob4agents/core";
+import { isRecord, ownValue, readStringOr } from "@pob4agents/core";
 import type { SnapshotWorker } from "@pob4agents/lua-bridge";
 import { readInteger, readNumberArray, readRecord, readRecordArray } from "../worker_adapter.js";
 
@@ -66,11 +66,11 @@ export function normalizeMultilineText(raw: string): string {
 }
 
 export function extractNormalizedCustomMods(cfg: Readonly<Record<string, unknown>>): string {
-  const raw = cfg.customMods;
+  const raw = ownValue(cfg, "customMods");
   if (typeof raw === "string") {
-    return normalizeMultilineText(raw);
-  }
-  if (Array.isArray(raw)) {
+    const normalized = normalizeMultilineText(raw);
+    if (normalized.length > 0) return normalized;
+  } else if (Array.isArray(raw)) {
     const parts: string[] = [];
     for (const entry of raw) {
       if (!isRecord(entry)) continue;
@@ -78,7 +78,29 @@ export function extractNormalizedCustomMods(cfg: Readonly<Record<string, unknown
       const text = typeof entry.text === "string" ? entry.text : "";
       if (text.length > 0) parts.push(text);
     }
-    return normalizeMultilineText(parts.join("\n"));
+    const normalized = normalizeMultilineText(parts.join("\n"));
+    if (normalized.length > 0) return normalized;
+  }
+  for (const containerKey of ["input", "inputs"] as const) {
+    const container = ownValue(cfg, containerKey);
+    if (isRecord(container)) {
+      const inputRaw = ownValue(container, "customMods");
+      if (typeof inputRaw === "string") {
+        const normalized = normalizeMultilineText(inputRaw);
+        if (normalized.length > 0) return normalized;
+      }
+    }
+  }
+  for (const sec of readRecordArray(cfg, "sections")) {
+    for (const item of readRecordArray(sec, "items")) {
+      if (readStringOr(item, "var") === "customMods") {
+        const val = ownValue(item, "value");
+        if (typeof val === "string") {
+          const normalized = normalizeMultilineText(val);
+          if (normalized.length > 0) return normalized;
+        }
+      }
+    }
   }
   return "";
 }

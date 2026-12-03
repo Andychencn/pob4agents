@@ -55,8 +55,22 @@ export interface WhatIfExecutionResult extends VersionStampMeta {
   readonly warnings?: readonly string[] | undefined;
 }
 
+const CUSTOM_MODS_KEY_RE = /^custom_?mods$/i;
+
 function specUsesCustomMods(spec: WhatIfMutationSpec): boolean {
   if (typeof spec.customMods === "string" && spec.customMods.trim().length > 0) {
+    return true;
+  }
+  if (typeof spec.configKey === "string" && CUSTOM_MODS_KEY_RE.test(spec.configKey.trim())) {
+    return true;
+  }
+  if (
+    spec.configVars !== undefined &&
+    Object.keys(spec.configVars).some((k) => CUSTOM_MODS_KEY_RE.test(k.trim()))
+  ) {
+    return true;
+  }
+  if (spec.modEdits?.some((e) => e.target === "custom_mods" || e.slot === undefined)) {
     return true;
   }
   if (spec.ops !== undefined) {

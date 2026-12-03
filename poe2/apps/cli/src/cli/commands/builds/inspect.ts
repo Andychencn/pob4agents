@@ -63,7 +63,7 @@ function formatRedTextBanner(rawGate: unknown): string | null {
   if (coreCount <= 0 || gateKey.length === 0) {
     return null;
   }
-  return `> **[RED-TEXT-GATE]** 检测到 ${coreCount} 条核心红字/未模拟机制未计入 PoB2 面板（gateKey=\`${gateKey}\`）；优化/换装/改天赋/市集推荐前请先向用户确认保护范围（详见下方红字清单）。`;
+  return `> **[RED-TEXT-GATE]** 检测到 ${coreCount} 条核心红字/未模拟机制未计入 PoB2 面板（gateKey=\`${gateKey}\`）；优化/换装/改天赋/市集推荐前请先向用户确认保护范围（详见下方红字清单）；未获用户明确回复前严禁跑下游优化或自填 \`--red-text-ack\`。`;
 }
 
 function formatRedTextEntryLine(entry: unknown, tag: string): string | null {

@@ -12,6 +12,12 @@ export const RED_TEXT_CORE_CAP = 3;
 export const RED_TEXT_GUARDRAIL_NOTICE =
   "以上红字/未模拟词条未计入 PoB2 面板数值；严禁凭空估算 DPS/EHP 倍率，也严禁在未经用户明确要求时写入 --custom-mods 冒充原生计算。";
 
+export const INACTIVE_NON_SHAMAN_BONDED_SUMMARY =
+  "非萨满构筑未激活该槽位 Bonded 词缀（非胸甲 Fox Idol），当前不生效。";
+
+const LEADING_MOD_TAGS_RE = /^(?:\{[^{}]*\}\s*)+/;
+const BONDED_PREFIX_RE = /^bonded\s*:/i;
+
 const QOL_NOISE_PATTERNS: readonly RegExp[] = [
   /^(?:mirrored|corrupted|split)$/i,
   /^[+-]?\d+(?:\.\d+)?%?\s+(?:increased|reduced|to)\s+light radius$/i,
@@ -46,6 +52,18 @@ const UPSIDE_RE =
 
 export function normalizeRedTextLine(line: string): string {
   return line.replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+export function stripLeadingModTags(line: string): string {
+  return line.trim().replace(LEADING_MOD_TAGS_RE, "").trim();
+}
+
+export function normalizeBondedLine(line: string): string {
+  return normalizeRedTextLine(stripLeadingModTags(line));
+}
+
+export function isBondedPrefixedLine(line: string): boolean {
+  return BONDED_PREFIX_RE.test(stripLeadingModTags(line));
 }
 
 export function isQolNoiseLine(line: string): boolean {
@@ -156,23 +174,15 @@ export function describeImpactSummary(
   return `PoB2 未解析该词条，涉及${dimText}，${dirText}。`;
 }
 
-export function buildConfirmPrompts(
-  coreSuspects: readonly RedTextModEntry[],
-  gateKey: string | null,
-): readonly string[] {
+export function buildConfirmPrompts(coreSuspects: readonly RedTextModEntry[]): readonly string[] {
   if (coreSuspects.length === 0) {
     return [];
   }
   const labels = coreSuspects.map((entry) =>
     entry.slot ? `${entry.slot}（${entry.sourceName}）` : entry.sourceName,
   );
-  const prompts: string[] = [
+  return [
     `请确认 ${labels.join("、")} 的红字/未模拟机制在实战中如何触发，以及哪些槽位或关键天赋在优化时必须锁死保护。`,
+    "确认触发条件与保护范围后，是否继续按约束执行优化、换装或市集推荐？",
   ];
-  if (gateKey !== null) {
-    prompts.push(
-      `确认保护范围后，是否继续按约束执行优化/换装/市集推荐（确认令牌 --red-text-ack ${gateKey}）？`,
-    );
-  }
-  return prompts;
 }

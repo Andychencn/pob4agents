@@ -65,6 +65,7 @@ export interface DeepAuditOptions {
 export interface DeepAuditResult extends VersionStampMeta {
   readonly ok: true;
   readonly game: "poe2";
+  readonly redTextGate: RedTextGateSummary;
   readonly dehydration: Readonly<Record<string, unknown>>;
   readonly conversion: Readonly<Record<string, unknown>>;
   readonly tabulateAttribution: ReadonlyArray<Readonly<Record<string, unknown>>>;
@@ -81,7 +82,6 @@ export interface DeepAuditResult extends VersionStampMeta {
   readonly resistances: ResistanceAudit;
   readonly resOverride: ResOverrideScanResult;
   readonly unsupportedMods: UnsupportedModsAudit;
-  readonly redTextGate: RedTextGateSummary;
   readonly dirtyConfig: DirtyConfigAudit;
   readonly paddingEhpSupports: readonly PaddingEhpSupportWarning[];
   readonly questRewards: CampaignQuestRewardsAudit;
@@ -102,6 +102,7 @@ export interface DiagnoseOptions extends DeepAuditOptions {
 export interface DiagnoseResult extends VersionStampMeta {
   readonly ok: true;
   readonly game: "poe2";
+  readonly redTextGate: RedTextGateSummary;
   readonly summary: BuildSummaryResult;
   readonly audit: DeepAuditResult;
   readonly notes: {
@@ -111,7 +112,6 @@ export interface DiagnoseResult extends VersionStampMeta {
     readonly rawLength: number;
     readonly hasNotes: boolean;
   };
-  readonly redTextGate: RedTextGateSummary;
   readonly findings: readonly DiagnoseFinding[];
   readonly warnings?: readonly string[] | undefined;
   readonly nodePower?: Readonly<Record<string, unknown>> | undefined;
@@ -485,6 +485,7 @@ export async function runDeepAudit(
   const basePayload = {
     ok: true as const,
     game: GAME_ID,
+    redTextGate: unsupportedMods.gate,
     dehydration,
     conversion: readRecord(probe, "conversion"),
     tabulateAttribution: readRecordArray(probe, "tabulateAttribution"),
@@ -501,7 +502,6 @@ export async function runDeepAudit(
     resistances: resAudit,
     resOverride,
     unsupportedMods,
-    redTextGate: unsupportedMods.gate,
     dirtyConfig,
     paddingEhpSupports,
     questRewards,
@@ -556,10 +556,10 @@ export async function diagnoseBuild(
     {
       ok: true as const,
       game: GAME_ID,
+      redTextGate: audit.redTextGate,
       summary,
       audit,
       notes,
-      redTextGate: audit.redTextGate,
       findings: audit.findings,
       ...(diagWarnings.length > 0 ? { warnings: diagWarnings } : {}),
       ...(nodePower !== undefined ? { nodePower } : {}),

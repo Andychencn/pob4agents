@@ -238,7 +238,8 @@ local function handle_red_text_probe(_params)
 	local env = build.calcsTab and build.calcsTab.mainEnv
 	local output, mod_db = (env and env.player and env.player.output) or {}, env and env.player and env.player.modDB
 	local active_ws = (type(build.itemsTab and build.itemsTab.activeItemSet) == "table" and build.itemsTab.activeItemSet.useSecondWeaponSet) and 2 or 1
-	return { game = "poe2", activeWeaponSet = active_ws, items = scan_items_and_jewels(build, mod_db, output, active_ws), passives = scan_allocated_passives(build, active_ws), customMods = scan_custom_mods(build), unsimulatedSkills = scan_unsimulated_skills(build), foxIdolUnsimulated = scan_fox_idol_unsimulated(build, mod_db), elapsedMs = now_ms() - t0 }
+	local can_use_bonded = (mod_db and mod_db:Flag(nil, "Condition:CanUseBondedModifiers")) and true or false
+	return { game = "poe2", activeWeaponSet = active_ws, canUseBonded = can_use_bonded, items = scan_items_and_jewels(build, mod_db, output, active_ws), passives = scan_allocated_passives(build, active_ws), customMods = scan_custom_mods(build), unsimulatedSkills = scan_unsimulated_skills(build), foxIdolUnsimulated = scan_fox_idol_unsimulated(build, mod_db), elapsedMs = now_ms() - t0 }
 end
 M.rpc_handlers = { red_text_probe = handle_red_text_probe }
 return M

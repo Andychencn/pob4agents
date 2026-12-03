@@ -208,7 +208,7 @@ local function restore_config(b, snap)
 	if tables_eq(ci, snap.cfgIn) and not cmods_differ(cs and cs.customModsList, snap.cmods) then return false end
 	replace_tbl(ci, snap.cfgIn)
 	if ct.input and ct.input ~= ci then replace_tbl(ct.input, snap.cfgIn) end
-	if cs and snap.cmods ~= nil then cs.customModsList = clone_cmods(snap.cmods) end
+	if cs then cs.customModsList = clone_cmods(snap.cmods) end
 	if type(ct.UpdateControls) == "function" then ct:UpdateControls() end
 	if type(ct.BuildModList) == "function" then ct:BuildModList() end
 	return true
@@ -329,10 +329,68 @@ local function rpc_cow_drop(params)
 	return { ok = true }
 end
 
+local function norm_lf(s)
+	return (tostring(s or ""):gsub("\r\n", "\n"):gsub("\r", "\n"))
+end
+
+local function trim_str(s)
+	return (s:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local function extract_target_cmods(params)
+	if type(params) ~= "table" then return "" end
+	if type(params.text) == "string" then
+		return norm_lf(params.text)
+	end
+	if type(params.list) == "table" then
+		local parts = {}
+		for i = 1, #params.list do
+			local it = params.list[i]
+			if type(it) == "table" and it.enabled ~= false and type(it.text) == "string" and it.text ~= "" then
+				parts[#parts + 1] = norm_lf(it.text)
+			end
+		end
+		return table.concat(parts, "\n")
+	end
+	return ""
+end
+
+local function rpc_set_custom_mods(params)
+	local b = get_build()
+	local ct = b and b.configTab
+	if type(ct) ~= "table" then error("configTab unavailable", 0) end
+	local cs = ct.configSets and ct.activeConfigSetId and ct.configSets[ct.activeConfigSetId]
+	local target = extract_target_cmods(params)
+	local cur_raw = (type(cs) == "table" and type(cs.input) == "table" and type(cs.input.customMods) == "string" and cs.input.customMods)
+		or (type(ct.input) == "table" and type(ct.input.customMods) == "string" and ct.input.customMods)
+		or ""
+	local has_poe1_list = type(cs) == "table" and cs.customModsList ~= nil
+	if trim_str(norm_lf(cur_raw)) == trim_str(target) and not has_poe1_list then
+		return { ok = true, changed = false, noOp = true, customMods = target }
+	end
+	if type(cs) == "table" and type(cs.input) == "table" then
+		cs.input.customMods = target
+	end
+	if type(ct.input) == "table" then
+		ct.input.customMods = target
+	end
+	if type(cs) == "table" then
+		cs.customModsList = nil
+	end
+	if type(ct.UpdateControls) == "function" then ct:UpdateControls() end
+	if type(ct.BuildModList) == "function" then ct:BuildModList() end
+	if b.calcsTab and type(b.calcsTab.mainEnv) == "table" then b.calcsTab.mainEnv.weaponSetEnvs = nil end
+	if type(wipeGlobalCache) == "function" then wipeGlobalCache() end
+	b.buildFlag = true
+	H.frame()
+	return { ok = true, changed = true, noOp = false, customMods = target }
+end
+
 M.rpc_handlers = {
 	cow_snapshot = rpc_cow_snapshot,
 	cow_restore = rpc_cow_restore,
 	cow_drop = rpc_cow_drop,
+	set_custom_mods = rpc_set_custom_mods,
 	set_gem = SP.rpc_set_gem,
 	set_skill_weapon_set = SP.rpc_set_skill_weapon_set,
 	get_weapon_set_state = SP.rpc_get_weapon_set_state,

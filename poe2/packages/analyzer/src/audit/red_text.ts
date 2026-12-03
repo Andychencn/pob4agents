@@ -10,6 +10,7 @@ import {
 } from "@pob4agents/core";
 import type {
   DiagnoseFinding,
+  RedTextDirectionHint,
   RedTextModEntry,
   RedTextModKind,
   RedTextParseFailure,
@@ -28,10 +29,13 @@ import {
   classifyAffectedDimensions,
   classifyDirectionHint,
   describeImpactSummary,
+  INACTIVE_NON_SHAMAN_BONDED_SUMMARY,
+  isBondedPrefixedLine,
   isCoreMechanicLine,
   isFoxIdolEnablerLine,
   isQolNoiseLine,
   isZeroValueRedLine,
+  normalizeBondedLine,
   normalizeRedTextLine,
   RED_TEXT_CORE_CAP,
   RED_TEXT_GUARDRAIL_NOTICE,
@@ -86,16 +90,20 @@ function makeEntry(opts: {
   readonly parseFailure?: RedTextParseFailure;
   readonly extraFragment?: string;
   readonly demotedFromCore?: boolean;
+  readonly directionHintOverride?: RedTextDirectionHint;
+  readonly impactSummaryOverride?: string;
 }): RedTextModEntry {
   const affectedDimensions = classifyAffectedDimensions(opts.line, opts.kind);
-  const directionHint = classifyDirectionHint(opts.line, opts.kind);
-  const impactSummary = describeImpactSummary(
-    opts.kind,
-    opts.sourceKind,
-    affectedDimensions,
-    directionHint,
-    opts.untranslatedLineCount,
-  );
+  const directionHint = opts.directionHintOverride ?? classifyDirectionHint(opts.line, opts.kind);
+  const impactSummary =
+    opts.impactSummaryOverride ??
+    describeImpactSummary(
+      opts.kind,
+      opts.sourceKind,
+      affectedDimensions,
+      directionHint,
+      opts.untranslatedLineCount,
+    );
   return {
     kind: opts.kind,
     tier: opts.tier,
@@ -175,20 +183,38 @@ function readWeaponSet(rec: Readonly<Record<string, unknown>>, key: string): 1 |
   return v === 1 || v === 2 ? v : null;
 }
 
+interface FoxIdolDedupIndex {
+  readonly foxSlots: ReadonlySet<string>;
+  readonly bondedLinesBySlot: ReadonlyMap<string, ReadonlySet<string>>;
+}
+
 function ingestFoxIdol(
   probe: Readonly<Record<string, unknown>>,
   buckets: TriageBuckets,
-): Set<string> {
+): FoxIdolDedupIndex {
   const foxSlots = new Set<string>();
+  const bondedLinesBySlot = new Map<string, Set<string>>();
   for (const fox of readRecordArray(probe, "foxIdolUnsimulated")) {
     buckets.totalRawCount += 1;
     const slot = readStringOr(fox, "slot") || "Body Armour";
-    foxSlots.add(slot.toLowerCase());
+    const slotLow = slot.toLowerCase();
+    foxSlots.add(slotLow);
+    let slotBonded = bondedLinesBySlot.get(slotLow);
+    if (slotBonded === undefined) {
+      slotBonded = new Set<string>();
+      bondedLinesBySlot.set(slotLow, slotBonded);
+    }
     const itemName = readStringOr(fox, "itemName") || slot;
     const rarity = readStringOr(fox, "rarity").toUpperCase();
     const sourceKind: RedTextSourceKind =
       rarity === "UNIQUE" ? "unique_item" : "rare_or_magic_item";
     const bondedLines = readStringArray(fox, "bondedLines").map((s) => s.trim());
+    for (const bl of bondedLines) {
+      const norm = normalizeBondedLine(bl);
+      if (norm.length > 0) {
+        slotBonded.add(norm);
+      }
+    }
     const line =
       bondedLines.length > 0
         ? `Fox Idol: ${bondedLines.join("; ")}`
@@ -204,16 +230,17 @@ function ingestFoxIdol(
       line,
       parseFailure: "unsimulated",
     });
-    recordEntry(buckets, entry, 2, `fox_idol\0${slot.toLowerCase()}`);
+    recordEntry(buckets, entry, 2, `fox_idol\0${slotLow}`);
   }
-  return foxSlots;
+  return { foxSlots, bondedLinesBySlot };
 }
 
 function ingestItems(
   probe: Readonly<Record<string, unknown>>,
-  foxSlots: ReadonlySet<string>,
+  foxIndex: FoxIdolDedupIndex,
   buckets: TriageBuckets,
 ): void {
+  const canUseBonded = readOptionalBoolean(probe, "canUseBonded");
   const cjkBuckets = new Map<string, CjkItemBucket>();
   for (const item of readRecordArray(probe, "items")) {
     const line = readStringOr(item, "line").trim();
@@ -222,7 +249,13 @@ function ingestItems(
     }
     buckets.totalRawCount += 1;
     const slot = readStringOr(item, "slot");
-    if (foxSlots.has(slot.toLowerCase()) && isFoxIdolEnablerLine(line)) {
+    const slotLow = slot.toLowerCase();
+    const isFoxSlot = foxIndex.foxSlots.has(slotLow);
+    if (
+      isFoxSlot &&
+      (isFoxIdolEnablerLine(line) ||
+        (foxIndex.bondedLinesBySlot.get(slotLow)?.has(normalizeBondedLine(line)) ?? false))
+    ) {
       buckets.duplicate += 1;
       continue;
     }
@@ -262,8 +295,11 @@ function ingestItems(
       rawFailure === "radius_inner_dropped" ? "radius_inner_dropped" : "extra";
     const extraFragment = readStringOr(item, "extraFragment").trim();
     const isUnique = readStringOr(item, "rarity").toUpperCase() === "UNIQUE";
+    const isInactiveNonShamanBonded =
+      canUseBonded === false && !isFoxSlot && isBondedPrefixedLine(line);
     const isCore =
       inWeaponSetActive &&
+      !isInactiveNonShamanBonded &&
       (sourceKind === "unique_item" || (sourceKind === "jewel" && isUnique)) &&
       isCoreMechanicLine(line);
     const tier: RedTextModEntry["tier"] = !inWeaponSetActive
@@ -282,6 +318,12 @@ function ingestItems(
       line,
       parseFailure,
       ...(extraFragment ? { extraFragment } : {}),
+      ...(isInactiveNonShamanBonded
+        ? {
+            directionHintOverride: "uncertain",
+            impactSummaryOverride: INACTIVE_NON_SHAMAN_BONDED_SUMMARY,
+          }
+        : {}),
     });
     recordEntry(buckets, entry, 3);
   }
@@ -435,8 +477,8 @@ export function triageRedTextProbe(
     lowRelevance: [],
   };
 
-  const foxSlots = ingestFoxIdol(probe, buckets);
-  ingestItems(probe, foxSlots, buckets);
+  const foxIndex = ingestFoxIdol(probe, buckets);
+  ingestItems(probe, foxIndex, buckets);
   ingestPassives(probe, buckets);
   ingestCustomModsAndSkills(probe, buckets);
 
@@ -500,7 +542,7 @@ export function triageRedTextProbe(
     impactful: buckets.impactful,
     ...(options.allRed === true ? { lowRelevance: buckets.lowRelevance } : {}),
     gate,
-    confirmPrompts: buildConfirmPrompts(coreSuspects, gateKey),
+    confirmPrompts: buildConfirmPrompts(coreSuspects),
     guardrailNotice: RED_TEXT_GUARDRAIL_NOTICE,
   };
 }

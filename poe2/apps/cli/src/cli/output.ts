@@ -31,8 +31,11 @@ export function normalizeCliEnvelope(
     ok: resolvedOk,
     game: resolvedGame,
   };
+  if (Object.hasOwn(payload, "redTextGate") && payload.redTextGate !== undefined) {
+    out.redTextGate = payload.redTextGate;
+  }
   for (const [key, val] of Object.entries(payload)) {
-    if (key !== "ok" && key !== "game") {
+    if (key !== "ok" && key !== "game" && key !== "redTextGate") {
       out[key] = val;
     }
   }

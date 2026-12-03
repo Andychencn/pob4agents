@@ -46,8 +46,8 @@
     },
     {
       "file": "lua/fast_calc_cow.lua",
-      "bytes": 13796,
-      "sha256": "487f6bc219a27edbfacd7ff435fee0addddde7aea21f92315f51a133f55a7716"
+      "bytes": 15893,
+      "sha256": "2e4ad8aace82f89ab30507890230ff9bf788ec2c4af00f4da416896933030fd6"
     },
     {
       "file": "lua/headless_runner.lua",
@@ -71,8 +71,8 @@
     },
     {
       "file": "lua/red_text_probe.lua",
-      "bytes": 15496,
-      "sha256": "93b612f8ee07eda96501177d0d5aa3f8417c471c60efecfa80c61d94e24f320e"
+      "bytes": 15634,
+      "sha256": "92b6ed67dbc64fdecb59adeaebc20b26f977d3983314fe5ff055f95ede985cc5"
     },
     {
       "file": "lua/trade_kernel.lua",

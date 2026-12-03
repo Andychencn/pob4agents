@@ -9,7 +9,7 @@ export const RED_TEXT_PROBE_DEGRADED_WARNING =
   "[red-text-probe-degraded] PoB2 red_text_probe failed; core red-text gate could not be verified (run pob2 audit)" as const;
 
 function formatRedTextGateWarning(summary: RedTextGateSummary): string {
-  return `[RED-TEXT-GATE] ${summary.coreCount} core red-text lines unconfirmed (gateKey=${summary.gateKey ?? "none"}; see pob2 audit)`;
+  return `[RED-TEXT-GATE] ${summary.coreCount} core red-text lines unconfirmed (gateKey=${summary.gateKey ?? "none"}; see pob2 audit; pass --red-text-ack <gateKey> ONLY after explicit user reply, never self-fill)`;
 }
 
 export function clearSlotRedTextGate(rec: DaemonSlotRecord): void {
