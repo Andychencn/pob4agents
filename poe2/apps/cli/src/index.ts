@@ -90,12 +90,6 @@ export {
   normalizeCliExitCode,
 } from "./cli/output.js";
 export {
-  type CliReleaseCheck,
-  type CliReleaseCheckOptions,
-  checkCliRelease,
-  formatCliReleaseCheck,
-} from "./cli/release_check.js";
-export {
   type DeploySkillsOptions,
   deployBundledSkills,
   formatSetupMarkdown,
