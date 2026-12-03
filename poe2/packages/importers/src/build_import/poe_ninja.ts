@@ -17,6 +17,7 @@ import {
 } from "@pob4agents/core";
 import { isLoopbackUrl } from "@pob4agents/updater";
 import {
+  assertNotOffline,
   createNetHttpClient,
   type HttpResponsePayload,
   type NetHttpClient,
@@ -104,17 +105,6 @@ function isBlockedFetchResponse(resp: HttpResponsePayload): boolean {
     resp.status === 503 ||
     (cfMitigated !== undefined && cfMitigated.trim().length > 0)
   );
-}
-
-function assertNotOffline(client: NetHttpClient, targetUrl: string): void {
-  if (client.offline && !isLoopbackUrl(targetUrl)) {
-    throw new AppError(
-      "POE2-OFFLINE-BLOCKED",
-      "OfflineBlocked",
-      `Network request blocked because POB2_OFFLINE is enabled: ${echoUrl(client.redact(targetUrl))}`,
-      { exitCode: EXIT_CODES.INVALID_ARGS },
-    );
-  }
 }
 
 function buildPoeNinjaBlockedError(
@@ -280,7 +270,11 @@ function readDiskSnapshotCache(filePath: string, nowMs: number): SnapshotCacheEn
       return null;
     }
     const cachedAtMs = readOptionalNumber(parsed, "cachedAtMs");
-    if (cachedAtMs === undefined || nowMs - cachedAtMs > SNAPSHOT_CACHE_TTL_MS) {
+    if (
+      cachedAtMs === undefined ||
+      cachedAtMs > nowMs ||
+      nowMs - cachedAtMs > SNAPSHOT_CACHE_TTL_MS
+    ) {
       return null;
     }
     const entries = parseSnapshotVersionEntries(ownValue(parsed, "entries"));
@@ -319,7 +313,11 @@ async function resolveSnapshotName(
   const originLeagueKey = `${baseUrl.toLowerCase()}\0${leagueSlug.trim().toLowerCase()}`;
   const memKey = `${resolveSnapshotCacheScope(client)}\0${originLeagueKey}`;
   const memHit = snapshotVersionsMemoryCache.get(memKey);
-  if (memHit !== undefined && nowMs - memHit.cachedAtMs <= SNAPSHOT_CACHE_TTL_MS) {
+  if (
+    memHit !== undefined &&
+    memHit.cachedAtMs <= nowMs &&
+    nowMs - memHit.cachedAtMs <= SNAPSHOT_CACHE_TTL_MS
+  ) {
     return matchSnapshotName(memHit.entries, leagueSlug, type);
   }
 

@@ -8,9 +8,8 @@ import {
   loadJewelSlotsFromTree,
   loadQuestKeysFromLua,
 } from "@pob4agents/lua-bridge";
-import { isLoopbackUrl } from "@pob4agents/updater";
 import { type GameDataStore, getGameDataStore } from "../../game_data/store.js";
-import { createNetHttpClient, type NetHttpClient } from "../../http/net_http.js";
+import { assertNotOffline, createNetHttpClient, type NetHttpClient } from "../../http/net_http.js";
 import { isRecord } from "../../shared/guards.js";
 import { checkPublicHttpsUrl } from "../url_guard.js";
 import type { WeGameConvertOptions } from "./convert.js";
@@ -121,14 +120,7 @@ export async function fetchWeGameShare(
       return [method, await options.poster(method, { ...body })];
     }
     const endpointUrl = `${base}/${method}`;
-    if (client.offline && !isLoopbackUrl(endpointUrl)) {
-      throw new AppError(
-        "POE2-OFFLINE-BLOCKED",
-        "OfflineBlocked",
-        `Network request blocked because POB2_OFFLINE is enabled: ${client.redact(endpointUrl)}`,
-        { exitCode: EXIT_CODES.INVALID_ARGS },
-      );
-    }
+    assertNotOffline(client, endpointUrl);
     await checkPublicHttpsUrl(endpointUrl, { allowLoopbackForTest: options.allowLoopbackForTest });
     const resp = await client.request({
       method: "POST",

@@ -5,8 +5,6 @@
  * params against this table at compile time; the daemon's `rpc` passthrough
  * and the generic request port use `callRaw`, which the engine checks instead.
  * Results stay records that callers narrow. Add a method here before calling it.
- * Entries marked "not in the current Lua" are sent anyway: `bridge.lua` comes
- * from PobTools-zh and changes between engine versions, and the callers fall back.
  */
 
 type NoParams = Readonly<Record<string, never>>;
@@ -30,16 +28,16 @@ export type EngineMethodParams = {
   // Stats
   get_stats: NoParams;
   get_sidebar: NoParams;
-  // Not in the current Lua; called only when `caps.directCalc` is set.
+  // Provided by direct_calc_kernel.lua; advertised via `caps.directCalc`.
   direct_calc: NoParams;
-  // Not in the current Lua; called only when `caps.clearDerivedCache` is set.
+  // Provided by fast_calc_cow.lua; advertised via `caps.clearDerivedCache`.
   clear_derived_cache: {
     readonly stats: readonly string[];
     readonly baseline: Readonly<Record<string, unknown>>;
   };
 
   // Copy-on-write snapshots
-  // isolateDerivedStats and clearDerivedStats are not read by the current Lua.
+  // fast_calc_cow.lua captures `isolateDerivedStats` on snapshot and clears `clearDerivedStats` on restore.
   cow_snapshot: { readonly isolateDerivedStats: readonly string[] };
   cow_restore: {
     readonly snapId: string;
@@ -104,7 +102,7 @@ export type EngineMethodParams = {
 
   // Passive tree
   get_tree_state: NoParams;
-  // Not in the current Lua; the jewel radar falls back to reading tree.lua.
+  // Provided by tree_topology_kernel.lua (advertised via `caps.treeTopology`); callers fall back to tree.lua.
   get_tree_topology: NoParams;
   tree_data: NoParams;
   tree_click: { readonly id: number };

@@ -236,7 +236,99 @@ local function remember(sid, snap)
 	while #snap_order > MAX_SNAPS do snapshots[t_remove(snap_order, 1)] = nil end
 end
 
-local function rpc_cow_snapshot(_)
+local DEFAULT_DERIVED_STATS = { "Tribute", "Devotion" }
+
+local function normalize_stat_keys(list, fallback)
+	local out, seen = {}, {}
+	if type(list) == "table" then
+		for i = 1, #list do
+			local k = list[i]
+			if type(k) == "string" and k ~= "" and not seen[k] then
+				seen[k] = true
+				out[#out + 1] = k
+			end
+		end
+	end
+	if #out == 0 and type(fallback) == "table" then
+		for i = 1, #fallback do
+			local k = fallback[i]
+			if type(k) == "string" and k ~= "" and not seen[k] then
+				seen[k] = true
+				out[#out + 1] = k
+			end
+		end
+	end
+	return out
+end
+
+local function merge_stat_keys(a, b)
+	local out, seen = {}, {}
+	for _, list in ipairs({ a, b }) do
+		if type(list) == "table" then
+			for i = 1, #list do
+				local k = list[i]
+				if type(k) == "string" and k ~= "" and not seen[k] then
+					seen[k] = true
+					out[#out + 1] = k
+				end
+			end
+		end
+	end
+	return out
+end
+
+local function capture_derived_values(b, keys)
+	local vals, present = {}, {}
+	local out = b and b.calcsTab and b.calcsTab.mainOutput
+	if type(out) ~= "table" then return vals, present end
+	for i = 1, #keys do
+		local k = keys[i]
+		if out[k] ~= nil then
+			vals[k] = out[k]
+			present[k] = true
+		end
+	end
+	return vals, present
+end
+
+local function derived_values_differ(b, keys, baseline, present)
+	local out = b and b.calcsTab and b.calcsTab.mainOutput
+	if type(out) ~= "table" then return #keys > 0 end
+	for i = 1, #keys do
+		local k = keys[i]
+		local cur = out[k]
+		if (cur ~= nil) ~= (present[k] == true) then return true end
+		if cur ~= nil and cur ~= baseline[k] then
+			if not (type(cur) == "number" and type(baseline[k]) == "number" and cur ~= cur and baseline[k] ~= baseline[k]) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function wipe_derived_stat_caches(b, keys)
+	local ct = b and b.calcsTab
+	if type(ct) == "table" then
+		local targets = {
+			ct.mainOutput,
+			ct.calcsOutput,
+			type(ct.mainEnv) == "table" and type(ct.mainEnv.player) == "table" and ct.mainEnv.player.output or nil,
+			type(ct.calcsEnv) == "table" and type(ct.calcsEnv.player) == "table" and ct.calcsEnv.player.output or nil,
+		}
+		for idx = 1, 4 do
+			local tbl = targets[idx]
+			if type(tbl) == "table" then
+				for i = 1, #keys do tbl[keys[i]] = nil end
+			end
+		end
+		if type(ct.mainEnv) == "table" then ct.mainEnv.weaponSetEnvs = nil end
+		if type(ct.calcsEnv) == "table" then ct.calcsEnv.weaponSetEnvs = nil end
+	end
+	if type(wipeGlobalCache) == "function" then wipeGlobalCache() end
+end
+
+local function rpc_cow_snapshot(params)
 	local b = get_build()
 	local sp, it, st, ct = b.spec, b.itemsTab, b.skillsTab, b.configTab
 	local cs = ct.configSets and ct.activeConfigSetId and ct.configSets[ct.activeConfigSetId]
@@ -254,6 +346,8 @@ local function rpc_cow_snapshot(_)
 		i_rc[id] = (type(o) == "table" and type(o.runes) == "table") and #o.runes or 0
 	end
 	for gi, sg in ipairs(st.socketGroupList or {}) do grps[gi] = copy_sg(sg) end
+	local iso_keys = normalize_stat_keys(type(params) == "table" and params.isolateDerivedStats or nil)
+	local iso_vals, iso_pres = capture_derived_values(b, iso_keys)
 	next_seq = next_seq + 1
 	local sid = "cow_" .. next_seq
 	local snap = {
@@ -266,10 +360,13 @@ local function rpc_cow_snapshot(_)
 		itemOrderList = copy_array(it.itemOrderList),
 		groups = grps, cfgIn = shallow_copy((cs and cs.input) or ct.input),
 		cmods = clone_cmods(cs and cs.customModsList),
+		isolatedDerivedKeys = iso_keys,
+		isolatedDerivedBaseline = iso_vals,
+		isolatedDerivedPresent = iso_pres,
 	}
 	SP.capture_spec_into(snap, sp, j_ids)
 	remember(sid, snap)
-	return { snapId = sid }
+	return { snapId = sid, isolatedDerivedStats = iso_keys }
 end
 
 local function req_sid(p, fn)
@@ -314,19 +411,61 @@ local function rpc_cow_restore(params)
 	if sc_d and not cf_d and b.configTab and type(b.configTab.BuildModList) == "function" then
 		b.configTab:BuildModList()
 	end
-	if sc_d or sw_d or it_d or sp_d or sk_d or cf_d then
-		if b.calcsTab and type(b.calcsTab.mainEnv) == "table" then b.calcsTab.mainEnv.weaponSetEnvs = nil end
-		if type(wipeGlobalCache) == "function" then wipeGlobalCache() end
+	local iso_keys = snap.isolatedDerivedKeys or {}
+	local req_clear = normalize_stat_keys(type(params) == "table" and params.clearDerivedStats or nil)
+	local clear_keys = merge_stat_keys(iso_keys, req_clear)
+	local drv_d = (#iso_keys > 0) and derived_values_differ(b, iso_keys, snap.isolatedDerivedBaseline or {}, snap.isolatedDerivedPresent or {})
+	local extra_clear = #clear_keys > #iso_keys
+	if (drv_d or extra_clear) and not sp_d and b.spec and type(b.spec.BuildAllDependsAndPaths) == "function" then
+		b.spec:BuildAllDependsAndPaths()
+	end
+	if sc_d or sw_d or it_d or sp_d or sk_d or cf_d or drv_d or extra_clear then
+		wipe_derived_stat_caches(b, clear_keys)
 		b.buildFlag = true
 		if params.rebuild ~= false then H.frame() end
 	end
 	if params.drop == true then forget(sid) else remember(sid, snap) end
-	return { ok = true }
+	return { ok = true, clearedDerivedStats = clear_keys }
 end
 
 local function rpc_cow_drop(params)
 	forget(req_sid(params, "cow_drop"))
 	return { ok = true }
+end
+
+local function rpc_clear_derived_cache(params)
+	params = type(params) == "table" and params or {}
+	local b = get_build()
+	local keys = normalize_stat_keys(params.stats, DEFAULT_DERIVED_STATS)
+	wipe_derived_stat_caches(b, keys)
+	if b.spec and type(b.spec.BuildAllDependsAndPaths) == "function" then
+		b.spec:BuildAllDependsAndPaths()
+	end
+	if b.configTab and type(b.configTab.BuildModList) == "function" then
+		b.configTab:BuildModList()
+	end
+	b.buildFlag = true
+	if params.rebuild ~= false then H.frame() end
+	local out = (b.calcsTab and b.calcsTab.mainOutput) or {}
+	local values, matches_baseline = H.json_obj({}), true
+	local baseline = type(params.baseline) == "table" and params.baseline or nil
+	for i = 1, #keys do
+		local k = keys[i]
+		if out[k] ~= nil then values[k] = out[k] end
+		if baseline ~= nil and baseline[k] ~= nil then
+			local cur, exp = out[k], baseline[k]
+			if type(cur) == "number" and type(exp) == "number" then
+				if cur ~= cur and exp ~= exp then
+					-- both NaN
+				elseif math.abs(cur - exp) > 1e-6 * math.max(1.0, math.abs(exp)) then
+					matches_baseline = false
+				end
+			elseif cur ~= exp then
+				matches_baseline = false
+			end
+		end
+	end
+	return { ok = true, cleared = keys, values = values, matchesBaseline = matches_baseline }
 end
 
 local function norm_lf(s)
@@ -390,6 +529,7 @@ M.rpc_handlers = {
 	cow_snapshot = rpc_cow_snapshot,
 	cow_restore = rpc_cow_restore,
 	cow_drop = rpc_cow_drop,
+	clear_derived_cache = rpc_clear_derived_cache,
 	set_custom_mods = rpc_set_custom_mods,
 	set_gem = SP.rpc_set_gem,
 	set_skill_weapon_set = SP.rpc_set_skill_weapon_set,
