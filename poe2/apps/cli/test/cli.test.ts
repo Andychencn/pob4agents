@@ -54,6 +54,36 @@ describe("@pob4agents/pob2-cli unified CLI kernel", () => {
     assert.deepEqual(missing, []);
   });
 
+  it("documents every flag a command parses in docs/guides", () => {
+    const root = findUpDir("pnpm-workspace.yaml");
+    assert.ok(root !== undefined);
+    const guidesDir = path.join(root, "docs", "guides");
+    const guides = fs
+      .readdirSync(guidesDir)
+      .filter((name) => name.endsWith(".md"))
+      .map((name) => fs.readFileSync(path.join(guidesDir, name), "utf8"))
+      .join("\n");
+    // Never advertised. `serve` accepts three for scripts written against the Python CLI
+    // (--pob-dir is --engine-dir, --foreground is serve's default, --skip-update-check does
+    // nothing); --gem only names the old flat `what-if` syntax in its migration error.
+    const compatOnly = new Set(["--pob-dir", "--foreground", "--skip-update-check", "--gem"]);
+    const flags = new Set<string>();
+    const commandsDir = path.join(root, "apps", "cli", "src", "cli", "commands");
+    for (const entry of fs.readdirSync(commandsDir, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile() || !entry.name.endsWith(".ts")) continue;
+      const source = fs.readFileSync(path.join(entry.parentPath, entry.name), "utf8");
+      for (const match of source.matchAll(/"(--[a-z][a-z0-9-]*)"/g)) {
+        if (match[1] !== undefined) flags.add(match[1]);
+      }
+    }
+    assert.ok(flags.size > 100, `found only ${flags.size} flags; the scan is broken`);
+    const undocumented = [...flags]
+      .filter((flag) => !compatOnly.has(flag))
+      .filter((flag) => !new RegExp(`${escapeRegExp(flag)}(?![a-z0-9-])`).test(guides))
+      .sort();
+    assert.deepEqual(undocumented, []);
+  });
+
   it("refuses positional arguments a command does not read instead of dropping them", async () => {
     const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-cli-positional-"));
     try {
