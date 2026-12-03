@@ -206,13 +206,11 @@ export {
 export {
   type RedTextAffectedDimension,
   type RedTextDirectionHint,
-  type RedTextFilteredByRule,
   type RedTextGateSummary,
   RedTextGateSummarySchema,
   type RedTextModEntry,
   RedTextModEntrySchema,
   type RedTextModKind,
-  type RedTextModTier,
   type RedTextParseFailure,
   type RedTextSourceKind,
   type UnsupportedModsAudit,

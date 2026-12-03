@@ -33,7 +33,11 @@ import { loadCraftEngine, loadRuneInstillCatalog } from "../../assets/data_loade
 import type { DaemonRpcHost } from "../types.js";
 import { requireBridgePool } from "./engine.js";
 import { runLiveFixGaps } from "./live_rebalance.js";
-import { appendRedTextGateWarningIfNeeded, ensureSlotRedTextGate } from "./red_text_gate.js";
+import {
+  appendRedTextGateWarningIfNeeded,
+  ensureSlotRedTextGate,
+  refreshSlotRedTextGate,
+} from "./red_text_gate.js";
 import { runKeepingRev, wrapBridgeClientAsAnalyzerWorker } from "./worker_bridge.js";
 
 async function runOnSlot<T extends object>(
@@ -301,9 +305,13 @@ export function registerRebalanceRuneRpcHandlers(host: DaemonRpcHost): void {
     const apply = readOptionalBoolean(params, "apply") === true;
     const catalog = loadRuneInstillCatalog({ assetsDir: host.assetsDir, env: host.getEnv() });
 
-    return runOnSlot(host, target, (worker) => {
+    return runOnSlot(host, target, async (worker) => {
       const run = () => runLiveFixGaps(worker, catalog, { overcapTarget, chaosTarget, apply });
-      return apply ? run() : runKeepingRev(rec, run);
+      const res = await (apply ? run() : runKeepingRev(rec, run));
+      if (apply) {
+        await refreshSlotRedTextGate(rec, worker).catch(() => {});
+      }
+      return res;
     });
   });
 

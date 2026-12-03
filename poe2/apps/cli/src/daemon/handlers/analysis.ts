@@ -46,6 +46,7 @@ import { requireBridgePool } from "./engine.js";
 import {
   appendRedTextGateWarningIfNeeded,
   ensureSlotRedTextGate,
+  RED_TEXT_PROBE_DEGRADED_PREFIX,
   refreshSlotRedTextGate,
   updateSlotRedTextGate,
 } from "./red_text_gate.js";
@@ -515,7 +516,10 @@ export function registerAnalysisRpcHandlers(host: DaemonRpcHost): void {
         engineDir: host.engineDir,
         allRed: readOptionalBoolean(params, "all_red"),
       });
-      updateSlotRedTextGate(rec, res.redTextGate);
+      const probeDegraded = res.warnings.some((w) => w.startsWith(RED_TEXT_PROBE_DEGRADED_PREFIX));
+      if (!probeDegraded) {
+        updateSlotRedTextGate(rec, res.redTextGate);
+      }
       return res;
     });
   });
@@ -542,7 +546,12 @@ export function registerAnalysisRpcHandlers(host: DaemonRpcHost): void {
         engineDir: host.engineDir,
         allRed: readOptionalBoolean(params, "all_red"),
       });
-      updateSlotRedTextGate(rec, res.redTextGate);
+      const probeDegraded = res.audit.warnings.some((w) =>
+        w.startsWith(RED_TEXT_PROBE_DEGRADED_PREFIX),
+      );
+      if (!probeDegraded) {
+        updateSlotRedTextGate(rec, res.redTextGate);
+      }
       return res;
     });
   });

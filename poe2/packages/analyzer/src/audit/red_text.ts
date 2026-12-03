@@ -2,8 +2,6 @@
 import { createHash } from "node:crypto";
 import {
   type BridgeTransport,
-  isUnknownArray,
-  ownValue,
   readBooleanOr,
   readOptionalBoolean,
   readOptionalNumber,
@@ -22,6 +20,7 @@ import {
   ensureAnalyzerWorker,
   readInteger,
   readRecordArray,
+  readStringArray,
 } from "../worker_adapter.js";
 import {
   buildConfirmPrompts,
@@ -57,13 +56,18 @@ interface CjkItemBucket {
   count: number;
 }
 
+interface SeenEntryRecord {
+  readonly active: boolean;
+  readonly entry: RedTextModEntry;
+}
+
 interface TriageBuckets {
   totalRawCount: number;
   qol: number;
   comment: number;
   zero: number;
   duplicate: number;
-  readonly seenKeys: Set<string>;
+  readonly seenEntries: Map<string, SeenEntryRecord>;
   readonly coreCandidates: CandidateEntry[];
   readonly impactful: RedTextModEntry[];
   readonly lowRelevance: RedTextModEntry[];
@@ -113,20 +117,11 @@ function makeEntry(opts: {
   };
 }
 
-function recordEntry(
+function pushIntoTierBucket(
   buckets: TriageBuckets,
   entry: RedTextModEntry,
   corePriority: number,
-  dedupKeyOverride?: string,
 ): void {
-  const key =
-    dedupKeyOverride ??
-    `${entry.sourceKind}\0${entry.sourceName.toLowerCase()}\0${normalizeRedTextLine(entry.line)}`;
-  if (buckets.seenKeys.has(key)) {
-    buckets.duplicate += 1;
-    return;
-  }
-  buckets.seenKeys.add(key);
   if (entry.tier === "core_suspect") {
     buckets.coreCandidates.push({ entry, corePriority });
   } else if (entry.tier === "impactful") {
@@ -136,18 +131,32 @@ function recordEntry(
   }
 }
 
-function readStringArray(rec: Readonly<Record<string, unknown>>, key: string): readonly string[] {
-  const raw = ownValue(rec, key);
-  if (!isUnknownArray(raw)) {
-    return [];
-  }
-  const out: string[] = [];
-  for (const item of raw) {
-    if (typeof item === "string" && item.trim().length > 0) {
-      out.push(item.trim());
+function recordEntry(
+  buckets: TriageBuckets,
+  entry: RedTextModEntry,
+  corePriority: number,
+  dedupKeyOverride?: string,
+): void {
+  const key =
+    dedupKeyOverride ??
+    `${entry.sourceKind}\0${entry.sourceName.toLowerCase()}\0${normalizeRedTextLine(entry.line)}`;
+  const isActive = entry.tier !== "low_relevance";
+  const prev = buckets.seenEntries.get(key);
+  if (prev !== undefined) {
+    buckets.duplicate += 1;
+    // Active weapon-set entry must never be shadowed by an earlier inactive twin (e.g. WS2 active).
+    if (!prev.active && isActive) {
+      const idx = buckets.lowRelevance.indexOf(prev.entry);
+      if (idx >= 0) {
+        buckets.lowRelevance.splice(idx, 1);
+      }
+      buckets.seenEntries.set(key, { active: true, entry });
+      pushIntoTierBucket(buckets, entry, corePriority);
     }
+    return;
   }
-  return out;
+  buckets.seenEntries.set(key, { active: isActive, entry });
+  pushIntoTierBucket(buckets, entry, corePriority);
 }
 
 function resolveItemSourceKind(item: Readonly<Record<string, unknown>>): RedTextSourceKind {
@@ -179,7 +188,7 @@ function ingestFoxIdol(
     const rarity = readStringOr(fox, "rarity").toUpperCase();
     const sourceKind: RedTextSourceKind =
       rarity === "UNIQUE" ? "unique_item" : "rare_or_magic_item";
-    const bondedLines = readStringArray(fox, "bondedLines");
+    const bondedLines = readStringArray(fox, "bondedLines").map((s) => s.trim());
     const line =
       bondedLines.length > 0
         ? `Fox Idol: ${bondedLines.join("; ")}`
@@ -252,9 +261,10 @@ function ingestItems(
     const parseFailure: RedTextParseFailure =
       rawFailure === "radius_inner_dropped" ? "radius_inner_dropped" : "extra";
     const extraFragment = readStringOr(item, "extraFragment").trim();
+    const isUnique = readStringOr(item, "rarity").toUpperCase() === "UNIQUE";
     const isCore =
       inWeaponSetActive &&
-      (sourceKind === "unique_item" || sourceKind === "jewel") &&
+      (sourceKind === "unique_item" || (sourceKind === "jewel" && isUnique)) &&
       isCoreMechanicLine(line);
     const tier: RedTextModEntry["tier"] = !inWeaponSetActive
       ? "low_relevance"
@@ -323,9 +333,10 @@ function ingestPassives(probe: Readonly<Record<string, unknown>>, buckets: Triag
           : nodeType === "Notable"
             ? "passive_notable"
             : "passive_small";
-    const isCore = inWeaponSetActive && (sourceKind === "ascendancy" || sourceKind === "keystone");
-    const corePriority =
-      sourceKind === "keystone" || (sourceKind === "ascendancy" && nodeType === "Notable") ? 1 : 2;
+    const isCore =
+      inWeaponSetActive &&
+      ((sourceKind === "ascendancy" && nodeType === "Notable") || sourceKind === "keystone");
+    const corePriority = 1;
     const tier: RedTextModEntry["tier"] = !inWeaponSetActive
       ? "low_relevance"
       : isCore
@@ -418,7 +429,7 @@ export function triageRedTextProbe(
     comment: 0,
     zero: 0,
     duplicate: 0,
-    seenKeys: new Set<string>(),
+    seenEntries: new Map<string, SeenEntryRecord>(),
     coreCandidates: [],
     impactful: [],
     lowRelevance: [],
@@ -491,18 +502,22 @@ export function triageRedTextProbe(
   };
 }
 
-export async function runRedTextAudit(
+export interface RedTextProbeRunResult {
+  readonly audit: UnsupportedModsAudit;
+  readonly probeOk: boolean;
+}
+
+export async function probeAndTriageRedText(
   workerOrTransport: AnalyzerWorker | BridgeTransport,
   options: RedTextTriageOptions = {},
-): Promise<UnsupportedModsAudit> {
+): Promise<RedTextProbeRunResult> {
   const worker = ensureAnalyzerWorker(workerOrTransport);
-  let probe: Readonly<Record<string, unknown>> = {};
   try {
-    probe = await worker.call("red_text_probe", {}, 45_000);
+    const probe = await worker.call("red_text_probe", {}, 45_000);
+    return { audit: triageRedTextProbe(probe, options), probeOk: true };
   } catch {
-    probe = {};
+    return { audit: triageRedTextProbe({}, options), probeOk: false };
   }
-  return triageRedTextProbe(probe, options);
 }
 
 export function buildRedTextSummaryFinding(

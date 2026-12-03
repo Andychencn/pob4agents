@@ -4,8 +4,6 @@ import {
   EXIT_CODES,
   isRecord,
   normalizePoe2EquipmentSlot,
-  ownValue,
-  readBooleanOr,
   readOptionalNumber,
   readStringOr,
 } from "@pob4agents/core";
@@ -22,7 +20,7 @@ import { callDaemon, readDaemonState } from "../../../daemon/index.js";
 import { parseFloatFlag, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext } from "../../types.js";
-import { isNoBuildError } from "../live_build.js";
+import { fetchLiveSlotRedTextGateWarning, isNoBuildError } from "../live_build.js";
 import {
   buildBasicSecurableQuery,
   collectRedactedTradeWarnings,
@@ -185,7 +183,7 @@ export async function handleTradeRecommend(
     authFallback: rec.authFallback,
     degradedReason: rec.degradedReason,
   });
-  const redTextGateWarning = await resolveTradeRedTextGateWarning(ctx, target);
+  const redTextGateWarning = await fetchLiveSlotRedTextGateWarning(ctx, target);
   if (redTextGateWarning !== null && !safeWarnings.includes(redTextGateWarning)) {
     safeWarnings.push(redTextGateWarning);
   }
@@ -202,47 +200,4 @@ export async function handleTradeRecommend(
     ...safeWarnings.map((w) => `- [warning] ${w}`),
   ].join("\n");
   return emitCommandOutput(ctx, payload, md);
-}
-
-async function resolveTradeRedTextGateWarning(
-  ctx: CliCommandContext,
-  target: string,
-): Promise<string | null> {
-  if (readDaemonState(ctx.runtimeDir) === null) {
-    return null;
-  }
-  try {
-    const status = await callDaemon(
-      "status",
-      {},
-      {
-        runtimeDir: ctx.runtimeDir,
-        env: ctx.env,
-        platform: ctx.options.platform,
-        autoStart: false,
-        timeoutMs: 5_000,
-      },
-    );
-    const slots = isRecord(status.slots) ? status.slots : {};
-    const slotRec = ownValue(slots, target);
-    if (!isRecord(slotRec)) {
-      return null;
-    }
-    const gate = isRecord(slotRec.redTextGate) ? slotRec.redTextGate : null;
-    if (gate === null || readBooleanOr(gate, "required", false) !== true) {
-      return null;
-    }
-    const gateKey = readStringOr(gate, "gateKey");
-    const coreCount = readOptionalNumber(gate, "coreCount") ?? 0;
-    if (gateKey.length === 0 || coreCount <= 0) {
-      return null;
-    }
-    const ackedKey = readStringOr(slotRec, "ackedGateKey");
-    if (ctx.flags.redTextAck === gateKey || ackedKey === gateKey) {
-      return null;
-    }
-    return `[RED-TEXT-GATE] ${coreCount} core red-text lines unconfirmed (gateKey=${gateKey}; see pob2 audit)`;
-  } catch {
-    return null;
-  }
 }

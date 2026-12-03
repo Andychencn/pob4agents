@@ -78,6 +78,7 @@ export const DAEMON_RPC_PARAMS = {
   notes: TargetOnly,
   summary: TargetOnly,
   audit: z.object({ ...target, overcap: num, chaos_floor: num, all_red: bool }),
+  slot_red_text_gate: z.object({ ...target, red_text_ack: str }),
   diagnose: z.object({
     ...target,
     source: str,

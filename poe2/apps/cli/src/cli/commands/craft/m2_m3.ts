@@ -13,7 +13,7 @@ import { callDaemon, readDaemonState } from "../../../daemon/index.js";
 import { parseFloatFlag, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext } from "../../types.js";
-import { isNoBuildError } from "../live_build.js";
+import { fetchLiveSlotRedTextGateWarning, isNoBuildError } from "../live_build.js";
 import {
   createCliSecurableMarketPricer,
   cxToCraftPriceBook,
@@ -406,7 +406,15 @@ export async function runCraftForSlotCommand(
     nSims,
     seed,
   });
-  const warnings = mergeDeduplicatedWarnings(report.warnings, pricer.getTradeWarnings());
+  const gateWarn = await fetchLiveSlotRedTextGateWarning(
+    ctx,
+    resolveTargetSlot(explicitTarget, ctx.env),
+  );
+  const warnings = mergeDeduplicatedWarnings(
+    report.warnings,
+    pricer.getTradeWarnings(),
+    gateWarn !== null ? [gateWarn] : [],
+  );
   return emitCommandOutput(
     ctx,
     { ...report, warnings, cxSource: cxBook.sourceSummary },

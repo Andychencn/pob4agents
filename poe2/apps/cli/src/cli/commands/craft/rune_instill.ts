@@ -28,7 +28,7 @@ import { callDaemon, readDaemonState } from "../../../daemon/index.js";
 import { parseFloatFlag, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../../types.js";
-import { isNoBuildError } from "../live_build.js";
+import { fetchLiveSlotRedTextGateWarning, isNoBuildError } from "../live_build.js";
 
 const UNIQUE_TYPE_TO_SLOT: Readonly<Record<string, string>> = {
   "body armour": "Body Armour",
@@ -326,6 +326,17 @@ async function handleRuneRank(ctx: CliCommandContext, args: readonly string[]): 
       maxBudgetEx,
       limit,
     });
+    const gateWarn = await fetchLiveSlotRedTextGateWarning(
+      ctx,
+      resolveTargetSlot(explicitTarget, ctx.env),
+    );
+    const offlineWarnings =
+      fallbackNote !== null && !offlineHeuristic
+        ? [...report.warnings, fallbackNote]
+        : [...report.warnings];
+    if (gateWarn !== null && !offlineWarnings.includes(gateWarn)) {
+      offlineWarnings.push(gateWarn);
+    }
     dataOut = {
       ...report,
       ok: true,
@@ -334,10 +345,7 @@ async function handleRuneRank(ctx: CliCommandContext, args: readonly string[]): 
       evalMode: "offline_heuristic",
       slot: canonSlot,
       itemType,
-      warnings:
-        fallbackNote !== null && !offlineHeuristic
-          ? [...report.warnings, fallbackNote]
-          : [...report.warnings],
+      warnings: offlineWarnings,
     };
   }
 

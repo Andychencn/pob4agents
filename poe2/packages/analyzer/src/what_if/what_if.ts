@@ -194,6 +194,8 @@ export async function runWhatIfVariants(
   readonly ok: true;
   readonly game: "poe2";
   readonly variantCount: number;
+  readonly hypothetical?: boolean | undefined;
+  readonly label?: string | undefined;
   readonly results: readonly WhatIfExecutionResult[];
 }> {
   if (variants.length === 0) {
@@ -204,10 +206,12 @@ export async function runWhatIfVariants(
   for (const v of variants) {
     results.push(await runWhatIf(worker, v, { ...options, apply: false }));
   }
+  const anyHypothetical = results.some((r) => r.hypothetical === true);
   return {
     ok: true,
     game: GAME_ID,
     variantCount: results.length,
+    ...(anyHypothetical ? { hypothetical: true, label: WHAT_IF_HYPOTHETICAL_LABEL } : {}),
     results,
   };
 }

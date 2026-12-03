@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { type AnalyzerWorker, runRedTextAudit } from "@pob4agents/analyzer";
+import { type AnalyzerWorker, probeAndTriageRedText } from "@pob4agents/analyzer";
 import { type BridgeTransport, isUnknownArray } from "@pob4agents/core";
 import type { RedTextGateSummary } from "@pob4agents/schema";
 import type { DaemonSlotRecord } from "../types.js";
+
+export const RED_TEXT_PROBE_DEGRADED_PREFIX = "[red-text-probe-degraded]" as const;
 
 export function formatRedTextGateWarning(summary: RedTextGateSummary): string {
   return `[RED-TEXT-GATE] ${summary.coreCount} core red-text lines unconfirmed (gateKey=${summary.gateKey ?? "none"}; see pob2 audit)`;
@@ -24,8 +26,12 @@ export async function refreshSlotRedTextGate(
   rec: DaemonSlotRecord,
   worker: AnalyzerWorker | BridgeTransport,
 ): Promise<RedTextGateSummary> {
-  const audit = await runRedTextAudit(worker);
-  updateSlotRedTextGate(rec, audit.gate);
+  const { audit, probeOk } = await probeAndTriageRedText(worker);
+  if (probeOk) {
+    updateSlotRedTextGate(rec, audit.gate);
+  } else if (rec.redTextGate?.rev === rec.rev) {
+    rec.redTextGate = undefined;
+  }
   return audit.gate;
 }
 

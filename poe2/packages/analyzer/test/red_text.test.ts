@@ -9,6 +9,7 @@ import {
   createTransportWorkerAdapter,
   diagnoseBuild,
   discoverRuntimeTreeTopology,
+  probeAndTriageRedText,
   runWhatIf,
   runWhatIfVariants,
   triageRedTextProbe,
@@ -38,6 +39,121 @@ function readArrayRecords(
     }
   }
   return out;
+}
+
+function buildLiveRedTextFixtureXml(params: {
+  readonly allocNodes: readonly number[];
+  readonly activeSocketId: number;
+  readonly unallocSocketId: number;
+}): string {
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    "<PathOfBuilding2>",
+    '  <Build level="90" targetVersion="0_1" className="Ranger" ascendClassName="None" mainSocketGroup="1"/>',
+    '  <Tree activeSpec="1">',
+    `    <Spec treeVersion="0_5" classId="1" ascendClassId="0" nodes="${params.allocNodes.join(",")}">`,
+    "      <Sockets>",
+    `        <Socket nodeId="${params.activeSocketId}" itemId="4"/>`,
+    `        <Socket nodeId="${params.unallocSocketId}" itemId="5"/>`,
+    "      </Sockets>",
+    "    </Spec>",
+    "  </Tree>",
+    '  <Items activeItemSet="1">',
+    '    <Item id="1">',
+    "Rarity: UNIQUE",
+    "Variant Proof Ring",
+    "Ruby Ring",
+    "Variant: One",
+    "Variant: Two",
+    "Selected Variant: 1",
+    "Implicits: 0",
+    "Dodge Roll cannot avoid damage",
+    "{variant:1}Unmodeled Active Variant Mechanic instead of Mana",
+    "{variant:2}Unmodeled Inactive Variant Must Be Skipped",
+    "    </Item>",
+    '    <Item id="2">',
+    "Rarity: UNIQUE",
+    "Active Main Weapon",
+    "Crude Bow",
+    "Implicits: 0",
+    "Unmodeled Active Weapon Trigger Mechanic",
+    "    </Item>",
+    '    <Item id="3">',
+    "Rarity: UNIQUE",
+    "Inactive Swap Weapon",
+    "Crude Bow",
+    "Implicits: 0",
+    "Unmodeled Swap Weapon Trigger Mechanic",
+    "    </Item>",
+    '    <Item id="4">',
+    "Rarity: UNIQUE",
+    "Time-Lost Diamond",
+    "Time-Lost Diamond",
+    "Implicits: 0",
+    "Small Passive Skills in Radius also grant +5 to Strength",
+    "Small Passive Skills in Radius also grant Unmodeled Radius Inner Bonus",
+    "    </Item>",
+    '    <Item id="5">',
+    "Rarity: UNIQUE",
+    "Unallocated Socket Jewel",
+    "Emerald",
+    "Implicits: 0",
+    "Unmodeled Unallocated Jewel Must Be Skipped",
+    "    </Item>",
+    '    <Item id="6">',
+    "Rarity: RARE",
+    "Fox Test Robe",
+    "Rusted Cuirass",
+    "Sockets: S S",
+    "Implicits: 0",
+    "{rune}Idols socketed in this item gain the benefits of their Bonded modifiers",
+    "{rune}Bonded: +30 to Spirit",
+    "    </Item>",
+    '    <Item id="7">',
+    "Rarity: RARE",
+    "Charm Slot Belt",
+    "Rawhide Belt",
+    "Implicits: 1",
+    "Has 1 Charm Slot",
+    "    </Item>",
+    '    <Item id="8">',
+    "Rarity: MAGIC",
+    "Silver Charm",
+    "Implicits: 1",
+    "Used when you are affected by a Slow",
+    "Unmodeled Charm One Explicit Mod",
+    "    </Item>",
+    '    <Item id="9">',
+    "Rarity: MAGIC",
+    "Silver Charm",
+    "Implicits: 1",
+    "Used when you are affected by a Slow",
+    "Unmodeled Inactive Charm Two Mod",
+    "    </Item>",
+    '    <Item id="10">',
+    "Rarity: MAGIC",
+    "Lesser Life Flask",
+    "Implicits: 0",
+    "Unmodeled Flask One Explicit Mod",
+    "    </Item>",
+    '    <ItemSet id="1" useSecondWeaponSet="false">',
+    '      <Slot name="Ring 1" itemId="1"/>',
+    '      <Slot name="Weapon 1" itemId="2"/>',
+    '      <Slot name="Weapon 1 Swap" itemId="3"/>',
+    '      <Slot name="Body Armour" itemId="6"/>',
+    '      <Slot name="Belt" itemId="7"/>',
+    '      <Slot name="Charm 1" itemId="8"/>',
+    '      <Slot name="Charm 2" itemId="9"/>',
+    '      <Slot name="Flask 1" itemId="10"/>',
+    "    </ItemSet>",
+    "  </Items>",
+    '  <Config activeConfigSet="1">',
+    '    <ConfigSet id="1" title="Default">',
+    '      <Input name="customMods" string="# comment line\n// slash comment\n+10 to Strength\nTotally Unparseable Custom Mod Line"/>',
+    "    </ConfigSet>",
+    "  </Config>",
+    "</PathOfBuilding2>",
+  ].join("\n");
 }
 
 describe("@pob4agents/analyzer — PoE2 red-text triage, single-source dedup & what-if hypothetical stamp", () => {
@@ -443,15 +559,200 @@ describe("@pob4agents/analyzer — PoE2 red-text triage, single-source dedup & w
       { level: 94 },
       { customMods: "+20% increased Attack Speed" },
     ]);
+    assert.equal(variants.hypothetical, true);
+    assert.equal(variants.label, "[用户假设推演，非 PoB2 原生实算]");
     assert.equal(variants.results[0]?.hypothetical, undefined);
     assert.equal(variants.results[1]?.hypothetical, true);
     assert.equal(variants.results[1]?.label, "[用户假设推演，非 PoB2 原生实算]");
+
+    const plainVariants = await runWhatIfVariants(worker, [{ level: 93 }, { level: 94 }]);
+    assert.equal(plainVariants.hypothetical, undefined);
+    assert.equal(plainVariants.label, undefined);
+  });
+
+  it("enforces exact core_suspect rules (Unique vs Rare jewel, Ascendancy Notable vs small), anchored Light Radius, WS2 dedup, and probeOk: false on error", async () => {
+    // 1. Anchored Light Radius preserves multi-clause combat mod; forbidden QoL strings are not dropped.
+    const rulesAudit = triageRedTextProbe({
+      activeWeaponSet: 1,
+      items: [
+        {
+          slot: "Helmet",
+          itemId: 1,
+          itemName: "Blind Crit Helm",
+          rarity: "RARE",
+          isJewel: false,
+          isFlaskOrCharm: false,
+          weaponSet: null,
+          inWeaponSetActive: true,
+          line: "Blind does not affect your Light Radius 25% more Melee Critical Hit Chance while Blinded",
+          extraFragment: "Blind does not affect your Light Radius",
+          parseFailure: "extra",
+        },
+        {
+          slot: "Ring 1",
+          itemId: 2,
+          itemName: "Plain Ring",
+          rarity: "RARE",
+          isJewel: false,
+          isFlaskOrCharm: false,
+          weaponSet: null,
+          inWeaponSetActive: true,
+          line: "15% increased Light Radius",
+          extraFragment: "Light Radius",
+          parseFailure: "extra",
+        },
+        {
+          slot: "Ring 1",
+          itemId: 2,
+          itemName: "Plain Ring",
+          rarity: "RARE",
+          isJewel: false,
+          isFlaskOrCharm: false,
+          weaponSet: null,
+          inWeaponSetActive: true,
+          line: "Unmodifiable",
+          extraFragment: "Unmodifiable",
+          parseFailure: "extra",
+        },
+        {
+          slot: "Ring 1",
+          itemId: 2,
+          itemName: "Plain Ring",
+          rarity: "RARE",
+          isJewel: false,
+          isFlaskOrCharm: false,
+          weaponSet: null,
+          inWeaponSetActive: true,
+          line: "Account-bound",
+          extraFragment: "Account-bound",
+          parseFailure: "extra",
+        },
+        {
+          slot: "Jewel 1",
+          itemId: 3,
+          itemName: "Rare Emerald",
+          rarity: "RARE",
+          isJewel: true,
+          isFlaskOrCharm: false,
+          weaponSet: null,
+          inWeaponSetActive: true,
+          line: "Hits Trigger Unmodeled Rare Jewel Effect",
+          extraFragment: "Unmodeled Rare Jewel Effect",
+          parseFailure: "extra",
+        },
+        {
+          slot: "Jewel 2",
+          itemId: 4,
+          itemName: "Unique Diamond",
+          rarity: "UNIQUE",
+          isJewel: true,
+          isFlaskOrCharm: false,
+          weaponSet: null,
+          inWeaponSetActive: true,
+          line: "Hits Trigger Unmodeled Unique Jewel Effect",
+          extraFragment: "Unmodeled Unique Jewel Effect",
+          parseFailure: "extra",
+        },
+      ],
+      passives: [
+        {
+          nodeId: 201,
+          dn: "Small Ascendancy Travel",
+          nodeType: "Normal",
+          ascendancyName: "Invoker",
+          allocMode: 0,
+          activeWeaponSet: 1,
+          line: "Small Ascendancy Travel Unparsed Line",
+          extraFragment: "Unparsed Line",
+        },
+        {
+          nodeId: 202,
+          dn: "Lead me through Grace",
+          nodeType: "Notable",
+          ascendancyName: "Invoker",
+          allocMode: 0,
+          activeWeaponSet: 1,
+          line: "Gain Spirit instead of Equipment Spirit",
+          extraFragment: "instead of Equipment Spirit",
+        },
+      ],
+    });
+    assert.equal(rulesAudit.filteredByRule.qol, 1);
+    assert.ok(
+      rulesAudit.impactful.some((e) => e.line.includes("25% more Melee Critical Hit Chance")),
+    );
+    assert.ok(rulesAudit.impactful.some((e) => e.line === "Unmodifiable"));
+    assert.ok(rulesAudit.impactful.some((e) => e.line === "Account-bound"));
+    // Rare jewel & small ascendancy travel land in impactful; Unique jewel & Ascendancy Notable land in coreSuspects!
+    assert.ok(rulesAudit.impactful.some((e) => e.sourceName === "Rare Emerald"));
+    assert.ok(
+      rulesAudit.impactful.some((e) => e.sourceName === "Invoker: Small Ascendancy Travel"),
+    );
+    assert.equal(rulesAudit.coreSuspects.length, 2);
+    assert.ok(rulesAudit.coreSuspects.some((e) => e.sourceName === "Unique Diamond"));
+    assert.ok(
+      rulesAudit.coreSuspects.some((e) => e.sourceName === "Invoker: Lead me through Grace"),
+    );
+
+    // 2. activeWeaponSet = 2: inactive Weapon 1 emitted before active Weapon 1 Swap must NOT shadow active swap!
+    const ws2Audit = triageRedTextProbe({
+      activeWeaponSet: 2,
+      items: [
+        {
+          slot: "Weapon 1",
+          itemId: 10,
+          itemName: "Twin Trigger Bow",
+          rarity: "UNIQUE",
+          isJewel: false,
+          isFlaskOrCharm: false,
+          weaponSet: 1,
+          inWeaponSetActive: false,
+          line: "Triggers Unmodeled Barrage instead of firing",
+          extraFragment: "instead of firing",
+          parseFailure: "extra",
+        },
+        {
+          slot: "Weapon 1 Swap",
+          itemId: 11,
+          itemName: "Twin Trigger Bow",
+          rarity: "UNIQUE",
+          isJewel: false,
+          isFlaskOrCharm: false,
+          weaponSet: 2,
+          inWeaponSetActive: true,
+          line: "Triggers Unmodeled Barrage instead of firing",
+          extraFragment: "instead of firing",
+          parseFailure: "extra",
+        },
+      ],
+    });
+    assert.equal(ws2Audit.coreSuspects.length, 1);
+    assert.equal(ws2Audit.coreSuspects[0]?.slot, "Weapon 1 Swap");
+    assert.equal(ws2Audit.coreSuspects[0]?.inWeaponSetActive, true);
+    assert.equal(ws2Audit.lowRelevanceCount, 0);
+    assert.equal(ws2Audit.filteredByRule.duplicate, 1);
+
+    // 3. probeAndTriageRedText returns probeOk: false when red_text_probe throws (so daemon never caches failure).
+    const { transport } = createStatefulMockBridge();
+    const baseWorker = createTransportWorkerAdapter(transport, { pobVersion: "0.23.1" });
+    const failingWorker: AnalyzerWorker = {
+      ...baseWorker,
+      call: async (method, params, timeoutMs) => {
+        if (method === "red_text_probe") {
+          throw new Error("RPC timeout");
+        }
+        return baseWorker.call(method, params, timeoutMs);
+      },
+    };
+    const degraded = await probeAndTriageRedText(failingWorker);
+    assert.equal(degraded.probeOk, false);
+    assert.equal(degraded.audit.gate.required, false);
   });
 
   const envEngineDir = process.env.POB2_ENGINE_DIR?.trim() ?? "";
   const hasRealEngine = envEngineDir.length > 0 && isValidEngineDir(envEngineDir);
 
-  it("validates red_text_probe against real PoB2 LuaJIT engine (extra vs no-op, variants, multiline, radius inner drop, WS1/WS2, customMods, Fox Idol)", {
+  it("validates red_text_probe against real PoB2 LuaJIT engine (extra vs no-op, variants, keystone, flask/charm, radius inner drop, WS1/WS2, customMods, Fox Idol)", {
     skip: !hasRealEngine,
   }, async () => {
     const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-redtext-live-"));
@@ -469,18 +770,17 @@ describe("@pob4agents/analyzer — PoE2 red-text triage, single-source dedup & w
         topology.jewelSockets.length >= 2,
         "expected at least 2 jewel sockets in PoE2 tree topology",
       );
-      // Find shortest connected path from a class start node to a jewel socket so PoB2 allocates it!
       const socketSet = new Set(topology.jewelSockets.map((s) => s.nodeId));
+      const ritualKs = topology.keystones.find((k) => k.name === "Ritual Cadence");
       const startId = topology.classStartNodeIds[0] ?? 0;
       const parent = new Map<number, number | null>([[startId, null]]);
       const queue: number[] = [startId];
       let activeSocketId = 0;
-      while (queue.length > 0 && activeSocketId === 0) {
+      while (queue.length > 0) {
         const cur = queue.shift();
         if (cur === undefined) break;
-        if (socketSet.has(cur)) {
+        if (activeSocketId === 0 && socketSet.has(cur)) {
           activeSocketId = cur;
-          break;
         }
         const node = topology.nodes.get(cur);
         for (const nb of node?.neighbors ?? []) {
@@ -491,90 +791,23 @@ describe("@pob4agents/analyzer — PoE2 red-text triage, single-source dedup & w
         }
       }
       assert.ok(activeSocketId > 0, "expected reachable jewel socket from class start");
-      const allocPath: number[] = [];
-      for (let cur: number | null = activeSocketId; cur !== null; cur = parent.get(cur) ?? null) {
-        allocPath.push(cur);
+      const allocSet = new Set<number>();
+      for (const goal of [
+        activeSocketId,
+        ...(ritualKs && parent.has(ritualKs.nodeId) ? [ritualKs.nodeId] : []),
+      ]) {
+        for (let cur: number | null = goal; cur !== null; cur = parent.get(cur) ?? null) {
+          allocSet.add(cur);
+        }
       }
       const unallocSocketId =
         topology.jewelSockets.find((s) => s.nodeId !== activeSocketId)?.nodeId ?? 0;
 
-      const xml = [
-        '<?xml version="1.0" encoding="UTF-8"?>',
-        "<PathOfBuilding2>",
-        '  <Build level="90" targetVersion="0_1" className="Ranger" ascendClassName="None" mainSocketGroup="1"/>',
-        '  <Tree activeSpec="1">',
-        `    <Spec treeVersion="0_5" classId="1" ascendClassId="0" nodes="${allocPath.join(",")}">`,
-        "      <Sockets>",
-        `        <Socket nodeId="${activeSocketId}" itemId="4"/>`,
-        `        <Socket nodeId="${unallocSocketId}" itemId="5"/>`,
-        "      </Sockets>",
-        "    </Spec>",
-        "  </Tree>",
-        '  <Items activeItemSet="1">',
-        '    <Item id="1">',
-        "Rarity: UNIQUE",
-        "Variant Proof Ring",
-        "Ruby Ring",
-        "Variant: One",
-        "Variant: Two",
-        "Selected Variant: 1",
-        "Implicits: 0",
-        "Dodge Roll cannot avoid damage",
-        "{variant:1}Unmodeled Active Variant Mechanic instead of Mana",
-        "{variant:2}Unmodeled Inactive Variant Must Be Skipped",
-        "    </Item>",
-        '    <Item id="2">',
-        "Rarity: UNIQUE",
-        "Active Main Weapon",
-        "Crude Bow",
-        "Implicits: 0",
-        "Unmodeled Active Weapon Trigger Mechanic",
-        "    </Item>",
-        '    <Item id="3">',
-        "Rarity: UNIQUE",
-        "Inactive Swap Weapon",
-        "Crude Bow",
-        "Implicits: 0",
-        "Unmodeled Swap Weapon Trigger Mechanic",
-        "    </Item>",
-        '    <Item id="4">',
-        "Rarity: UNIQUE",
-        "Time-Lost Diamond",
-        "Time-Lost Diamond",
-        "Implicits: 0",
-        "Small Passive Skills in Radius also grant +5 to Strength",
-        "Small Passive Skills in Radius also grant Unmodeled Radius Inner Bonus",
-        "    </Item>",
-        '    <Item id="5">',
-        "Rarity: UNIQUE",
-        "Unallocated Socket Jewel",
-        "Emerald",
-        "Implicits: 0",
-        "Unmodeled Unallocated Jewel Must Be Skipped",
-        "    </Item>",
-        '    <Item id="6">',
-        "Rarity: RARE",
-        "Fox Test Robe",
-        "Rusted Cuirass",
-        "Sockets: S S",
-        "Implicits: 0",
-        "{rune}Idols socketed in this item gain the benefits of their Bonded modifiers",
-        "{rune}Bonded: +30 to Spirit",
-        "    </Item>",
-        '    <ItemSet id="1" useSecondWeaponSet="false">',
-        '      <Slot name="Ring 1" itemId="1"/>',
-        '      <Slot name="Weapon 1" itemId="2"/>',
-        '      <Slot name="Weapon 1 Swap" itemId="3"/>',
-        '      <Slot name="Body Armour" itemId="6"/>',
-        "    </ItemSet>",
-        "  </Items>",
-        '  <Config activeConfigSet="1">',
-        '    <ConfigSet id="1" title="Default">',
-        '      <Input name="customMods" string="# comment line\n// slash comment\n+10 to Strength\nTotally Unparseable Custom Mod Line"/>',
-        "    </ConfigSet>",
-        "  </Config>",
-        "</PathOfBuilding2>",
-      ].join("\n");
+      const xml = buildLiveRedTextFixtureXml({
+        allocNodes: [...allocSet],
+        activeSocketId,
+        unallocSocketId,
+      });
 
       const code = xmlToShareCode(xml);
       await client.call("import_code", { code, mode: "replace" }, 30_000);
@@ -611,7 +844,36 @@ describe("@pob4agents/analyzer — PoE2 red-text triage, single-source dedup & w
       const w1Swap = items.find((r) => readStringOr(r, "slot") === "Weapon 1 Swap");
       assert.equal(ownValue(w1 ?? {}, "inWeaponSetActive"), true);
       assert.equal(ownValue(w1Swap ?? {}, "inWeaponSetActive"), false);
-      // 6. customMods: valid "+10 to Strength" skipped, # and // flagged isComment, invalid caught!
+      // 6. Flask 1 & Charm 1 (within CharmLimit=1) scanned; Charm 2 (> CharmLimit) skipped!
+      assert.ok(
+        items.some(
+          (r) =>
+            readStringOr(r, "slot") === "Flask 1" &&
+            ownValue(r, "isFlaskOrCharm") === true &&
+            readStringOr(r, "line").includes("Unmodeled Flask One Explicit Mod"),
+        ),
+      );
+      assert.ok(
+        items.some(
+          (r) =>
+            readStringOr(r, "slot") === "Charm 1" &&
+            ownValue(r, "isFlaskOrCharm") === true &&
+            readStringOr(r, "line").includes("Unmodeled Charm One Explicit Mod"),
+        ),
+      );
+      assert.ok(!lines.some((l) => l.includes("Unmodeled Inactive Charm Two Mod")));
+      // 7. Allocated Keystone ("Ritual Cadence") captured with folded multiline extraFragment (zero \r/\n)!
+      const passives = readArrayRecords(probe, "passives");
+      if (ritualKs !== undefined) {
+        const ksHit = passives.find((p) => readStringOr(p, "dn") === "Ritual Cadence");
+        assert.ok(ksHit !== undefined, "expected allocated Keystone Ritual Cadence in passives");
+        assert.equal(readStringOr(ksHit, "nodeType"), "Keystone");
+        assert.ok(!/[\r\n]/.test(readStringOr(ksHit, "extraFragment")));
+      }
+      for (const entry of [...items, ...passives]) {
+        assert.ok(!/[\r\n]/.test(readStringOr(entry, "line")));
+      }
+      // 8. customMods: valid "+10 to Strength" skipped, # and // flagged isComment, invalid caught!
       const cmods = readArrayRecords(probe, "customMods");
       assert.ok(!cmods.some((c) => readStringOr(c, "line").includes("+10 to Strength")));
       assert.equal(cmods.filter((c) => ownValue(c, "isComment") === true).length, 2);
@@ -622,7 +884,7 @@ describe("@pob4agents/analyzer — PoE2 red-text triage, single-source dedup & w
             readStringOr(c, "line").includes("Totally Unparseable Custom Mod Line"),
         ),
       );
-      // 7. Fox Idol Body Armour detected & deduplicated in triageRedTextProbe & full diagnoseBuild!
+      // 9. Fox Idol Body Armour detected & deduplicated in triageRedTextProbe & full diagnoseBuild!
       const fox = readArrayRecords(probe, "foxIdolUnsimulated");
       assert.equal(fox.length, 1);
       const triaged = triageRedTextProbe(probe);

@@ -467,6 +467,9 @@ export class DaemonManager implements DaemonRpcHost {
       rec.rev += 1;
       clearSlotRedTextGate(rec);
       this.persistSlotsRecovery();
+      if (client !== null) {
+        await refreshSlotRedTextGate(rec, client).catch(() => {});
+      }
 
       return {
         ok: true,

@@ -15,13 +15,12 @@ export const RED_TEXT_GUARDRAIL_NOTICE =
 const CJK_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/u;
 
 const QOL_NOISE_PATTERNS: readonly RegExp[] = [
-  /^(?:mirrored|corrupted|split|unmodifiable)$/i,
-  /\blight radius\b/i,
+  /^(?:mirrored|corrupted|split)$/i,
+  /^[+-]?\d+(?:\.\d+)?%?\s+(?:increased|reduced|to)\s+light radius$/i,
   /\b(?:gold found|quantity of gold|increased gold|rarity of items found)\b/i,
   /\b(?:pickup radius|item pickup|extra gore|character size|cosmetic|footprints?)\b/i,
   /\b(?:open(?:s|ing)? nearby chests|destructible|pots and barrels)\b/i,
   /\bsells? for much more to vendors\b/i,
-  /\b(?:cannot be traded|account[- ]bound)\b/i,
 ];
 
 const ZERO_VALUE_PATTERNS: readonly RegExp[] = [

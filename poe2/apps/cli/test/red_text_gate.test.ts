@@ -307,6 +307,14 @@ function dispatchMockRpc(
     st.customMods = typeof params.text === "string" ? params.text : "";
     return { ok: true };
   }
+  if (method === "add_item" || method === "equip_item") {
+    const txt = String(params.raw ?? params.rawText ?? params.text ?? "");
+    if (txt.includes("Alt Trigger Amulet")) {
+      st.mode = "alt";
+      st.xml = BUILD_ALT_XML;
+    }
+    return { ok: true, id: 50 };
+  }
   if (method === "cow_snapshot") {
     st.snapSeq += 1;
     const snapId = `snap-${st.snapSeq}`;
@@ -348,7 +356,8 @@ function dispatchMockRpc(
   return { ok: true };
 }
 
-function createMockSpawner(): BridgeChildSpawner {
+function createMockSpawner(options?: { failRedTextProbeCount?: number }): BridgeChildSpawner {
+  let remainingProbeFails = options?.failRedTextProbeCount ?? 0;
   return () => {
     const st: MockState = {
       level: 92,
@@ -380,9 +389,16 @@ function createMockSpawner(): BridgeChildSpawner {
             typeof parsed.id === "number" &&
             typeof parsed.method === "string"
           ) {
-            const p = isRecord(parsed.params) ? parsed.params : {};
-            const result = dispatchMockRpc(st, parsed.method, p);
-            stdout.write(`${JSON.stringify({ id: parsed.id, ok: true, result })}\n`);
+            if (parsed.method === "red_text_probe" && remainingProbeFails > 0) {
+              remainingProbeFails -= 1;
+              stdout.write(
+                `${JSON.stringify({ id: parsed.id, ok: false, error: "transient red_text_probe timeout" })}\n`,
+              );
+            } else {
+              const p = isRecord(parsed.params) ? parsed.params : {};
+              const result = dispatchMockRpc(st, parsed.method, p);
+              stdout.write(`${JSON.stringify({ id: parsed.id, ok: true, result })}\n`);
+            }
           }
         }
         idx = buf.indexOf("\n");
@@ -597,6 +613,157 @@ async function verifyDownstreamGateAndAck(
   assert.ok(!afterWarns.some((w) => w.includes(`gateKey=${gateKey}`)));
 }
 
+async function verifyLifecycleVariantsAndQueryGate(
+  cliOpts: { readonly runtimeDir: string; readonly cwd: string; readonly env: NodeJS.ProcessEnv },
+  tmpDir: string,
+  foxGateKey: string,
+): Promise<void> {
+  // 10. Reload Fox build so we start with unacked foxGateKey, then check:
+  //     (a) non-applied what-if leaves rev & redTextGate immutable;
+  //     (b) what-if apply --variants stamps top-level hypothetical: true & label;
+  //     (c) trade recommend --query & offline craft/rune emit [RED-TEXT-GATE] and persist ack;
+  //     (d) what-if --apply changing core red-text invalidates ack, and undo restores foxGateKey!
+  const foxFile = path.join(tmpDir, "fox.xml");
+  assert.equal((await captureCli(["load", foxFile, "--json"], cliOpts)).code, 0);
+
+  const statusBefore = parseJsonObj((await captureCli(["status", "--json"], cliOpts)).stdout);
+  const mainBefore = isRecord(statusBefore.main) ? statusBefore.main : {};
+  const revBefore = mainBefore.rev;
+
+  const dryRun = await captureCli(
+    [
+      "what-if",
+      "equip",
+      "--slot",
+      "Amulet",
+      "--item-text",
+      "Rarity: UNIQUE\nAlt Trigger Amulet\nAmber Amulet\nImplicits: 0\n+10 to Strength",
+      "--json",
+    ],
+    cliOpts,
+  );
+  assert.equal(dryRun.code, 0, dryRun.stderr);
+  const statusAfterDry = parseJsonObj((await captureCli(["status", "--json"], cliOpts)).stdout);
+  const mainAfterDry = isRecord(statusAfterDry.main) ? statusAfterDry.main : {};
+  assert.equal(mainAfterDry.rev, revBefore);
+  assert.equal(
+    isRecord(mainAfterDry.redTextGate) ? mainAfterDry.redTextGate.gateKey : null,
+    foxGateKey,
+  );
+
+  // Top-level hypothetical stamp on `what-if apply --variants` (JSON + Markdown).
+  const varJson = JSON.stringify([{ level: 93 }, { customMods: "+25% more Damage" }]);
+  const varCap = await captureCli(["what-if", "apply", "--variants", varJson, "--json"], cliOpts);
+  assert.equal(varCap.code, 0, varCap.stderr);
+  const varObj = parseJsonObj(varCap.stdout);
+  assert.equal(varObj.hypothetical, true);
+  assert.equal(varObj.label, "[用户假设推演，非 PoB2 原生实算]");
+  const varMd = await captureCli(["what-if", "apply", "--variants", varJson], cliOpts);
+  assert.equal(varMd.code, 0);
+  assert.ok(varMd.stdout.includes("[用户假设推演，非 PoB2 原生实算]"));
+
+  // trade recommend --query + offline craft/rune still report live daemon gate via slot_red_text_gate!
+  const qFile = path.join(tmpDir, "query.json");
+  fs.writeFileSync(
+    qFile,
+    JSON.stringify({ query: { status: { option: "securable" }, stats: [] } }),
+    "utf8",
+  );
+  const queryTrade = await captureCli(
+    ["trade", "recommend", "--slot", "Helmet", "--query", qFile, "--offline", "--json"],
+    cliOpts,
+  );
+  assert.equal(queryTrade.code, 0, queryTrade.stderr);
+  assert.ok(
+    readWarnings(parseJsonObj(queryTrade.stdout)).some((w) => w.includes(`gateKey=${foxGateKey}`)),
+  );
+
+  const offlineRune = await captureCli(
+    ["rune", "rank", "--type", "Wand", "--offline-heuristic", "--json"],
+    cliOpts,
+  );
+  assert.equal(offlineRune.code, 0, offlineRune.stderr);
+  assert.ok(
+    readWarnings(parseJsonObj(offlineRune.stdout)).some((w) => w.includes(`gateKey=${foxGateKey}`)),
+  );
+
+  // --red-text-ack on trade recommend --query silences AND persists onto the slot.
+  const queryAck = await captureCli(
+    [
+      "--red-text-ack",
+      foxGateKey,
+      "trade",
+      "recommend",
+      "--slot",
+      "Helmet",
+      "--query",
+      qFile,
+      "--offline",
+      "--json",
+    ],
+    cliOpts,
+  );
+  assert.equal(queryAck.code, 0, queryAck.stderr);
+  assert.ok(
+    !readWarnings(parseJsonObj(queryAck.stdout)).some((w) => w.includes("[RED-TEXT-GATE]")),
+  );
+
+  // Confirm persisted ack silences subsequent offline craft for-slot on same gateKey.
+  const offlineCraftSilenced = await captureCli(
+    [
+      "craft",
+      "for-slot",
+      "--slot",
+      "Helmet",
+      "--budget",
+      "100",
+      "--base",
+      "Kamasan Tiara",
+      "--want",
+      "+80 to maximum Life",
+      "--offline",
+      "--json",
+    ],
+    cliOpts,
+  );
+  assert.equal(offlineCraftSilenced.code, 0, offlineCraftSilenced.stderr);
+  assert.ok(
+    !readWarnings(parseJsonObj(offlineCraftSilenced.stdout)).some((w) =>
+      w.includes("[RED-TEXT-GATE]"),
+    ),
+  );
+
+  // what-if --apply mutating core red-text auto-invalidates ack with new gateKey; undo restores foxGateKey!
+  const applyMut = await captureCli(
+    [
+      "what-if",
+      "equip",
+      "--slot",
+      "Amulet",
+      "--item-text",
+      "Rarity: UNIQUE\nAlt Trigger Amulet\nAmber Amulet\nImplicits: 0\n+10 to Strength",
+      "--apply",
+      "--json",
+    ],
+    cliOpts,
+  );
+  assert.equal(applyMut.code, 0, applyMut.stderr);
+  const pruneAfterApply = await captureCli(["tree", "prune", "--json"], cliOpts);
+  assert.equal(pruneAfterApply.code, 0);
+  const applyWarns = readWarnings(parseJsonObj(pruneAfterApply.stdout));
+  assert.ok(applyWarns.some((w) => w.includes("[RED-TEXT-GATE]")));
+  assert.ok(!applyWarns.some((w) => w.includes(`gateKey=${foxGateKey}`)));
+
+  const undoCap = await captureCli(["undo", "--json"], cliOpts);
+  assert.equal(undoCap.code, 0, undoCap.stderr);
+  const statusAfterUndo = parseJsonObj((await captureCli(["status", "--json"], cliOpts)).stdout);
+  const mainAfterUndo = isRecord(statusAfterUndo.main) ? statusAfterUndo.main : {};
+  assert.equal(
+    isRecord(mainAfterUndo.redTextGate) ? mainAfterUndo.redTextGate.gateKey : null,
+    foxGateKey,
+  );
+}
+
 describe("CLI & Daemon — PoE2 Red-Text Gate (Plan A), Projection, Hypothetical Stamp & 5 Downstream Commands", () => {
   it("enforces banner placement, --all-red, --fields penetration, Fox Idol single-source, hypothetical stamp, passive warnings & --red-text-ack", async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-redtext-gate-"));
@@ -634,6 +801,72 @@ describe("CLI & Daemon — PoE2 Red-Text Gate (Plan A), Projection, Hypothetical
       const cliOpts = { runtimeDir: tmpDir, cwd: tmpDir, env: { POB2_RUNTIME_DIR: tmpDir } };
       const gateKey = await verifyDiagnoseAndProjection(cliOpts, tmpDir);
       await verifyDownstreamGateAndAck(cliOpts, tmpDir, gateKey);
+      await verifyLifecycleVariantsAndQueryGate(cliOpts, tmpDir, gateKey);
+    } finally {
+      await server.stop();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("never caches a failed red_text_probe at rec.rev and retries automatically once probe recovers", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-redtext-retry-"));
+    // Fail the first 2 red_text_probe calls (during load + first audit), then succeed!
+    const spawner = createMockSpawner({ failRedTextProbeCount: 2 });
+    const factory: BridgeClientFactory = (slotName) =>
+      new BridgeClient({
+        slotName,
+        engineDir: tmpDir,
+        runtimeDir: tmpDir,
+        spawnChild: spawner,
+        launchSpecOverride: {
+          exe: "mock",
+          args: [],
+          cwd: tmpDir,
+          env: {},
+          gameDir: tmpDir,
+          dataRoot: tmpDir,
+          bridgeLua: path.join(tmpDir, "bridge.lua"),
+          runnerLua: path.join(tmpDir, "runner.lua"),
+          backend: "custom-cmd",
+        },
+        skipVersionProbe: true,
+      });
+
+    const server = await startDaemonServer({
+      runtimeDir: tmpDir,
+      engineDir: tmpDir,
+      bridgeClientFactory: factory,
+      disableGlobalIdle: true,
+      offline: true,
+      announceStderr: () => {},
+    });
+
+    try {
+      const cliOpts = { runtimeDir: tmpDir, cwd: tmpDir, env: { POB2_RUNTIME_DIR: tmpDir } };
+      const xmlFile = path.join(tmpDir, "fox.xml");
+      fs.writeFileSync(xmlFile, BUILD_FOX_XML, "utf8");
+      assert.equal((await captureCli(["load", xmlFile, "--json"], cliOpts)).code, 0);
+
+      // First audit sees transient failure -> degraded warning, NOT cached on slot!
+      const degradedAudit = await captureCli(["audit", "--json"], cliOpts);
+      assert.equal(degradedAudit.code, 0);
+      assert.ok(
+        readWarnings(parseJsonObj(degradedAudit.stdout)).some((w) =>
+          w.startsWith("[red-text-probe-degraded]"),
+        ),
+      );
+      const stAfterFail = parseJsonObj((await captureCli(["status", "--json"], cliOpts)).stdout);
+      const mainAfterFail = isRecord(stAfterFail.main) ? stAfterFail.main : {};
+      assert.equal(mainAfterFail.redTextGate, undefined);
+
+      // Next downstream call retries red_text_probe (now succeeding!) and fires [RED-TEXT-GATE].
+      const pruneRecovered = await captureCli(["tree", "prune", "--json"], cliOpts);
+      assert.equal(pruneRecovered.code, 0);
+      assert.ok(
+        readWarnings(parseJsonObj(pruneRecovered.stdout)).some((w) =>
+          w.includes("[RED-TEXT-GATE]"),
+        ),
+      );
     } finally {
       await server.stop();
       fs.rmSync(tmpDir, { recursive: true, force: true });

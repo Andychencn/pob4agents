@@ -36,7 +36,7 @@ import {
   type QualityBreakpointRule,
   type QualityBreakpointsAudit,
 } from "./mana_limbs.js";
-import { buildRedTextSummaryFinding, runRedTextAudit } from "./red_text.js";
+import { buildRedTextSummaryFinding, probeAndTriageRedText } from "./red_text.js";
 import { detectWorkerResOverrideLines } from "./res_override.js";
 import {
   auditDirtyConfigAttribution,
@@ -430,7 +430,8 @@ export async function runDeepAudit(
   const skillGroups = readRecordArray(skillsPayload, "groups");
   const dirtyConfig = auditDirtyConfigAttribution(configPayload);
   const paddingEhpSupports = auditPaddingEhpSupports(skillGroups);
-  const unsupportedMods = await runRedTextAudit(worker, { allRed: options.allRed });
+  const redTextRun = await probeAndTriageRedText(worker, { allRed: options.allRed });
+  const unsupportedMods = redTextRun.audit;
   const diagEngineDir =
     readStringOr(diag, "engineDir").trim() || readStringOr(diag, "gameDir").trim() || undefined;
   const resolvedEngineDir = options.engineDir ?? worker.engineDir ?? diagEngineDir;
@@ -472,6 +473,11 @@ export async function runDeepAudit(
   );
 
   const warnings: string[] = [...resOverride.warnings];
+  if (!redTextRun.probeOk) {
+    warnings.push(
+      "[red-text-probe-degraded] red_text_probe failed; red-text gate cache skipped for this call.",
+    );
+  }
   if (incursionLimbs.lostOnDeathWarning !== null) {
     warnings.push(incursionLimbs.lostOnDeathWarning);
   }

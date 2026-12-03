@@ -43,7 +43,7 @@ export {
   detectQualityBreakpoints,
   evaluateManaSustainabilityCurve,
 } from "./audit/mana_limbs.js";
-export { runRedTextAudit, triageRedTextProbe } from "./audit/red_text.js";
+export { probeAndTriageRedText, triageRedTextProbe } from "./audit/red_text.js";
 export { detectWorkerResOverrideLines } from "./audit/res_override.js";
 export {
   auditDirtyConfigAttribution,
