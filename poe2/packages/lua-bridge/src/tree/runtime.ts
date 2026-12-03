@@ -23,6 +23,8 @@ const FIELD_STR_RE: Readonly<Record<string, RegExp>> = {
   id: /(?:\[\s*"id"\s*\]|\bid\b)\s*=\s*"([^"]*)"/,
   internalId: /(?:\[\s*"internalId"\s*\]|\binternalId\b)\s*=\s*"([^"]*)"/,
   ascendancyName: /(?:\[\s*"ascendancyName"\s*\]|\bascendancyName\b)\s*=\s*"([^"]*)"/,
+  Description: /(?:\[\s*"Description"\s*\]|\bDescription\b)\s*=\s*"([^"]*)"/,
+  Info: /(?:\[\s*"Info"\s*\]|\bInfo\b)\s*=\s*"([^"]*)"/,
   Type: /(?:\[\s*"Type"\s*\]|\bType\b)\s*=\s*"([^"]*)"/,
   Area: /(?:\[\s*"Area"\s*\]|\bArea\b)\s*=\s*"([^"]*)"/,
 };
@@ -230,13 +232,21 @@ export function parseQuestRewardKeysFromLua(questLuaText: string): QuestRewardKe
       continue;
     }
     const actMatch = LUA_QUEST_ACT_RE.exec(entry);
+    const descVal = matchStrField(entry, "Description");
+    const infoVal = matchStrField(entry, "Info");
     const typeVal = matchStrField(entry, "Type");
     const areaVal = matchStrField(entry, "Area");
     const actVal = (actMatch?.[1] ?? actMatch?.[2] ?? "").trim();
-    if (!actVal || !typeVal || !areaVal) {
+    let qKey = "";
+    if (descVal && areaVal && infoVal) {
+      // Exact PoB2 Modules/ConfigOptions.lua:72 formula: "quest" .. Description .. Area .. Info
+      qKey = `quest${descVal}${areaVal}${infoVal}`;
+    } else if (actVal && typeVal && areaVal) {
+      qKey = `questAct${actVal}${typeVal}${areaVal}`;
+    }
+    if (!qKey) {
       continue;
     }
-    const qKey = `questAct${actVal}${typeVal}${areaVal}`;
     if (LUA_OPTIONS_RE.test(entry)) {
       optionKeys.push(qKey);
     } else {

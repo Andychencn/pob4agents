@@ -98,11 +98,9 @@ export function statSnapshotFromPobStats(
 
   const spiritTotal = readStatNum(stats, "Spirit", 0);
   const spiritUnres = readStatNum(stats, "SpiritUnreserved", spiritTotal);
-  const spiritReserved = readStatNum(
-    stats,
-    "SpiritReserved",
-    Math.max(0, spiritTotal - spiritUnres),
-  );
+  const rawReserved = readStatNum(stats, "SpiritReserved", Math.max(0, spiritTotal - spiritUnres));
+  // PoB2 clamps `SpiritReserved` to `Spirit` when overloaded (unreserved < 0); compute effective reserved so pool math stays consistent.
+  const spiritReserved = Math.max(rawReserved, Math.max(0, spiritTotal - spiritUnres));
   const trueUnreserved = Math.min(spiritUnres, spiritTotal - spiritReserved);
 
   const combinedDps = readStatNum(stats, "CombinedDPS", 0) || readStatNum(stats, "TotalDPS", 0);

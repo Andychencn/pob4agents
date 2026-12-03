@@ -287,6 +287,31 @@ export function rankRunesOffline(opts: RankRunesOptions): ParetoRankingReport {
       warnings: ["Target item is Mirrored; socketed runes cannot be changed."],
     };
   }
+  const lockedSockets: string[] = [];
+  for (const idx of parity.lockedSocketIndices) {
+    const rn = parity.existingRunes[idx];
+    if (rn !== undefined) {
+      lockedSockets.push(rn);
+    }
+  }
+  if (
+    lockedSockets.length > 0 &&
+    parity.runeSocketCount > 0 &&
+    lockedSockets.length >= parity.runeSocketCount
+  ) {
+    return {
+      kind: "rune",
+      metric,
+      evaluatedCount: 0,
+      bisAnchor: null,
+      budgetChampion: null,
+      paretoFrontier: [],
+      topCandidates: [],
+      warnings: [
+        `[socket-bound-locked] All ${parity.runeSocketCount} rune socket(s) are permanently locked by isSocketBound augment(s) (${lockedSockets.join(", ")}); 0 replaceable sockets available (cannot overwrite).`,
+      ],
+    };
+  }
 
   let eligible = eligibleRunesForItem(
     parity,

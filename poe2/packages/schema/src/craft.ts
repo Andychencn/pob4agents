@@ -74,6 +74,7 @@ export const CraftWarningCodeSchema = z.enum([
   "CRAFTED_SLOT_OVERFLOW",
   "DESECRATED_SLOT_OVERFLOW",
   "AFFIX_SLOT_OVERFLOW",
+  "SOCKET_BOUND_RUNE",
 ]);
 
 export const CraftStructuredWarningSchema = z.object({
