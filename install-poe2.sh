@@ -249,17 +249,24 @@ resolve_openssl_bin() {
   return 1
 }
 
+# Chosen verifier backend, set by pick_backend. It must be assigned here and read from
+# $BACKEND, never captured with $(pick_backend): a command substitution runs in a subshell,
+# so OPENSSL_BIN (set by resolve_openssl_bin) would be lost and every signature check would
+# fail with "not signed by a pob4agents2 release key".
+BACKEND=""
+
 pick_backend() {
   local candidates=() b
+  BACKEND=""
   if [ -n "${POB2_VERIFY_WITH:-}" ]; then candidates=("$POB2_VERIFY_WITH"); else candidates=(openssl node); fi
   for b in "${candidates[@]}"; do
     case "$b" in
       openssl)
-        if resolve_openssl_bin; then printf '%s' openssl; return 0; fi
+        if resolve_openssl_bin; then BACKEND=openssl; return 0; fi
         ;;
       node)
         command -v node >/dev/null 2>&1 || continue
-        if backend_passes_rfc node; then printf '%s' node; return 0; fi
+        if backend_passes_rfc node; then BACKEND=node; return 0; fi
         ;;
       *) continue ;;
     esac
@@ -373,7 +380,7 @@ backend_passes_multikey() { # backend
 }
 
 self_test() {
-  local b found=0
+  local b found=0 d
   [ "${#RELEASE_PUBLIC_KEYS[@]}" -eq 2 ] || die "Release key self-test: expected 2 keys in RELEASE_PUBLIC_KEYS."
   for b in openssl node; do
     if [ -n "${POB2_VERIFY_WITH:-}" ] && [ "$b" != "$POB2_VERIFY_WITH" ]; then continue; fi
@@ -427,6 +434,17 @@ self_test() {
   curl_args | grep -qx -- '--max-time' || die "Timeout self-test: missing --max-time in curl_args."
   [ "$(curl_args "$ARCHIVE_MAX_TIME" | awk '/^--max-time$/ { getline; print; exit }')" = "$ARCHIVE_MAX_TIME" ] ||
     die "Timeout self-test: archive --max-time override failed."
+  # The install path reads $BACKEND (and, for openssl, $OPENSSL_BIN) from this very shell.
+  pick_backend
+  [ -n "$BACKEND" ] || die "Backend self-test: pick_backend selected no verifier."
+  if [ "$BACKEND" = openssl ] && [ -z "$OPENSSL_BIN" ]; then
+    die "Backend self-test: openssl selected but OPENSSL_BIN is empty in this shell."
+  fi
+  d="$(mktemp -d)"
+  printf '\162' >"$d/m"
+  verify_"$BACKEND" "${RFC_KEYS[1]}" "$d/m" "${RFC_SIGS[1]}" ||
+    die "Backend self-test: verify_$BACKEND rejected an RFC 8032 vector when called from this shell."
+  rm -rf "$d"
   say "Ed25519 + mirror + source + pure-SEA + timeout self-test passed."
 }
 
@@ -469,7 +487,8 @@ main() {
   version="${tag#poe2-v}"
   say "Release: $tag (platform: $plat, source: $source)"
 
-  backend="$(pick_backend)"
+  pick_backend
+  backend="$BACKEND"
   if [ -z "$backend" ]; then
     if [ -n "${POB2_GITHUB_MIRROR:-}" ] || [ "$source" = "gitcode" ]; then
       die "No Ed25519 verifier (OpenSSL 3 or Node.js) to check the release signature, and a mirror/GitCode source is set; refusing to install."
