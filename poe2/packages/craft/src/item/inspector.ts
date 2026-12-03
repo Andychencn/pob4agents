@@ -334,10 +334,6 @@ export interface InspectItemOptions {
   readonly socketBoundRuneNames?: ReadonlySet<string>;
 }
 
-const INSPECT_SOCKETS_RE = /^Sockets:\s*(.+)$/i;
-const INSPECT_RUNE_RE = /^Rune:\s*(.+)$/i;
-const INSPECT_IMPLICITS_RE = /^Implicits:\s*\d+\s*$/i;
-
 function extractItemRuneSockets(
   rawText: string,
   socketBoundRuneNames?: ReadonlySet<string>,
@@ -351,19 +347,23 @@ function extractItemRuneSockets(
   const existingRunes: string[] = [];
   for (const line of rawText.split(/\r?\n/)) {
     const trimmed = line.trim();
-    if (INSPECT_IMPLICITS_RE.test(trimmed)) {
-      break;
+    const lower = trimmed.toLowerCase();
+    if (lower.startsWith("implicits:")) {
+      const rest = trimmed.slice("implicits:".length).trim();
+      if (rest.length > 0 && /^\d+$/.test(rest)) {
+        break;
+      }
     }
-    const sm = INSPECT_SOCKETS_RE.exec(trimmed);
-    if (sm?.[1] !== undefined) {
-      runeSocketCount = sm[1]
-        .split(/[\s-]+/)
-        .map((t) => t.trim().toUpperCase())
-        .filter((t) => t === "S").length;
-    }
-    const rm = INSPECT_RUNE_RE.exec(trimmed);
-    if (rm?.[1] !== undefined) {
-      const rname = rm[1].trim();
+    if (lower.startsWith("sockets:")) {
+      const rest = trimmed.slice("sockets:".length).trim();
+      if (rest.length > 0) {
+        runeSocketCount = rest
+          .split(/[\s-]+/)
+          .map((t) => t.trim().toUpperCase())
+          .filter((t) => t === "S").length;
+      }
+    } else if (lower.startsWith("rune:")) {
+      const rname = trimmed.slice("rune:".length).trim();
       if (rname.length > 0 && rname.toLowerCase() !== "none") {
         existingRunes.push(rname);
       }
