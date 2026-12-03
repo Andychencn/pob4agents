@@ -76,15 +76,20 @@ describe("pob2 update --check --cli", () => {
   };
 
   it("reports a newer release from the bucket manifest and exits 0", async () => {
+    // Pinned so the assertion still holds once CLI_VERSION overtakes the fixture.
+    const current = "0.1.0";
     const seenUrls: string[] = [];
     const fetcher = manifestFetcher('{"version": "0.1.1"}', seenUrls);
 
-    const json = await capture(["update", "--check", "--cli", "--json"], { fetcher });
+    const json = await capture(["update", "--check", "--cli", "--json"], {
+      fetcher,
+      version: current,
+    });
     assert.equal(json.code, 0, json.stdout + json.stderr);
     const envelope = record(json.stdout);
     assert.equal(envelope.ok, true);
     assert.deepEqual(cliSection(envelope), {
-      current: CLI_VERSION,
+      current,
       latest: "0.1.1",
       upToDate: false,
       releasesUrl: RELEASES_URL,
@@ -92,11 +97,11 @@ describe("pob2 update --check --cli", () => {
     assert.equal(seenUrls.length, 1);
     assert.match(seenUrls[0] ?? "", CHANNEL_JSON_URL_RE);
 
-    const human = await capture(["update", "--check", "--cli"], { fetcher });
+    const human = await capture(["update", "--check", "--cli"], { fetcher, version: current });
     assert.equal(human.code, 0, human.stdout + human.stderr);
     assert.equal(
       human.stdout.trim(),
-      `pob2 ${CLI_VERSION}: newer release 0.1.1 available — ${RELEASES_URL}/tag/poe2-v0.1.1`,
+      `pob2 ${current}: newer release 0.1.1 available — ${RELEASES_URL}/tag/poe2-v0.1.1`,
     );
   });
 
