@@ -19,6 +19,7 @@ import {
 } from "../../daemon/index.js";
 import { parseIntFlag, parseSubFlags } from "../args.js";
 import { emitCommandOutput } from "../output.js";
+import { checkCliRelease, formatCliReleaseCheck } from "../release_check.js";
 import type { CliCommandContext, CliCommandRegistry } from "../types.js";
 
 async function handleBootstrapCommand(ctx: CliCommandContext): Promise<number> {
@@ -82,7 +83,7 @@ async function handleUpdateCommand(ctx: CliCommandContext): Promise<number> {
   const parsed = parseSubFlags(
     ctx.subArgs,
     {
-      booleans: ["--check", "--force"],
+      booleans: ["--check", "--cli", "--force"],
       strings: ["--proxy", "--mirror", "--source", "--engine-dir"],
     },
     "update",
@@ -92,6 +93,36 @@ async function handleUpdateCommand(ctx: CliCommandContext): Promise<number> {
   const isOffline = ctx.flags.offline || isTruthyEnv(ctx.env.POB2_OFFLINE);
   const checkOnly = parsed.booleans.get("--check") === true;
   const force = parsed.booleans.get("--force") === true;
+
+  // `--cli` compares the CLI's own version with the release channel; it reads the
+  // bucket manifest only and never boots, updates or locks the engine.
+  if (parsed.booleans.get("--cli") === true) {
+    if (!checkOnly) {
+      throw new AppError(
+        "POE2-INVALID-ARGS",
+        "InvalidArgs",
+        "Option '--cli' is only valid with '--check'; run 'pob2 update --check --cli' to check the pob2 CLI version.",
+        {
+          exitCode: EXIT_CODES.INVALID_ARGS,
+          hint: "Without '--check', 'pob2 update' applies PoB2 engine updates instead.",
+        },
+      );
+    }
+    const release = await checkCliRelease({
+      current: ctx.version,
+      offline: isOffline,
+      fetcher: ctx.options.fetcher,
+      proxy: parsed.strings.get("--proxy"),
+      mirror: parsed.strings.get("--mirror"),
+      source: parsed.strings.get("--source"),
+      env: ctx.env,
+    });
+    return emitCommandOutput(
+      ctx,
+      { cli: release, ...(isOffline ? { offline: true } : {}) },
+      formatCliReleaseCheck(release, isOffline),
+    );
+  }
   const daemonOptions = {
     runtimeDir: ctx.runtimeDir,
     env: ctx.env,
@@ -260,8 +291,9 @@ export function registerLifecycleCommands(registry: CliCommandRegistry): void {
 
   registry.register({
     name: "update",
-    summary: "Check for or apply PoB2 engine updates.",
-    usage: "[--check] [--force] [--proxy <url>] [--mirror <url>] [--source <src>]",
+    summary:
+      "Check for or apply PoB2 engine updates, or with '--check --cli' the CLI's own release.",
+    usage: "[--check [--cli]] [--force] [--proxy <url>] [--mirror <url>] [--source <src>]",
     handler: handleUpdateCommand,
   });
 

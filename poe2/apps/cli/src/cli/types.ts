@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import type { HttpFetcher } from "@pob4agents/updater";
 
 export interface CliIo {
   readonly stdout: (text: string) => void;
@@ -27,6 +28,8 @@ export interface CliRunOptions {
   readonly platform?: NodeJS.Platform | undefined;
   readonly clipboardRunner?: ClipboardExecRunner | undefined;
   readonly skillsSourceDir?: string | undefined;
+  /** So `update --check --cli` can be exercised without network access. */
+  readonly fetcher?: HttpFetcher | undefined;
 }
 
 export interface GlobalCliFlags {

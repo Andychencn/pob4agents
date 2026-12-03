@@ -45,6 +45,7 @@ pob2 status
 ```
 
 - `pob2 bootstrap` 自动下载精简版 PoB2 计算引擎（支持 `--proxy`、`POB2_SOURCE=gitcode`、`POB2_GITHUB_MIRROR` 或 `--from-dir "<本地目录>"` 离线导入）；如默认数据目录被杀软或沙箱拦截，设置 `POB2_RUNTIME_DIR` 指向当前工作区可写目录即可。
+- `pob2 update` 增量更新引擎；只想确认 CLI 自己有没有新版就跑 `pob2 update --check --cli`（读 `bucket/pob2.json` 的发布版本，不碰引擎、不启动守护进程；`--json` 输出 `cli: {current, latest, upToDate, releasesUrl}`，离线或读不到渠道时 `latest`/`upToDate` 为 `null`）。
 - `pob2 setup --global` 直接把内置的 [`skill/`](skill)（`SKILL.md` 及 `references/`）部署到各客户端技能目录（已修改过的旧文件会先备份为 `.bak`），然后**新开一个对话窗口**即可生效：
 
 | 客户端 | 部署目录 |

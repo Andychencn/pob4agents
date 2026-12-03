@@ -45,6 +45,7 @@ pob2 status
 ```
 
 - `pob2 bootstrap` fetches the slim headless PoB2 calculation engine (honors `--proxy`, `POB2_SOURCE=gitcode`, `POB2_GITHUB_MIRROR`, and offline `--from-dir "<local-path>"`). If your default app-data folder is blocked by a sandbox or antivirus, point `POB2_RUNTIME_DIR` to a writable workspace directory.
+- `pob2 update` applies incremental engine updates; `pob2 update --check --cli` only asks whether the `pob2` CLI itself has a newer release (reads the `bucket/pob2.json` channel version, never the engine, and starts no daemon; with `--json` it answers `cli: {current, latest, upToDate, releasesUrl}`, where `latest`/`upToDate` are `null` offline or when the channel cannot be read).
 - `pob2 setup --global` deploys the bundled [`skill/`](skill) (`SKILL.md` and `references/`) into your agent's global skills directories (existing edited copies are backed up as `.bak`). Open a **new chat window** afterward so the skill loads:
 
 | Client | Target Directory |
