@@ -62,6 +62,7 @@ export class BridgeClient implements BridgeTransport {
   private helloSeen = false;
   private startupResolve: (() => void) | null = null;
   private startupReject: ((error: AppError) => void) | null = null;
+  private startingPromise: Promise<void> | null = null;
 
   private backendLabel = "unknown";
   private helloInfo: Record<string, unknown> = {};
@@ -217,9 +218,24 @@ export class BridgeClient implements BridgeTransport {
   }
 
   private async ensureStarted(): Promise<void> {
+    if (this.startingPromise !== null) {
+      return this.startingPromise;
+    }
     if (this.isAlive()) {
       return;
     }
+    const run = this.performStart();
+    this.startingPromise = run;
+    try {
+      await run;
+    } finally {
+      if (this.startingPromise === run) {
+        this.startingPromise = null;
+      }
+    }
+  }
+
+  private async performStart(): Promise<void> {
     this.closing = false;
     const spec = this.resolveLaunchSpec();
     this.backendLabel = spec.backend;
@@ -437,7 +453,7 @@ export class BridgeClient implements BridgeTransport {
     let lastError: unknown;
     const attempts = Math.max(1, this.maxRecoveryTries);
     for (let attempt = 0; attempt < attempts; attempt += 1) {
-      if (this.isAlive()) {
+      if (this.isAlive() && this.startingPromise === null) {
         break;
       }
       try {
@@ -459,7 +475,7 @@ export class BridgeClient implements BridgeTransport {
   }
 
   async restoreLastGoodBuild(timeoutMs = 35_000): Promise<boolean> {
-    if (this.hasLoadedBuild && this.isAlive()) {
+    if (this.hasLoadedBuild && this.isAlive() && this.startingPromise === null) {
       return true;
     }
     if (this.lastGoodCode === null) {
@@ -467,7 +483,7 @@ export class BridgeClient implements BridgeTransport {
       this.buildInfo = null;
       return false;
     }
-    if (!this.isAlive()) {
+    if (!this.isAlive() || this.startingPromise !== null) {
       await this.ensureStarted();
     }
     await this.sendBatchDirect(

@@ -84,6 +84,7 @@ export interface DaemonServerOptions {
   readonly cpuWorkerInit?: WorkerInitData | undefined;
   readonly cpuPoolOptions?: CpuWorkerPoolOptions | undefined;
   readonly warmMainWorker?: boolean | undefined;
+  readonly prewarmMainWorker?: boolean | undefined;
   readonly announceStderr?: ((text: string) => void) | undefined;
 }
 

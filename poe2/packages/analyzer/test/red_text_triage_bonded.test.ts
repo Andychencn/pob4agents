@@ -294,4 +294,52 @@ describe("@pob4agents/analyzer — redTextGate key order, prompt hygiene, Fox Id
       fs.rmSync(runtimeDir, { recursive: true, force: true });
     }
   });
+
+  it("keeps mixed ascendancy QoL lines with DPS or EHP stats in coreSuspects", () => {
+    const triaged = triageRedTextProbe({
+      activeWeaponSet: 1,
+      canUseBonded: false,
+      passives: [
+        {
+          nodeId: 101,
+          dn: "Mixed Remnant Power",
+          ascendancyName: "Gemling Legionnaire",
+          nodeType: "Notable",
+          line: "Remnants can be collected from 50% further away and grant 20% increased Damage",
+        },
+        {
+          nodeId: 102,
+          dn: "Mixed Remnant Vitality",
+          ascendancyName: "Gemling Legionnaire",
+          nodeType: "Notable",
+          line: "Remnants can be collected from 50% further away and grant +100 to Maximum Life",
+        },
+        {
+          nodeId: 103,
+          dn: "Pure Remnant Reach",
+          ascendancyName: "Gemling Legionnaire",
+          nodeType: "Notable",
+          line: "Remnants can be collected from 50% further away",
+        },
+      ],
+    });
+    assert.equal(
+      triaged.coreSuspects.some((e) => e.sourceName === "Gemling Legionnaire: Mixed Remnant Power"),
+      true,
+    );
+    assert.equal(
+      triaged.coreSuspects.some(
+        (e) => e.sourceName === "Gemling Legionnaire: Mixed Remnant Vitality",
+      ),
+      true,
+    );
+    assert.equal(
+      triaged.coreSuspects.some((e) => e.sourceName === "Gemling Legionnaire: Pure Remnant Reach"),
+      false,
+    );
+    assert.equal(
+      triaged.impactful.some((e) => e.sourceName === "Gemling Legionnaire: Pure Remnant Reach"),
+      true,
+    );
+  });
 });

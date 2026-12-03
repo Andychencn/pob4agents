@@ -101,6 +101,9 @@ export const EXTRA_UNSIMULATED_SKILL_RULES: readonly ExtraUnsimulatedSkillRule[]
 
 export function isNonCoreAscendancyQolLine(line: string): boolean {
   const trimmed = line.trim();
+  if (DPS_RE.test(trimmed) || EHP_RE.test(trimmed)) {
+    return false;
+  }
   if (CORE_MECHANIC_VERB_RE.test(trimmed)) {
     return false;
   }

@@ -10,7 +10,10 @@ import {
   POB2_ENV_KEYS,
   readOptionalBoolean,
   readOptionalString,
+  validateBuildXml,
+  validateUrl,
 } from "@pob4agents/core";
+import { isWeGameShareUrl } from "@pob4agents/importers";
 import {
   type BridgeClient,
   BridgePool,
@@ -94,6 +97,7 @@ export class DaemonManager implements DaemonRpcHost {
   private readonly slots = new Map<string, DaemonSlotRecord>();
   private readonly customHandlers = new Map<DaemonRpcAction, DaemonRpcHandler>();
   private readonly bridgePool: BridgePool | null;
+  private readonly prewarmTasks = new Map<string, Promise<void>>();
   private readonly cpuPool: CpuWorkerPool;
   private readonly warmMainWorker: boolean;
   private cpuPoolReady = false;
@@ -258,6 +262,40 @@ export class DaemonManager implements DaemonRpcHost {
     }
   }
 
+  /**
+   * Non-blocking background pre-warm of an idle slot's LuaJIT worker so engine
+   * boot overlaps with HTTP startup, client handshakes, or remote URL fetches.
+   * Rejections are swallowed here; the next real RPC surfaces genuine failures.
+   */
+  scheduleSlotPrewarm(rawSlot = "main"): void {
+    if (this.stopping || this.bridgePool === null) {
+      return;
+    }
+    const slot = normalizeSlotName(rawSlot);
+    if (this.prewarmTasks.has(slot)) {
+      return;
+    }
+    const pool = this.bridgePool;
+    const existing = pool.hasSlot(slot) ? pool.getSlot(slot) : null;
+    if (existing !== null && (existing.isAlive() || existing.hasLoadedBuild)) {
+      return;
+    }
+    const task = pool
+      .runOnSlot(slot, async (client) => {
+        if (this.stopping || client.isAlive() || client.hasLoadedBuild) {
+          return;
+        }
+        await client.start();
+      })
+      .catch(() => {
+        // Non-fatal background prewarm; explicit RPC calls surface startup errors.
+      })
+      .finally(() => {
+        this.prewarmTasks.delete(slot);
+      });
+    this.prewarmTasks.set(slot, task);
+  }
+
   private ensureSlotRecord(rawSlot?: string | null): DaemonSlotRecord {
     const slotName = normalizeSlotName(rawSlot);
     let rec = this.slots.get(slotName);
@@ -359,6 +397,20 @@ export class DaemonManager implements DaemonRpcHost {
         "RPC 'load' requires a non-empty 'code', 'xml', or 'source' payload.",
         { exitCode: EXIT_CODES.INVALID_ARGS },
       );
+    }
+
+    const trimmedInput = rawInput.trim();
+    validateUrl(trimmedInput, { expectedGame: "poe2", cliSubcommand: "load" });
+    if (trimmedInput.startsWith("<")) {
+      validateBuildXml(trimmedInput, { expectedGame: "poe2", sourceHint: "load" });
+    }
+    const shouldOverlapPrewarm =
+      trimmedInput.startsWith("<") ||
+      /^https?:\/\//i.test(trimmedInput) ||
+      /^pob2:\/\//i.test(trimmedInput) ||
+      isWeGameShareUrl(trimmedInput);
+    if (shouldOverlapPrewarm) {
+      this.scheduleSlotPrewarm(target);
     }
 
     const buildsDir = readOptionalString(params, "builds_dir");
@@ -559,6 +611,9 @@ export class DaemonManager implements DaemonRpcHost {
     removeDaemonStateIfOwned(this.runtimeDir, process.pid);
     if (this.bridgePool !== null) {
       await this.bridgePool.closeAll();
+    }
+    if (this.prewarmTasks.size > 0) {
+      await Promise.allSettled([...this.prewarmTasks.values()]);
     }
     // Even a pool whose init failed may have respawned a live worker.
     await this.cpuPool.close();

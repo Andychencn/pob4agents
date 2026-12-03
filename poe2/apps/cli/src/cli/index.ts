@@ -9,7 +9,6 @@ import { resolveSchemaErrorCode } from "../assets/ssot_assets.js";
 import { CLI_VERSION } from "../version.js";
 import { parseGlobalArgs } from "./args.js";
 import { consumeStartupChangelogNotice, shouldRunStartupChangelogNotice } from "./changelog.js";
-import { createDefaultCommandRegistry } from "./commands/index.js";
 import { emitCliError } from "./output.js";
 import type { CliCommandContext, CliCommandRegistry, CliIo, CliRunOptions } from "./types.js";
 
@@ -50,12 +49,15 @@ export async function runCli(
   argv: readonly string[],
   io: CliIo = DEFAULT_IO,
   options: CliRunOptions = {},
-  registry: CliCommandRegistry = createDefaultCommandRegistry(),
+  registry?: CliCommandRegistry,
 ): Promise<number> {
   const first = argv[0];
   if (first === "_lua-host") {
     return runLuaHostCli(argv.slice(1));
   }
+
+  const effectiveRegistry =
+    registry ?? (await import("./commands/index.js")).createDefaultCommandRegistry();
 
   const env = options.env ?? process.env;
   const cwd = path.resolve(options.cwd ?? process.cwd());
@@ -117,12 +119,12 @@ export async function runCli(
     env,
     cwd,
     runtimeDir,
-    registry,
+    registry: effectiveRegistry,
   };
 
   let exitCode: number;
   try {
-    const def = registry.get(effectiveCommand);
+    const def = effectiveRegistry.get(effectiveCommand);
     if (def === undefined) {
       const migration = ownValue(LEGACY_TOP_LEVEL_MIGRATIONS, effectiveCommand.toLowerCase());
       if (migration !== undefined) {

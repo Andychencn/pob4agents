@@ -287,6 +287,7 @@ export interface AugmentPostLoadFixupsResult {
  */
 export async function augmentPostLoadFixups(options: {
   readonly resolvedXml: string;
+  readonly savedXml?: string | null | undefined;
   readonly ascendClassName: string;
   readonly existingWarnings: readonly string[];
   readonly existingFixups: readonly Readonly<Record<string, unknown>>[];
@@ -319,7 +320,11 @@ export async function augmentPostLoadFixups(options: {
     warnings.some((w) => w.includes("[fox-idol-bonded-unsimulated]"));
   if (!hasBondedWarn) {
     let xmlForBonded = options.resolvedXml;
-    if (options.callBridge !== undefined) {
+    if (options.savedXml !== undefined) {
+      if (typeof options.savedXml === "string" && options.savedXml.includes("<")) {
+        xmlForBonded = options.savedXml;
+      }
+    } else if (options.callBridge !== undefined) {
       const saved = await options.callBridge("save_xml", {}).catch(() => null);
       if (isPlainRecord(saved) && typeof saved.xml === "string" && saved.xml.includes("<")) {
         xmlForBonded = saved.xml;
@@ -431,10 +436,11 @@ export async function runBridgeLoadWithFixups(
     call: (m, p) => client.call(m, p),
     caps: client.getCaps(),
   });
-  const buildInfo = await client.call("get_build_info", {});
+  const buildInfo = fixups.buildInfo ?? (await client.call("get_build_info", {}));
   const ascendRaw = buildInfo.ascendClassName;
   const aug = await augmentPostLoadFixups({
     resolvedXml,
+    savedXml: fixups.savedXml,
     ascendClassName: typeof ascendRaw === "string" ? ascendRaw : "",
     existingWarnings: fixups.warnings,
     existingFixups: fixups.fixups,

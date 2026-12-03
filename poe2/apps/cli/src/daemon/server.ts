@@ -296,6 +296,9 @@ export async function startDaemonServer(
     cli_version: CLI_VERSION,
   };
   const stateFile = writeDaemonState(options.runtimeDir, state);
+  if (options.prewarmMainWorker === true && options.warmMainWorker !== true) {
+    manager.scheduleSlotPrewarm("main");
+  }
 
   let idleTimer: ReturnType<typeof setInterval> | null = null;
   if (!manager.disableGlobalIdle) {
