@@ -690,10 +690,11 @@ describe("@pob4agents/lua-bridge parseEngineCaps", () => {
     const caps = parseEngineCaps({
       cowSnapshot: true,
       directCalc: "yes",
+      treeTopology: true,
       localeSwitch: false,
       zhReverse: true,
       game: "poe2",
     });
-    assert.deepEqual(caps, { cowSnapshot: true, localeSwitch: false });
+    assert.deepEqual(caps, { cowSnapshot: true, treeTopology: true, localeSwitch: false });
   });
 });

@@ -12,9 +12,8 @@ import {
   validateBuildXml,
   xmlToShareCode,
 } from "@pob4agents/core";
-import { isLoopbackUrl } from "@pob4agents/updater";
 import type { GameDataStore } from "../game_data/store.js";
-import { createNetHttpClient, type NetHttpClient } from "../http/net_http.js";
+import { assertNotOffline, createNetHttpClient, type NetHttpClient } from "../http/net_http.js";
 import {
   classifyImportInput,
   decodeBuildPayloadPure,
@@ -85,14 +84,7 @@ async function fetchRemoteBuildText(
       proxy: options.proxy,
       offline: options.offline,
     });
-  if (client.offline && !isLoopbackUrl(url)) {
-    throw new AppError(
-      "POE2-OFFLINE-BLOCKED",
-      "OfflineBlocked",
-      `Network request blocked because POB2_OFFLINE is enabled: ${client.redact(url)}`,
-      { exitCode: EXIT_CODES.INVALID_ARGS },
-    );
-  }
+  assertNotOffline(client, url);
   await checkPublicHttpsUrl(url, options);
   const resp = await fetchPublicHttps(client, url, {
     allowLoopbackForTest: options.allowLoopbackForTest,

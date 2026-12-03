@@ -347,4 +347,43 @@ describe("@pob4agents/importers HTTP client, GGGRateLimiter, and Official CDN CX
       AppError,
     );
   });
+
+  it("refetches in getCachedJson when cachedAtMs > nowMs (clock rollback)", async () => {
+    const tmp = makeTempDir("pob2-http-clock-rollback-");
+    let fetchCount = 0;
+    try {
+      const client = createNetHttpClient({
+        cacheDir: tmp,
+        offline: false,
+        transport: async () => {
+          fetchCount += 1;
+          return {
+            status: 200,
+            headers: { "content-type": "application/json" },
+            body: Buffer.from(JSON.stringify({ rev: fetchCount }), "utf8"),
+          };
+        },
+      });
+      const first = await client.getCachedJson({
+        url: "https://example.test/clock",
+        cacheKey: "clock_rollback",
+        ttlMs: 60_000,
+        nowMs: 20_000,
+      });
+      assert.equal(first.fromCache, false);
+      assert.equal(fetchCount, 1);
+
+      const rolledBack = await client.getCachedJson({
+        url: "https://example.test/clock",
+        cacheKey: "clock_rollback",
+        ttlMs: 60_000,
+        nowMs: 10_000,
+      });
+      assert.equal(rolledBack.fromCache, false);
+      assert.equal(fetchCount, 2);
+      assert.deepEqual(rolledBack.data, { rev: 2 });
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 });

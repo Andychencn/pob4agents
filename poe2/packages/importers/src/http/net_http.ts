@@ -7,6 +7,7 @@ import zlib from "node:zlib";
 import {
   AppError,
   EXIT_CODES,
+  echoUrl,
   isTruthyEnv,
   readOptionalNumber,
   redactSecrets,
@@ -61,6 +62,20 @@ export interface CachedJsonResult<T = unknown> {
 
 export function isOfflineEnv(env: Readonly<NodeJS.ProcessEnv> = process.env): boolean {
   return isTruthyEnv(env.POB2_OFFLINE);
+}
+
+export function assertNotOffline(
+  client: Pick<NetHttpClient, "offline" | "redact">,
+  targetUrl: string,
+): void {
+  if (client.offline && !isLoopbackUrl(targetUrl)) {
+    throw new AppError(
+      "POE2-OFFLINE-BLOCKED",
+      "OfflineBlocked",
+      `Network request blocked because POB2_OFFLINE is enabled: ${echoUrl(client.redact(targetUrl))}`,
+      { exitCode: EXIT_CODES.INVALID_ARGS },
+    );
+  }
 }
 
 function normalizeHeaders(raw: http.IncomingHttpHeaders): Readonly<Record<string, string>> {
@@ -239,7 +254,7 @@ function readDiskCacheEnvelope(filePath: string): DiskCacheEnvelope | null {
       return null;
     }
     const cachedAtMs = readOptionalNumber(parsed, "cachedAtMs");
-    if (cachedAtMs === undefined || !("payload" in parsed)) {
+    if (cachedAtMs === undefined || !Object.hasOwn(parsed, "payload")) {
       return null;
     }
     return { cachedAtMs, payload: parsed.payload };
@@ -302,14 +317,7 @@ export class NetHttpClient {
   }
 
   async request(req: HttpRequestSpec): Promise<HttpResponsePayload> {
-    if (this.offline && !isLoopbackUrl(req.url)) {
-      throw new AppError(
-        "POE2-OFFLINE-BLOCKED",
-        "OfflineBlocked",
-        `Network request blocked because POB2_OFFLINE is enabled: ${this.redact(req.url)}`,
-        { exitCode: EXIT_CODES.INVALID_ARGS },
-      );
-    }
+    assertNotOffline(this, req.url);
     try {
       return await this.transport({
         ...req,
@@ -348,6 +356,7 @@ export class NetHttpClient {
     if (
       existing !== null &&
       options.forceRefresh !== true &&
+      existing.cachedAtMs <= nowMs &&
       nowMs - existing.cachedAtMs <= options.ttlMs
     ) {
       return {
