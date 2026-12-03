@@ -12,8 +12,12 @@ import {
   validateBuildXml,
   validateUrl,
 } from "@pob4agents/core";
-import { resolvePoe2BuildSource } from "@pob4agents/importers";
-import { isLoopbackUrl, resolveProxy } from "@pob4agents/updater";
+import {
+  isWeGameShareUrl,
+  type ResolvedBuildSource,
+  resolvePoe2BuildSource,
+} from "@pob4agents/importers";
+import { resolveEngineRoot, resolveProxy } from "@pob4agents/updater";
 import { callDaemon } from "../../../daemon/index.js";
 import { parseSubFlags, resolveTargetSlot } from "../../args.js";
 import { resolveCliInput } from "../../clipboard.js";
@@ -130,7 +134,9 @@ async function handleLoadCommand(ctx: CliCommandContext): Promise<number> {
           : resolvedInput.sourceLabel;
 
   const isOffline = ctx.flags.offline || isTruthyEnv(ctx.env.POB2_OFFLINE);
-  // Fail fast on PoE1 XML/URL/share-code (and remote URLs under --offline) BEFORE contacting or auto-starting a daemon.
+  const effectiveProxy = resolveProxy(undefined, ctx.env);
+  let preResolved: ResolvedBuildSource | null = null;
+  // Fail fast on PoE1 XML/URL/share-code AND pre-resolve remote URLs BEFORE contacting or auto-starting a daemon.
   if (!isJsonFile) {
     const trimmed = resolvedInput.content.trim();
     validateUrl(trimmed, { expectedGame: "poe2", cliSubcommand: "load" });
@@ -148,13 +154,20 @@ async function handleLoadCommand(ctx: CliCommandContext): Promise<number> {
         }
       }
     } else if (
-      isOffline &&
-      ((/^https?:\/\//i.test(trimmed) && !isLoopbackUrl(trimmed)) || /^pob2:\/\//i.test(trimmed))
+      /^https?:\/\//i.test(trimmed) ||
+      /^pob2:\/\//i.test(trimmed) ||
+      isWeGameShareUrl(trimmed)
     ) {
       try {
-        await resolvePoe2BuildSource(trimmed, {
+        const engineDir = resolveEngineRoot(ctx.runtimeDir, {
           env: ctx.env,
-          offline: true,
+          platform: ctx.options.platform,
+        });
+        preResolved = await resolvePoe2BuildSource(trimmed, {
+          engineDir,
+          env: ctx.env,
+          proxy: effectiveProxy ?? undefined,
+          offline: isOffline ? true : undefined,
         });
       } catch (err) {
         if (resolvedInput.fromClipboard && err instanceof AppError) {
@@ -187,19 +200,43 @@ async function handleLoadCommand(ctx: CliCommandContext): Promise<number> {
     }
   }
 
-  const effectiveProxy = resolveProxy(undefined, ctx.env);
-  const res = await callDaemon(
+  const effectiveSourcePayload = preResolved !== null ? preResolved.code : sourcePayload;
+  const effectiveSourceLabel =
+    preResolved !== null && preResolved.sourceLabel.trim().length > 0
+      ? preResolved.sourceLabel
+      : sourceLabel;
+  const rawRes = await callDaemon(
     "load",
     {
       target,
-      source: sourcePayload,
-      sourceLabel,
+      source: effectiveSourcePayload,
+      sourceLabel: effectiveSourceLabel,
       ...(buildsDirRaw !== undefined ? { builds_dir: path.resolve(ctx.cwd, buildsDirRaw) } : {}),
       ...(effectiveProxy !== null ? { proxy: effectiveProxy } : {}),
       ...(isOffline ? { offline: true } : {}),
     },
     { runtimeDir: ctx.runtimeDir, env: ctx.env, platform: ctx.options.platform },
   );
+
+  let res: Record<string, unknown> = rawRes;
+  if (preResolved !== null) {
+    const existingImportWarns = Array.isArray(rawRes.importWarnings)
+      ? rawRes.importWarnings.filter((w): w is string => typeof w === "string")
+      : [];
+    const existingWarns = Array.isArray(rawRes.warnings)
+      ? rawRes.warnings.filter((w): w is string => typeof w === "string")
+      : [];
+    const mergedImportWarns = Array.from(
+      new Set([...preResolved.warnings, ...existingImportWarns]),
+    );
+    const mergedAllWarns = Array.from(new Set([...preResolved.warnings, ...existingWarns]));
+    res = {
+      ...rawRes,
+      sourceKind: preResolved.sourceKind,
+      importWarnings: mergedImportWarns,
+      ...(mergedAllWarns.length > 0 ? { warnings: mergedAllWarns } : {}),
+    };
+  }
 
   return emitCommandOutput(ctx, res, formatLoadMarkdown(res, target));
 }

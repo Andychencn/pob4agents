@@ -40,10 +40,61 @@ export interface ManaSustainabilityAudit {
 }
 
 export interface EvaluateManaCurveOptions {
+  readonly mainSocketGroup?: number | undefined;
   readonly maxLevelDelta?: number | undefined;
   readonly liveProbe?: boolean | undefined;
   readonly oomWarningThresholdSec?: number | undefined;
   readonly manaCostGrowthPerLevel?: number | undefined;
+}
+
+function pickGroupGems(
+  grp: Readonly<Record<string, unknown>>,
+): ReadonlyArray<Record<string, unknown>> {
+  const g1 = readRecordArray(grp, "gems");
+  return g1.length > 0 ? g1 : readRecordArray(grp, "gemList");
+}
+
+function pickMainGemFromGroup(
+  grp: Readonly<Record<string, unknown>>,
+  groupIndex1: number,
+): {
+  readonly mainGroupIdx: number;
+  readonly mainGemIdx: number;
+  readonly baseLevel: number;
+  readonly skillName: string;
+} | null {
+  const gems = pickGroupGems(grp);
+  if (gems.length === 0) {
+    return null;
+  }
+  const activeCandidates: Array<{ readonly gem: Record<string, unknown>; readonly idx1: number }> =
+    [];
+  for (let i = 0; i < gems.length; i += 1) {
+    const gem = gems[i];
+    if (gem !== undefined && gem.enabled !== false && gem.isSupport !== true) {
+      activeCandidates.push({ gem, idx1: i + 1 });
+    }
+  }
+  const mainActive = readInteger(grp, "mainActiveSkill", 1);
+  const chosen =
+    (mainActive >= 1 ? activeCandidates[mainActive - 1] : undefined) ??
+    activeCandidates[0] ??
+    (gems[0] !== undefined ? { gem: gems[0], idx1: 1 } : undefined);
+  if (chosen === undefined) {
+    return null;
+  }
+  const skillName =
+    readStringOr(chosen.gem, "nameSpec").trim() ||
+    readStringOr(chosen.gem, "name").trim() ||
+    readStringOr(grp, "displayLabel").trim() ||
+    readStringOr(grp, "label").trim() ||
+    "Main Skill";
+  return {
+    mainGroupIdx: groupIndex1,
+    mainGemIdx: chosen.idx1,
+    baseLevel: Math.max(1, readInteger(chosen.gem, "level", 20)),
+    skillName,
+  };
 }
 
 function classifyManaPoint(
@@ -100,27 +151,35 @@ export async function evaluateManaSustainabilityCurve(
   let baseLevel = 20;
   let skillName = "Main Skill";
 
-  for (let gi = 0; gi < skillGroups.length; gi += 1) {
-    const grp = skillGroups[gi];
-    if (grp === undefined || grp.enabled === false) {
-      continue;
+  let selectedTarget: ReturnType<typeof pickMainGemFromGroup> = null;
+  const preferredGroup =
+    options.mainSocketGroup !== undefined && Number.isInteger(options.mainSocketGroup)
+      ? options.mainSocketGroup
+      : undefined;
+  if (preferredGroup !== undefined && preferredGroup >= 1 && preferredGroup <= skillGroups.length) {
+    const grp = skillGroups[preferredGroup - 1];
+    if (grp !== undefined && grp.enabled !== false) {
+      selectedTarget = pickMainGemFromGroup(grp, preferredGroup);
     }
-    const gems =
-      readRecordArray(grp, "gems").length > 0
-        ? readRecordArray(grp, "gems")
-        : readRecordArray(grp, "gemList");
-    const firstActive = gems[0];
-    if (firstActive !== undefined) {
-      mainGroupIdx = gi + 1;
-      mainGemIdx = 1;
-      baseLevel = Math.max(1, readInteger(firstActive, "level", 20));
-      skillName =
-        readStringOr(firstActive, "nameSpec") ||
-        readStringOr(firstActive, "name") ||
-        readStringOr(grp, "label") ||
-        skillName;
-      break;
+  }
+  if (selectedTarget === null) {
+    for (let gi = 0; gi < skillGroups.length; gi += 1) {
+      const grp = skillGroups[gi];
+      if (grp === undefined || grp.enabled === false) {
+        continue;
+      }
+      const picked = pickMainGemFromGroup(grp, gi + 1);
+      if (picked !== null) {
+        selectedTarget = picked;
+        break;
+      }
     }
+  }
+  if (selectedTarget !== null) {
+    mainGroupIdx = selectedTarget.mainGroupIdx;
+    mainGemIdx = selectedTarget.mainGemIdx;
+    baseLevel = selectedTarget.baseLevel;
+    skillName = selectedTarget.skillName;
   }
 
   let probeMode: "live_cow" | "analytical_curve" = "analytical_curve";

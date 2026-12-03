@@ -266,10 +266,14 @@ export function resolveItemAugmentTypes(opts: ResolveAugmentTypesOptions): Socke
 
   const locked: number[] = [];
   const boundNames = opts.socketBoundNames;
-  if (boundNames !== undefined) {
+  if (boundNames !== undefined && boundNames.size > 0) {
+    const boundLower = new Set<string>();
+    for (const bn of boundNames) {
+      boundLower.add(bn.trim().toLowerCase());
+    }
     for (let i = 0; i < existingRunes.length; i += 1) {
       const rn = existingRunes[i];
-      if (rn !== undefined && boundNames.has(rn)) {
+      if (rn !== undefined && boundLower.has(rn.trim().toLowerCase())) {
         locked.push(i);
       }
     }
@@ -393,13 +397,29 @@ export function applyRunesToItemRaw(
   }
   if (opts.allowOverwriteBound !== true && parity.lockedSocketIndices.length > 0) {
     const boundList: string[] = [];
+    const requiredCounts = new Map<string, number>();
     for (const idx of parity.lockedSocketIndices) {
       const bn = parity.existingRunes[idx];
       if (bn !== undefined) {
         boundList.push(bn);
+        const key = bn.trim().toLowerCase();
+        requiredCounts.set(key, (requiredCounts.get(key) ?? 0) + 1);
       }
     }
-    if (boundList.some((b) => !runeNames.includes(b))) {
+    const suppliedCounts = new Map<string, number>();
+    for (const rn of runeNames) {
+      const resolved = lookupRune(catalog, rn)?.name ?? rn;
+      const key = resolved.trim().toLowerCase();
+      suppliedCounts.set(key, (suppliedCounts.get(key) ?? 0) + 1);
+    }
+    let violatesBound = false;
+    for (const [key, need] of requiredCounts) {
+      if ((suppliedCounts.get(key) ?? 0) < need) {
+        violatesBound = true;
+        break;
+      }
+    }
+    if (violatesBound) {
       return err(
         new AppError(
           "POE2-INVALID-ARGS",

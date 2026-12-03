@@ -31,6 +31,7 @@ import {
   resolveWorkerPobVersion,
   workerStampOptions,
 } from "./worker_adapter.js";
+import { extractConfigValuesFromSections, parseActiveConfigSetInputsFromXml } from "./xml_utils.js";
 
 export type BuildSummaryPoints = BuildPoints & {
   readonly ascUsed?: number | undefined;
@@ -480,13 +481,44 @@ export async function inspectBuildConfig(
   const cfg = await worker.call("list_config", {});
   const info = await fetchBuildInfoOrEmpty(worker);
 
+  const sectionVars = extractConfigValuesFromSections(cfg);
+  const rawInputs = readRecord(cfg, "inputs");
+  const rawVars = readRecord(cfg, "vars");
+
+  const inputsMap = new Map<string, unknown>();
+  if (Object.keys(rawInputs).length === 0) {
+    try {
+      const xmlRes = await worker.call("save_xml", {});
+      const xmlStr = readStringOr(xmlRes, "xml");
+      const rawSetId = cfg.activeConfigSetId;
+      const activeSetId =
+        typeof rawSetId === "number" || typeof rawSetId === "string" ? rawSetId : null;
+      for (const [k, v] of parseActiveConfigSetInputsFromXml(xmlStr, activeSetId)) {
+        inputsMap.set(k, v);
+      }
+    } catch {
+      // Optional XML fallback unavailable in minimal mock workers.
+    }
+  }
+  for (const [k, v] of Object.entries(rawInputs)) {
+    inputsMap.set(k, v);
+  }
+
+  const varsMap = new Map<string, unknown>(sectionVars);
+  for (const [k, v] of inputsMap) {
+    varsMap.set(k, v);
+  }
+  for (const [k, v] of Object.entries(rawVars)) {
+    varsMap.set(k, v);
+  }
+
   return attachVersionStamp(
     {
       ok: true as const,
       game: GAME_ID,
       sections: readRecordArray(cfg, "sections"),
-      vars: readRecord(cfg, "vars"),
-      inputs: readRecord(cfg, "inputs"),
+      vars: Object.fromEntries(varsMap),
+      inputs: Object.fromEntries(inputsMap),
       customMods: extractNormalizedCustomMods(cfg),
       raw: cfg,
     },

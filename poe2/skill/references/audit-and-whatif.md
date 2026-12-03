@@ -8,6 +8,7 @@
 - **Supported Sources for `load` / `import`**: `pobb.in`, `poe2db.tw`, `poe.ninja/poe2` (character `/builds/<league>/character/<account>/<name>`, `/profile/<account>/<league>/character/<name>`, or `/pob/<id>`; if a character is not in poe.ninja's public snapshot, click `Copy PoB Code` and run `pob2 load --clipboard`), `maxroll`, passwordless CN WeGame share link, local XML (`@file`), or PoB2 share code (`--clipboard` / `-`).
 - **WeGame Import Disclosure**: When importing CN WeGame builds, always report every item in `warnings` honestly (missing passive nodes, main-skill calibration, rune thresholds, API gaps); NEVER claim lossless import.
 - **Missing Local File Stop-Loss**: If a local file path returns `not found`, stop after 1 attempt, report the missing path, and ask the user for the exact path — do not retry blindly or fabricate contents.
+- **Single-Command Execution (No `;`/`&&` Chaining)**: Run each `pob2` command separately (never chain multiple `pob2` calls with `;` or `&&`), especially slow commands (`pob2 load <url>`, `pob2 diagnose --node-power`, `pob2 trade recommend`). Prefer default Markdown; if output is truncated to a file, narrow via `--fields`/`--section` rather than reading the entire dump.
 - **Core Read Commands & Projection**:
   ```powershell
   pob2 load <source> [--target main|ref]
@@ -79,7 +80,8 @@ pob2 status | pob2 lang [zh-CN|zh-TW|en] | pob2 update [--check [--cli]] [--mirr
   pob2 bootstrap
   ```
   ```bash
-  # macOS / Linux
+  # macOS / Linux (run each command separately — do not chain with &&)
   POB2_SOURCE=gitcode POB2_GITHUB_MIRROR=https://gh-proxy.com bash -c \
-    'curl -fsSL https://raw.gitcode.com/exilemoulei/pob4agents/raw/main/install-poe2.sh | bash && pob2 bootstrap'
+    'curl -fsSL https://raw.gitcode.com/exilemoulei/pob4agents/raw/main/install-poe2.sh | bash'
+  pob2 bootstrap
   ```

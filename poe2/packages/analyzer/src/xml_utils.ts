@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { isRecord } from "@pob4agents/core";
+import { decodeXmlEntities } from "@pob4agents/importers";
+
 const INT_TOKEN_RE = /\d+/g;
 const ATTR_RE = /([A-Za-z_][A-Za-z0-9_:-]*)\s*=\s*"([^"]*)"/g;
+const FORBIDDEN_MAP_KEYS: ReadonlySet<string> = new Set(["__proto__", "constructor", "prototype"]);
 
 export interface ParsedXmlTreeSpec {
   readonly level: number | null;
@@ -26,10 +30,11 @@ export function parseIntCsvSet(raw: string | undefined): Set<number> {
 
 export function parseXmlAttributes(openTagHeader: string): Record<string, string> {
   const attrs: Record<string, string> = {};
+  Object.setPrototypeOf(attrs, null);
   for (const m of openTagHeader.matchAll(ATTR_RE)) {
     const key = m[1];
     const val = m[2];
-    if (key !== undefined && val !== undefined) {
+    if (key !== undefined && val !== undefined && !FORBIDDEN_MAP_KEYS.has(key)) {
       attrs[key] = val;
     }
   }
@@ -118,6 +123,88 @@ export function findXmlTagBlocks(xml: string, tagName: string): TagBlock[] {
 
 export function findFirstXmlTag(xml: string, tagName: string): TagBlock | null {
   return findXmlTagBlocks(xml, tagName)[0] ?? null;
+}
+
+export function extractConfigValuesFromSections(
+  configPayload: Readonly<Record<string, unknown>>,
+): Map<string, unknown> {
+  const out = new Map<string, unknown>();
+  const sections = configPayload.sections;
+  if (!Array.isArray(sections)) {
+    return out;
+  }
+  for (const sec of sections) {
+    if (!isRecord(sec) || !Array.isArray(sec.items)) {
+      continue;
+    }
+    for (const item of sec.items) {
+      if (!isRecord(item) || typeof item.var !== "string") {
+        continue;
+      }
+      const varName = item.var.trim();
+      if (
+        varName.length === 0 ||
+        FORBIDDEN_MAP_KEYS.has(varName) ||
+        !Object.hasOwn(item, "value") ||
+        item.value === undefined
+      ) {
+        continue;
+      }
+      out.set(varName, item.value);
+    }
+  }
+  return out;
+}
+
+export function parseActiveConfigSetInputsFromXml(
+  xmlText: string,
+  activeConfigSetId?: number | string | null,
+): Map<string, boolean | number | string> {
+  const out = new Map<string, boolean | number | string>();
+  if (!xmlText?.includes("<Config")) {
+    return out;
+  }
+  const configBlock = findFirstXmlTag(xmlText, "Config");
+  if (configBlock === null) {
+    return out;
+  }
+  const configAttrs = parseXmlAttributes(configBlock.header);
+  const targetId =
+    activeConfigSetId !== undefined && activeConfigSetId !== null
+      ? String(activeConfigSetId).trim()
+      : (configAttrs.activeConfigSet ?? "1").trim();
+
+  const configSets = findXmlTagBlocks(configBlock.inner, "ConfigSet");
+  const chosenSet =
+    configSets.find((cs) => (parseXmlAttributes(cs.header).id ?? "").trim() === targetId) ??
+    configSets[0];
+  const containerXml = chosenSet !== undefined ? chosenSet.inner : configBlock.inner;
+
+  for (const inp of findXmlTagBlocks(containerXml, "Input")) {
+    const attrs = parseXmlAttributes(inp.header);
+    const rawName = attrs.name;
+    if (rawName === undefined) {
+      continue;
+    }
+    const name = decodeXmlEntities(rawName).trim();
+    if (name.length === 0 || FORBIDDEN_MAP_KEYS.has(name)) {
+      continue;
+    }
+    if (attrs.boolean !== undefined) {
+      out.set(name, attrs.boolean.trim().toLowerCase() === "true");
+    } else if (attrs.number !== undefined) {
+      const rawNum = attrs.number.trim();
+      if (rawNum.length > 0) {
+        const parsed = Number(rawNum);
+        if (Number.isFinite(parsed)) {
+          out.set(name, parsed);
+        }
+      }
+    } else if (attrs.string !== undefined) {
+      out.set(name, decodeXmlEntities(attrs.string));
+    }
+  }
+  return out;
 }
 
 export function parseActiveTreeSpecFromXml(xmlText: string): ParsedXmlTreeSpec {

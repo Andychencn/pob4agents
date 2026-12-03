@@ -5,14 +5,11 @@ import {
   echoArg,
   foldHan,
   GAME_ID,
-  isRecord,
-  isUnknownArray,
   normalizePoe2EquipmentSlot,
   ownValue,
   readNumberOr,
   readStringOr,
 } from "@pob4agents/core";
-import type { DaemonRpcParams } from "@pob4agents/schema";
 import {
   lookupInstillByRecipe,
   lookupRune,
@@ -24,11 +21,11 @@ import {
   searchInstills,
 } from "@pob4agents/solvers";
 import { loadRuneInstillCatalog } from "../../../assets/data_loader.js";
-import { callDaemon, readDaemonState } from "../../../daemon/index.js";
 import { parseFloatFlag, parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
 import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../../types.js";
-import { fetchLiveSlotRedTextGateWarning, isNoBuildError } from "../live_build.js";
+import { fetchLiveSlotRedTextGateWarning } from "../live_build.js";
+import { formatParetoMarkdown, tryLiveRuneInstillRpc } from "./rune_instill_helpers.js";
 
 const UNIQUE_TYPE_TO_SLOT: Readonly<Record<string, string>> = {
   "body armour": "Body Armour",
@@ -45,81 +42,6 @@ const UNIQUE_TYPE_TO_SLOT: Readonly<Record<string, string>> = {
   buckler: "Weapon 2",
   quiver: "Weapon 2",
 };
-
-function formatParetoMarkdown(data: Readonly<Record<string, unknown>>): string {
-  const mode = readStringOr(data, "evalMode", "offline_heuristic");
-  const kind = readStringOr(data, "kind", "rune");
-  const metric = readStringOr(data, "metric", "CombinedDPS");
-  const evaluated = readNumberOr(data, "evaluatedCount", 0);
-  const slot = readStringOr(data, "slot");
-  const lines = [
-    `### PoE2 Pareto Ranking (${kind} | mode=${mode}${slot ? ` | slot=${slot}` : ""} | metric=${metric} | evaluated=${evaluated})`,
-  ];
-  const bis = isRecord(data.bisAnchor) ? data.bisAnchor : null;
-  if (bis !== null) {
-    lines.push(
-      `- [BiS Anchor] ${readStringOr(bis, "name")} (${readStringOr(bis, "zhCn")}) | gain=${readNumberOr(bis, "gain").toFixed(2)} | cost=${readNumberOr(bis, "costEx").toFixed(1)} Ex`,
-    );
-  }
-  const champ = isRecord(data.budgetChampion) ? data.budgetChampion : null;
-  if (champ !== null) {
-    lines.push(
-      `- [Budget Pareto] ${readStringOr(champ, "name")} (${readStringOr(champ, "zhCn")}) | ${readNumberOr(champ, "pctOfBis").toFixed(1)}% BiS | cost=${readNumberOr(champ, "costEx").toFixed(1)} Ex`,
-    );
-  }
-  const frontier: readonly unknown[] = isUnknownArray(data.paretoFrontier)
-    ? data.paretoFrontier
-    : [];
-  for (const row of frontier.slice(0, 12)) {
-    if (!isRecord(row)) continue;
-    lines.push(
-      `- ${readStringOr(row, "name")}: gain=${readNumberOr(row, "gain").toFixed(2)} (${readNumberOr(row, "pctOfBis").toFixed(1)}% BiS), cost=${readNumberOr(row, "costEx").toFixed(1)} Ex`,
-    );
-  }
-  const warnings: readonly unknown[] = isUnknownArray(data.warnings) ? data.warnings : [];
-  for (const w of warnings) {
-    if (typeof w === "string" && w.length > 0) {
-      lines.push(`- [warning] ${w}`);
-    }
-  }
-  return lines.join("\n");
-}
-
-async function tryLiveDaemonRpc<A extends "rune_rank" | "rank_instill">(
-  ctx: CliCommandContext,
-  action: A,
-  params: DaemonRpcParams<A>,
-  propagateNoBuild = false,
-): Promise<{ readonly data: Record<string, unknown> | null; readonly note: string | null }> {
-  if (ctx.flags.offline || readDaemonState(ctx.runtimeDir) === null) {
-    return {
-      data: null,
-      note: "[live-eval-degraded] No running PoB2 daemon found; fell back to offline heuristic ranking.",
-    };
-  }
-  try {
-    const data = await callDaemon(action, params, {
-      runtimeDir: ctx.runtimeDir,
-      env: ctx.env,
-      platform: ctx.options.platform,
-      autoStart: false,
-      timeoutMs: 90_000,
-    });
-    return { data, note: null };
-  } catch (err) {
-    if (err instanceof AppError && err.category === "CrossGameBlock") {
-      throw err;
-    }
-    if (propagateNoBuild && isNoBuildError(err)) {
-      throw err;
-    }
-    const msg = err instanceof Error ? err.message : String(err);
-    return {
-      data: null,
-      note: `[live-eval-degraded] Live daemon slot unavailable (${msg}); fell back to offline heuristic ranking.`,
-    };
-  }
-}
 
 function handleRuneList(ctx: CliCommandContext, args: readonly string[]): number {
   const parsed = parseSubFlags(
@@ -279,12 +201,13 @@ async function handleRuneRank(ctx: CliCommandContext, args: readonly string[]): 
   let dataOut: Record<string, unknown> | null = null;
   let fallbackNote: string | null = null;
   const explicitTarget = parsed.strings.get("--target");
+  const target = resolveTargetSlot(explicitTarget, ctx.env);
   if (!offlineHeuristic) {
-    const live = await tryLiveDaemonRpc(
+    const live = await tryLiveRuneInstillRpc(
       ctx,
       "rune_rank",
       {
-        target: resolveTargetSlot(explicitTarget, ctx.env),
+        target,
         slot: canonSlot,
         item_type: itemType,
         base_name: baseName,
@@ -296,7 +219,11 @@ async function handleRuneRank(ctx: CliCommandContext, args: readonly string[]): 
         ...(isShaman !== undefined ? { shaman: isShaman } : {}),
         ...(ctx.flags.redTextAck !== undefined ? { red_text_ack: ctx.flags.redTextAck } : {}),
       },
-      explicitTarget !== undefined || itemType.length === 0,
+      {
+        target,
+        propagateNoBuild: explicitTarget !== undefined || itemType.length === 0,
+        allowAutoStart: explicitTarget !== undefined,
+      },
     );
     dataOut = live.data;
     fallbackNote = live.note;
@@ -492,18 +419,24 @@ async function handleInstillRank(ctx: CliCommandContext, args: readonly string[]
   let dataOut: Record<string, unknown> | null = null;
   let fallbackNote: string | null = null;
   const explicitTarget = parsed.strings.get("--target") ?? parsed.strings.get("--slot");
+  const target = resolveTargetSlot(explicitTarget, ctx.env);
   if (!offlineHeuristic) {
-    const live = await tryLiveDaemonRpc(
+    const live = await tryLiveRuneInstillRpc(
       ctx,
       "rank_instill",
       {
-        target: resolveTargetSlot(explicitTarget, ctx.env),
+        target,
         metric,
         ...(maxBudgetEx !== undefined ? { budget: maxBudgetEx } : {}),
         limit,
         top_live_eval: topLive,
+        ...(ctx.flags.redTextAck !== undefined ? { red_text_ack: ctx.flags.redTextAck } : {}),
       },
-      explicitTarget !== undefined,
+      {
+        target,
+        propagateNoBuild: explicitTarget !== undefined,
+        allowAutoStart: explicitTarget !== undefined,
+      },
     );
     dataOut = live.data;
     fallbackNote = live.note;
@@ -521,16 +454,21 @@ async function handleInstillRank(ctx: CliCommandContext, args: readonly string[]
       maxBudgetEx,
       limit,
     });
+    const gateWarn = await fetchLiveSlotRedTextGateWarning(ctx, target);
+    const offlineWarnings =
+      fallbackNote !== null && !offlineHeuristic
+        ? [...report.warnings, fallbackNote]
+        : [...report.warnings];
+    if (gateWarn !== null && !offlineWarnings.includes(gateWarn)) {
+      offlineWarnings.push(gateWarn);
+    }
     dataOut = {
       ...report,
       ok: true,
       game: GAME_ID,
       patch: catalog.version,
       evalMode: "offline_heuristic",
-      warnings:
-        fallbackNote !== null && !offlineHeuristic
-          ? [...report.warnings, fallbackNote]
-          : [...report.warnings],
+      warnings: offlineWarnings,
     };
   }
 

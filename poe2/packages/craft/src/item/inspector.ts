@@ -82,6 +82,9 @@ export interface ItemInspectionReport {
   readonly usesRemaining: number | null;
   readonly corrupted: boolean;
   readonly sanctified: boolean;
+  readonly existingRunes: readonly string[];
+  readonly socketBoundRunes: readonly string[];
+  readonly replaceableRuneSockets: number | null;
   readonly maxPrefixes: number;
   readonly maxSuffixes: number;
   readonly openPrefixes: number;
@@ -328,6 +331,60 @@ function resolveDocumentModLines(
 export interface InspectItemOptions {
   readonly baseOverride?: string;
   readonly ilvlOverride?: number;
+  readonly socketBoundRuneNames?: ReadonlySet<string>;
+}
+
+function extractItemRuneSockets(
+  rawText: string,
+  socketBoundRuneNames?: ReadonlySet<string>,
+): {
+  readonly runeSocketCount: number;
+  readonly existingRunes: readonly string[];
+  readonly socketBoundRunes: readonly string[];
+  readonly replaceableRuneSockets: number | null;
+} {
+  let runeSocketCount = 0;
+  const existingRunes: string[] = [];
+  for (const line of rawText.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    const lower = trimmed.toLowerCase();
+    if (lower.startsWith("implicits:")) {
+      const rest = trimmed.slice("implicits:".length).trim();
+      if (rest.length > 0 && /^\d+$/.test(rest)) {
+        break;
+      }
+    }
+    if (lower.startsWith("sockets:")) {
+      const rest = trimmed.slice("sockets:".length).trim();
+      if (rest.length > 0) {
+        runeSocketCount = rest
+          .split(/[\s-]+/)
+          .map((t) => t.trim().toUpperCase())
+          .filter((t) => t === "S").length;
+      }
+    } else if (lower.startsWith("rune:")) {
+      const rname = trimmed.slice("rune:".length).trim();
+      if (rname.length > 0 && rname.toLowerCase() !== "none") {
+        existingRunes.push(rname);
+      }
+    }
+  }
+  const effectiveSockets = runeSocketCount > 0 ? runeSocketCount : existingRunes.length;
+  const boundLower = new Set<string>();
+  if (socketBoundRuneNames !== undefined) {
+    for (const nm of socketBoundRuneNames) {
+      boundLower.add(nm.trim().toLowerCase());
+    }
+  }
+  const socketBoundRunes = existingRunes.filter((r) => boundLower.has(r.toLowerCase()));
+  const replaceableRuneSockets =
+    effectiveSockets > 0 ? Math.max(0, effectiveSockets - socketBoundRunes.length) : null;
+  return {
+    runeSocketCount: effectiveSockets,
+    existingRunes,
+    socketBoundRunes,
+    replaceableRuneSockets,
+  };
 }
 
 export function inspectItemText(
@@ -451,8 +508,33 @@ export function inspectItemText(
       message: msg,
     });
   }
+  const runeState = extractItemRuneSockets(rawText, options?.socketBoundRuneNames);
+  if (runeState.socketBoundRunes.length > 0) {
+    const lockedCount = runeState.socketBoundRunes.length;
+    const replaceable = runeState.replaceableRuneSockets ?? 0;
+    const msg =
+      replaceable === 0
+        ? `检测到插槽绑定符文（isSocketBound=true，插槽绑定、不可覆盖）：${runeState.socketBoundRunes.join("、")}；当前 ${runeState.runeSocketCount} 孔已全部锁死（0 个可替换插槽）。`
+        : `检测到插槽绑定符文（isSocketBound=true，插槽绑定、不可覆盖）：${runeState.socketBoundRunes.join("、")}（已锁 ${lockedCount}/${runeState.runeSocketCount} 孔，剩余 ${replaceable} 个未锁定插槽可替换普通符文/灵核）。`;
+    warnings.push(msg);
+    structuredWarnings.push({
+      code: "SOCKET_BOUND_RUNE",
+      severity: "warning",
+      message: msg,
+      details: {
+        socketBoundRunes: runeState.socketBoundRunes,
+        runeSocketCount: runeState.runeSocketCount,
+        replaceableRuneSockets: replaceable,
+      },
+    });
+  }
   if (doc.corrupted || doc.sanctified) {
-    const msg = "物品已腐化或神圣化，制作通货已锁定（普通符文/灵核仍可覆盖插槽）。";
+    const msg =
+      runeState.socketBoundRunes.length > 0 && (runeState.replaceableRuneSockets ?? 0) === 0
+        ? "物品已腐化或神圣化，制作通货已锁定；且全部符文插槽已被绑定型符文（插槽绑定、不可覆盖）锁死。"
+        : runeState.socketBoundRunes.length > 0
+          ? "物品已腐化或神圣化，制作通货已锁定（未锁定的插槽仍可覆盖普通非绑定符文/灵核；绑定型符文插槽绑定、不可覆盖）。"
+          : "物品已腐化或神圣化，制作通货已锁定（普通非绑定符文/灵核仍可覆盖插槽；isSocketBound 绑定型符文插槽绑定、不可覆盖）。";
     warnings.push(msg);
     structuredWarnings.push({ code: "CORRUPTED_OR_SANCTIFIED", severity: "info", message: msg });
   }
@@ -475,6 +557,9 @@ export function inspectItemText(
     usesRemaining: doc.usesRemaining,
     corrupted: doc.corrupted,
     sanctified: doc.sanctified,
+    existingRunes: runeState.existingRunes,
+    socketBoundRunes: runeState.socketBoundRunes,
+    replaceableRuneSockets: runeState.replaceableRuneSockets,
     maxPrefixes: maxP,
     maxSuffixes: maxS,
     openPrefixes: Math.max(0, maxP - prefixes.length),

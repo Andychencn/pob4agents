@@ -29,10 +29,12 @@ import {
   classifyAffectedDimensions,
   classifyDirectionHint,
   describeImpactSummary,
+  EXTRA_UNSIMULATED_SKILL_RULES,
   INACTIVE_NON_SHAMAN_BONDED_SUMMARY,
   isBondedPrefixedLine,
   isCoreMechanicLine,
   isFoxIdolEnablerLine,
+  isNonCoreAscendancyQolLine,
   isQolNoiseLine,
   isZeroValueRedLine,
   normalizeBondedLine,
@@ -43,6 +45,8 @@ import {
 
 export interface RedTextTriageOptions {
   readonly allRed?: boolean | undefined;
+  readonly skillGroups?: readonly Readonly<Record<string, unknown>>[] | undefined;
+  readonly mainSocketGroup?: number | undefined;
 }
 
 interface CandidateEntry {
@@ -376,7 +380,10 @@ function ingestPassives(probe: Readonly<Record<string, unknown>>, buckets: Triag
             : "passive_small";
     const isCore =
       inWeaponSetActive &&
-      ((sourceKind === "ascendancy" && nodeType === "Notable") || sourceKind === "keystone");
+      ((sourceKind === "ascendancy" &&
+        nodeType === "Notable" &&
+        !isNonCoreAscendancyQolLine(line)) ||
+        sourceKind === "keystone");
     const corePriority = 1;
     const tier: RedTextModEntry["tier"] = !inWeaponSetActive
       ? "low_relevance"
@@ -448,6 +455,49 @@ function ingestCustomModsAndSkills(
   }
 }
 
+function ingestExtraUnsimulatedSkillRules(
+  options: RedTextTriageOptions,
+  buckets: TriageBuckets,
+): void {
+  const groups = options.skillGroups;
+  if (groups === undefined || groups.length === 0) {
+    return;
+  }
+  const seenMatches = new Set<string>();
+  for (const grp of groups) {
+    if (grp.enabled === false) {
+      continue;
+    }
+    const g1 = readRecordArray(grp, "gems");
+    const gems = g1.length > 0 ? g1 : readRecordArray(grp, "gemList");
+    for (const gem of gems) {
+      if (gem.enabled === false) {
+        continue;
+      }
+      const name = (readStringOr(gem, "nameSpec") || readStringOr(gem, "name")).trim();
+      const low = name.toLowerCase();
+      if (low.length === 0) {
+        continue;
+      }
+      for (const rule of EXTRA_UNSIMULATED_SKILL_RULES) {
+        if (low.includes(rule.match) && !seenMatches.has(rule.match)) {
+          seenMatches.add(rule.match);
+          buckets.totalRawCount += 1;
+          const entry = makeEntry({
+            kind: "unsimulated_mechanic",
+            tier: "impactful",
+            sourceKind: "skill_loop",
+            sourceName: name,
+            line: rule.reason,
+            parseFailure: "unsimulated",
+          });
+          recordEntry(buckets, entry, 3, `extra_unsim\0${rule.match}`);
+        }
+      }
+    }
+  }
+}
+
 function compareEntries(a: RedTextModEntry, b: RedTextModEntry): number {
   const demotedDiff = (b.demotedFromCore ? 1 : 0) - (a.demotedFromCore ? 1 : 0);
   if (demotedDiff !== 0) {
@@ -480,6 +530,7 @@ export function triageRedTextProbe(
   ingestItems(probe, foxIndex, buckets);
   ingestPassives(probe, buckets);
   ingestCustomModsAndSkills(probe, buckets);
+  ingestExtraUnsimulatedSkillRules(options, buckets);
 
   buckets.coreCandidates.sort(
     (a, b) => a.corePriority - b.corePriority || compareEntries(a.entry, b.entry),

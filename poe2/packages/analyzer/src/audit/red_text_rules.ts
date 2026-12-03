@@ -13,7 +13,7 @@ export const RED_TEXT_GUARDRAIL_NOTICE =
   "以上红字/未模拟词条未计入 PoB2 面板数值；严禁凭空估算 DPS/EHP 倍率，也严禁在未经用户明确要求时写入 --custom-mods 冒充原生计算。";
 
 export const INACTIVE_NON_SHAMAN_BONDED_SUMMARY =
-  "非萨满构筑未激活该槽位 Bonded 词缀（非胸甲 Fox Idol），当前不生效。";
+  "非萨满构筑仅该槽位 Bonded: 附加行未生效（非胸甲 Fox Idol），符文主词条仍正常生效。";
 
 const LEADING_MOD_TAGS_RE = /^(?:\{[^{}]*\}\s*)+/;
 const BONDED_PREFIX_RE = /^bonded\s*:/i;
@@ -64,6 +64,47 @@ export function normalizeBondedLine(line: string): string {
 
 export function isBondedPrefixedLine(line: string): boolean {
   return BONDED_PREFIX_RE.test(stripLeadingModTags(line));
+}
+
+const ASCENDANCY_QOL_DEMOTE_PATTERNS: readonly RegExp[] = [
+  /\bremnants?\s+(?:can\s+be\s+collected\s+from\s+\d+%\s+further\s+away|you\s+create\s+reappear\b)/i,
+  /\b(?:life\s+flasks?\s+also\s+recover\s+mana|mana\s+flasks?\s+also\s+recover\s+life)\b/i,
+  /\b(?:collected\s+from\s+\d+%\s+further\s+away|pickup\s+range|collection\s+range)\b/i,
+];
+
+export interface ExtraUnsimulatedSkillRule {
+  readonly match: string;
+  readonly label: string;
+  readonly reason: string;
+}
+
+export const EXTRA_UNSIMULATED_SKILL_RULES: readonly ExtraUnsimulatedSkillRule[] = [
+  {
+    match: "verglas",
+    label: "Verglas",
+    reason:
+      "PoB2 does not simulate Verglas (雨淞) extra Cold damage buff (1% Gain as Extra Cold per 2,000 Ice Crystal life destroyed for 6s); triggered reliably in combat by self/warcry crystal shatters — do not drop due to 0% PoB panel delta.",
+  },
+  {
+    match: "verisium manifestations",
+    label: "Verisium Manifestations",
+    reason:
+      "PoB2 does not simulate Verisium Manifestations (维金化形) temporary minion attack cadence or Runic Ward spending.",
+  },
+  {
+    match: "glacial bolt",
+    label: "Glacial Bolt",
+    reason:
+      "PoB2 models single Ice Crystal explosion DPS only (multi-crystal overlap is not multiplied, while Ahn's Citadel/Kaom's Madness penalties are already deducted); act_str.lua also applies -80% Less damage (ice_crystals_damage_+%_final_for_first_500_ms_when_not_killed_by_self = -80) when non-self sources shatter fresh crystals within 500ms.",
+  },
+];
+
+export function isNonCoreAscendancyQolLine(line: string): boolean {
+  const trimmed = line.trim();
+  if (CORE_MECHANIC_VERB_RE.test(trimmed)) {
+    return false;
+  }
+  return ASCENDANCY_QOL_DEMOTE_PATTERNS.some((re) => re.test(trimmed));
 }
 
 export function isQolNoiseLine(line: string): boolean {

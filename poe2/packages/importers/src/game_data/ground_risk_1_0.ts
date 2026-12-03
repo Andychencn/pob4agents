@@ -335,6 +335,24 @@ const RAW_RISK_1_0_TABLE: Readonly<Record<string, CompactRiskEntry>> = {
     "75% cap + overcap buffer (never equalizing) is a stable defensive rule.",
     "Verify resistance audit policy on diagnose/fix-gaps",
   ],
+  verglas_ice_crystal_extra_cold: [
+    "MEDIUM",
+    ["S3"],
+    "PoB2 may add native Verglas crystal-life extra Cold modeling or GGG may tune the 2,000-life threshold.",
+    "Verify Data/Skills/sup_int.lua SupportVerglasPlayer stat handling in PoB2",
+  ],
+  verisium_manifestations_unsimulated: [
+    "MEDIUM",
+    ["S3"],
+    "PoB2 may add native Verisium Manifestations minion DPS and Runic Ward modeling.",
+    "Verify Data/Skills/other.lua Verisium Manifestations simulation status",
+  ],
+  glacial_bolt_crystal_overlap_and_500ms_penalty: [
+    "MEDIUM",
+    ["S3"],
+    "Ice crystal 500ms non-self penalty or multi-crystal overlap modeling may change in future patches.",
+    "Verify Data/Skills/act_str.lua ice_crystals_damage_+%_final_for_first_500_ms_when_not_killed_by_self",
+  ],
 };
 
 export function getGround10RiskMeta(

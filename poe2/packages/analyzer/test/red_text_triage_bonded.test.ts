@@ -16,7 +16,7 @@ import { DiagnoseOutputSchema, UnsupportedModsAuditSchema } from "@pob4agents/sc
 import { createStatefulMockBridge } from "./mock_bridge.js";
 
 const INACTIVE_NON_SHAMAN_BONDED_MSG =
-  "非萨满构筑未激活该槽位 Bonded 词缀（非胸甲 Fox Idol），当前不生效。";
+  "非萨满构筑仅该槽位 Bonded: 附加行未生效（非胸甲 Fox Idol），符文主词条仍正常生效。";
 
 const NON_SHAMAN_BONDED_AND_FOX_XML = [
   '<?xml version="1.0" encoding="UTF-8"?>',

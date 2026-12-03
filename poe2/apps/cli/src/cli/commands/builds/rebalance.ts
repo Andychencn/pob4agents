@@ -286,14 +286,29 @@ async function handleFixGapsCommand(ctx: CliCommandContext): Promise<number> {
   const target = resolveTargetSlot(parsed.strings.get("--target"), ctx.env);
   const res = await callDaemon(
     "fix_gaps",
-    { target, overcap: overcapTarget, chaos_target: chaosTarget, apply: applyFlag },
+    {
+      target,
+      overcap: overcapTarget,
+      chaos_target: chaosTarget,
+      apply: applyFlag,
+      ...(ctx.flags.redTextAck !== undefined ? { red_text_ack: ctx.flags.redTextAck } : {}),
+    },
     { runtimeDir: ctx.runtimeDir, env: ctx.env, platform: ctx.options.platform },
   );
   const policy =
     typeof res.policy === "string" ? res.policy : "cap_plus_overcap_buffer_no_equalization";
   const met = res.allHardFloorsMet === true;
-  const md = `### PoE2 5-Stage Fix-Gaps (slot=\`${target}\`) | Policy=\`${policy}\` | HardFloorsMet=${met}`;
-  return emitCommandOutput(ctx, res, md);
+  const mdLines = [
+    `### PoE2 5-Stage Fix-Gaps (slot=\`${target}\`) | Policy=\`${policy}\` | HardFloorsMet=${met}`,
+  ];
+  if (isUnknownArray(res.warnings)) {
+    for (const w of res.warnings) {
+      if (typeof w === "string" && w.includes("[RED-TEXT-GATE]")) {
+        mdLines.push(`> ${w}`);
+      }
+    }
+  }
+  return emitCommandOutput(ctx, res, mdLines.join("\n"));
 }
 
 async function handleSpiritCommand(ctx: CliCommandContext): Promise<number> {
@@ -384,20 +399,34 @@ async function handleSpiritCommand(ctx: CliCommandContext): Promise<number> {
   const lines = [
     `### PoE2 Spirit Knapsack (slot=\`${target}\`, mode=${mode}) | pool=${spRes}/${spTot} (${spUnres} unreserved) | target=${targetSp} | achieved=${achievedSp}`,
   ];
-  if (isUnknownArray(res.currentReservations) && res.currentReservations.length > 0) {
-    const names = res.currentReservations
-      .map((r) => (isRecord(r) && typeof r.name === "string" ? r.name : ""))
-      .filter((s) => s.length > 0);
-    if (names.length > 0) {
-      lines.push(`- Active Reservations (${names.length}): ${names.join(", ")}`);
+  const activeReservations: string[] = [];
+  if (isUnknownArray(res.currentReservations)) {
+    for (const r of res.currentReservations) {
+      if (isRecord(r) && typeof r.name === "string" && r.name.length > 0) {
+        const cost = typeof r.spiritCost === "number" ? ` (${r.spiritCost} Spirit)` : "";
+        activeReservations.push(`${r.name}${cost}`);
+      }
     }
   }
+  lines.push("#### Current Active Reservations (当前已保留现状)");
+  if (activeReservations.length > 0) {
+    lines.push(`- Active (${activeReservations.length}): ${activeReservations.join(", ")}`);
+  } else {
+    lines.push("- Active: (none detected)");
+  }
+  lines.push("#### Solver Recommendations (求解器推荐方案)");
+  const recLines: string[] = [];
   if (isUnknownArray(res.selected)) {
     for (const s of res.selected) {
       if (isRecord(s) && typeof s.label === "string") {
-        lines.push(`- Recommended: ${s.label}`);
+        recLines.push(`- Recommended: ${s.label}`);
       }
     }
+  }
+  if (recLines.length > 0) {
+    lines.push(...recLines);
+  } else {
+    lines.push("- Recommended: (none)");
   }
   return emitCommandOutput(ctx, res, lines.join("\n"));
 }

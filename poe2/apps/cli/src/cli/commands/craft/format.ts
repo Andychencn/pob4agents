@@ -16,6 +16,9 @@ export function serializeInspectionReport(rep: ItemInspectionReport): Record<str
     usesRemaining: rep.usesRemaining,
     corrupted: rep.corrupted,
     sanctified: rep.sanctified,
+    existingRunes: rep.existingRunes,
+    socketBoundRunes: rep.socketBoundRunes,
+    replaceableRuneSockets: rep.replaceableRuneSockets,
     maxPrefixes: rep.maxPrefixes,
     maxSuffixes: rep.maxSuffixes,
     openPrefixes: rep.openPrefixes,
@@ -47,6 +50,15 @@ export function formatInspectMarkdown(rep: ItemInspectionReport): string {
     `- Rarity: ${rep.rarity} | Open slots: ${rep.openPrefixes}P / ${rep.openSuffixes}S | Legal(0.5.5+): ${rep.isLegal055}`,
     `- Crafted: ${rep.craftedModCount}/1 | Desecrated: ${rep.desecratedModCount}/1 | Fractured-Crafted lock: ${rep.fracturedCraftedLocked}`,
   ];
+  if (rep.existingRunes.length > 0) {
+    const boundSet = new Set(rep.socketBoundRunes.map((r) => r.toLowerCase()));
+    const formattedRunes = rep.existingRunes.map((r) =>
+      boundSet.has(r.toLowerCase()) ? `${r} [插槽绑定、不可覆盖]` : r,
+    );
+    const replText =
+      rep.replaceableRuneSockets !== null ? ` | 可替换孔: ${rep.replaceableRuneSockets}` : "";
+    lines.push(`- Socketed Runes: ${formattedRunes.join(", ")}${replText}`);
+  }
   if (rep.prefixes.length > 0) {
     lines.push("- Prefixes:");
     for (const p of rep.prefixes) {

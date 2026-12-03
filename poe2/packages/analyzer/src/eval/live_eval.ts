@@ -30,7 +30,13 @@ import {
   readNumberArray,
   roundTo,
 } from "../worker_adapter.js";
-import { evalItemRawDeltasLive, findEquippedSlotRaw, readMetricValue } from "./live_eval_core.js";
+import {
+  evalItemRawDeltasLive,
+  evalItemRawMetricAndEhpDeltasLive,
+  findEquippedSlotRaw,
+  readMetricAndEhp,
+  readMetricValue,
+} from "./live_eval_core.js";
 
 export {
   type BuildProfile,
@@ -50,6 +56,10 @@ export interface LiveParetoRankingReport extends ParetoRankingReport {
   readonly shortlistedFrom?: number | undefined;
   readonly slot?: string | undefined;
   readonly itemType?: string | undefined;
+  readonly replaceableSocketCount?: number | undefined;
+  readonly lockedSockets?: readonly string[] | undefined;
+  readonly currentAnoint?: string | null | undefined;
+  readonly currentAnointStatus?: "optimal" | "upgrade_available" | "unanointed" | undefined;
 }
 
 function stripAnointFromAmuletRaw(rawText: string): {
@@ -99,6 +109,31 @@ export interface EvaluateRunesLiveOptions {
   readonly priceBook?: PriceLookup | undefined;
 }
 
+function buildEmptyRuneRankingReport(opts: {
+  readonly metric: string;
+  readonly slotName: string;
+  readonly itemType: string;
+  readonly warning: string;
+  readonly lockedSockets: readonly string[];
+}): LiveParetoRankingReport {
+  return {
+    game: GAME_ID,
+    kind: "rune",
+    metric: opts.metric,
+    evaluatedCount: 0,
+    bisAnchor: null,
+    budgetChampion: null,
+    paretoFrontier: [],
+    topCandidates: [],
+    warnings: [opts.warning],
+    evalMode: "live_cow",
+    slot: opts.slotName,
+    itemType: opts.itemType || undefined,
+    replaceableSocketCount: 0,
+    ...(opts.lockedSockets.length > 0 ? { lockedSockets: opts.lockedSockets } : {}),
+  };
+}
+
 export async function evaluateRunesLive(
   workerOrTransport: AnalyzerWorker | BridgeTransport,
   options: EvaluateRunesLiveOptions,
@@ -124,21 +159,34 @@ export async function evaluateRunesLive(
     baseName,
     socketBoundNames: options.catalog.socketBoundNames,
   });
+  const lockedSockets = parity.lockedSocketIndices
+    .map((idx) => parity.existingRunes[idx])
+    .filter((rn): rn is string => rn !== undefined);
+  const replaceableSocketCount =
+    parity.runeSocketCount > 0 ? Math.max(0, parity.runeSocketCount - lockedSockets.length) : 0;
+
   if (parity.isMirrored) {
-    return {
-      game: GAME_ID,
-      kind: "rune",
+    return buildEmptyRuneRankingReport({
       metric,
-      evaluatedCount: 0,
-      bisAnchor: null,
-      budgetChampion: null,
-      paretoFrontier: [],
-      topCandidates: [],
-      warnings: ["Target item is Mirrored; socketed runes cannot be changed."],
-      evalMode: "live_cow",
-      slot: slotName,
-      itemType: itemType || undefined,
-    };
+      slotName,
+      itemType,
+      warning: "Target item is Mirrored; socketed runes cannot be changed.",
+      lockedSockets,
+    });
+  }
+  if (lockedSockets.length > 0 && parity.runeSocketCount > 0 && replaceableSocketCount === 0) {
+    return buildEmptyRuneRankingReport({
+      metric,
+      slotName,
+      itemType,
+      warning: `[socket-bound-locked] All ${parity.runeSocketCount} rune socket(s) on '${slotName}' are permanently locked by isSocketBound augment(s) (${lockedSockets.join(", ")}); 0 replaceable sockets available (cannot overwrite).`,
+      lockedSockets,
+    });
+  }
+  if (lockedSockets.length > 0) {
+    warnings.push(
+      `[socket-bound-partial] Preserving ${lockedSockets.length} locked isSocketBound socket(s) on '${slotName}' (${lockedSockets.join(", ")}); evaluating ${replaceableSocketCount} replaceable socket(s).`,
+    );
   }
 
   let eligible = eligibleRunesForItem(
@@ -172,13 +220,19 @@ export async function evaluateRunesLive(
       readonly entry: (typeof shortlist)[number];
       readonly mutatedRaw: string;
     }> = [];
+    const lockedIdxSet = new Set<number>(parity.lockedSocketIndices);
+    const replaceableExisting = parity.existingRunes.filter((_, idx) => !lockedIdxSet.has(idx));
+    const hasOpenSocket = parity.runeSocketCount > parity.existingRunes.length;
     for (const entry of shortlist) {
-      const applied = applyRunesToItemRaw(rawItemText, [entry.rune.name], options.catalog, {
+      const targetRunes = hasOpenSocket
+        ? [...lockedSockets, ...replaceableExisting, entry.rune.name]
+        : [...lockedSockets, entry.rune.name, ...replaceableExisting.slice(1)];
+      const applied = applyRunesToItemRaw(rawItemText, targetRunes, options.catalog, {
         itemType,
         baseName,
         charLevel: options.charLevel,
         isShaman: options.isShaman,
-        allowOverwriteBound: true,
+        allowOverwriteBound: false,
       });
       if (!applied.ok) {
         warnings.push(
@@ -265,6 +319,8 @@ export async function evaluateRunesLive(
     shortlistedFrom: evalMode === "live_cow" ? eligible.length : undefined,
     slot: slotName,
     itemType: itemType || undefined,
+    ...(parity.runeSocketCount > 0 || lockedSockets.length > 0 ? { replaceableSocketCount } : {}),
+    ...(lockedSockets.length > 0 ? { lockedSockets } : {}),
   };
 }
 
@@ -275,6 +331,76 @@ export interface EvaluateInstillsLiveOptions {
   readonly limit?: number | undefined;
   readonly topLiveEval?: number | undefined;
   readonly priceBook?: PriceLookup | undefined;
+}
+
+interface PricedInstillEntry {
+  readonly instill: InstillRecipe;
+  readonly costEx: number;
+  readonly priceSource: string;
+  readonly displayEn: string;
+  readonly displayZh: string;
+}
+
+function scoreInstillsOfflineFallback(
+  pool: readonly PricedInstillEntry[],
+  metric: string,
+): RankedCandidate[] {
+  return pool.map((p) => {
+    const gain = scoreStatLinesOffline(p.instill.stats, metric);
+    return {
+      name: p.instill.name,
+      zhCn: p.instill.zhCn,
+      costEx: p.costEx,
+      gain: roundTo(gain, 4),
+      gainPct: roundTo(gain, 4),
+      efficiencyPerEx: roundTo(gain / p.costEx, 4),
+      priceSource: p.priceSource,
+      isPareto: false,
+      isBisAnchor: false,
+      isBudgetChampion: false,
+      pctOfBis: 0,
+      details: {
+        nodeId: p.instill.nodeId,
+        orderedRecipe: p.instill.recipe,
+        orderedDisplayEn: p.displayEn,
+        orderedDisplayZh: p.displayZh,
+        stats: p.instill.stats,
+      },
+    };
+  });
+}
+
+function evaluateCurrentAnointStatus(
+  existingAnoint: string | null,
+  metric: string,
+  candidates: readonly RankedCandidate[],
+  pf: ReturnType<typeof computeParetoFrontier>,
+  warnings: string[],
+): "optimal" | "upgrade_available" | "unanointed" | undefined {
+  if (existingAnoint === null) {
+    return "unanointed";
+  }
+  if (candidates.length === 0) {
+    return undefined;
+  }
+  const bestNet = pf.ranked[0];
+  if (pf.bisAnchor === null || bestNet === undefined || bestNet.gain <= 0) {
+    const bestDesc =
+      bestNet !== undefined
+        ? `${bestNet.name} (${bestNet.gain >= 0 ? "+" : ""}${bestNet.gain.toFixed(2)} / ${bestNet.gainPct >= 0 ? "+" : ""}${bestNet.gainPct.toFixed(2)}%)`
+        : "0";
+    warnings.push(
+      `[current-anoint-optimal] Current amulet anoint '${existingAnoint}' outperforms or matches all ${candidates.length} evaluated candidate(s) (best net delta: ${bestDesc}); keep '${existingAnoint}'.`,
+    );
+    return "optimal";
+  }
+  const bestEhpPct = bestNet.deltaEhpPct ?? 0;
+  if (bestNet.gainPct < 1.0 && bestEhpPct <= -5.0) {
+    warnings.push(
+      `[instill-ehp-tradeoff] Top ${metric} candidate '${bestNet.name}' yields only +${bestNet.gainPct.toFixed(2)}% net ${metric} vs current '${existingAnoint}' while losing ${Math.abs(bestEhpPct).toFixed(1)}% TotalEHP (${(bestNet.deltaEhp ?? 0).toFixed(0)} EHP); keep '${existingAnoint}' unless intentionally trading defence.`,
+    );
+  }
+  return "upgrade_available";
 }
 
 export async function evaluateInstillsLive(
@@ -349,16 +475,24 @@ export async function evaluateInstillsLive(
 
   let evalMode: "live_cow" | "offline_heuristic" = "live_cow";
   let candidates: RankedCandidate[] = [];
+  const { unanointedRaw, existingAnoint } = stripAnointFromAmuletRaw(equippedAm.rawText);
 
   try {
-    const equippedBaseline = await readMetricValue(worker, metric);
-    const { unanointedRaw, existingAnoint } = stripAnointFromAmuletRaw(equippedAm.rawText);
+    const baselinePair = await readMetricAndEhp(worker, metric);
+    const equippedBaseline = baselinePair.metricValue;
+    const equippedEhpBaseline = baselinePair.totalEhp;
 
     const validPairs: Array<{
       readonly entry: (typeof prescored)[number];
       readonly mutated: string;
     }> = [];
     for (const entry of prescored) {
+      if (
+        existingAnoint !== null &&
+        entry.instill.name.trim().toLowerCase() === existingAnoint.trim().toLowerCase()
+      ) {
+        continue;
+      }
       const applied = applyAnointToAmuletRaw(equippedAm.rawText, entry.instill.name);
       if (!applied.ok) {
         warnings.push(applied.error.message);
@@ -372,17 +506,18 @@ export async function evaluateInstillsLive(
         ? [unanointedRaw, ...validPairs.map((p) => p.mutated)]
         : validPairs.map((p) => p.mutated);
 
-    const rawDeltas = await evalItemRawDeltasLive(
+    const rawDeltas = await evalItemRawMetricAndEhpDeltasLive(
       worker,
       "Amulet",
       batchRaws,
       metric,
       equippedBaseline,
+      equippedEhpBaseline,
       warnings,
     );
 
     const deltaUnanointed =
-      existingAnoint !== null && rawDeltas.length > 0 ? (rawDeltas[0] ?? 0) : 0;
+      existingAnoint !== null && rawDeltas.length > 0 ? (rawDeltas[0]?.delta ?? 0) : 0;
     const candDeltas =
       existingAnoint !== null && rawDeltas.length > 0 ? rawDeltas.slice(1) : rawDeltas;
     const unanointedBaseline = equippedBaseline + deltaUnanointed;
@@ -390,18 +525,27 @@ export async function evaluateInstillsLive(
     for (let i = 0; i < validPairs.length; i += 1) {
       const pair = validPairs[i];
       if (pair === undefined) continue;
-      const gainVsEq = candDeltas[i] ?? 0;
+      const gainVsEq = candDeltas[i]?.delta ?? 0;
+      const deltaEhpRaw = candDeltas[i]?.deltaEhp ?? 0;
       const gainVsUn = gainVsEq - deltaUnanointed;
       const gainPctEq = equippedBaseline > 0 ? roundTo((gainVsEq / equippedBaseline) * 100, 3) : 0;
       const gainPctUn =
         unanointedBaseline > 0 ? roundTo((gainVsUn / unanointedBaseline) * 100, 3) : 0;
+      const deltaEhp = roundTo(deltaEhpRaw, 2);
+      const deltaEhpPct =
+        equippedEhpBaseline > 0 ? roundTo((deltaEhpRaw / equippedEhpBaseline) * 100, 2) : 0;
+      // Top-level gain/gainPct/efficiencyPerEx ALWAYS reflect true net change vs equipped amulet (when anointed).
+      const topGain = existingAnoint !== null ? gainVsEq : gainVsUn;
+      const topGainPct = existingAnoint !== null ? gainPctEq : gainPctUn;
       candidates.push({
         name: pair.entry.instill.name,
         zhCn: pair.entry.instill.zhCn,
         costEx: pair.entry.costEx,
-        gain: roundTo(gainVsUn, 4),
-        gainPct: gainPctUn,
-        efficiencyPerEx: roundTo(gainVsUn / pair.entry.costEx, 4),
+        gain: roundTo(topGain, 4),
+        gainPct: topGainPct,
+        efficiencyPerEx: roundTo(topGain / pair.entry.costEx, 4),
+        deltaEhp,
+        deltaEhpPct,
         priceSource: pair.entry.priceSource,
         isPareto: false,
         isBisAnchor: false,
@@ -418,6 +562,8 @@ export async function evaluateInstillsLive(
           gainPctVsEquipped: gainPctEq,
           gainVsUnanointed: roundTo(gainVsUn, 4),
           gainPctVsUnanointed: gainPctUn,
+          deltaEhp,
+          deltaEhpPct,
         },
       });
     }
@@ -426,32 +572,14 @@ export async function evaluateInstillsLive(
     warnings.push(
       `[live-eval-degraded] Live CoW instillation evaluation failed (${error instanceof Error ? error.message : String(error)}); fell back to offline heuristic scoring.`,
     );
-    candidates = activePool.map((p) => {
-      const gain = scoreStatLinesOffline(p.instill.stats, metric);
-      return {
-        name: p.instill.name,
-        zhCn: p.instill.zhCn,
-        costEx: p.costEx,
-        gain: roundTo(gain, 4),
-        gainPct: roundTo(gain, 4),
-        efficiencyPerEx: roundTo(gain / p.costEx, 4),
-        priceSource: p.priceSource,
-        isPareto: false,
-        isBisAnchor: false,
-        isBudgetChampion: false,
-        pctOfBis: 0,
-        details: {
-          nodeId: p.instill.nodeId,
-          orderedRecipe: p.instill.recipe,
-          orderedDisplayEn: p.displayEn,
-          orderedDisplayZh: p.displayZh,
-          stats: p.instill.stats,
-        },
-      };
-    });
+    candidates = scoreInstillsOfflineFallback(activePool, metric);
   }
 
   const pf = computeParetoFrontier(candidates);
+  const currentAnointStatus =
+    evalMode === "live_cow"
+      ? evaluateCurrentAnointStatus(existingAnoint, metric, candidates, pf, warnings)
+      : undefined;
   return {
     game: GAME_ID,
     kind: "instill",
@@ -464,5 +592,7 @@ export async function evaluateInstillsLive(
     warnings,
     evalMode,
     shortlistedFrom: evalMode === "live_cow" ? activePool.length : undefined,
+    ...(existingAnoint !== null ? { currentAnoint: existingAnoint } : { currentAnoint: null }),
+    ...(currentAnointStatus !== undefined ? { currentAnointStatus } : {}),
   };
 }

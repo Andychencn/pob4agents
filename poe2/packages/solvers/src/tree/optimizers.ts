@@ -261,13 +261,31 @@ export interface PruneNodesOptions {
   readonly metricName: string;
   readonly nodeMetricLoss: ReadonlyMap<number, number>;
   readonly protectedNodeIds?: ReadonlySet<number> | undefined;
+  readonly independentRootIds?: ReadonlySet<number> | undefined;
   readonly maxClusterSize?: number | undefined;
   readonly limit?: number | undefined;
+}
+
+function collectIndependentAllocatedRoots(
+  allocSet: ReadonlySet<number>,
+  explicitRoots?: ReadonlySet<number> | undefined,
+): Set<number> {
+  const independent = new Set<number>();
+  if (explicitRoots === undefined) {
+    return independent;
+  }
+  for (const rid of explicitRoots) {
+    if (allocSet.has(rid)) {
+      independent.add(rid);
+    }
+  }
+  return independent;
 }
 
 export function pruneNodes(opts: PruneNodesOptions): readonly PruneCandidate[] {
   const allocSet = new Set<number>(opts.allocatedIds);
   const protectedSet = opts.protectedNodeIds ?? new Set<number>();
+  const independentRoots = collectIndependentAllocatedRoots(allocSet, opts.independentRootIds);
   const maxCluster = opts.maxClusterSize ?? 6;
   const candidates: PruneCandidate[] = [];
 
@@ -280,11 +298,14 @@ export function pruneNodes(opts: PruneNodesOptions): readonly PruneCandidate[] {
     const remaining = new Set<number>(allocSet);
     remaining.delete(id);
 
-    // Find all nodes still reachable from roots after removing `id`.
+    // Find all nodes still reachable from class/ascendancy starts or independent jump-allocated roots after removing `id`.
     const roots: number[] = [];
     for (const rid of remaining) {
       const rnd = opts.graph.nodes.get(rid);
-      if (rnd !== undefined && (rnd.isClassStart || rnd.isAscendancyStart)) {
+      if (
+        rnd !== undefined &&
+        (rnd.isClassStart || rnd.isAscendancyStart || independentRoots.has(rid))
+      ) {
         roots.push(rid);
       }
     }

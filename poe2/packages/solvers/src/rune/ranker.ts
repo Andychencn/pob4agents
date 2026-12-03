@@ -143,6 +143,8 @@ export interface RankedCandidate {
   readonly gain: number;
   readonly gainPct: number;
   readonly efficiencyPerEx: number;
+  readonly deltaEhp?: number | undefined;
+  readonly deltaEhpPct?: number | undefined;
   readonly priceSource: string;
   readonly isPareto: boolean;
   readonly isBisAnchor: boolean;
@@ -287,6 +289,38 @@ export function rankRunesOffline(opts: RankRunesOptions): ParetoRankingReport {
       warnings: ["Target item is Mirrored; socketed runes cannot be changed."],
     };
   }
+  const lockedSockets: string[] = [];
+  for (const idx of parity.lockedSocketIndices) {
+    const rn = parity.existingRunes[idx];
+    if (rn !== undefined) {
+      lockedSockets.push(rn);
+    }
+  }
+  const warnings: string[] = [];
+  if (
+    lockedSockets.length > 0 &&
+    parity.runeSocketCount > 0 &&
+    lockedSockets.length >= parity.runeSocketCount
+  ) {
+    return {
+      kind: "rune",
+      metric,
+      evaluatedCount: 0,
+      bisAnchor: null,
+      budgetChampion: null,
+      paretoFrontier: [],
+      topCandidates: [],
+      warnings: [
+        `[socket-bound-locked] All ${parity.runeSocketCount} rune socket(s) are permanently locked by isSocketBound augment(s) (${lockedSockets.join(", ")}); 0 replaceable sockets available (cannot overwrite).`,
+      ],
+    };
+  }
+  if (lockedSockets.length > 0 && parity.runeSocketCount > 0) {
+    const replaceableCount = Math.max(0, parity.runeSocketCount - lockedSockets.length);
+    warnings.push(
+      `[socket-bound-partial] Preserving ${lockedSockets.length} locked isSocketBound socket(s) (${lockedSockets.join(", ")}); evaluating ${replaceableCount} replaceable socket(s).`,
+    );
+  }
 
   let eligible = eligibleRunesForItem(
     parity,
@@ -336,7 +370,7 @@ export function rankRunesOffline(opts: RankRunesOptions): ParetoRankingReport {
     budgetChampion: pf.budgetChampion,
     paretoFrontier: pf.paretoFrontier,
     topCandidates: pf.ranked.slice(0, Math.max(1, opts.limit ?? 15)),
-    warnings: [],
+    warnings,
   };
 }
 

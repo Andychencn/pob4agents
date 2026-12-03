@@ -337,8 +337,21 @@ async function handleTreePrune(ctx: CliCommandContext, args: readonly string[]):
   const warns = Array.isArray(res.warnings)
     ? res.warnings.filter((w): w is string => typeof w === "string" && w.length > 0)
     : [];
+  const rows = cands.slice(0, 12).flatMap((c) => {
+    if (!isRecord(c)) return [];
+    const nid = readNumberOr(c, "nodeId", 0);
+    const name = readStringOr(c, "name", `Node_${nid}`);
+    const pts = readNumberOr(c, "pointsFreed", 1);
+    const loss = readNumberOr(c, "metricLoss", 0);
+    const lpp = readNumberOr(c, "lossPerPoint", 0);
+    const gold = readNumberOr(c, "goldRespecCost", 0);
+    return [
+      `- #${nid} ${name} (frees ${pts} pt, loss=${loss.toFixed(1)}, loss/pt=${lpp.toFixed(1)}, gold=${gold})`,
+    ];
+  });
   const md = [
     `### PoE2 Tree Prune Candidates (${metric}, ${cands.length} candidate(s))`,
+    ...rows,
     ...warns.map((w) => `- [warning] ${w}`),
   ].join("\n");
   return emitCommandOutput(ctx, res, md);

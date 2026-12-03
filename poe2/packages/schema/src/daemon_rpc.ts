@@ -91,6 +91,7 @@ export const DAEMON_RPC_PARAMS = {
     node_power: bool,
     all_red: bool,
     offline: bool,
+    red_text_ack: str,
   }),
   compare: z.object({
     ...target,
@@ -163,8 +164,21 @@ export const DAEMON_RPC_PARAMS = {
     top_live_eval: num,
     red_text_ack: str,
   }),
-  rank_instill: z.object({ ...target, metric: str, budget: num, limit: num, top_live_eval: num }),
-  fix_gaps: z.object({ ...target, overcap: num, chaos_target: num, apply: bool }),
+  rank_instill: z.object({
+    ...target,
+    metric: str,
+    budget: num,
+    limit: num,
+    top_live_eval: num,
+    red_text_ack: str,
+  }),
+  fix_gaps: z.object({
+    ...target,
+    overcap: num,
+    chaos_target: num,
+    apply: bool,
+    red_text_ack: str,
+  }),
   // `apply` is sent by `spirit --apply`; the handler does not act on it yet.
   spirit: z.object({ ...target, metric: str, full_repack: bool, apply: bool }),
   craft_for_slot: z.object({

@@ -175,9 +175,9 @@ export function formatBondedNonShamanWarning(
       ? `; stripped explicit lines on ${JSON.stringify(strippedSlots)}`
       : " (gated off by engine)";
   return (
-    `[bonded-non-shaman] Non-Shaman build (${ascLabel}) has inactive \`Bonded:\` rune line(s) on ` +
-    `${affectedCount} equipped item(s) — Bonded modifiers require Shaman's 'Wisdom of the Maji' ` +
-    `(CanUseBondedModifiers)${tail}.`
+    `[bonded-non-shaman] Non-Shaman build (${ascLabel}) has inactive \`Bonded:\` bonus line(s) on ` +
+    `${affectedCount} equipped item(s) — only the extra \`Bonded:\` lines require Shaman's 'Wisdom of the Maji' ` +
+    `(CanUseBondedModifiers)${tail}; each rune's primary modifiers still apply.`
   );
 }
 

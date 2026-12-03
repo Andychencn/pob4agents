@@ -501,12 +501,30 @@ export function auditDirtyConfigAttribution(
     }
   }
 
-  const inputs = {
-    ...readRecord(configPayload, "vars"),
-    ...readRecord(configPayload, "inputs"),
-  };
+  const inputsMap = new Map<string, unknown>();
+  for (const sec of readRecordArray(configPayload, "sections")) {
+    for (const item of readRecordArray(sec, "items")) {
+      const varName = readStringOr(item, "var").trim();
+      if (
+        varName.length > 0 &&
+        Object.hasOwn(item, "value") &&
+        item.value !== undefined &&
+        item.visible !== false &&
+        item.isShown !== false &&
+        item.shown !== false
+      ) {
+        inputsMap.set(varName, item.value);
+      }
+    }
+  }
+  for (const [k, v] of Object.entries(readRecord(configPayload, "vars"))) {
+    inputsMap.set(k, v);
+  }
+  for (const [k, v] of Object.entries(readRecord(configPayload, "inputs"))) {
+    inputsMap.set(k, v);
+  }
 
-  for (const [varName, val] of Object.entries(inputs)) {
+  for (const [varName, val] of inputsMap) {
     const isShown = shownMap.get(varName) ?? null;
     if (varName === "enemyIsBoss" && (val === "None" || val === "" || val === false)) {
       if (!seen.has(`boss:${varName}`)) {
