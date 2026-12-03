@@ -297,6 +297,7 @@ return {
     assert.equal(countCodepoints(emoji), 1);
     assert.equal(sliceCodepoints(`甲${astralPair}乙`, 2), `甲${astralPair}`);
     assert.equal(sliceCodepoints(`汉${emoji}字`, 2), `汉${emoji}`);
+    assert.equal(sliceCodepoints("a🔥b", 2), "a🔥");
 
     const atLimit = `汉${emoji}`.repeat(OUTPUT_HIGH_WATER_CHARS / 2);
     assert.equal(countCodepoints(atLimit), OUTPUT_HIGH_WATER_CHARS);
@@ -321,10 +322,13 @@ return {
     assert.equal(guided.action, "high_water_guided");
     assert.equal(guided.truncated, true);
     assert.equal(guided.codepoints, OUTPUT_HIGH_WATER_CHARS + 1);
+    assert.ok(countCodepoints(guided.text) < countCodepoints(overLimit));
     assert.ok(guided.text.includes("[POE2-OUTPUT-VALVE]"));
     assert.ok(guided.text.includes("--fields"));
     assert.ok(guided.text.includes("--section"));
     assert.ok(guided.text.includes("--slot"));
+    assert.ok(guided.text.includes("--limit"));
+    assert.ok(guided.text.includes("--out <file>"));
     assert.equal(guided.text.includes("\ufffd"), false);
     assert.equal(
       /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(guided.text),

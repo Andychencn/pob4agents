@@ -4,12 +4,19 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { escapeRegExp, OUTPUT_HIGH_WATER_CHARS } from "@pob4agents/core";
+import {
+  countCodepoints,
+  DEFAULT_HIGH_WATER_PREVIEW_CHARS,
+  escapeRegExp,
+  OUTPUT_HIGH_WATER_CHARS,
+  sliceCodepoints,
+} from "@pob4agents/core";
 import { findUpDir } from "@pob4agents/lua-bridge";
 import {
   CLI_VERSION,
   createDefaultCommandRegistry,
   emitCommandOutput,
+  emitPlainText,
   runCli,
 } from "@pob4agents/pob2-cli";
 import { CliErrorEnvelopeSchema } from "@pob4agents/schema";
@@ -319,8 +326,9 @@ describe("@pob4agents/pob2-cli unified CLI kernel", () => {
     assert.match(leakProbe.stdout, /POESESSID=<REDACTED>/);
   });
 
-  it("enforces #TG-TS4 stateless 16,000-codepoint text valve on Markdown only while keeping --json untouched and zero disk spill", async () => {
+  it("enforces #TG-TS4 stateless 16,000-codepoint text valve on stdout only while keeping --out and --json untouched with zero auto spill", async () => {
     const tmpRuntime = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-cli-valve-"));
+    const tmpExport = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-cli-out-"));
     try {
       const registry = createDefaultCommandRegistry();
       const atLimitText = "测🔥".repeat(OUTPUT_HIGH_WATER_CHARS / 2);
@@ -338,6 +346,13 @@ describe("@pob4agents/pob2-cli unified CLI kernel", () => {
         usage: "",
         hidden: true,
         handler: (ctx) => emitCommandOutput(ctx, { overLimitText }, overLimitText),
+      });
+      registry.register({
+        name: "_test-plain-over",
+        summary: "Test plain text over high-water boundary",
+        usage: "",
+        hidden: true,
+        handler: (ctx) => emitPlainText(ctx, overLimitText),
       });
 
       const env = { POB2_RUNTIME_DIR: tmpRuntime, POB2_NO_CHANGELOG_NOTICE: "1" };
@@ -359,7 +374,7 @@ describe("@pob4agents/pob2-cli unified CLI kernel", () => {
       assert.equal(atLimitOut.includes("[POE2-OUTPUT-VALVE]"), false);
       assert.equal(atLimitOut.trimEnd(), atLimitText);
 
-      // 16,001 codepoints triggers high-water preview without splitting surrogate pairs or spilling files
+      // 16,001 codepoints to stdout triggers bounded preview without splitting surrogate pairs or spilling files
       let overOut = "";
       const overCode = await runCli(
         ["_test-over-limit"],
@@ -373,7 +388,21 @@ describe("@pob4agents/pob2-cli unified CLI kernel", () => {
         registry,
       );
       assert.equal(overCode, 0);
-      assert.match(overOut, /\[POE2-OUTPUT-VALVE\]/);
+      const expectedHeader = `[POE2-OUTPUT-VALVE] Human-readable output (${OUTPUT_HIGH_WATER_CHARS + 1} chars) exceeded the ${OUTPUT_HIGH_WATER_CHARS}-char high-water limit.`;
+      assert.ok(overOut.startsWith(`${expectedHeader}\n`));
+      assert.ok(overOut.includes("--limit"));
+      assert.ok(overOut.includes("--out <file>"));
+      const previewMarker = "\n--- Preview ---\n";
+      const omittedMarker = `\n... [omitted ${OUTPUT_HIGH_WATER_CHARS + 1 - DEFAULT_HIGH_WATER_PREVIEW_CHARS} chars;`;
+      const previewStart = overOut.indexOf(previewMarker);
+      const previewEnd = overOut.indexOf(omittedMarker);
+      assert.ok(previewStart > 0 && previewEnd > previewStart, overOut.slice(0, 300));
+      const previewBody = overOut.slice(previewStart + previewMarker.length, previewEnd);
+      assert.equal(countCodepoints(previewBody), DEFAULT_HIGH_WATER_PREVIEW_CHARS);
+      assert.equal(
+        previewBody,
+        sliceCodepoints(overLimitText, DEFAULT_HIGH_WATER_PREVIEW_CHARS).trimEnd(),
+      );
       assert.ok(overOut.length < overLimitText.length);
       assert.equal(overOut.includes("\ufffd"), false);
       assert.equal(
@@ -385,6 +414,42 @@ describe("@pob4agents/pob2-cli unified CLI kernel", () => {
         [],
         "must write ZERO spill files to runtime dir",
       );
+
+      // Explicit --out writes complete >16,000-codepoint Markdown & plain text untouched (no valve)
+      const mdOutFile = path.join(tmpExport, "full.md");
+      let mdFileStdout = "";
+      let mdFileStderr = "";
+      const mdFileCode = await runCli(
+        ["_test-over-limit", "--out", mdOutFile],
+        {
+          stdout: (c) => {
+            mdFileStdout += c;
+          },
+          stderr: (c) => {
+            mdFileStderr += c;
+          },
+        },
+        { env },
+        registry,
+      );
+      assert.equal(mdFileCode, 0);
+      assert.equal(mdFileStdout, "");
+      assert.match(mdFileStderr, /Wrote/);
+      const mdWritten = fs.readFileSync(mdOutFile, "utf8");
+      assert.equal(mdWritten.includes("[POE2-OUTPUT-VALVE]"), false);
+      assert.equal(mdWritten, `${overLimitText}\n`);
+
+      const plainOutFile = path.join(tmpExport, "plain.txt");
+      const plainFileCode = await runCli(
+        ["_test-plain-over", "-o", plainOutFile],
+        { stdout: () => {}, stderr: () => {} },
+        { env },
+        registry,
+      );
+      assert.equal(plainFileCode, 0);
+      const plainWritten = fs.readFileSync(plainOutFile, "utf8");
+      assert.equal(plainWritten.includes("[POE2-OUTPUT-VALVE]"), false);
+      assert.equal(plainWritten, `${overLimitText}\n`);
 
       // --json above 16,000 codepoints is NEVER altered
       let jsonOut = "";
@@ -408,6 +473,7 @@ describe("@pob4agents/pob2-cli unified CLI kernel", () => {
       );
     } finally {
       fs.rmSync(tmpRuntime, { recursive: true, force: true });
+      fs.rmSync(tmpExport, { recursive: true, force: true });
     }
   });
 

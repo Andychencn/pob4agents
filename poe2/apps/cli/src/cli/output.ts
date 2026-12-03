@@ -42,6 +42,10 @@ export function normalizeCliEnvelope(
   return out;
 }
 
+function hasExplicitOutPath(ctx: CliCommandContext): boolean {
+  return ctx.flags.outPath !== undefined && ctx.flags.outPath.trim().length > 0;
+}
+
 function writeSinkText(ctx: CliCommandContext, text: string): void {
   const safeText = redactSecrets(text);
   const outPath = ctx.flags.outPath;
@@ -95,17 +99,21 @@ export function emitCommandOutput(
     return EXIT_CODES.OK;
   }
 
-  // `#TG-TS4` stateless high-water text safety valve (human-readable Markdown only, zero disk spills).
+  // `#TG-TS4` stateless high-water text safety valve (terminal stdout only; explicit `--out` writes full text).
   const safeMd = redactSecrets(effectiveMd);
-  const valved = applyTextOutputValve(safeMd, { isJson: false });
-  writeSinkText(ctx, valved.text);
+  const outputText = hasExplicitOutPath(ctx)
+    ? safeMd
+    : applyTextOutputValve(safeMd, { isJson: false }).text;
+  writeSinkText(ctx, outputText);
   return EXIT_CODES.OK;
 }
 
 export function emitPlainText(ctx: CliCommandContext, text: string): number {
   const safeText = redactSecrets(text);
-  const valved = applyTextOutputValve(safeText, { isJson: false });
-  writeSinkText(ctx, valved.text);
+  const outputText = hasExplicitOutPath(ctx)
+    ? safeText
+    : applyTextOutputValve(safeText, { isJson: false }).text;
+  writeSinkText(ctx, outputText);
   return EXIT_CODES.OK;
 }
 

@@ -66,7 +66,7 @@ export function sliceCodepoints(text: string, maxCodepoints: number): string {
  * - NEVER alters `--json` output (`options.isJson === true`).
  * - Strictly counts Unicode codepoints (never raw UTF-8 byte slicing or split UTF-16 surrogates).
  * - NEVER writes spill files to disk or `%LOCALAPPDATA%`.
- * - At `> 16,000` codepoints: returns bounded preview + guidance to narrow via `--fields`/`--section`/`--slot`.
+ * - At `> 16,000` codepoints: returns bounded preview + guidance to narrow via `--fields`/`--section`/`--slot`/`--limit` or write full text with `--out <file>`.
  */
 export function applyTextOutputValve(
   text: string,
@@ -90,10 +90,10 @@ export function applyTextOutputValve(
     const preview = sliceCodepoints(text, previewLimit).trimEnd();
     const guidance = [
       `[POE2-OUTPUT-VALVE] Human-readable output (${codepoints} chars) exceeded the ${highWaterChars}-char high-water limit.`,
-      "Narrow the query with `--fields <path1,path2>`, `--section <name>`, or `--slot <slot>` (or pass `--json` for full machine-readable output).",
+      "Narrow the query with `--fields <path1,path2>`, `--section <name>`, `--slot <slot>`, or `--limit <n>` (or pass `--out <file>` / `--json` for full output).",
       "--- Preview ---",
       preview,
-      `... [omitted ${codepoints - countCodepoints(preview)} chars; re-run with --fields / --section / --slot]`,
+      `... [omitted ${codepoints - countCodepoints(preview)} chars; re-run with --fields / --section / --slot / --limit, or --out <file>]`,
     ].join("\n");
     return {
       text: guidance,
