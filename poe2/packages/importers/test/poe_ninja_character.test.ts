@@ -754,4 +754,89 @@ describe("poe.ninja/poe2 direct R-08 character URL import", () => {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it("rejects future-timestamped disk snapshot cache on clock rollback (cachedAtMs > nowMs) and refetches", async () => {
+    const tmp = makeTempDir("pob2-ninja-clock-rollback-");
+    const leagueSlug = "clockrollbackleague";
+    const baseUrl = "https://poe.ninja/poe2";
+    const originLeagueKey = `${baseUrl.toLowerCase()}\0${leagueSlug}`;
+    const digest = crypto.createHash("sha256").update(originLeagueKey).digest("hex").slice(0, 20);
+    const cacheFile = path.join(tmp, "http", `poe_ninja_snapshots_${digest}.json`);
+    fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
+    const futureMs = Date.now() + 60 * 60 * 1000;
+    fs.writeFileSync(
+      cacheFile,
+      JSON.stringify({
+        cachedAtMs: futureMs,
+        entries: [
+          {
+            url: leagueSlug,
+            name: "Stale Future",
+            snapshotName: "stale-future-snap",
+            overviewType: 0,
+          },
+        ],
+      }),
+      "utf8",
+    );
+
+    const requestedUrls: string[] = [];
+    try {
+      const client = createNetHttpClient({
+        cacheDir: tmp,
+        offline: false,
+        transport: async (req) => {
+          requestedUrls.push(req.url);
+          if (req.url.includes("/api/data/snapshot-versions")) {
+            return {
+              status: 200,
+              headers: { "content-type": "application/json" },
+              body: Buffer.from(
+                JSON.stringify([
+                  {
+                    url: leagueSlug,
+                    name: "Fresh League",
+                    snapshotName: "fresh-snap",
+                    overviewType: 0,
+                  },
+                ]),
+                "utf8",
+              ),
+            };
+          }
+          return {
+            status: 200,
+            headers: { "content-type": "text/plain" },
+            body: Buffer.from(VALID_POE2_CODE, "utf8"),
+          };
+        },
+      });
+
+      const resolved = await resolvePoe2BuildSource(
+        `https://poe.ninja/poe2/builds/${leagueSlug}/character/TestAcc-1234/Hero`,
+        {
+          client,
+          resolveHost: async () => ["1.1.1.1"],
+        },
+      );
+      assert.ok(resolved.xml.includes("<PathOfBuilding2>"));
+      assert.ok(
+        requestedUrls.some((u) => u.includes("/api/data/snapshot-versions")),
+        "expected snapshot-versions refetch when disk cache cachedAtMs > nowMs",
+      );
+      assert.ok(
+        resolved.downloadUrl?.includes("overview=fresh-snap"),
+        `expected fresh-snap overview, got ${resolved.downloadUrl ?? "<undefined>"}`,
+      );
+      const rewritten: unknown = JSON.parse(fs.readFileSync(cacheFile, "utf8"));
+      assert.equal(typeof rewritten === "object" && rewritten !== null, true);
+      const rewrittenAt =
+        typeof rewritten === "object" && rewritten !== null && "cachedAtMs" in rewritten
+          ? rewritten.cachedAtMs
+          : undefined;
+      assert.equal(typeof rewrittenAt === "number" && rewrittenAt <= Date.now(), true);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 });

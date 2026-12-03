@@ -12,6 +12,8 @@ export interface EngineCaps {
   readonly directCalc?: boolean;
   /** `clear_derived_cache` exists for snapshot rollback. */
   readonly clearDerivedCache?: boolean;
+  /** `get_tree_topology` exists for runtime passive tree topology discovery. */
+  readonly treeTopology?: boolean;
   /** The deep-audit probe handlers are loaded. */
   readonly deepAuditProbe?: boolean;
   /** `set_locale` can switch the engine's language. */
@@ -23,6 +25,7 @@ const CAP_FLAGS = [
   "cowSnapshot",
   "directCalc",
   "clearDerivedCache",
+  "treeTopology",
   "deepAuditProbe",
   "localeSwitch",
 ] as const;

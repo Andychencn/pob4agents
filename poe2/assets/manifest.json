@@ -4,9 +4,9 @@
   "license": "GPL-3.0-only",
   "assetRoot": "assets",
   "counts": {
-    "lua": 16,
+    "lua": 18,
     "data": 9,
-    "total": 25
+    "total": 27
   },
   "requiredRuntimeEntries": {
     "lua": [
@@ -45,14 +45,19 @@
       "sha256": "ca709edaedfb793abdd60503349b64d558bebdf3f6b9a8f0d5ce756938933bac"
     },
     {
+      "file": "lua/direct_calc_kernel.lua",
+      "bytes": 3920,
+      "sha256": "88eb6079422ed412862c5afb6ab930ecc4d95f6d609a2b2387802ac5ea8c127b"
+    },
+    {
       "file": "lua/fast_calc_cow.lua",
-      "bytes": 15893,
-      "sha256": "2e4ad8aace82f89ab30507890230ff9bf788ec2c4af00f4da416896933030fd6"
+      "bytes": 20474,
+      "sha256": "b91f2fb21bdef3779086de7a309db67d721af7af3aa278f48ec0c9ebf8f60d89"
     },
     {
       "file": "lua/headless_runner.lua",
-      "bytes": 21754,
-      "sha256": "01910ac1573777db253c11d2fe1501a311ece046ed597adf90a4291fe913e3a1"
+      "bytes": 22295,
+      "sha256": "1523973b4448c9a5eec05d5ec78a0ee208b9bc150ae241fe1bd9d8aec0164fa4"
     },
     {
       "file": "lua/node_power_kernel.lua",
@@ -71,13 +76,18 @@
     },
     {
       "file": "lua/red_text_probe.lua",
-      "bytes": 15634,
-      "sha256": "92b6ed67dbc64fdecb59adeaebc20b26f977d3983314fe5ff055f95ede985cc5"
+      "bytes": 15718,
+      "sha256": "941f201bf365b10169be8e0e2ccf70dd30398f32ae20298afee9a4d6a18eb16f"
     },
     {
       "file": "lua/trade_kernel.lua",
       "bytes": 12026,
       "sha256": "5218a043edbdf308bd385ffab9d04c9d8c5add0c78981df44d0d1f4116269b86"
+    },
+    {
+      "file": "lua/tree_topology_kernel.lua",
+      "bytes": 4766,
+      "sha256": "5d6811af6d04c4a1767690ae7d0baaf05e6f01e28eee6a04966b85924153cd11"
     },
     {
       "file": "lua/unique_rank_kernel.lua",
