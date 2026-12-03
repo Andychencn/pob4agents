@@ -19,6 +19,8 @@ on:
       - "poe2/apps/cli/scripts/**"
       - "poe2/apps/cli/sea-assets.json"
       - "poe2/apps/cli/package.json"
+      - "poe2/apps/cli/src/version.ts"
+      - "poe2/packages/updater/src/constants.ts"
       - "install-poe2.ps1"
       - "install-poe2.sh"
 
@@ -66,7 +68,7 @@ jobs:
             const fs = require("node:fs");
             const pkg = JSON.parse(fs.readFileSync("poe2/apps/cli/package.json", "utf8"));
             const ver = String(pkg.version || "").trim();
-            const cliSrc = fs.readFileSync("poe2/apps/cli/src/cli/index.ts", "utf8");
+            const cliSrc = fs.readFileSync("poe2/apps/cli/src/version.ts", "utf8");
             const updSrc = fs.readFileSync("poe2/packages/updater/src/constants.ts", "utf8");
             const cliVer = (/CLI_VERSION\s*=\s*"([^"]+)"/.exec(cliSrc) || [])[1];
             const updVer = (/PACKAGE_VERSION\s*=\s*"([^"]+)"/.exec(updSrc) || [])[1];
