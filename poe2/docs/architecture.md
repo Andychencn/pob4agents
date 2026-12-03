@@ -117,7 +117,7 @@ Agent-safety tightenings locked in section 7 of `CONTRACT.md` and verified by `g
 - `#TG-TS1`: `checkInlineInputGuard` rejects a bare argument over 4,096 code points (`POE2-INPUT-TOO-LARGE`) without echoing it; `--clipboard` never echoes clipboard text.
 - `#TG-TS2`: `POE2-RUNTIME-DIR-PERMISSION`, the bootstrap precheck (`POE2-BOOTSTRAP-PRECHECK-FAILED`), and `redactSecrets` / `redactUrlCredentials`, which never call `new URL()` on untrusted text.
 - `#TG-TS3`: a what-if that changes nothing (empty ops or variants, an edit to the current state, a duplicate equip or allocation, a `noOp` bridge result) exits `1` with `POE2-NO-OP`.
-- `#TG-TS4`: human output of 48,000 or more code points becomes a preview with advice to narrow it; the third repeat over 8,000 for the same `(rev, command)` in one process is folded. `--json` is never changed and nothing spills to disk.
+- `#TG-TS4`: human-readable stdout over 16,000 code points (`<= 16,000` passes through) becomes a bounded preview with advice to narrow it (`--fields`/`--section`/`--slot`/`--limit`) or write full output with `--out <file>`. Explicit `--out <file>` writes complete redacted output without truncation, `--json` is never changed, and nothing spills to disk automatically.
 - `#TG-TS5`: the SEA bundles the skill and `pob2 setup` deploys it.
 - `#TG-TS6`: a refusal of PoE1 input never names a `pob` command or a `POB_*` variable; it carries `details.otherProduct` and, in human output, `poe1Redirect()` in the display language (`apps/cli/test/cross_game_redirect.test.ts` scans the sources).
 

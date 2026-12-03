@@ -42,11 +42,8 @@ export function normalizeCliEnvelope(
   return out;
 }
 
-export interface EmitOutputOptions {
-  readonly allowedSections?: readonly string[] | undefined;
-  readonly skipProjection?: boolean | undefined;
-  readonly rev?: string | number | undefined;
-  readonly commandKey?: string | undefined;
+function hasExplicitOutPath(ctx: CliCommandContext): boolean {
+  return ctx.flags.outPath !== undefined && ctx.flags.outPath.trim().length > 0;
 }
 
 function writeSinkText(ctx: CliCommandContext, text: string): void {
@@ -67,15 +64,13 @@ export function emitCommandOutput(
   ctx: CliCommandContext,
   payload: Readonly<Record<string, unknown>>,
   markdownText?: string | undefined,
-  options: EmitOutputOptions = {},
 ): number {
   let effectivePayload = normalizeCliEnvelope(payload, true);
   let effectiveMd = markdownText;
 
   const hasProjection =
-    options.skipProjection !== true &&
-    ((ctx.flags.section !== undefined && ctx.flags.section.trim().length > 0) ||
-      (ctx.flags.fields !== undefined && ctx.flags.fields.trim().length > 0));
+    (ctx.flags.section !== undefined && ctx.flags.section.trim().length > 0) ||
+    (ctx.flags.fields !== undefined && ctx.flags.fields.trim().length > 0);
 
   if (hasProjection) {
     const envelopeKeys = Object.hasOwn(effectivePayload, "redTextGate")
@@ -84,7 +79,6 @@ export function emitCommandOutput(
     effectivePayload = projectPayload(effectivePayload, {
       sectionsRaw: ctx.flags.section,
       fieldsRaw: ctx.flags.fields,
-      allowedSections: options.allowedSections,
       envelopeKeys,
     });
     if (!ctx.flags.json) {
@@ -105,30 +99,21 @@ export function emitCommandOutput(
     return EXIT_CODES.OK;
   }
 
-  // `#TG-TS4` high-water text safety valve (human-readable Markdown only, zero disk spills).
+  // `#TG-TS4` stateless high-water text safety valve (terminal stdout only; explicit `--out` writes full text).
   const safeMd = redactSecrets(effectiveMd);
-  const valved =
-    options.rev !== undefined
-      ? ctx.outputValveTracker.evaluate(safeMd, {
-          isJson: false,
-          rev: options.rev,
-          commandKey: options.commandKey ?? ctx.command,
-        })
-      : applyTextOutputValve(safeMd, {
-          isJson: false,
-          commandKey: options.commandKey ?? ctx.command,
-        });
-  writeSinkText(ctx, valved.text);
+  const outputText = hasExplicitOutPath(ctx)
+    ? safeMd
+    : applyTextOutputValve(safeMd, { isJson: false }).text;
+  writeSinkText(ctx, outputText);
   return EXIT_CODES.OK;
 }
 
 export function emitPlainText(ctx: CliCommandContext, text: string): number {
   const safeText = redactSecrets(text);
-  const valved = applyTextOutputValve(safeText, {
-    isJson: false,
-    commandKey: ctx.command,
-  });
-  writeSinkText(ctx, valved.text);
+  const outputText = hasExplicitOutPath(ctx)
+    ? safeText
+    : applyTextOutputValve(safeText, { isJson: false }).text;
+  writeSinkText(ctx, outputText);
   return EXIT_CODES.OK;
 }
 

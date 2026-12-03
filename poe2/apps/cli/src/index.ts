@@ -83,7 +83,6 @@ export {
 } from "./cli/commands/index.js";
 export { CLI_VERSION, type CliIo, type CliRunOptions, runCli } from "./cli/index.js";
 export {
-  type EmitOutputOptions,
   emitCliError,
   emitCommandOutput,
   emitPlainText,

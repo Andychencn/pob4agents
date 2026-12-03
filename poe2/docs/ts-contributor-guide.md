@@ -184,7 +184,7 @@ poe2/assets/manifest.json
 - **`#TG-TS1`**：裸内联参数超过 4,096 码点直接退出 `1`（`POE2-INPUT-TOO-LARGE`）且零原文回显；`--clipboard` 独占在 `apps/cli/src/cli/clipboard.ts`。
 - **`#TG-TS2`**：默认数据目录权限被拒返回 `POE2-RUNTIME-DIR-PERMISSION` 并提示 `POB2_RUNTIME_DIR`；`bootstrap` 先做 `<= 5s` 连通性预检；`redactSecrets` / `redactUrlCredentials` 严禁对未信任文本裸调 `new URL()`。
 - **`#TG-TS3`**：无实际变动的 `what-if`（空 `ops`/空 `variants`/0 匹配编辑/`noOp`）统一退出 `1`（`POE2-NO-OP`）。
-- **`#TG-TS4`**：人类文本输出 `>= 48,000` 码点折叠预览，同 `(rev, commandKey)` 第 3 次 `> 8,000` 码点自动折叠；绝不破坏 `--json`，绝不落盘溢出文件。
+- **`#TG-TS4`**：无状态终端 stdout 文本高水位阀——仅作用于终端人类可读输出，超过 `16,000` 码点（`<= 16,000` 原样透传）折叠为预览并引导用 `--fields`/`--section`/`--slot`/`--limit` 收窄或用 `--out <file>` 落盘；显式 `--out <file>` 原样完整写文件，按 Unicode 码点安全计数与切片、绝不破坏 `--json`、绝不自动落盘溢出文件。
 - **`#TG-TS5`**：SEA 内置 `poe2/skill/**`，由 `pob2 setup` 一键部署到 `.claude` / `.agents` / `.dsh` 的 `skills/pob2`。
 - **`#TG-TS6`**：拦截 PoE1 输入时绝不硬编码 `pob` 命令或 `POB_*` 变量名，通过 `details.otherProduct` 与本地化提示引导。
 - **`#34-B1 ~ #34-B6`**：简体中文剪贴板按数值精确匹配档位（禁止一律塌缩 T1）；前置剥离国/台服局部词缀前缀（`该装备的`/`此物品的` 等）；`Expert`/`Advanced` 旧 `0.1` 基底给出 stale-base 告警（`data base` 为 `POE2-STALE-BASE`，`craft inspect|next|odds|plan` 为 `STALE_BASE_PREFIX`），禁止静默映射；CoW 回滚零漂移并诚实透传 `restoreFallback`；8 类碑牌（INTL `Tablet` / TW `碑牌` / CN `石板`）与 4 个单次满充暗金原生支持（严禁写死 `uses >= 10`）。

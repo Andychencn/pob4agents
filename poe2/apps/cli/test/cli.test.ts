@@ -4,12 +4,19 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { createOutputValveTracker, escapeRegExp, OUTPUT_HIGH_WATER_CHARS } from "@pob4agents/core";
+import {
+  countCodepoints,
+  DEFAULT_HIGH_WATER_PREVIEW_CHARS,
+  escapeRegExp,
+  OUTPUT_HIGH_WATER_CHARS,
+  sliceCodepoints,
+} from "@pob4agents/core";
 import { findUpDir } from "@pob4agents/lua-bridge";
 import {
   CLI_VERSION,
   createDefaultCommandRegistry,
   emitCommandOutput,
+  emitPlainText,
   runCli,
 } from "@pob4agents/pob2-cli";
 import { CliErrorEnvelopeSchema } from "@pob4agents/schema";
@@ -319,98 +326,154 @@ describe("@pob4agents/pob2-cli unified CLI kernel", () => {
     assert.match(leakProbe.stdout, /POESESSID=<REDACTED>/);
   });
 
-  it("enforces #TG-TS4 high-water text valve on Markdown only while keeping --json untouched and zero disk spill", async () => {
+  it("enforces #TG-TS4 stateless 16,000-codepoint text valve on stdout only while keeping --out and --json untouched with zero auto spill", async () => {
     const tmpRuntime = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-cli-valve-"));
+    const tmpExport = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-cli-out-"));
     try {
       const registry = createDefaultCommandRegistry();
-      const hugeText = "测".repeat(OUTPUT_HIGH_WATER_CHARS + 500);
+      const atLimitText = "测🔥".repeat(OUTPUT_HIGH_WATER_CHARS / 2);
+      const overLimitText = `${atLimitText}字`;
       registry.register({
-        name: "_test-huge",
-        summary: "Test huge output",
+        name: "_test-at-limit",
+        summary: "Test exact high-water boundary",
         usage: "",
         hidden: true,
-        handler: (ctx) => emitCommandOutput(ctx, { hugeText }, hugeText, { rev: 1 }),
+        handler: (ctx) => emitCommandOutput(ctx, { atLimitText }, atLimitText),
+      });
+      registry.register({
+        name: "_test-over-limit",
+        summary: "Test over high-water boundary",
+        usage: "",
+        hidden: true,
+        handler: (ctx) => emitCommandOutput(ctx, { overLimitText }, overLimitText),
+      });
+      registry.register({
+        name: "_test-plain-over",
+        summary: "Test plain text over high-water boundary",
+        usage: "",
+        hidden: true,
+        handler: (ctx) => emitPlainText(ctx, overLimitText),
       });
 
-      let mdOut = "";
-      const mdCode = await runCli(
-        ["_test-huge"],
+      const env = { POB2_RUNTIME_DIR: tmpRuntime, POB2_NO_CHANGELOG_NOTICE: "1" };
+
+      // Exact 16,000 codepoints passes through unaltered
+      let atLimitOut = "";
+      const atCode = await runCli(
+        ["_test-at-limit"],
         {
           stdout: (c) => {
-            mdOut += c;
+            atLimitOut += c;
           },
           stderr: () => {},
         },
-        {
-          env: { POB2_RUNTIME_DIR: tmpRuntime, POB2_NO_CHANGELOG_NOTICE: "1" },
-          outputValveTracker: createOutputValveTracker(),
-        },
+        { env },
         registry,
       );
-      assert.equal(mdCode, 0);
-      assert.match(mdOut, /\[POE2-OUTPUT-VALVE\]/);
-      assert.ok(mdOut.length < hugeText.length);
+      assert.equal(atCode, 0);
+      assert.equal(atLimitOut.includes("[POE2-OUTPUT-VALVE]"), false);
+      assert.equal(atLimitOut.trimEnd(), atLimitText);
+
+      // 16,001 codepoints to stdout triggers bounded preview without splitting surrogate pairs or spilling files
+      let overOut = "";
+      const overCode = await runCli(
+        ["_test-over-limit"],
+        {
+          stdout: (c) => {
+            overOut += c;
+          },
+          stderr: () => {},
+        },
+        { env },
+        registry,
+      );
+      assert.equal(overCode, 0);
+      const expectedHeader = `[POE2-OUTPUT-VALVE] Human-readable output (${OUTPUT_HIGH_WATER_CHARS + 1} chars) exceeded the ${OUTPUT_HIGH_WATER_CHARS}-char high-water limit.`;
+      assert.ok(overOut.startsWith(`${expectedHeader}\n`));
+      assert.ok(overOut.includes("--limit"));
+      assert.ok(overOut.includes("--out <file>"));
+      const previewMarker = "\n--- Preview ---\n";
+      const omittedMarker = `\n... [omitted ${OUTPUT_HIGH_WATER_CHARS + 1 - DEFAULT_HIGH_WATER_PREVIEW_CHARS} chars;`;
+      const previewStart = overOut.indexOf(previewMarker);
+      const previewEnd = overOut.indexOf(omittedMarker);
+      assert.ok(previewStart > 0 && previewEnd > previewStart, overOut.slice(0, 300));
+      const previewBody = overOut.slice(previewStart + previewMarker.length, previewEnd);
+      assert.equal(countCodepoints(previewBody), DEFAULT_HIGH_WATER_PREVIEW_CHARS);
+      assert.equal(
+        previewBody,
+        sliceCodepoints(overLimitText, DEFAULT_HIGH_WATER_PREVIEW_CHARS).trimEnd(),
+      );
+      assert.ok(overOut.length < overLimitText.length);
+      assert.equal(overOut.includes("\ufffd"), false);
+      assert.equal(
+        /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(overOut),
+        false,
+      );
       assert.deepEqual(
         fs.readdirSync(tmpRuntime),
         [],
         "must write ZERO spill files to runtime dir",
       );
 
-      // 3rd repeat > 8,000 codepoints on same (rev, commandKey) folds into concise summary
-      const repeatTracker = createOutputValveTracker();
-      const medText = "字".repeat(9_000);
-      registry.register({
-        name: "_test-repeat",
-        summary: "Test repeat fold",
-        usage: "",
-        hidden: true,
-        handler: (ctx) => emitCommandOutput(ctx, { medText }, medText, { rev: 7 }),
-      });
-      const outs: string[] = [];
-      for (let i = 0; i < 3; i += 1) {
-        let out = "";
-        const c = await runCli(
-          ["_test-repeat"],
-          {
-            stdout: (chunk) => {
-              out += chunk;
-            },
-            stderr: () => {},
+      // Explicit --out writes complete >16,000-codepoint Markdown & plain text untouched (no valve)
+      const mdOutFile = path.join(tmpExport, "full.md");
+      let mdFileStdout = "";
+      let mdFileStderr = "";
+      const mdFileCode = await runCli(
+        ["_test-over-limit", "--out", mdOutFile],
+        {
+          stdout: (c) => {
+            mdFileStdout += c;
           },
-          {
-            env: { POB2_RUNTIME_DIR: tmpRuntime, POB2_NO_CHANGELOG_NOTICE: "1" },
-            outputValveTracker: repeatTracker,
+          stderr: (c) => {
+            mdFileStderr += c;
           },
-          registry,
-        );
-        assert.equal(c, 0);
-        outs.push(out);
-      }
-      assert.equal(outs[0]?.includes("[POE2-OUTPUT-FOLDED]"), false);
-      assert.equal(outs[1]?.includes("[POE2-OUTPUT-FOLDED]"), false);
-      assert.match(outs[2] ?? "", /\[POE2-OUTPUT-FOLDED\]/);
+        },
+        { env },
+        registry,
+      );
+      assert.equal(mdFileCode, 0);
+      assert.equal(mdFileStdout, "");
+      assert.match(mdFileStderr, /Wrote/);
+      const mdWritten = fs.readFileSync(mdOutFile, "utf8");
+      assert.equal(mdWritten.includes("[POE2-OUTPUT-VALVE]"), false);
+      assert.equal(mdWritten, `${overLimitText}\n`);
 
+      const plainOutFile = path.join(tmpExport, "plain.txt");
+      const plainFileCode = await runCli(
+        ["_test-plain-over", "-o", plainOutFile],
+        { stdout: () => {}, stderr: () => {} },
+        { env },
+        registry,
+      );
+      assert.equal(plainFileCode, 0);
+      const plainWritten = fs.readFileSync(plainOutFile, "utf8");
+      assert.equal(plainWritten.includes("[POE2-OUTPUT-VALVE]"), false);
+      assert.equal(plainWritten, `${overLimitText}\n`);
+
+      // --json above 16,000 codepoints is NEVER altered
       let jsonOut = "";
       const jsonCode = await runCli(
-        ["_test-huge", "--json"],
+        ["_test-over-limit", "--json"],
         {
           stdout: (c) => {
             jsonOut += c;
           },
           stderr: () => {},
         },
-        { env: { POB2_RUNTIME_DIR: tmpRuntime, POB2_NO_CHANGELOG_NOTICE: "1" } },
+        { env },
         registry,
       );
       assert.equal(jsonCode, 0);
       const parsed: unknown = JSON.parse(jsonOut);
       assert.equal(
-        Reflect.get(Object(parsed), "hugeText"),
-        hugeText,
+        Reflect.get(Object(parsed), "overLimitText"),
+        overLimitText,
         "--json must NEVER be altered",
       );
     } finally {
       fs.rmSync(tmpRuntime, { recursive: true, force: true });
+      fs.rmSync(tmpExport, { recursive: true, force: true });
     }
   });
 

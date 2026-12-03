@@ -1,30 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-only
-export const OUTPUT_HIGH_WATER_CHARS = 48_000 as const;
-export const OUTPUT_REPEAT_FOLD_CHARS = 8_000 as const;
-export const OUTPUT_REPEAT_FOLD_THRESHOLD = 3 as const;
+export const OUTPUT_HIGH_WATER_CHARS = 16_000 as const;
 export const DEFAULT_HIGH_WATER_PREVIEW_CHARS = 2_000 as const;
-export const DEFAULT_REPEAT_FOLD_PREVIEW_CHARS = 1_200 as const;
 
-export type OutputValveAction = "passthrough" | "high_water_guided" | "repeat_folded";
+export type OutputValveAction = "passthrough" | "high_water_guided";
 
 export interface TextOutputValveOptions {
-  readonly isJson?: boolean;
-  readonly rev?: string | number;
-  readonly commandKey?: string;
-  readonly repeatCount?: number;
-  readonly highWaterChars?: number;
-  readonly repeatFoldChars?: number;
-  readonly repeatFoldThreshold?: number;
-  readonly previewChars?: number;
+  readonly isJson?: boolean | undefined;
+  readonly highWaterChars?: number | undefined;
+  readonly previewChars?: number | undefined;
 }
 
 export interface TextOutputValveResult {
   readonly text: string;
   readonly action: OutputValveAction;
   readonly codepoints: number;
-  readonly repeatCount: number;
   readonly truncated: boolean;
-  readonly folded: boolean;
 }
 
 /**
@@ -72,74 +62,44 @@ export function sliceCodepoints(text: string, maxCodepoints: number): string {
 }
 
 /**
- * `#TG-TS4` pure high-water output safety valve:
+ * `#TG-TS4` pure stateless high-water output safety valve:
  * - NEVER alters `--json` output (`options.isJson === true`).
- * - Strictly counts Unicode codepoints (never raw UTF-8 byte slicing).
+ * - Strictly counts Unicode codepoints (never raw UTF-8 byte slicing or split UTF-16 surrogates).
  * - NEVER writes spill files to disk or `%LOCALAPPDATA%`.
- * - At `>= 48,000` codepoints: returns bounded preview + guidance to narrow via `--fields`/`--section`/`--slot`.
- * - On 3rd+ repeat `> 8,000` codepoints for the same `(rev, commandKey)`: folds into concise summary.
+ * - At `> 16,000` codepoints: returns bounded preview + guidance to narrow via `--fields`/`--section`/`--slot`/`--limit` or write full text with `--out <file>`.
  */
 export function applyTextOutputValve(
   text: string,
   options: TextOutputValveOptions = {},
 ): TextOutputValveResult {
   const codepoints = countCodepoints(text);
-  const repeatCount = options.repeatCount ?? 1;
 
   if (options.isJson === true) {
     return {
       text,
       action: "passthrough",
       codepoints,
-      repeatCount,
       truncated: false,
-      folded: false,
     };
   }
 
   const highWaterChars = options.highWaterChars ?? OUTPUT_HIGH_WATER_CHARS;
-  const repeatFoldChars = options.repeatFoldChars ?? OUTPUT_REPEAT_FOLD_CHARS;
-  const repeatFoldThreshold = options.repeatFoldThreshold ?? OUTPUT_REPEAT_FOLD_THRESHOLD;
 
-  if (codepoints >= highWaterChars) {
+  if (codepoints > highWaterChars) {
     const previewLimit = options.previewChars ?? DEFAULT_HIGH_WATER_PREVIEW_CHARS;
     const preview = sliceCodepoints(text, previewLimit).trimEnd();
     const guidance = [
-      `[POE2-OUTPUT-VALVE] Human-readable output (${codepoints} chars) reached the ${highWaterChars}-char high-water limit.`,
-      "Narrow the query with `--fields <path1,path2>`, `--section <name>`, or `--slot <slot>` (or pass `--json` for full machine-readable output).",
+      `[POE2-OUTPUT-VALVE] Human-readable output (${codepoints} chars) exceeded the ${highWaterChars}-char high-water limit.`,
+      "Narrow the query with `--fields <path1,path2>`, `--section <name>`, `--slot <slot>`, or `--limit <n>` (or pass `--out <file>` / `--json` for full output).",
       "--- Preview ---",
       preview,
-      `... [omitted ${codepoints - countCodepoints(preview)} chars; re-run with --fields / --section / --slot]`,
+      `... [omitted ${codepoints - countCodepoints(preview)} chars; re-run with --fields / --section / --slot / --limit, or --out <file>]`,
     ].join("\n");
     return {
       text: guidance,
       action: "high_water_guided",
       codepoints,
-      repeatCount,
       truncated: true,
-      folded: false,
-    };
-  }
-
-  if (repeatCount >= repeatFoldThreshold && codepoints > repeatFoldChars) {
-    const previewLimit = options.previewChars ?? DEFAULT_REPEAT_FOLD_PREVIEW_CHARS;
-    const preview = sliceCodepoints(text, previewLimit).trimEnd();
-    const revLabel = options.rev !== undefined ? String(options.rev) : "unknown";
-    const cmdLabel = options.commandKey ?? "command";
-    const foldedText = [
-      `[POE2-OUTPUT-FOLDED] Repeated output #${repeatCount} for (${revLabel}, ${cmdLabel}) (${codepoints} chars > ${repeatFoldChars}-char repeat threshold).`,
-      "Reuse prior output or narrow with `--fields`, `--section`, or `--slot`.",
-      "--- Summary Preview ---",
-      preview,
-      `... [folded ${codepoints - countCodepoints(preview)} chars on unchanged rev=${revLabel}]`,
-    ].join("\n");
-    return {
-      text: foldedText,
-      action: "repeat_folded",
-      codepoints,
-      repeatCount,
-      truncated: false,
-      folded: true,
     };
   }
 
@@ -147,50 +107,6 @@ export function applyTextOutputValve(
     text,
     action: "passthrough",
     codepoints,
-    repeatCount,
     truncated: false,
-    folded: false,
-  };
-}
-
-export interface OutputValveTracker {
-  evaluate(
-    text: string,
-    options: Omit<TextOutputValveOptions, "repeatCount"> & {
-      readonly rev: string | number;
-      readonly commandKey: string;
-    },
-  ): TextOutputValveResult;
-  getCount(rev: string | number, commandKey: string): number;
-  reset(): void;
-}
-
-/**
- * In-memory tracker for `#TG-TS4` repeat-output folding keyed by `(rev, commandKey)`.
- * Pure isomorphic (zero disk writes, zero `%LOCALAPPDATA%` spill files).
- */
-export function createOutputValveTracker(): OutputValveTracker {
-  const counts = new Map<string, number>();
-
-  function makeKey(rev: string | number, commandKey: string): string {
-    return `${String(rev)}\u0000${commandKey}`;
-  }
-
-  return {
-    evaluate(text, options) {
-      if (options.isJson === true) {
-        return applyTextOutputValve(text, { ...options, isJson: true, repeatCount: 0 });
-      }
-      const key = makeKey(options.rev, options.commandKey);
-      const nextCount = (counts.get(key) ?? 0) + 1;
-      counts.set(key, nextCount);
-      return applyTextOutputValve(text, { ...options, repeatCount: nextCount });
-    },
-    getCount(rev, commandKey) {
-      return counts.get(makeKey(rev, commandKey)) ?? 0;
-    },
-    reset() {
-      counts.clear();
-    },
   };
 }

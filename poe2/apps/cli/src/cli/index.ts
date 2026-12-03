@@ -2,14 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  AppError,
-  createOutputValveTracker,
-  EXIT_CODES,
-  echoArg,
-  ownValue,
-  redactSecrets,
-} from "@pob4agents/core";
+import { AppError, EXIT_CODES, echoArg, ownValue, redactSecrets } from "@pob4agents/core";
 import { isRunningAsSea, runLuaHostCli } from "@pob4agents/lua-bridge";
 import { resolveRuntimeDir } from "@pob4agents/updater";
 import { resolveSchemaErrorCode } from "../assets/ssot_assets.js";
@@ -72,7 +65,6 @@ export async function runCli(
     platform: options.platform ?? process.platform,
     homeDir: options.homeDir,
   });
-  const outputValveTracker = options.outputValveTracker ?? createOutputValveTracker();
 
   let parsed: ReturnType<typeof parseGlobalArgs>;
   try {
@@ -125,7 +117,6 @@ export async function runCli(
     env,
     cwd,
     runtimeDir,
-    outputValveTracker,
     registry,
   };
 

@@ -107,9 +107,8 @@ export { checkInlineInputGuard, MAX_INLINE_INPUT_CHARS } from "./io/input_guard.
 export {
   applyTextOutputValve,
   countCodepoints,
-  createOutputValveTracker,
+  DEFAULT_HIGH_WATER_PREVIEW_CHARS,
   OUTPUT_HIGH_WATER_CHARS,
-  type OutputValveTracker,
   sliceCodepoints,
 } from "./io/output_valve.js";
 export { redactJsonValue, redactSecrets, redactUrlCredentials } from "./io/redact.js";
