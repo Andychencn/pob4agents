@@ -69,11 +69,23 @@ describe("@pob4agents/importers HTTP transport proxy", () => {
     assert.deepEqual(proxy.seen, []);
   });
 
-  it("fails at the deadline when the proxy accepts CONNECT and then stalls", async () => {
+  it("fails at the deadline and closes the tunnel when the proxy accepts CONNECT and stalls", async () => {
     const tunnels: import("node:stream").Duplex[] = [];
+    const tunnelClosed: Promise<void>[] = [];
     const stalling = http.createServer();
     stalling.on("connect", (_req, socket) => {
       tunnels.push(socket);
+      // A client reset instead of a clean close must fail the test, not crash the run.
+      socket.on("error", () => {});
+      // The server side is half-open, so the client's hang-up arrives as an end of stream.
+      tunnelClosed.push(
+        new Promise((resolve) => {
+          socket.once("end", () => resolve());
+          socket.once("close", () => resolve());
+        }),
+      );
+      // Read the client's TLS hello so the end of stream is seen.
+      socket.resume();
       socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
     });
     await new Promise<void>((resolve) => stalling.listen(0, "127.0.0.1", resolve));
@@ -87,6 +99,12 @@ describe("@pob4agents/importers HTTP transport proxy", () => {
         /timed out after 300ms/,
       );
       assert.ok(Date.now() - started < 5_000);
+      // A tunnel left open would keep the CLI process alive until the proxy hangs up.
+      assert.equal(tunnelClosed.length, 1);
+      await Promise.race([
+        Promise.all(tunnelClosed),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("tunnel left open")), 2_000)),
+      ]);
     } finally {
       for (const socket of tunnels) {
         socket.destroy();

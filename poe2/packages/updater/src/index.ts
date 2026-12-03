@@ -53,11 +53,11 @@ export { atomicWriteFile, atomicWriteJson, ensureWritableDir, readJsonRecord } f
 export { currentLang, getActiveLang, SUPPORTED_LANGS, setActiveLang } from "./locale_cfg.js";
 export {
   createHttpFetcher,
-  createProxyAgents,
   isLoopbackUrl,
   resolveHttpFetcher,
   shouldBypassProxy,
 } from "./net/http_fetch.js";
+export { createProxyAgents, PROXY_TUNNEL_SIGNAL, type ProxyAgents } from "./net/proxy_agents.js";
 export {
   assetUrl,
   fetchSignedSums,

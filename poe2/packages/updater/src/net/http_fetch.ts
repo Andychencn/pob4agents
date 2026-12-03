@@ -2,6 +2,7 @@
 import http from "node:http";
 import https from "node:https";
 import { resolveProxy, USER_AGENT, validateProxyUrl } from "../constants.js";
+import { createProxyAgents, PROXY_TUNNEL_SIGNAL, type ProxyAgents } from "./proxy_agents.js";
 import type { HttpFetcher, HttpFetchInit, HttpFetchResponse } from "./releases.js";
 
 const MAX_REDIRECTS = 10;
@@ -57,23 +58,6 @@ export function shouldBypassProxy(
   return false;
 }
 
-export interface ProxyAgents {
-  readonly http: http.Agent;
-  readonly https: https.Agent;
-}
-
-/**
- * Node agents that send every request through `proxy` (http:// or https://, validated by the
- * caller): plain HTTP as an absolute-URI request, HTTPS through a CONNECT tunnel, with the URL's
- * credentials as Proxy-Authorization. Callers decide which requests bypass it.
- */
-export function createProxyAgents(proxy: string): ProxyAgents {
-  return {
-    http: new http.Agent({ proxyEnv: { HTTP_PROXY: proxy, HTTPS_PROXY: proxy } }),
-    https: new https.Agent({ proxyEnv: { HTTP_PROXY: proxy, HTTPS_PROXY: proxy } }),
-  };
-}
-
 function headersOf(raw: http.IncomingHttpHeaders): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(raw)) {
@@ -105,34 +89,32 @@ function requestOnce(
       req.destroy();
       reject(signal.reason);
     };
-    const req = mod.request(
-      url,
-      {
-        method,
-        agent: isHttps ? agents.https : agents.http,
-        // Hashes and signatures cover the stored bytes, so never accept a
-        // content coding a mirror might apply on the fly.
-        headers: {
-          "User-Agent": USER_AGENT,
-          "Accept-Encoding": "identity",
-          ...(init.headers ?? {}),
-        },
-        signal,
+    const options = {
+      method,
+      agent: isHttps ? agents.https : agents.http,
+      // Hashes and signatures cover the stored bytes, so never accept a
+      // content coding a mirror might apply on the fly.
+      headers: {
+        "User-Agent": USER_AGENT,
+        "Accept-Encoding": "identity",
+        ...(init.headers ?? {}),
       },
-      (res) => {
-        const chunks: Buffer[] = [];
-        res.on("data", (chunk: Buffer) => chunks.push(chunk));
-        res.on("error", reject);
-        res.on("end", () => {
-          resolve({
-            status: res.statusCode ?? 0,
-            url: url.href,
-            headers: headersOf(res.headers),
-            body: new Uint8Array(Buffer.concat(chunks)),
-          });
+      signal,
+      [PROXY_TUNNEL_SIGNAL]: signal,
+    };
+    const req = mod.request(url, options, (res) => {
+      const chunks: Buffer[] = [];
+      res.on("data", (chunk: Buffer) => chunks.push(chunk));
+      res.on("error", reject);
+      res.on("end", () => {
+        resolve({
+          status: res.statusCode ?? 0,
+          url: url.href,
+          headers: headersOf(res.headers),
+          body: new Uint8Array(Buffer.concat(chunks)),
         });
-      },
-    );
+      });
+    });
     req.on("error", reject);
     req.on("close", () => signal.removeEventListener("abort", onAbort));
     if (signal.aborted) {

@@ -46,6 +46,57 @@ async function startRecordingProxy(): Promise<{
   };
 }
 
+/**
+ * A proxy that answers CONNECT with `reply` and then holds the connection open,
+ * so only the client can close it. A tunnel the client leaves open would keep
+ * the CLI process alive until the proxy hangs up.
+ */
+async function startHoldingProxy(reply: string): Promise<{
+  readonly url: string;
+  tunnelsClosed(expected: number): Promise<void>;
+  close(): Promise<void>;
+}> {
+  const tunnels: import("node:stream").Duplex[] = [];
+  const closed: Promise<void>[] = [];
+  const server = http.createServer();
+  server.on("connect", (_req, socket) => {
+    tunnels.push(socket);
+    // A client reset instead of a clean close must fail the test, not crash the run.
+    socket.on("error", () => {});
+    // The server side is half-open, so the client's hang-up arrives as an end of stream.
+    closed.push(
+      new Promise((resolve) => {
+        socket.once("end", () => resolve());
+        socket.once("close", () => resolve());
+      }),
+    );
+    // Read what the client sends so the end of stream is seen.
+    socket.resume();
+    socket.write(reply);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (address === null || typeof address === "string") {
+    throw new Error("proxy did not bind a TCP port");
+  }
+  return {
+    url: `http://127.0.0.1:${address.port}`,
+    async tunnelsClosed(expected) {
+      assert.equal(closed.length, expected);
+      await Promise.race([
+        Promise.all(closed),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("tunnel left open")), 2_000)),
+      ]);
+    },
+    async close() {
+      for (const socket of tunnels) {
+        socket.destroy();
+      }
+      await new Promise((resolve) => server.close(resolve));
+    },
+  };
+}
+
 describe("@pob4agents/updater proxy-aware HTTP client", () => {
   let proxy: Awaited<ReturnType<typeof startRecordingProxy>>;
   before(async () => {
@@ -131,5 +182,29 @@ describe("@pob4agents/updater proxy-aware HTTP client", () => {
     const tag = await latestReleaseTag({ env: { POB2_PROXY: proxy.url }, timeoutMs: 5_000 });
     assert.equal(tag, null);
     assert.deepEqual(proxy.seen, ["CONNECT raw.githubusercontent.com:443"]);
+  });
+
+  it("times out and closes the tunnel when the proxy accepts CONNECT and then stalls", async () => {
+    const proxy = await startHoldingProxy("HTTP/1.1 200 Connection Established\r\n\r\n");
+    try {
+      const fetcher = createHttpFetcher({ proxy: proxy.url, env: {} });
+      await assert.rejects(fetcher("https://upstream.invalid/x", { timeoutMs: 300 }), /Timed out/);
+      await proxy.tunnelsClosed(1);
+    } finally {
+      await proxy.close();
+    }
+  });
+
+  it("closes the connection when the proxy refuses CONNECT but keeps it open", async () => {
+    const proxy = await startHoldingProxy(
+      "HTTP/1.1 407 Proxy Authentication Required\r\nContent-Length: 0\r\n\r\n",
+    );
+    try {
+      const fetcher = createHttpFetcher({ proxy: proxy.url, env: {} });
+      await assert.rejects(fetcher("https://upstream.invalid/x", { timeoutMs: 10_000 }));
+      await proxy.tunnelsClosed(1);
+    } finally {
+      await proxy.close();
+    }
   });
 });

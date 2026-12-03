@@ -15,6 +15,7 @@ import {
   atomicWriteFile,
   createProxyAgents,
   isLoopbackUrl,
+  PROXY_TUNNEL_SIGNAL,
   resolveCacheDir,
   resolveProxy,
   shouldBypassProxy,
@@ -102,7 +103,10 @@ function dispatchHttpRequest(
 ): void {
   const mod = useHttps ? https : http;
   let deadline: NodeJS.Timeout | undefined;
-  const clientReq = mod.request(reqOpts, (res) => {
+  // Closes a proxy tunnel that never reached the request (see PROXY_TUNNEL_SIGNAL).
+  const tunnel = new AbortController();
+  const options = { ...reqOpts, [PROXY_TUNNEL_SIGNAL]: tunnel.signal };
+  const clientReq = mod.request(options, (res) => {
     clearTimeout(deadline);
     const chunks: Buffer[] = [];
     let total = 0;
@@ -137,6 +141,7 @@ function dispatchHttpRequest(
   deadline = setTimeout(() => {
     const err = new Error(`HTTP request timed out after ${timeoutMs}ms`);
     clientReq.destroy(err);
+    tunnel.abort();
     reject(err);
   }, timeoutMs);
   clientReq.on("close", () => clearTimeout(deadline));
