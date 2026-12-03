@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { AppError, readStringOr } from "@pob4agents/core";
+import { RED_TEXT_PROBE_DEGRADED_WARNING } from "../../daemon/handlers/red_text_gate.js";
 import { callDaemon, readDaemonState } from "../../daemon/index.js";
 import type { CliCommandContext } from "../types.js";
 
@@ -14,6 +15,7 @@ export function isNoBuildError(err: unknown): boolean {
 /**
  * Query a running daemon slot's red-text gate (rehydrating/refreshing and recording
  * `--red-text-ack` if passed) without ever auto-starting a stopped daemon.
+ * Surfaces `[red-text-probe-degraded]` if a live daemon fails to verify the gate.
  */
 export async function fetchLiveSlotRedTextGateWarning(
   ctx: CliCommandContext,
@@ -34,12 +36,19 @@ export async function fetchLiveSlotRedTextGateWarning(
         env: ctx.env,
         platform: ctx.options.platform,
         autoStart: false,
-        timeoutMs: 15_000,
+        timeoutMs: 50_000,
       },
     );
     const warning = readStringOr(res, "warning").trim();
     return warning.length > 0 ? warning : null;
-  } catch {
-    return null;
+  } catch (err) {
+    if (
+      err instanceof AppError &&
+      ((err.code === "POE2-DAEMON-ERROR" && err.message === "PoB2 daemon is not running.") ||
+        err.code === "POE2-INVALID-ARGS")
+    ) {
+      return null;
+    }
+    return RED_TEXT_PROBE_DEGRADED_WARNING;
   }
 }

@@ -41,6 +41,8 @@ export interface DaemonSlotRecord {
   readonly redoStack: SlotSnapshotEntry[];
   pendingRehydrate?: boolean | undefined;
   redTextGate?: { readonly rev: number; readonly summary: RedTextGateSummary } | undefined;
+  /** In-memory only (never persisted to slots_recovery.json): rev where red_text_probe failed with no verified gate. */
+  redTextProbeDegradedRev?: number | undefined;
   ackedGateKey?: string | undefined;
 }
 

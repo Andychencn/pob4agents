@@ -32,7 +32,11 @@ import {
   runBridgeLoadWithFixups,
 } from "./handlers/load_fixups.js";
 import { registerRebalanceRuneRpcHandlers } from "./handlers/rebalance_rune.js";
-import { clearSlotRedTextGate, refreshSlotRedTextGate } from "./handlers/red_text_gate.js";
+import {
+  clearSlotRedTextGate,
+  markSlotRedTextProbeDegraded,
+  refreshSlotRedTextGate,
+} from "./handlers/red_text_gate.js";
 import {
   ensureCodeAndXml,
   extractNotesFromXmlFallback,
@@ -396,7 +400,7 @@ export class DaemonManager implements DaemonRpcHost {
         fixupWarnings = res.fixupWarnings;
         loadExtras = res.loadExtras;
         commitRecord();
-        await refreshSlotRedTextGate(rec, client).catch(() => {});
+        await refreshSlotRedTextGate(rec, client).catch(() => markSlotRedTextProbeDegraded(rec));
       });
     } else {
       const aug = await augmentPostLoadFixups({
@@ -468,7 +472,7 @@ export class DaemonManager implements DaemonRpcHost {
       clearSlotRedTextGate(rec);
       this.persistSlotsRecovery();
       if (client !== null) {
-        await refreshSlotRedTextGate(rec, client).catch(() => {});
+        await refreshSlotRedTextGate(rec, client).catch(() => markSlotRedTextProbeDegraded(rec));
       }
 
       return {

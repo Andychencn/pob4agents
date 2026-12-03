@@ -38,7 +38,10 @@ local function format_item_line(ml)
 end
 local function slot_item_id(itab, aset, slot_name)
 	local ss = type(aset) == "table" and aset[slot_name] or nil
-	if type(ss) == "table" and ss.selItemId ~= nil then return tonumber(ss.selItemId) or 0 end
+	if type(ss) == "table" and ss.selItemId ~= nil then
+		local id = tonumber(ss.selItemId) or 0
+		if id > 0 then return id end
+	end
 	local sl = itab.slots and itab.slots[slot_name]
 	return (sl and tonumber(sl.selItemId)) or 0
 end

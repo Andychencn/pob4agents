@@ -7,7 +7,16 @@ import path from "node:path";
 import { PassThrough } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import { describe, it } from "node:test";
-import { isRecord, isUnknownArray, shareCodeToXml, xmlToShareCode } from "@pob4agents/core";
+import {
+  AppError,
+  type BridgeTransport,
+  err,
+  isRecord,
+  isUnknownArray,
+  ok,
+  shareCodeToXml,
+  xmlToShareCode,
+} from "@pob4agents/core";
 import {
   type BridgeChildProcess,
   type BridgeChildSpawner,
@@ -16,6 +25,13 @@ import {
 } from "@pob4agents/lua-bridge";
 import { startDaemonServer } from "@pob4agents/pob2-cli";
 import { DiagnoseOutputSchema, WhatIfOutputSchema } from "@pob4agents/schema";
+import {
+  appendRedTextGateWarningIfNeeded,
+  RED_TEXT_PROBE_DEGRADED_WARNING,
+  refreshSlotRedTextGate,
+  updateSlotRedTextGate,
+} from "../src/daemon/handlers/red_text_gate.js";
+import type { DaemonSlotRecord } from "../src/daemon/types.js";
 import { captureCli } from "./support/cli.js";
 
 const BUILD_FOX_XML = `<?xml version="1.0" encoding="UTF-8"?>
@@ -356,8 +372,13 @@ function dispatchMockRpc(
   return { ok: true };
 }
 
-function createMockSpawner(options?: { failRedTextProbeCount?: number }): BridgeChildSpawner {
+function createMockSpawner(options?: {
+  failRedTextProbeCount?: number;
+  failProbeAtCalls?: ReadonlySet<number>;
+}): BridgeChildSpawner {
   let remainingProbeFails = options?.failRedTextProbeCount ?? 0;
+  let probeCallSeq = 0;
+  const failAt = options?.failProbeAtCalls;
   return () => {
     const st: MockState = {
       level: 92,
@@ -389,8 +410,17 @@ function createMockSpawner(options?: { failRedTextProbeCount?: number }): Bridge
             typeof parsed.id === "number" &&
             typeof parsed.method === "string"
           ) {
-            if (parsed.method === "red_text_probe" && remainingProbeFails > 0) {
-              remainingProbeFails -= 1;
+            let shouldFailProbe = false;
+            if (parsed.method === "red_text_probe") {
+              probeCallSeq += 1;
+              if (remainingProbeFails > 0) {
+                remainingProbeFails -= 1;
+                shouldFailProbe = true;
+              } else if (failAt?.has(probeCallSeq) === true) {
+                shouldFailProbe = true;
+              }
+            }
+            if (shouldFailProbe) {
               stdout.write(
                 `${JSON.stringify({ id: parsed.id, ok: false, error: "transient red_text_probe timeout" })}\n`,
               );
@@ -764,39 +794,40 @@ async function verifyLifecycleVariantsAndQueryGate(
   );
 }
 
+function startMockDaemon(tmpDir: string, spawner: BridgeChildSpawner) {
+  const factory: BridgeClientFactory = (slotName) =>
+    new BridgeClient({
+      slotName,
+      engineDir: tmpDir,
+      runtimeDir: tmpDir,
+      spawnChild: spawner,
+      launchSpecOverride: {
+        exe: "mock",
+        args: [],
+        cwd: tmpDir,
+        env: {},
+        gameDir: tmpDir,
+        dataRoot: tmpDir,
+        bridgeLua: path.join(tmpDir, "bridge.lua"),
+        runnerLua: path.join(tmpDir, "runner.lua"),
+        backend: "custom-cmd",
+      },
+      skipVersionProbe: true,
+    });
+  return startDaemonServer({
+    runtimeDir: tmpDir,
+    engineDir: tmpDir,
+    bridgeClientFactory: factory,
+    disableGlobalIdle: true,
+    offline: true,
+    announceStderr: () => {},
+  });
+}
+
 describe("CLI & Daemon — PoE2 Red-Text Gate (Plan A), Projection, Hypothetical Stamp & 5 Downstream Commands", () => {
   it("enforces banner placement, --all-red, --fields penetration, Fox Idol single-source, hypothetical stamp, passive warnings & --red-text-ack", async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-redtext-gate-"));
-    const spawner = createMockSpawner();
-    const factory: BridgeClientFactory = (slotName) =>
-      new BridgeClient({
-        slotName,
-        engineDir: tmpDir,
-        runtimeDir: tmpDir,
-        spawnChild: spawner,
-        launchSpecOverride: {
-          exe: "mock",
-          args: [],
-          cwd: tmpDir,
-          env: {},
-          gameDir: tmpDir,
-          dataRoot: tmpDir,
-          bridgeLua: path.join(tmpDir, "bridge.lua"),
-          runnerLua: path.join(tmpDir, "runner.lua"),
-          backend: "custom-cmd",
-        },
-        skipVersionProbe: true,
-      });
-
-    const server = await startDaemonServer({
-      runtimeDir: tmpDir,
-      engineDir: tmpDir,
-      bridgeClientFactory: factory,
-      disableGlobalIdle: true,
-      offline: true,
-      announceStderr: () => {},
-    });
-
+    const server = await startMockDaemon(tmpDir, createMockSpawner());
     try {
       const cliOpts = { runtimeDir: tmpDir, cwd: tmpDir, env: { POB2_RUNTIME_DIR: tmpDir } };
       const gateKey = await verifyDiagnoseAndProjection(cliOpts, tmpDir);
@@ -808,46 +839,105 @@ describe("CLI & Daemon — PoE2 Red-Text Gate (Plan A), Projection, Hypothetical
     }
   });
 
-  it("never caches a failed red_text_probe at rec.rev and retries automatically once probe recovers", async () => {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-redtext-retry-"));
-    // Fail the first 2 red_text_probe calls (during load + first audit), then succeed!
-    const spawner = createMockSpawner({ failRedTextProbeCount: 2 });
-    const factory: BridgeClientFactory = (slotName) =>
-      new BridgeClient({
-        slotName,
-        engineDir: tmpDir,
-        runtimeDir: tmpDir,
-        spawnChild: spawner,
-        launchSpecOverride: {
-          exe: "mock",
-          args: [],
-          cwd: tmpDir,
-          env: {},
-          gameDir: tmpDir,
-          dataRoot: tmpDir,
-          bridgeLua: path.join(tmpDir, "bridge.lua"),
-          runnerLua: path.join(tmpDir, "runner.lua"),
-          backend: "custom-cmd",
-        },
-        skipVersionProbe: true,
-      });
+  it("preserves same-rev cached gate on transient probe failure and clears stale older-rev gate", async () => {
+    // Unit-level proof: refreshSlotRedTextGate preserves same-rev gate & clears stale older-rev gate.
+    const failingTransport: BridgeTransport = {
+      start: async () => ok(undefined),
+      request: async () =>
+        err(new AppError("POE2-BRIDGE-ERROR", "BridgeError", "transient red_text_probe timeout")),
+      health: async () => ok({ ready: true, backend: "mock" }),
+      close: async () => {},
+    };
+    const rec: DaemonSlotRecord = {
+      slotName: "main",
+      committedCode: "code",
+      sourceLabel: "fox.xml",
+      buildInfo: null,
+      rev: 2,
+      undoStack: [],
+      redoStack: [],
+    };
+    const verified = { required: true, coreCount: 1, gateKey: "abcdef012345" } as const;
+    updateSlotRedTextGate(rec, verified);
 
-    const server = await startDaemonServer({
-      runtimeDir: tmpDir,
-      engineDir: tmpDir,
-      bridgeClientFactory: factory,
-      disableGlobalIdle: true,
-      offline: true,
-      announceStderr: () => {},
-    });
+    const sameRev = await refreshSlotRedTextGate(rec, failingTransport);
+    assert.deepEqual(sameRev, verified);
+    assert.deepEqual(rec.redTextGate, { rev: 2, summary: verified });
+    assert.equal(rec.redTextProbeDegradedRev, undefined);
+    const preservedWarn = readWarnings(
+      appendRedTextGateWarningIfNeeded(rec, sameRev, undefined, {}),
+    );
+    assert.ok(
+      preservedWarn.some((w) => w.includes("[RED-TEXT-GATE]") && w.includes("abcdef012345")),
+    );
 
+    // Older-rev cached gate is cleared on probe failure and replaced by in-memory degraded rev warning.
+    rec.rev = 3;
+    const staleRes = await refreshSlotRedTextGate(rec, failingTransport);
+    assert.equal(staleRes.required, false);
+    assert.equal(rec.redTextGate, undefined);
+    assert.equal(rec.redTextProbeDegradedRev, 3);
+    const degradedWarn = readWarnings(
+      appendRedTextGateWarningIfNeeded(rec, staleRes, undefined, {}),
+    );
+    assert.ok(degradedWarn.includes(RED_TEXT_PROBE_DEGRADED_WARNING));
+
+    // CLI-level proof: probe succeeds on load (#1), transiently fails on audit (#2), gate stays enforced.
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-redtext-preserve-"));
+    const server = await startMockDaemon(
+      tmpDir,
+      createMockSpawner({ failProbeAtCalls: new Set([2]) }),
+    );
     try {
       const cliOpts = { runtimeDir: tmpDir, cwd: tmpDir, env: { POB2_RUNTIME_DIR: tmpDir } };
       const xmlFile = path.join(tmpDir, "fox.xml");
       fs.writeFileSync(xmlFile, BUILD_FOX_XML, "utf8");
       assert.equal((await captureCli(["load", xmlFile, "--json"], cliOpts)).code, 0);
 
-      // First audit sees transient failure -> degraded warning, NOT cached on slot!
+      const auditFail = await captureCli(["audit", "--json"], cliOpts);
+      assert.equal(auditFail.code, 0);
+      assert.ok(
+        readWarnings(parseJsonObj(auditFail.stdout)).some((w) =>
+          w.startsWith("[red-text-probe-degraded]"),
+        ),
+      );
+
+      const pruneCap = await captureCli(["tree", "prune", "--json"], cliOpts);
+      assert.equal(pruneCap.code, 0);
+      const pruneWarns = readWarnings(parseJsonObj(pruneCap.stdout));
+      assert.ok(pruneWarns.some((w) => w.includes("[RED-TEXT-GATE]")));
+      assert.ok(!pruneWarns.includes(RED_TEXT_PROBE_DEGRADED_WARNING));
+
+      const tradeCap = await captureCli(
+        ["trade", "recommend", "--slot", "Helmet", "--offline", "--json"],
+        cliOpts,
+      );
+      assert.equal(tradeCap.code, 0);
+      assert.ok(
+        readWarnings(parseJsonObj(tradeCap.stdout)).some((w) => w.includes("[RED-TEXT-GATE]")),
+      );
+    } finally {
+      await server.stop();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("emits [red-text-probe-degraded] on downstream commands with no cached gate and clears after probe recovers", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-redtext-retry-"));
+    // Fail probes #1 (load), #2 (audit), #3 (tree prune), #4 (trade_generate_query), #5 (slot_red_text_gate), then succeed on #6!
+    const server = await startMockDaemon(tmpDir, createMockSpawner({ failRedTextProbeCount: 5 }));
+    try {
+      const cliOpts = { runtimeDir: tmpDir, cwd: tmpDir, env: { POB2_RUNTIME_DIR: tmpDir } };
+      const xmlFile = path.join(tmpDir, "fox.xml");
+      fs.writeFileSync(xmlFile, BUILD_FOX_XML, "utf8");
+      assert.equal((await captureCli(["load", xmlFile, "--json"], cliOpts)).code, 0);
+
+      const recoveryPath = path.join(tmpDir, "slots_recovery.json");
+      if (fs.existsSync(recoveryPath)) {
+        assert.ok(!fs.readFileSync(recoveryPath, "utf8").includes("redTextProbeDegradedRev"));
+      }
+
+      // #2 audit sees transient failure -> degraded warning, NOT cached on slot.
       const degradedAudit = await captureCli(["audit", "--json"], cliOpts);
       assert.equal(degradedAudit.code, 0);
       assert.ok(
@@ -859,14 +949,37 @@ describe("CLI & Daemon — PoE2 Red-Text Gate (Plan A), Projection, Hypothetical
       const mainAfterFail = isRecord(stAfterFail.main) ? stAfterFail.main : {};
       assert.equal(mainAfterFail.redTextGate, undefined);
 
-      // Next downstream call retries red_text_probe (now succeeding!) and fires [RED-TEXT-GATE].
+      // #3 tree prune & #4/#5 trade recommend fail probe with no cached gate -> emit degraded warning (never fail-open).
+      const pruneDegraded = await captureCli(["tree", "prune", "--json"], cliOpts);
+      assert.equal(pruneDegraded.code, 0);
+      assert.ok(
+        readWarnings(parseJsonObj(pruneDegraded.stdout)).includes(RED_TEXT_PROBE_DEGRADED_WARNING),
+      );
+
+      const tradeDegraded = await captureCli(
+        ["trade", "recommend", "--slot", "Helmet", "--offline", "--json"],
+        cliOpts,
+      );
+      assert.equal(tradeDegraded.code, 0);
+      assert.ok(
+        readWarnings(parseJsonObj(tradeDegraded.stdout)).includes(RED_TEXT_PROBE_DEGRADED_WARNING),
+      );
+
+      // #6 tree prune retries red_text_probe (now succeeding!) -> clears degraded warning and fires [RED-TEXT-GATE].
       const pruneRecovered = await captureCli(["tree", "prune", "--json"], cliOpts);
       assert.equal(pruneRecovered.code, 0);
-      assert.ok(
-        readWarnings(parseJsonObj(pruneRecovered.stdout)).some((w) =>
-          w.includes("[RED-TEXT-GATE]"),
-        ),
+      const recoveredWarns = readWarnings(parseJsonObj(pruneRecovered.stdout));
+      assert.ok(recoveredWarns.some((w) => w.includes("[RED-TEXT-GATE]")));
+      assert.ok(!recoveredWarns.includes(RED_TEXT_PROBE_DEGRADED_WARNING));
+
+      const tradeRecovered = await captureCli(
+        ["trade", "recommend", "--slot", "Helmet", "--offline", "--json"],
+        cliOpts,
       );
+      assert.equal(tradeRecovered.code, 0);
+      const tradeRecWarns = readWarnings(parseJsonObj(tradeRecovered.stdout));
+      assert.ok(tradeRecWarns.some((w) => w.includes("[RED-TEXT-GATE]")));
+      assert.ok(!tradeRecWarns.includes(RED_TEXT_PROBE_DEGRADED_WARNING));
     } finally {
       await server.stop();
       fs.rmSync(tmpDir, { recursive: true, force: true });

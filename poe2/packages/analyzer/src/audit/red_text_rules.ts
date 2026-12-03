@@ -12,8 +12,6 @@ export const RED_TEXT_CORE_CAP = 3;
 export const RED_TEXT_GUARDRAIL_NOTICE =
   "以上红字/未模拟词条未计入 PoB2 面板数值；严禁凭空估算 DPS/EHP 倍率，也严禁在未经用户明确要求时写入 --custom-mods 冒充原生计算。";
 
-const CJK_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/u;
-
 const QOL_NOISE_PATTERNS: readonly RegExp[] = [
   /^(?:mirrored|corrupted|split)$/i,
   /^[+-]?\d+(?:\.\d+)?%?\s+(?:increased|reduced|to)\s+light radius$/i,
@@ -48,10 +46,6 @@ const UPSIDE_RE =
 
 export function normalizeRedTextLine(line: string): string {
   return line.replace(/\s+/g, " ").trim().toLowerCase();
-}
-
-export function hasCjkChars(line: string): boolean {
-  return CJK_RE.test(line);
 }
 
 export function isQolNoiseLine(line: string): boolean {

@@ -36,6 +36,7 @@ import { runLiveFixGaps } from "./live_rebalance.js";
 import {
   appendRedTextGateWarningIfNeeded,
   ensureSlotRedTextGate,
+  markSlotRedTextProbeDegraded,
   refreshSlotRedTextGate,
 } from "./red_text_gate.js";
 import { runKeepingRev, wrapBridgeClientAsAnalyzerWorker } from "./worker_bridge.js";
@@ -309,7 +310,7 @@ export function registerRebalanceRuneRpcHandlers(host: DaemonRpcHost): void {
       const run = () => runLiveFixGaps(worker, catalog, { overcapTarget, chaosTarget, apply });
       const res = await (apply ? run() : runKeepingRev(rec, run));
       if (apply) {
-        await refreshSlotRedTextGate(rec, worker).catch(() => {});
+        await refreshSlotRedTextGate(rec, worker).catch(() => markSlotRedTextProbeDegraded(rec));
       }
       return res;
     });

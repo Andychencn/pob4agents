@@ -46,6 +46,7 @@ import { requireBridgePool } from "./engine.js";
 import {
   appendRedTextGateWarningIfNeeded,
   ensureSlotRedTextGate,
+  markSlotRedTextProbeDegraded,
   RED_TEXT_PROBE_DEGRADED_PREFIX,
   refreshSlotRedTextGate,
   updateSlotRedTextGate,
@@ -422,12 +423,19 @@ function registerMutationAndItemRpcHandlers(host: DaemonRpcHost): void {
       ...spec
     } = params;
     return runAnalyzerOnSlot(host, target, async (worker) => {
+      const gateRev = rec.rev;
       const gate = await ensureSlotRedTextGate(rec, worker);
       const run = () => runWhatIf(worker, spec, { apply, target });
       const out = await (apply ? run() : runKeepingRev(rec, run));
-      const stamped = appendRedTextGateWarningIfNeeded(rec, gate, ack, { ...out, rev: rec.rev });
+      const stamped = appendRedTextGateWarningIfNeeded(
+        rec,
+        gate,
+        ack,
+        { ...out, rev: rec.rev },
+        gateRev,
+      );
       if (apply) {
-        await refreshSlotRedTextGate(rec, worker).catch(() => {});
+        await refreshSlotRedTextGate(rec, worker).catch(() => markSlotRedTextProbeDegraded(rec));
       }
       return stamped;
     });
@@ -517,7 +525,9 @@ export function registerAnalysisRpcHandlers(host: DaemonRpcHost): void {
         allRed: readOptionalBoolean(params, "all_red"),
       });
       const probeDegraded = res.warnings.some((w) => w.startsWith(RED_TEXT_PROBE_DEGRADED_PREFIX));
-      if (!probeDegraded) {
+      if (probeDegraded) {
+        markSlotRedTextProbeDegraded(rec);
+      } else {
         updateSlotRedTextGate(rec, res.redTextGate);
       }
       return res;
@@ -549,7 +559,9 @@ export function registerAnalysisRpcHandlers(host: DaemonRpcHost): void {
       const probeDegraded = res.audit.warnings.some((w) =>
         w.startsWith(RED_TEXT_PROBE_DEGRADED_PREFIX),
       );
-      if (!probeDegraded) {
+      if (probeDegraded) {
+        markSlotRedTextProbeDegraded(rec);
+      } else {
         updateSlotRedTextGate(rec, res.redTextGate);
       }
       return res;

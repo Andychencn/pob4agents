@@ -10,12 +10,14 @@ import {
 } from "@pob4agents/core";
 import { clearGameDataStoreCache } from "@pob4agents/importers";
 import { type BridgePool, normalizeSlotName, validateRpcMethod } from "@pob4agents/lua-bridge";
+import type { RedTextGateSummary } from "@pob4agents/schema";
 import { checkAndApplyUpdates, getActiveLang, setActiveLang } from "@pob4agents/updater";
 import type { DaemonRpcHost } from "../types.js";
 import {
   ensureSlotRedTextGate,
-  formatRedTextGateWarning,
+  markSlotRedTextProbeDegraded,
   recordSlotRedTextAck,
+  resolveSlotRedTextGateWarning,
 } from "./red_text_gate.js";
 
 // Methods that create or replace a build, or only read the engine, so they
@@ -143,7 +145,10 @@ export async function handleBridgeRpc(
     if (!exempt) {
       await host.ensureSlotRehydrated(target, client);
       if (rec !== undefined && (method === "trade_generate_query" || ack !== undefined)) {
-        const gate = await ensureSlotRedTextGate(rec, client).catch(() => null);
+        const gate = await ensureSlotRedTextGate(rec, client).catch(() => {
+          markSlotRedTextProbeDegraded(rec);
+          return null;
+        });
         if (gate !== null) {
           recordSlotRedTextAck(rec, gate, ack);
         }
@@ -175,24 +180,32 @@ async function handleSlotRedTextGate(
   }
   const rec = host.requireLoadedSlot(target);
   const pool = host.getBridgePool();
-  const gate =
-    pool !== null
-      ? await pool.runOnSlot(target, async (client) => {
-          await host.ensureSlotRehydrated(target, client);
-          const summary = await ensureSlotRedTextGate(rec, client);
-          recordSlotRedTextAck(rec, summary, ack);
-          return summary;
-        })
-      : rec.redTextGate?.rev === rec.rev
+  let gate: RedTextGateSummary;
+  if (pool !== null) {
+    try {
+      gate = await pool.runOnSlot(target, async (client) => {
+        await host.ensureSlotRehydrated(target, client);
+        const summary = await ensureSlotRedTextGate(rec, client);
+        recordSlotRedTextAck(rec, summary, ack);
+        return summary;
+      });
+    } catch {
+      if (rec.redTextGate !== undefined && rec.redTextGate.rev === rec.rev) {
+        gate = rec.redTextGate.summary;
+        recordSlotRedTextAck(rec, gate, ack);
+      } else {
+        markSlotRedTextProbeDegraded(rec);
+        gate = { required: false, coreCount: 0, gateKey: null };
+      }
+    }
+  } else {
+    gate =
+      rec.redTextGate?.rev === rec.rev
         ? rec.redTextGate.summary
         : { required: false, coreCount: 0, gateKey: null };
-  if (pool === null) {
     recordSlotRedTextAck(rec, gate, ack);
   }
-  const warning =
-    gate.required && gate.gateKey !== null && rec.ackedGateKey !== gate.gateKey
-      ? formatRedTextGateWarning(gate)
-      : null;
+  const warning = resolveSlotRedTextGateWarning(rec, gate);
   return {
     ok: true,
     game: GAME_ID,

@@ -749,6 +749,47 @@ describe("@pob4agents/analyzer — PoE2 red-text triage, single-source dedup & w
     assert.equal(degraded.audit.gate.required, false);
   });
 
+  it("includes slot and weaponSet in gateKey so moving a core item invalidates prior ack", () => {
+    const ringItem = (slot: string) => ({
+      slot,
+      itemId: 20,
+      itemName: "Trigger Loop Band",
+      rarity: "UNIQUE",
+      isJewel: false,
+      isFlaskOrCharm: false,
+      weaponSet: null,
+      inWeaponSetActive: true,
+      line: "Triggers Unmodeled Nova instead of normal cast",
+      extraFragment: "instead of normal cast",
+      parseFailure: "extra",
+    });
+    const ring1Audit = triageRedTextProbe({ activeWeaponSet: 1, items: [ringItem("Ring 1")] });
+    const ring2Audit = triageRedTextProbe({ activeWeaponSet: 1, items: [ringItem("Ring 2")] });
+    assert.ok(ring1Audit.gate.gateKey !== null && ring2Audit.gate.gateKey !== null);
+    assert.notEqual(ring1Audit.gate.gateKey, ring2Audit.gate.gateKey);
+
+    const bowItem = (slot: string, weaponSet: 1 | 2) => ({
+      slot,
+      itemId: 21,
+      itemName: "Twin Trigger Bow",
+      rarity: "UNIQUE",
+      isJewel: false,
+      isFlaskOrCharm: false,
+      weaponSet,
+      inWeaponSetActive: true,
+      line: "Triggers Unmodeled Barrage instead of firing",
+      extraFragment: "instead of firing",
+      parseFailure: "extra",
+    });
+    const ws1Audit = triageRedTextProbe({ activeWeaponSet: 1, items: [bowItem("Weapon 1", 1)] });
+    const ws2Audit = triageRedTextProbe({
+      activeWeaponSet: 2,
+      items: [bowItem("Weapon 1 Swap", 2)],
+    });
+    assert.ok(ws1Audit.gate.gateKey !== null && ws2Audit.gate.gateKey !== null);
+    assert.notEqual(ws1Audit.gate.gateKey, ws2Audit.gate.gateKey);
+  });
+
   const envEngineDir = process.env.POB2_ENGINE_DIR?.trim() ?? "";
   const hasRealEngine = envEngineDir.length > 0 && isValidEngineDir(envEngineDir);
 

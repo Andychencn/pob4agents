@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { HAN_FOLD_MAP } from "@pob4agents/core";
+import { HAN_FOLD_MAP, hasCjk } from "@pob4agents/core";
 
 // dist/test/ -> packages/core -> packages -> poe2
 const ASSET = path.resolve(
@@ -26,5 +26,13 @@ describe("han fold table", () => {
     }
     assert.ok(fromAsset.size > 2000);
     assert.deepEqual(new Map([...HAN_FOLD_MAP].sort()), new Map([...fromAsset].sort()));
+  });
+
+  it("hasCjk covers CJK Unified, Ext-A, Compatibility Ideographs, and Kana", () => {
+    assert.equal(hasCjk("暴击时触发"), true);
+    assert.equal(hasCjk("\u3400 Ext-A"), true);
+    assert.equal(hasCjk("\uf900 Compat"), true);
+    assert.equal(hasCjk("カタカナ / ひらがな"), true);
+    assert.equal(hasCjk("English +50% Damage"), false);
   });
 });

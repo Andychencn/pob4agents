@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import {
   type BridgeTransport,
+  hasCjk,
   readBooleanOr,
   readOptionalBoolean,
   readOptionalNumber,
@@ -27,7 +28,6 @@ import {
   classifyAffectedDimensions,
   classifyDirectionHint,
   describeImpactSummary,
-  hasCjkChars,
   isCoreMechanicLine,
   isFoxIdolEnablerLine,
   isQolNoiseLine,
@@ -230,7 +230,7 @@ function ingestItems(
     const sourceName = readStringOr(item, "itemName") || slot || "Unknown Item";
     const weaponSet = readWeaponSet(item, "weaponSet");
     const inWeaponSetActive = readOptionalBoolean(item, "inWeaponSetActive") ?? true;
-    if (hasCjkChars(line)) {
+    if (hasCjk(line)) {
       const itemId = readInteger(item, "itemId", 0);
       const bKey = `${slot}\0${itemId}\0${sourceName}\0${String(inWeaponSetActive)}`;
       const existing = cjkBuckets.get(bKey);
@@ -469,7 +469,10 @@ export function triageRedTextProbe(
       ? createHash("sha256")
           .update(
             coreSuspects
-              .map((e) => `${e.sourceKind}|${e.sourceName}|${normalizeRedTextLine(e.line)}`)
+              .map(
+                (e) =>
+                  `${e.sourceKind}|${e.slot ?? ""}|${e.weaponSet ?? ""}|${e.sourceName}|${normalizeRedTextLine(e.line)}`,
+              )
               .sort()
               .join("\n"),
           )
