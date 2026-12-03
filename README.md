@@ -10,11 +10,17 @@
 > **有问题随时来反馈！** QQ 群：`1062048472` ｜ [加入 Discord 社群](https://discord.gg/tejgNrhjn)
 > 
 `pob4agents` 是专为AI打造的 [**PathOfBuilding**](https://github.com/PathOfBuildingCommunity/PathOfBuilding) 工具
+
 玩家只要通过与AI agents对话导入构筑，就能让agent真的帮你跑一遍pob
+
 碰上不懂的还会去[编年史](https://poedb.tw)和[wiki](https://www.poewiki.net)，而不是和往常一样空口瞎编
+
 它会给你诸多优化建议，还能按构筑缺口去市集找对你最有提升的装备（支持浮士德金币一口价筛选、同卖家刷屏去重与自动补满 +20% 品质跑 PoB 对比），直接提供购买链接
+
 再把各部位存下的搜索结果离线算一遍，挑出预算内总提升最大的购买组合
+
 甚至几秒就能帮你搜完永恒珠宝（流放1专属），还能按构筑机制一键生成 0 误杀的 刷图正则，以及离线反查 Boss/碎片掉落池与中文通货/命运卡市集查价！
+
 还能用 PoB 实算每条词缀、盗贼任务、万神殿和已插珠宝对你构筑的 DPS/EHP 价值，算完自动还原构筑。
 
 ---
