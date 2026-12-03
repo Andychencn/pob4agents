@@ -29,6 +29,7 @@ const LoadParams = z.object({
   sourceLabel: str,
   builds_dir: str,
   proxy: str,
+  offline: bool,
   buildInfo: record,
 });
 
@@ -89,9 +90,16 @@ export const DAEMON_RPC_PARAMS = {
     chaos_floor: num,
     node_power: bool,
     all_red: bool,
+    offline: bool,
   }),
-  compare: z.object({ ...target, ref_source: str, ref_xml: str, ref_target: str }),
-  diff: z.object({ ...target, source: str, xml: str }),
+  compare: z.object({
+    ...target,
+    ref_source: str,
+    ref_xml: str,
+    ref_target: str,
+    offline: bool,
+  }),
+  diff: z.object({ ...target, source: str, xml: str, offline: bool }),
   items: z.object({ ...target, slot: str, include_raw: bool }),
   skills: TargetOnly,
   config: TargetOnly,

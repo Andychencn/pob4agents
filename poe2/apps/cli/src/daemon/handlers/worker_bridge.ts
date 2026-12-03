@@ -204,6 +204,7 @@ export interface FullBuildResolutionOptions {
   readonly buildsDirs?: readonly string[] | undefined;
   readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
   readonly proxy?: string | undefined;
+  readonly offline?: boolean | undefined;
   readonly platform?: NodeJS.Platform | undefined;
   readonly timeoutMs?: number | undefined;
 }
@@ -235,13 +236,15 @@ export async function resolveFullPoe2BuildSource(
       engineDir: options.engineDir,
       env: options.env,
       proxy: options.proxy,
+      offline: options.offline,
       timeoutMs: options.timeoutMs,
     });
   } catch (err) {
-    // Re-throw security, cross-game, zip-bomb, or explicit URL/HTML errors immediately.
+    // Re-throw security, cross-game, offline, zip-bomb, or explicit URL/HTML errors immediately.
     if (
       err instanceof AppError &&
       (err.code === "POE2-CROSS-GAME-BLOCK" ||
+        err.code === "POE2-OFFLINE-BLOCKED" ||
         err.code === "POE2-ZIP-BOMB" ||
         err.category === "CrossGameBlock" ||
         err.category === "SecurityBlock")

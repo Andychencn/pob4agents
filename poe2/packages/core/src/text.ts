@@ -61,6 +61,17 @@ export function echoArg(token: string): string {
   return boundedEcho(token, MAX_ECHOED_ARG_CHARS, "argument");
 }
 
+/** Longest URL an error message repeats in full. */
+const MAX_ECHOED_URL_CHARS = 240;
+
+/**
+ * `url` as an error message may show it: one line up to MAX_ECHOED_URL_CHARS code points,
+ * otherwise replaced with its size so pasted payloads or multiline injections are never echoed.
+ */
+export function echoUrl(url: string): string {
+  return boundedEcho(url, MAX_ECHOED_URL_CHARS, "URL");
+}
+
 /** Longest URL, mod or base name an error message repeats in full. */
 const MAX_ECHOED_TEXT_CHARS = 120;
 

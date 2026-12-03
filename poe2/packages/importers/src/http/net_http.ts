@@ -266,6 +266,8 @@ export class NetHttpClient {
   readonly offline: boolean;
   readonly proxy: string | null;
   readonly cacheDir: string;
+  readonly hasCustomTransport: boolean;
+  readonly hasExplicitCacheDir: boolean;
   private readonly defaultTimeoutMs: number;
   private readonly transport: HttpTransport;
   private readonly extraSecrets: readonly string[];
@@ -276,6 +278,8 @@ export class NetHttpClient {
     // An offline client never dials out, so a bad proxy setting must not stop it.
     const rawProxy = this.offline ? null : resolveProxy(options.proxy, env);
     this.proxy = rawProxy !== null ? validateProxyUrl(rawProxy) : null;
+    this.hasCustomTransport = options.transport !== undefined;
+    this.hasExplicitCacheDir = options.cacheDir !== undefined;
     this.cacheDir = options.cacheDir ?? resolveCacheDir(undefined, env);
     this.defaultTimeoutMs = options.defaultTimeoutMs ?? 15_000;
     this.transport = options.transport ?? createNodeHttpTransport(this.proxy, env);

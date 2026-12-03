@@ -5,7 +5,7 @@
   - `pob2 load --clipboard` (direct clipboard ingestion, zero raw text echo)
   - `pob2 load @build.xml` (existing local file reference)
   - `pob2 import -` (read from stdin)
-- **Supported Sources for `load` / `import`**: `pobb.in`, `poe2db.tw`, `poe.ninja/poe2`, `maxroll`, passwordless CN WeGame share link, local XML (`@file`), or PoB2 share code (`--clipboard` / `-`).
+- **Supported Sources for `load` / `import`**: `pobb.in`, `poe2db.tw`, `poe.ninja/poe2` (character `/builds/<league>/character/<account>/<name>`, `/profile/<account>/<league>/character/<name>`, or `/pob/<id>`; if a character is not in poe.ninja's public snapshot, click `Copy PoB Code` and run `pob2 load --clipboard`), `maxroll`, passwordless CN WeGame share link, local XML (`@file`), or PoB2 share code (`--clipboard` / `-`).
 - **WeGame Import Disclosure**: When importing CN WeGame builds, always report every item in `warnings` honestly (missing passive nodes, main-skill calibration, rune thresholds, API gaps); NEVER claim lossless import.
 - **Missing Local File Stop-Loss**: If a local file path returns `not found`, stop after 1 attempt, report the missing path, and ask the user for the exact path — do not retry blindly or fabricate contents.
 - **Core Read Commands & Projection**:

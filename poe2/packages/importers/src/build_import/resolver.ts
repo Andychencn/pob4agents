@@ -12,18 +12,24 @@ import {
   validateBuildXml,
   xmlToShareCode,
 } from "@pob4agents/core";
+import { isLoopbackUrl } from "@pob4agents/updater";
 import type { GameDataStore } from "../game_data/store.js";
 import { createNetHttpClient, type NetHttpClient } from "../http/net_http.js";
 import {
   classifyImportInput,
   decodeBuildPayloadPure,
-  isPoeNinjaCharacterUrl,
+  isPoeNinjaOverviewPageUrl,
   isWeGameShareUrl,
   looksLikeLocalFilePath,
   type ParsedImportSource,
+  parsePoeNinjaCharacterUrl,
   parseShareUrl,
   validateImportUrlGate,
 } from "./classify.js";
+import {
+  createPoeNinjaOverviewUnsupportedError,
+  resolvePoeNinjaCharacterBuild,
+} from "./poe_ninja.js";
 import { checkPublicHttpsUrl, fetchPublicHttps, type UrlGuardOptions } from "./url_guard.js";
 import { convertWeGameBundleToPob2Xml } from "./wegame/convert.js";
 import {
@@ -48,12 +54,14 @@ export interface ResolveBuildSourceOptions extends UrlGuardOptions {
   readonly client?: NetHttpClient | undefined;
   readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
   readonly proxy?: string | undefined;
+  readonly offline?: boolean | undefined;
   readonly timeoutMs?: number | undefined;
   readonly engineDir?: string | undefined;
   readonly store?: GameDataStore | undefined;
   readonly textFetcher?: ((url: string, timeoutMs: number) => Promise<string>) | undefined;
   readonly wegamePoster?: WeGameEndpointPoster | undefined;
   readonly wegameApiBaseUrl?: string | undefined;
+  readonly poeNinjaBaseUrl?: string | undefined;
 }
 
 const DEFAULT_FETCH_HEADERS: Readonly<Record<string, string>> = {
@@ -66,8 +74,8 @@ async function fetchRemoteBuildText(
   options: ResolveBuildSourceOptions,
 ): Promise<string> {
   const timeoutMs = options.timeoutMs ?? 15_000;
-  await checkPublicHttpsUrl(url, options);
   if (options.textFetcher !== undefined) {
+    await checkPublicHttpsUrl(url, options);
     return options.textFetcher(url, timeoutMs);
   }
   const client =
@@ -75,7 +83,17 @@ async function fetchRemoteBuildText(
     createNetHttpClient({
       env: options.env,
       proxy: options.proxy,
+      offline: options.offline,
     });
+  if (client.offline && !isLoopbackUrl(url)) {
+    throw new AppError(
+      "POE2-OFFLINE-BLOCKED",
+      "OfflineBlocked",
+      `Network request blocked because POB2_OFFLINE is enabled: ${client.redact(url)}`,
+      { exitCode: EXIT_CODES.INVALID_ARGS },
+    );
+  }
+  await checkPublicHttpsUrl(url, options);
   const resp = await fetchPublicHttps(client, url, {
     allowLoopbackForTest: options.allowLoopbackForTest,
     resolveHost: options.resolveHost,
@@ -201,8 +219,12 @@ export async function resolvePoe2BuildSource(
     parseWeGameShareUrl(raw);
     const wegameClient =
       options.client ??
-      (options.env !== undefined || options.proxy !== undefined
-        ? createNetHttpClient({ env: options.env, proxy: options.proxy })
+      (options.env !== undefined || options.proxy !== undefined || options.offline !== undefined
+        ? createNetHttpClient({
+            env: options.env,
+            proxy: options.proxy,
+            offline: options.offline,
+          })
         : undefined);
     const bundle = await fetchWeGameShare(raw, {
       timeoutMs: options.timeoutMs,
@@ -234,21 +256,23 @@ export async function resolvePoe2BuildSource(
     };
   }
 
-  // 1.5 poe.ninja PoE2 character profile pages (client-rendered HTML shell, closed to 3rd-party PoB export)
-  if (isPoeNinjaCharacterUrl(raw)) {
-    throw new AppError(
-      "POE2-IMPORT-ERROR",
-      "ImportError",
-      "poe.ninja character profile pages (/poe2/builds/.../character/...) are client-rendered web pages closed to third-party PoB export clients (R-08: no anti-bot/HTML scraping). Open the page in a browser, export or copy its PoB2 share code, then pass a poe.ninja/poe2/pob/<id> link, pobb.in/<id> link, `--clipboard`, local Builds/*.xml file, or WeGame share URL to `pob2 load`.",
-      {
-        exitCode: EXIT_CODES.INVALID_ARGS,
-        hint: "Use `pob2 load --clipboard` after copying the PoB code from poe.ninja, or pass `https://poe.ninja/poe2/pob/<id>`, `https://pobb.in/<id>`, a local `Builds/*.xml`, or a WeGame share URL.",
-        details: {
-          reason: "poe_ninja_character_page_unsupported",
-          url: raw,
-        },
-      },
-    );
+  // 1.5 poe.ninja PoE2 character pages (/builds/.../character/... and /profile/.../character/...)
+  const ninjaCharacter = parsePoeNinjaCharacterUrl(raw);
+  if (ninjaCharacter !== null) {
+    return resolvePoeNinjaCharacterBuild(raw, ninjaCharacter, {
+      client: options.client,
+      env: options.env,
+      proxy: options.proxy,
+      offline: options.offline,
+      timeoutMs: options.timeoutMs,
+      poeNinjaBaseUrl: options.poeNinjaBaseUrl,
+      allowLoopbackForTest: options.allowLoopbackForTest,
+      resolveHost: options.resolveHost,
+    });
+  }
+
+  if (isPoeNinjaOverviewPageUrl(raw)) {
+    throw createPoeNinjaOverviewUnsupportedError(raw);
   }
 
   // 2. Supported remote share sites & generic public HTTPS URLs (anti-SSRF guarded)

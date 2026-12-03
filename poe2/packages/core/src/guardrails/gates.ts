@@ -205,7 +205,7 @@ export const URL_GATE_RULES: readonly UrlGateRule[] = [
     ruleId: "URL_POE1_NINJA",
     belongsTo: "poe1",
     pattern:
-      /^(?:https?:\/\/)?(?:www\.)?poe\.ninja\/(?:poe1|builds|pob|economy|api\/data)(?=[/?#]|$)/i,
+      /^(?:https?:\/\/)?(?:www\.)?poe\.ninja\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:poe1|builds|pob|economy|api\/data|profile)(?=[/?#]|$)/i,
     label: "poe.ninja PoE1 endpoint",
     counterpartHint: "Use 'https://poe.ninja/poe2/...' for PoE2.",
     sourceRef: "poe.ninja/poe2",
@@ -271,7 +271,8 @@ export const URL_GATE_RULES: readonly UrlGateRule[] = [
   {
     ruleId: "URL_POE2_NINJA",
     belongsTo: "poe2",
-    pattern: /^(?:https?:\/\/)?(?:(?:www\.)?poe\.ninja\/poe2|(?:www\.)?poe2\.ninja)(?=[/?#:]|$)/i,
+    pattern:
+      /^(?:https?:\/\/)?(?:www\.)?(?:poe\.ninja\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?poe2|poe2\.ninja)(?=[/?#:]|$)/i,
     label: "poe.ninja/poe2 (PoE2)",
     counterpartHint: "Use 'pob2' for PoE2 ninja links.",
     sourceRef: "poe.ninja/poe2",

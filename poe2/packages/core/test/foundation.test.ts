@@ -138,6 +138,31 @@ return {
       () => validateUrl("https://poedb.tw/us/Vaal_Regalia"),
       (caught: unknown) => caught instanceof AppError && caught.code === "POE2-CROSS-GAME-BLOCK",
     );
+    for (const poe1Ninja of [
+      "https://poe.ninja/poe1/builds/settlers",
+      "https://poe.ninja/builds/settlers",
+      "https://poe.ninja/zh-tw/poe1/builds/settlers/character/acc/char",
+      "https://poe.ninja/profile/acc/settlers/character/char",
+      "https://poe.ninja/en/profile/acc",
+    ]) {
+      assert.throws(
+        () => validateUrl(poe1Ninja),
+        (caught: unknown) => caught instanceof AppError && caught.code === "POE2-CROSS-GAME-BLOCK",
+        `Expected PoE1 ninja block for ${poe1Ninja}`,
+      );
+    }
+    for (const poe2Ninja of [
+      "https://poe.ninja/poe2/builds/forbiddenrites/character/Keiriel-1675/WallOfFleshV",
+      "https://poe.ninja/zh-tw/poe2/profile/jarovva-5539/forbiddenrites/character/demonszkieletor",
+      "https://poe2.ninja/profile/jarovva-5539/forbiddenrites/character/demonszkieletor",
+    ]) {
+      assert.doesNotThrow(() => validateUrl(poe2Ninja), poe2Ninja);
+      assert.throws(
+        () => validateUrl(poe2Ninja, { expectedGame: "poe1" }),
+        (caught: unknown) => caught instanceof AppError && caught.code === "POE2-CROSS-GAME-BLOCK",
+        `Expected PoE2 ninja rule match under poe1 gate for ${poe2Ninja}`,
+      );
+    }
     assert.throws(
       () => checkPoe1BaseHallucination("Vaal Regalia"),
       (caught: unknown) => caught instanceof AppError && caught.code === "POE2-CROSS-GAME-BLOCK",

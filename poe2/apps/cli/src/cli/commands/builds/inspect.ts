@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   isRecord,
+  isTruthyEnv,
   isUnknownArray,
   normalizePoe2EquipmentSlot,
   readBooleanOr,
@@ -252,12 +253,14 @@ async function handleDiagnoseCommand(ctx: CliCommandContext): Promise<number> {
   const fileFlag = parsed.strings.get("--file");
   const inlinePos = parsed.positionals[0];
 
+  const isOffline = ctx.flags.offline || isTruthyEnv(ctx.env.POB2_OFFLINE);
   const rpcParams: DaemonRpcParams<"diagnose"> = {
     target,
     overcap,
     chaos_floor: chaosFloor,
     node_power: includeNodePower,
     ...(allRed ? { all_red: true } : {}),
+    ...(isOffline ? { offline: true } : {}),
   };
 
   if (useClipboard || fileFlag !== undefined || inlinePos !== undefined) {

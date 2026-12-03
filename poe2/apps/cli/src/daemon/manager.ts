@@ -8,6 +8,7 @@ import {
   GAME_ID,
   isRecord,
   POB2_ENV_KEYS,
+  readOptionalBoolean,
   readOptionalString,
 } from "@pob4agents/core";
 import {
@@ -362,11 +363,13 @@ export class DaemonManager implements DaemonRpcHost {
 
     const buildsDir = readOptionalString(params, "builds_dir");
     const proxy = readOptionalString(params, "proxy");
+    const offline = readOptionalBoolean(params, "offline") ?? (this.offline ? true : undefined);
     const resolved = await resolveFullPoe2BuildSource(rawInput, {
       engineDir: this.engineDir,
       buildsDirs: buildsDir !== undefined ? [buildsDir] : undefined,
       env: this.env,
       proxy,
+      offline,
       platform: this.platform,
     });
     const sourceLabel = readOptionalString(params, "sourceLabel") ?? resolved.sourceLabel;

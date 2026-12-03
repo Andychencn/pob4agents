@@ -94,6 +94,16 @@ describe("#TG-TS1 bare inline guard and zero-echo --clipboard", () => {
       validateClipboardPayload("https://www.wegame.com.cn/helper/poe2/share/abc").kind,
       "url",
     );
+    assert.equal(
+      validateClipboardPayload(
+        "https://poe2.ninja/profile/jarovva-5539/forbiddenrites/character/demonszkieletor",
+      ).kind,
+      "url",
+    );
+    assert.throws(
+      () => validateClipboardPayload("https://poe2.ninja.evil.example/foo"),
+      (err: unknown) => err instanceof Error && err.message.includes("not a supported"),
+    );
     assert.equal(validateClipboardPayload(SAMPLE_TABLET_TEXT).kind, "item_text");
 
     // PoE1 XML in clipboard -> POE2-CROSS-GAME-BLOCK exit 1 with zero echo
@@ -178,6 +188,41 @@ describe("#TG-TS1 bare inline guard and zero-echo --clipboard", () => {
       });
       assert.equal(fromStdin.sourceLabel, "stdin");
       assert.equal(fromStdin.content, SAMPLE_TABLET_TEXT);
+
+      // --offline CLI flag blocks poe.ninja import and load --clipboard even when POB2_OFFLINE is unset
+      const offlineImport = await captureCli(
+        [
+          "--offline",
+          "import",
+          "https://poe.ninja/poe2/profile/jarovva-5539/forbiddenrites/character/demonszkieletor",
+          "--json",
+        ],
+        { env: { POB2_NO_CHANGELOG_NOTICE: "1" }, runtimeDir: tmpDir },
+      );
+      assert.equal(offlineImport.code, 1);
+      assert.equal(
+        CliErrorEnvelopeSchema.parse(JSON.parse(offlineImport.stdout)).code,
+        "POE2-OFFLINE-BLOCKED",
+      );
+
+      const clipboardNinjaUrl =
+        "https://poe2.ninja/profile/jarovva-5539/forbiddenrites/character/demonszkieletor";
+      const offlineLoadClip = await captureCli(["--offline", "load", "--clipboard", "--json"], {
+        platform: "win32",
+        clipboardRunner: () => ({ status: 0, stdout: clipboardNinjaUrl, stderr: "" }),
+        env: { POB2_NO_CHANGELOG_NOTICE: "1" },
+        runtimeDir: tmpDir,
+      });
+      assert.equal(offlineLoadClip.code, 1);
+      assert.equal(
+        CliErrorEnvelopeSchema.parse(JSON.parse(offlineLoadClip.stdout)).code,
+        "POE2-OFFLINE-BLOCKED",
+      );
+      assert.equal(
+        offlineLoadClip.stdout.includes("jarovva-5539"),
+        false,
+        "offline clipboard load must not echo clipboard URL",
+      );
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

@@ -6,12 +6,14 @@ import {
   EXIT_CODES,
   echoArg,
   isRecord,
+  isTruthyEnv,
   readStringOr,
   shareCodeToXml,
   validateBuildXml,
   validateUrl,
 } from "@pob4agents/core";
-import { resolveProxy } from "@pob4agents/updater";
+import { resolvePoe2BuildSource } from "@pob4agents/importers";
+import { isLoopbackUrl, resolveProxy } from "@pob4agents/updater";
 import { callDaemon } from "../../../daemon/index.js";
 import { parseSubFlags, resolveTargetSlot } from "../../args.js";
 import { resolveCliInput } from "../../clipboard.js";
@@ -127,7 +129,8 @@ async function handleLoadCommand(ctx: CliCommandContext): Promise<number> {
           ? path.basename(resolvedInput.sourceLabel)
           : resolvedInput.sourceLabel;
 
-  // Fail fast on PoE1 XML/URL/share-code BEFORE contacting or auto-starting a daemon.
+  const isOffline = ctx.flags.offline || isTruthyEnv(ctx.env.POB2_OFFLINE);
+  // Fail fast on PoE1 XML/URL/share-code (and remote URLs under --offline) BEFORE contacting or auto-starting a daemon.
   if (!isJsonFile) {
     const trimmed = resolvedInput.content.trim();
     validateUrl(trimmed, { expectedGame: "poe2", cliSubcommand: "load" });
@@ -144,6 +147,43 @@ async function handleLoadCommand(ctx: CliCommandContext): Promise<number> {
           throw err;
         }
       }
+    } else if (
+      isOffline &&
+      ((/^https?:\/\//i.test(trimmed) && !isLoopbackUrl(trimmed)) || /^pob2:\/\//i.test(trimmed))
+    ) {
+      try {
+        await resolvePoe2BuildSource(trimmed, {
+          env: ctx.env,
+          offline: true,
+        });
+      } catch (err) {
+        if (resolvedInput.fromClipboard && err instanceof AppError) {
+          if (err.code === "POE2-OFFLINE-BLOCKED") {
+            throw new AppError(
+              "POE2-OFFLINE-BLOCKED",
+              "OfflineBlocked",
+              "Network request blocked because offline mode is enabled (clipboard URL).",
+              { exitCode: EXIT_CODES.INVALID_ARGS },
+            );
+          }
+          if (
+            err.code === "POE2-IMPORT-ERROR" &&
+            err.details?.reason === "poe_ninja_overview_page_unsupported"
+          ) {
+            throw new AppError(
+              "POE2-IMPORT-ERROR",
+              "ImportError",
+              "Clipboard URL points to an unsupported poe.ninja page (R-08: no HTML scraping). Copy a single character URL or click 'Copy PoB Code' and run `pob2 load --clipboard`.",
+              {
+                exitCode: EXIT_CODES.INVALID_ARGS,
+                ...(err.hint !== undefined ? { hint: err.hint } : {}),
+                details: { reason: "poe_ninja_overview_page_unsupported" },
+              },
+            );
+          }
+        }
+        throw err;
+      }
     }
   }
 
@@ -156,6 +196,7 @@ async function handleLoadCommand(ctx: CliCommandContext): Promise<number> {
       sourceLabel,
       ...(buildsDirRaw !== undefined ? { builds_dir: path.resolve(ctx.cwd, buildsDirRaw) } : {}),
       ...(effectiveProxy !== null ? { proxy: effectiveProxy } : {}),
+      ...(isOffline ? { offline: true } : {}),
     },
     { runtimeDir: ctx.runtimeDir, env: ctx.env, platform: ctx.options.platform },
   );

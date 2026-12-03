@@ -268,4 +268,64 @@ describe("Gate 1 Loopback Daemon (serve, status, stop, auth, slots, protocol poi
       fs.rmSync(runtimeDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
     }
   });
+
+  it("enforces host.offline (serve --offline) and per-request offline flag on load/diagnose RPCs", async () => {
+    const rtOffline = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-daemon-offline-"));
+    const rtOnline = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-daemon-online-"));
+    const ninjaUrl =
+      "https://poe.ninja/poe2/profile/jarovva-5539/forbiddenrites/character/demonszkieletor";
+    try {
+      const offlineServer = await startDaemonServer({
+        runtimeDir: rtOffline,
+        env: { POB2_RUNTIME_DIR: rtOffline },
+        offline: true,
+      });
+      try {
+        const res = await httpPostRpc(offlineServer.host, offlineServer.port, offlineServer.token, {
+          action: "load",
+          params: { target: "main", source: ninjaUrl },
+        });
+        assert.equal(res.statusCode, 400);
+        assert.equal(res.body.code, "POE2-OFFLINE-BLOCKED");
+      } finally {
+        await offlineServer.stop();
+      }
+
+      const onlineServer = await startDaemonServer({
+        runtimeDir: rtOnline,
+        env: { POB2_RUNTIME_DIR: rtOnline },
+        offline: false,
+      });
+      try {
+        const loadRes = await httpPostRpc(
+          onlineServer.host,
+          onlineServer.port,
+          onlineServer.token,
+          {
+            action: "load",
+            params: { target: "main", source: ninjaUrl, offline: true },
+          },
+        );
+        assert.equal(loadRes.statusCode, 400);
+        assert.equal(loadRes.body.code, "POE2-OFFLINE-BLOCKED");
+
+        const diagRes = await httpPostRpc(
+          onlineServer.host,
+          onlineServer.port,
+          onlineServer.token,
+          {
+            action: "diagnose",
+            params: { target: "main", source: ninjaUrl, offline: true },
+          },
+        );
+        assert.equal(diagRes.statusCode, 400);
+        assert.equal(diagRes.body.code, "POE2-OFFLINE-BLOCKED");
+      } finally {
+        await onlineServer.stop();
+      }
+    } finally {
+      fs.rmSync(rtOffline, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+      fs.rmSync(rtOnline, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  });
 });
