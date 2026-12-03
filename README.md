@@ -8,35 +8,14 @@
 
 > [!TIP]
 > **有问题随时来反馈！** QQ 群：`1062048472` ｜ [加入 Discord 社群](https://discord.gg/tejgNrhjn)
-
-## 双轨快速入口：PoE1（`pob`） vs PoE2（`pob2`）
-
-本仓库并行维护两套物理隔离的无头 Path of Building 工具链，互不冲突，可同时安装在同一台机器上：
-
-| 维度 | PoE1（`pob`） | PoE2（`pob2`，`0.5.5+`） |
-| :--- | :--- | :--- |
-| **命令名** | `pob` | `pob2` |
-| **实现与分发** | `poe1/cli/`（Python：独立便携包 + PyPI `pob4agents` + Scoop） | `poe2/`（纯 TypeScript 5 平台独立单文件 SEA + Scoop + [GitCode 镜像](https://gitcode.com/exilemoulei/pob4agents)，无需 Python/Node；PyPI `pob4agents2` 已停更） |
-| **一键安装脚本** | [`install.ps1`](install.ps1) / [`install.sh`](install.sh) | [`install-poe2.ps1`](install-poe2.ps1) / [`install-poe2.sh`](install-poe2.sh) |
-| **Windows Scoop** | `scoop install pob`（[`bucket/pob.json`](bucket/pob.json)） | `scoop install pob2`（[`bucket/pob2.json`](bucket/pob2.json)） |
-| **Agent Skill** | [`poe1/cli/src/pob_cli/skill/SKILL.md`](poe1/cli/src/pob_cli/skill/SKILL.md)（`pob-poe1`） | [`poe2/skill/SKILL.md`](poe2/skill/SKILL.md)（`pob-poe2`，内置于 `pob2` 并由 `pob2 setup --global` 部署） |
-| **核心亮点** | 国际服/台服/国服市集与造价评估、永恒珠宝秒搜、T16/T17 刷图正则、词缀权重与多方案对比 | 国服 WeGame 免密分享链接导入、`pob2 craft` 做装概率与 MDP 路线、涂灌/符文灵魂核心帕累托榜、抗性补满留余量与精魂背包 |
-
-> **PoE2（`pob2`）快速上手**：Windows 运行 `irm https://raw.githubusercontent.com/exilemoulei/pob4agents/main/install-poe2.ps1 | iex`（macOS/Linux 运行 `curl -fsSL https://raw.githubusercontent.com/exilemoulei/pob4agents/main/install-poe2.sh | bash`；国内直连可先设 `POB2_SOURCE=gitcode` 走官方 [GitCode 镜像](https://gitcode.com/exilemoulei/pob4agents)），再执行 `pob2 bootstrap` 初始化引擎和 `pob2 setup --global` 自动挂载 Skill。完整说明见 [`poe2/README.md`](poe2/README.md)。
-
----
-
+> 
 `pob4agents` 是专为AI打造的 [**PathOfBuilding**](https://github.com/PathOfBuildingCommunity/PathOfBuilding) 工具
-
 玩家只要通过与AI agents对话导入构筑，就能让agent真的帮你跑一遍pob
-
 碰上不懂的还会去[编年史](https://poedb.tw)和[wiki](https://www.poewiki.net)，而不是和往常一样空口瞎编
-
-它会给你诸多优化建议，还能按构筑缺口去市集找对你最有提升的装备（支持浮士德金币一口价筛选、同卖家刷屏去重与自动补满 +20% 品质跑 PoB 对比），直接提供购买链接；再把各部位存下的搜索结果离线算一遍，挑出预算内总提升最大的购买组合（`pob trade plan`）
-
-甚至几秒就能帮你搜完永恒珠宝（连新的深渊永恒珠宝也支持），还能按构筑机制一键生成 0 误杀的 T16/T17 刷图正则（`pob map-regex`，仅输出纯文本供玩家手动复制到仓库搜索框，绝不读写或交互游戏客户端、文件或悬浮窗），以及离线反查 Boss/碎片掉落池与中文通货/命运卡市集查价（`pob data drop`、`pob price`）！
-
-还能用 PoB 实算每条词缀、盗贼任务、万神殿和已插珠宝对你构筑的 DPS/EHP 价值（`pob weights`），算完自动还原构筑。
+它会给你诸多优化建议，还能按构筑缺口去市集找对你最有提升的装备（支持浮士德金币一口价筛选、同卖家刷屏去重与自动补满 +20% 品质跑 PoB 对比），直接提供购买链接
+再把各部位存下的搜索结果离线算一遍，挑出预算内总提升最大的购买组合
+甚至几秒就能帮你搜完永恒珠宝（流放1专属），还能按构筑机制一键生成 0 误杀的 刷图正则，以及离线反查 Boss/碎片掉落池与中文通货/命运卡市集查价！
+还能用 PoB 实算每条词缀、盗贼任务、万神殿和已插珠宝对你构筑的 DPS/EHP 价值，算完自动还原构筑。
 
 ---
 
@@ -44,7 +23,7 @@
 
 直接告诉你的agent：
 
-> 我要安装 exilemoulei/pob4agents ，请帮我装好所有依赖
+> 我要安装 exilemoulei/pob4agents ，请帮我装好所有依赖，我要流放1/流放2的版本（或者都要也行！）
 
 以后出新版本不用重装，直接让 agent 帮你更新 pob4agents 和 Skill 就行
 
