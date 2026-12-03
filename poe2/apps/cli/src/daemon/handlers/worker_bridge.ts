@@ -19,9 +19,9 @@ import {
   importLocalPob2Build,
   resolvePoe2BuildSource,
 } from "@pob4agents/importers";
-import { type BridgeClient, MAX_UNDO_STEPS } from "@pob4agents/lua-bridge";
+import { type BridgeClient, pushUndoEntry } from "@pob4agents/lua-bridge";
 import type { BuildInfo } from "@pob4agents/schema";
-import type { DaemonSlotRecord } from "../types.js";
+import type { DaemonSlotRecord, SlotSnapshotEntry } from "../types.js";
 
 const BUILD_TAG_RE = /<\s*Build\b([^>]*)>/i;
 const ATTR_LEVEL_RE = /\blevel\s*=\s*["'](\d+)["']/i;
@@ -100,76 +100,42 @@ export async function runKeepingRev<T>(rec: DaemonSlotRecord, fn: () => Promise<
   }
 }
 
+/** The slot's current build as a history entry, or `code` with the slot's label and info. */
+export function slotHistoryEntry(
+  rec: DaemonSlotRecord,
+  code: string | null = rec.committedCode,
+): SlotSnapshotEntry | null {
+  if (code === null) {
+    return null;
+  }
+  return {
+    code,
+    sourceLabel: rec.sourceLabel,
+    buildInfo: rec.buildInfo !== null ? { ...rec.buildInfo } : null,
+  };
+}
+
 export function createSlotHistoryBridge(
   rec: DaemonSlotRecord,
   onMutated?: () => void,
 ): SlotHistoryAdapter {
   return {
     slotName: rec.slotName,
-    getCommittedCode() {
-      return rec.committedCode;
-    },
     recordCommit(beforeCode, afterCode) {
-      const effectiveBefore = beforeCode ?? rec.committedCode;
-      const changed = effectiveBefore !== afterCode;
-      if (effectiveBefore !== null && changed) {
-        rec.undoStack.push({
-          code: effectiveBefore,
-          sourceLabel: rec.sourceLabel,
-          buildInfo: rec.buildInfo !== null ? { ...rec.buildInfo } : null,
-        });
-        while (rec.undoStack.length > MAX_UNDO_STEPS) {
-          rec.undoStack.shift();
-        }
-      }
+      const replaced = slotHistoryEntry(rec, beforeCode ?? rec.committedCode);
+      const changed = (replaced?.code ?? null) !== afterCode;
       if (changed) {
-        rec.redoStack.length = 0;
+        if (replaced !== null) {
+          pushUndoEntry(rec, replaced);
+        } else {
+          rec.redoStack.length = 0;
+        }
         rec.rev += 1;
       }
       rec.committedCode = afterCode ?? rec.committedCode;
       if (changed) {
         onMutated?.();
       }
-    },
-    undo(currentCode) {
-      const prev = rec.undoStack.pop();
-      if (prev === undefined) {
-        return null;
-      }
-      rec.redoStack.push({
-        code: currentCode,
-        sourceLabel: rec.sourceLabel,
-        buildInfo: rec.buildInfo !== null ? { ...rec.buildInfo } : null,
-      });
-      while (rec.redoStack.length > MAX_UNDO_STEPS) {
-        rec.redoStack.shift();
-      }
-      rec.committedCode = prev.code;
-      rec.sourceLabel = prev.sourceLabel;
-      rec.buildInfo = prev.buildInfo;
-      rec.rev += 1;
-      onMutated?.();
-      return prev.code;
-    },
-    redo(currentCode) {
-      const next = rec.redoStack.pop();
-      if (next === undefined) {
-        return null;
-      }
-      rec.undoStack.push({
-        code: currentCode,
-        sourceLabel: rec.sourceLabel,
-        buildInfo: rec.buildInfo !== null ? { ...rec.buildInfo } : null,
-      });
-      while (rec.undoStack.length > MAX_UNDO_STEPS) {
-        rec.undoStack.shift();
-      }
-      rec.committedCode = next.code;
-      rec.sourceLabel = next.sourceLabel;
-      rec.buildInfo = next.buildInfo;
-      rec.rev += 1;
-      onMutated?.();
-      return next.code;
     },
     getDepths() {
       return {

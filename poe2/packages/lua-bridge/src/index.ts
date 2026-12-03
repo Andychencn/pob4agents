@@ -42,6 +42,13 @@ export {
 } from "./guards.js";
 export { findUpDir, isRunningAsSea, resolveRealExecPath, toPosixPath } from "./paths.js";
 export {
+  type HistoryDirection,
+  peekHistory,
+  pushUndoEntry,
+  stepHistory,
+  type UndoRedoStacks,
+} from "./snapshot/history.js";
+export {
   BuildTransaction,
   captureDigest,
   cleanPointsRecord,

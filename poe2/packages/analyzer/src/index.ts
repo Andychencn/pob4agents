@@ -8,6 +8,7 @@ export {
   type AnalyzerWorker,
   createInMemorySlotHistory,
   createTransportWorkerAdapter,
+  type InMemorySlotHistory,
   makeNoOpError,
   roundTo,
   type SlotHistoryAdapter,

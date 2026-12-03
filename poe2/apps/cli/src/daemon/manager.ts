@@ -14,8 +14,10 @@ import {
   type BridgeClient,
   BridgePool,
   isValidEngineDir,
-  MAX_UNDO_STEPS,
   normalizeSlotName,
+  peekHistory,
+  pushUndoEntry,
+  stepHistory,
 } from "@pob4agents/lua-bridge";
 import { DAEMON_RPC_PARAMS, type DaemonRpcAction, isDaemonRpcAction } from "@pob4agents/schema";
 import { getActiveLang, resolveEngineRoot } from "@pob4agents/updater";
@@ -35,6 +37,7 @@ import {
   extractNotesFromXmlFallback,
   parseBuildInfoFromXml,
   resolveFullPoe2BuildSource,
+  slotHistoryEntry,
 } from "./handlers/worker_bridge.js";
 import {
   removeDaemonStateIfOwned,
@@ -326,18 +329,10 @@ export class DaemonManager implements DaemonRpcHost {
   }
 
   private pushUndoSnapshot(rec: DaemonSlotRecord): void {
-    if (rec.committedCode === null) {
-      return;
+    const current = slotHistoryEntry(rec);
+    if (current !== null) {
+      pushUndoEntry(rec, current);
     }
-    rec.undoStack.push({
-      code: rec.committedCode,
-      sourceLabel: rec.sourceLabel,
-      buildInfo: rec.buildInfo ? { ...rec.buildInfo } : null,
-    });
-    while (rec.undoStack.length > MAX_UNDO_STEPS) {
-      rec.undoStack.shift();
-    }
-    rec.redoStack.length = 0;
   }
 
   private async handleLoad(
@@ -443,9 +438,7 @@ export class DaemonManager implements DaemonRpcHost {
     // accepted the restored build, so a failed import leaves history intact.
     const apply = async (client: BridgeClient | null): Promise<Record<string, unknown>> => {
       const rec = this.requireLoadedSlot(target);
-      const fromStack = direction === "undo" ? rec.undoStack : rec.redoStack;
-      const toStack = direction === "undo" ? rec.redoStack : rec.undoStack;
-      const nextEntry = fromStack.at(-1);
+      const nextEntry = peekHistory(rec, direction);
       if (nextEntry === undefined) {
         throw new AppError(
           "POE2-INVALID-ARGS",
@@ -463,14 +456,7 @@ export class DaemonManager implements DaemonRpcHost {
         client.recordLoadedBuild(restoredCode, info ?? undefined);
       }
 
-      fromStack.pop();
-      if (rec.committedCode !== null) {
-        toStack.push({
-          code: rec.committedCode,
-          sourceLabel: rec.sourceLabel,
-          buildInfo: rec.buildInfo ? { ...rec.buildInfo } : null,
-        });
-      }
+      stepHistory(rec, direction, slotHistoryEntry(rec));
       rec.committedCode = nextEntry.code;
       rec.sourceLabel = nextEntry.sourceLabel;
       rec.buildInfo = nextEntry.buildInfo;

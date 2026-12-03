@@ -3,9 +3,12 @@ import { AppError, type BridgeTransport, EXIT_CODES, isRecord } from "@pob4agent
 import {
   type EngineCall,
   type EngineCaps,
-  MAX_UNDO_STEPS,
+  type HistoryDirection,
   parseNumericOrNull,
+  pushUndoEntry,
   type SnapshotWorker,
+  stepHistory,
+  type UndoRedoStacks,
 } from "@pob4agents/lua-bridge";
 import type { BuildVersionStampOptions } from "./version_stamp.js";
 
@@ -14,14 +17,19 @@ export interface SlotHistoryDepths {
   readonly redoDepth: number;
 }
 
+/** How an analysis that commits an edit records it in its slot's history. */
 export interface SlotHistoryAdapter {
   readonly slotName: string;
-  getCommittedCode(): string | null;
   recordCommit(beforeCode: string | null, afterCode: string | null): void;
-  undo(currentCode: string): string | null;
-  redo(currentCode: string): string | null;
   getDepths(): SlotHistoryDepths;
   getRevision(): number;
+}
+
+/** A slot history held in memory, for tests and callers without a daemon. */
+export interface InMemorySlotHistory extends SlotHistoryAdapter {
+  getCommittedCode(): string | null;
+  undo(currentCode: string): string | null;
+  redo(currentCode: string): string | null;
 }
 
 export interface AnalyzerWorker extends SnapshotWorker {
@@ -44,11 +52,19 @@ export interface TransportAdapterOptions {
 export function createInMemorySlotHistory(
   slotName = "main",
   initialCode: string | null = null,
-): SlotHistoryAdapter {
+): InMemorySlotHistory {
   let committed: string | null = initialCode;
-  const undoStack: string[] = [];
-  const redoStack: string[] = [];
+  const stacks: UndoRedoStacks<string> = { undoStack: [], redoStack: [] };
   let rev = 0;
+  const step = (direction: HistoryDirection, currentCode: string): string | null => {
+    const target = stepHistory(stacks, direction, currentCode);
+    if (target === undefined) {
+      return null;
+    }
+    committed = target;
+    rev += 1;
+    return target;
+  };
 
   return {
     slotName,
@@ -57,46 +73,20 @@ export function createInMemorySlotHistory(
     },
     recordCommit(beforeCode, afterCode) {
       const changed = beforeCode !== afterCode;
-      if (beforeCode && changed) {
-        undoStack.push(beforeCode);
-        if (undoStack.length > MAX_UNDO_STEPS) {
-          undoStack.splice(0, undoStack.length - MAX_UNDO_STEPS);
-        }
-      }
       if (changed) {
-        redoStack.length = 0;
+        if (beforeCode) {
+          pushUndoEntry(stacks, beforeCode);
+        } else {
+          stacks.redoStack.length = 0;
+        }
         rev += 1;
       }
       committed = afterCode || null;
     },
-    undo(currentCode) {
-      const target = undoStack.pop();
-      if (target === undefined) {
-        return null;
-      }
-      redoStack.push(currentCode);
-      if (redoStack.length > MAX_UNDO_STEPS) {
-        redoStack.splice(0, redoStack.length - MAX_UNDO_STEPS);
-      }
-      committed = target;
-      rev += 1;
-      return target;
-    },
-    redo(currentCode) {
-      const target = redoStack.pop();
-      if (target === undefined) {
-        return null;
-      }
-      undoStack.push(currentCode);
-      if (undoStack.length > MAX_UNDO_STEPS) {
-        undoStack.splice(0, undoStack.length - MAX_UNDO_STEPS);
-      }
-      committed = target;
-      rev += 1;
-      return target;
-    },
+    undo: (currentCode) => step("undo", currentCode),
+    redo: (currentCode) => step("redo", currentCode),
     getDepths() {
-      return { undoDepth: undoStack.length, redoDepth: redoStack.length };
+      return { undoDepth: stacks.undoStack.length, redoDepth: stacks.redoStack.length };
     },
     getRevision() {
       return rev;
