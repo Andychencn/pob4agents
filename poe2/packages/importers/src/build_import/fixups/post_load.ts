@@ -7,6 +7,8 @@ import {
 } from "@pob4agents/core";
 import {
   type EngineCaps,
+  type EngineMethod,
+  type EngineMethodParams,
   findDisconnectedPassiveNodes,
   loadTreeGraphFromTree,
   type TreeGraphData,
@@ -32,7 +34,7 @@ import {
 } from "./scan.js";
 
 export interface FixupBridgeCaller {
-  call(method: string, params?: Record<string, unknown>): Promise<unknown>;
+  call<M extends EngineMethod>(method: M, params: EngineMethodParams[M]): Promise<unknown>;
   readonly caps?: EngineCaps | undefined;
 }
 

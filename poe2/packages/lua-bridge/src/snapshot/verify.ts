@@ -72,7 +72,7 @@ async function pointsAfter(
   if (direct !== null) {
     return direct;
   }
-  for (const rpcName of ["get_build_info", "get_tree_state"]) {
+  for (const rpcName of ["get_build_info", "get_tree_state"] as const) {
     try {
       const aux = await worker.call(rpcName, {});
       const pts = extractPointsUsed(aux, undefined, aux.points);

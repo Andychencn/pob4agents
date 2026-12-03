@@ -139,7 +139,7 @@ export async function handleBridgeRpc(
     if (!exempt) {
       await host.ensureSlotRehydrated(target, client);
     }
-    return client.call(method, rpcParams);
+    return client.callRaw(method, rpcParams);
   });
   return { ok: true, game: GAME_ID, target, method, result };
 }

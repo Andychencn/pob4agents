@@ -189,7 +189,7 @@ describe("@pob4agents/lua-bridge UTF-8 multi-byte NDJSON framing (P2-1 / GT-41)"
     await client.start();
     const expectedJson = JSON.stringify(payload);
     for (let i = 0; i < 20; i += 1) {
-      const res = await client.call("get_config", {});
+      const res = await client.callRaw("get_config", {});
       const serialized = JSON.stringify(res);
       assert.equal(
         serialized.includes(REPLACEMENT_CHAR),

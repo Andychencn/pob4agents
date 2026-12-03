@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { AppError, checkInput, EXIT_CODES, normalizePoe2EquipmentSlot } from "@pob4agents/core";
-import type { SnapshotWorker } from "@pob4agents/lua-bridge";
+import type { EngineMethodParams, SnapshotWorker } from "@pob4agents/lua-bridge";
 import { makeNoOpError, readInteger, readRecordArray } from "../worker_adapter.js";
 import {
   extractNormalizedCustomMods,
@@ -64,20 +64,20 @@ export async function applySkillWeaponSetOp(
     };
   }
 
-  const wsp: Record<string, unknown> = { index: grpIdx };
-  if (spec.gemIndex !== undefined) {
-    if (spec.gemIndex < 1) {
-      throw new AppError(
-        "POE2-INVALID-ARGS",
-        "InvalidArgs",
-        `Invalid gemIndex ${spec.gemIndex}; must be >= 1.`,
-        { exitCode: EXIT_CODES.INVALID_ARGS },
-      );
-    }
-    wsp.gemIndex = spec.gemIndex;
+  if (spec.gemIndex !== undefined && spec.gemIndex < 1) {
+    throw new AppError(
+      "POE2-INVALID-ARGS",
+      "InvalidArgs",
+      `Invalid gemIndex ${spec.gemIndex}; must be >= 1.`,
+      { exitCode: EXIT_CODES.INVALID_ARGS },
+    );
   }
-  if (spec.set1 !== undefined) wsp.set1 = spec.set1;
-  if (spec.set2 !== undefined) wsp.set2 = spec.set2;
+  const wsp: EngineMethodParams["set_skill_weapon_set"] = {
+    index: grpIdx,
+    ...(spec.gemIndex !== undefined ? { gemIndex: spec.gemIndex } : {}),
+    ...(spec.set1 !== undefined ? { set1: spec.set1 } : {}),
+    ...(spec.set2 !== undefined ? { set2: spec.set2 } : {}),
+  };
 
   const wsRes = await worker.call("set_skill_weapon_set", wsp);
   const rpcNoOp =
@@ -242,10 +242,13 @@ async function applySetGemOp(
     };
   }
 
-  const gp: Record<string, unknown> = { group: grpIdx, index: gemIdx };
-  if (spec.gemLevel !== undefined) gp.level = spec.gemLevel;
-  if (spec.gemQuality !== undefined) gp.quality = spec.gemQuality;
-  if (spec.gemEnabled !== undefined) gp.enabled = spec.gemEnabled;
+  const gp: EngineMethodParams["set_gem"] = {
+    group: grpIdx,
+    index: gemIdx,
+    ...(spec.gemLevel !== undefined ? { level: spec.gemLevel } : {}),
+    ...(spec.gemQuality !== undefined ? { quality: spec.gemQuality } : {}),
+    ...(spec.gemEnabled !== undefined ? { enabled: spec.gemEnabled } : {}),
+  };
   const gemRes = await worker.call("set_gem", gp);
   const noOp = gemRes.noOp === true || gemRes.changed === false;
   return {

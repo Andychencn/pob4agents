@@ -287,7 +287,8 @@ export async function evalItemRawDeltasLive(
   baseline: number,
   warnings?: string[],
 ): Promise<number[]> {
-  if (rawItems.length === 0) {
+  const [firstRaw, ...restRaw] = rawItems;
+  if (firstRaw === undefined) {
     return [];
   }
 
@@ -295,7 +296,7 @@ export async function evalItemRawDeltasLive(
   let useTooltip = true;
   try {
     const tt0 = await worker.call("item_tooltip", {
-      raw: rawItems[0],
+      raw: firstRaw,
       slotName,
       compare: true,
     });
@@ -314,9 +315,9 @@ export async function evalItemRawDeltasLive(
 
   if (useTooltip) {
     try {
-      for (let i = 1; i < rawItems.length; i += 1) {
+      for (const raw of restRaw) {
         const tt = await worker.call("item_tooltip", {
-          raw: rawItems[i],
+          raw,
           slotName,
           compare: true,
         });
@@ -336,11 +337,11 @@ export async function evalItemRawDeltasLive(
   await tx.begin(baseDigest);
   const snap = tx.base ?? (await takeSnapshot(worker, { baselineDigest: baseDigest }));
   try {
-    for (let idx = 0; idx < rawItems.length; idx += 1) {
+    for (const [idx, raw] of rawItems.entries()) {
       if (idx > 0) {
         await restoreSnapshot(worker, snap, { drop: false, rebuild: false });
       }
-      await worker.call("add_item", { raw: rawItems[idx], slotName });
+      await worker.call("add_item", { raw, slotName });
       const after = await readMetricValue(worker, metric);
       out.push(roundTo(after - baseline, 4));
     }

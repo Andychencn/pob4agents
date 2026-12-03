@@ -172,10 +172,10 @@ describe("@pob4agents/lua-bridge BridgeClient & Engine Discovery", () => {
     }
 
     const batch = await client.callBatch([
-      { method: "ping_a", params: {} },
-      { method: "ping_b", params: {} },
+      { method: "list_items", params: {} },
+      { method: "list_skills", params: {} },
     ]);
-    assert.deepEqual(batch, [{ echoed: "ping_a" }, { echoed: "ping_b" }]);
+    assert.deepEqual(batch, [{ echoed: "list_items" }, { echoed: "list_skills" }]);
 
     const errRes = await client.request({ id: "req-err", method: "bad_node", params: {} });
     assert.equal(errRes.ok, false);
@@ -228,7 +228,7 @@ describe("@pob4agents/lua-bridge BridgeClient & Engine Discovery", () => {
 
     // 1. EPIPE on stdin fails in-flight RPC cleanly (zero uncaught exception)
     await assert.rejects(
-      () => client.call("trigger_epipe", {}),
+      () => client.callRaw("trigger_epipe", {}),
       (err: unknown) => err instanceof AppError && err.code === "POE2-BRIDGE-ERROR",
     );
     assert.equal(client.isAlive(), false);
@@ -276,8 +276,8 @@ describe("@pob4agents/lua-bridge BridgeClient & Engine Discovery", () => {
       err.code === "POE2-BRIDGE-ERROR" &&
       /'hang_forever' timed out after 60ms/.test(err.message) &&
       err.details?.timedOut === true;
-    const longCallRejected = assert.rejects(client.call("hang_long", {}, 10_000), timedOut);
-    await assert.rejects(() => client.call("hang_forever", {}, 60), timedOut);
+    const longCallRejected = assert.rejects(client.callRaw("hang_long", {}, 10_000), timedOut);
+    await assert.rejects(() => client.callRaw("hang_forever", {}, 60), timedOut);
     await longCallRejected;
     assert.equal(client.isAlive(), false);
     assert.equal(client.hasLoadedBuild, false);
@@ -443,13 +443,13 @@ describe("@pob4agents/lua-bridge BridgePool & AsyncMutex", () => {
     // Reversed lock order ("main","compare") vs ("compare","main") must not deadlock.
     const [r1, r2] = await Promise.all([
       pool.runOnDualSlots("main", "compare", async (a, b) => {
-        const ra = await a.call("ping", {});
-        const rb = await b.call("ping", {});
+        const ra = await a.callRaw("ping", {});
+        const rb = await b.callRaw("ping", {});
         return `${String(ra.slot)}:${String(rb.slot)}`;
       }),
       pool.runOnDualSlots("compare", "main", async (a, b) => {
-        const ra = await a.call("ping", {});
-        const rb = await b.call("ping", {});
+        const ra = await a.callRaw("ping", {});
+        const rb = await b.callRaw("ping", {});
         return `${String(ra.slot)}:${String(rb.slot)}`;
       }),
     ]);
@@ -465,7 +465,7 @@ describe("@pob4agents/lua-bridge BridgePool & AsyncMutex", () => {
           activeWorkers += 1;
           peakWorkers = Math.max(peakWorkers, activeWorkers);
           await new Promise((r) => setTimeout(r, 15));
-          const res = await worker.call(`job_${idx}`, {});
+          const res = await worker.callRaw(`job_${idx}`, {});
           activeWorkers -= 1;
           return res;
         }),
@@ -620,7 +620,7 @@ describe("@pob4agents/lua-bridge BridgePool & AsyncMutex", () => {
 
       // 5. Consecutive load_xml on the same slot also recycles cleanly (gen 3)
       const reloadedViaLoadXml = await pool.runOnSlot("main", async (client) => {
-        await client.call("load_xml", { xml: XML_PATHFINDER });
+        await client.callRaw("load_xml", { xml: XML_PATHFINDER });
         assert.equal(client.getGeneration(), 3);
         return {
           info: await client.call("get_build_info", {}),

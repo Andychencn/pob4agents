@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { AppError, EXIT_CODES, readOptionalNumber, readOptionalString } from "@pob4agents/core";
 
+import type { EngineMethodParams } from "../bridge/methods.js";
 import { captureDigest, diffDigest, headlineFromDigest } from "./digest.js";
 import { DERIVED_CACHE_STAT_KEYS, stripPobEscapes } from "./helpers.js";
 import type {
@@ -207,16 +208,12 @@ export async function restoreSnapshot(
     let generationBefore: number | null = null;
     if (snap.generation === null || worker.getGeneration() === snap.generation) {
       generationBefore = worker.getGeneration();
-      const params: Record<string, unknown> = {
+      const params: EngineMethodParams["cow_restore"] = {
         snapId: snap.token,
         clearDerivedStats: [...derivedKeys],
+        ...(drop ? { drop: true } : {}),
+        ...(rebuild ? {} : { rebuild: false }),
       };
-      if (drop) {
-        params.drop = true;
-      }
-      if (!rebuild) {
-        params.rebuild = false;
-      }
       try {
         await worker.call("cow_restore", params);
         return null;

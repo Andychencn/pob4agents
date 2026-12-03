@@ -17,6 +17,7 @@ import {
 import { buildEngineLaunchSpec, type EngineLaunchSpec } from "../engine_command.js";
 import { BuildStateTracker } from "./build_state.js";
 import { type EngineCaps, parseEngineCaps } from "./caps.js";
+import type { EngineCall, EngineMethod, EngineMethodParams } from "./methods.js";
 import {
   type BatchCallItem,
   type BridgeChildProcess,
@@ -162,7 +163,7 @@ export class BridgeClient implements BridgeTransport {
   async request(req: BridgeRequest): Promise<Result<BridgeResponse>> {
     const started = Date.now();
     try {
-      const result = await this.call(req.method, req.params ?? {}, req.timeoutMs);
+      const result = await this.callRaw(req.method, req.params ?? {}, req.timeoutMs);
       return ok({ id: req.id, result, durationMs: Math.max(0, Date.now() - started) });
     } catch (error) {
       return err(toBridgeAppError(error));
@@ -477,14 +478,24 @@ export class BridgeClient implements BridgeTransport {
     return true;
   }
 
-  async call(
+  /** Call an engine method from the method table, its params checked at compile time. */
+  call<M extends EngineMethod>(
+    method: M,
+    params: EngineMethodParams[M],
+    timeoutMs?: number | undefined,
+  ): Promise<Record<string, unknown>> {
+    return this.callRaw(method, params, timeoutMs);
+  }
+
+  /** Call any engine method by name, for passthroughs; the engine checks the params. */
+  async callRaw(
     method: string,
     params: Readonly<Record<string, unknown>> = {},
     timeoutMs?: number | undefined,
   ): Promise<Record<string, unknown>> {
     const effTimeout =
       timeoutMs ?? (LONG_RPC_METHODS.has(method) ? LONG_RPC_TIMEOUT_MS : this.defaultTimeoutMs);
-    const results = await this.callBatch([{ method, params }], effTimeout);
+    const results = await this.callBatchRaw([{ method, params }], effTimeout);
     return results[0] ?? {};
   }
 
@@ -497,7 +508,15 @@ export class BridgeClient implements BridgeTransport {
     );
   }
 
-  async callBatch(
+  /** Run calls from the method table as one batch. */
+  callBatch(
+    calls: readonly EngineCall[],
+    timeoutMs?: number | undefined,
+  ): Promise<Array<Record<string, unknown>>> {
+    return this.callBatchRaw(calls, timeoutMs);
+  }
+
+  private async callBatchRaw(
     calls: readonly BatchCallItem[],
     timeoutMs?: number | undefined,
   ): Promise<Array<Record<string, unknown>>> {

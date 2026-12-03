@@ -10,7 +10,7 @@ import {
   partitionItemBondedLines,
 } from "@pob4agents/importers";
 import { decodeXmlEntities } from "@pob4agents/importers/pure";
-import type { EngineCaps } from "@pob4agents/lua-bridge";
+import type { EngineCaller, EngineCaps } from "@pob4agents/lua-bridge";
 
 const ITEMS_BLOCK_RE = /<\s*Items\b[^>]*>([\s\S]*?)<\s*\/\s*Items\s*>/i;
 const SLOT_TAG_RE = /<\s*Slot\b([^>]*)\/?>/gi;
@@ -88,7 +88,7 @@ export function computeTreeDisconnectedFixup(
 export async function detectNonShamanBondedFromXml(
   xmlText: string,
   ascendClassName: string,
-  callBridge?: ((method: string, params?: Record<string, unknown>) => Promise<unknown>) | undefined,
+  callBridge?: EngineCaller | undefined,
   autoFix = true,
 ): Promise<BondedNonShamanFixup | null> {
   const asc = ascendClassName.trim();
@@ -290,9 +290,7 @@ export async function augmentPostLoadFixups(options: {
   readonly ascendClassName: string;
   readonly existingWarnings: readonly string[];
   readonly existingFixups: readonly Readonly<Record<string, unknown>>[];
-  readonly callBridge?:
-    | ((method: string, params?: Record<string, unknown>) => Promise<Record<string, unknown>>)
-    | undefined;
+  readonly callBridge?: EngineCaller | undefined;
 }): Promise<AugmentPostLoadFixupsResult> {
   const warnings: string[] = [...options.existingWarnings];
   const fixups: Readonly<Record<string, unknown>>[] = [...options.existingFixups];
@@ -389,10 +387,7 @@ export function buildLoadFixupExtras(
 export async function exportPostFixupCode(
   fallbackCode: string,
   augmented: AugmentPostLoadFixupsResult,
-  callBridge: (
-    method: string,
-    params?: Record<string, unknown>,
-  ) => Promise<Record<string, unknown>>,
+  callBridge: EngineCaller,
 ): Promise<string> {
   if (augmented.postLoadFixups.length === 0) {
     return fallbackCode;
@@ -409,7 +404,7 @@ export async function exportPostFixupCode(
 }
 
 export interface BridgeLoadClient {
-  call(method: string, params?: Record<string, unknown>): Promise<Record<string, unknown>>;
+  call: EngineCaller;
   getCaps(): EngineCaps;
   recordLoadedBuild(code: string, buildInfo?: Record<string, unknown>): void;
 }
@@ -433,7 +428,7 @@ export async function runBridgeLoadWithFixups(
 ): Promise<BridgeLoadWithFixupsResult> {
   const impRes = await client.call("import_code", { code: resolvedCode, mode: "replace" });
   const fixups = await applyPostLoadFixups({
-    call: (m, p) => client.call(m, p ?? {}),
+    call: (m, p) => client.call(m, p),
     caps: client.getCaps(),
   });
   const buildInfo = await client.call("get_build_info", {});
@@ -443,12 +438,10 @@ export async function runBridgeLoadWithFixups(
     ascendClassName: typeof ascendRaw === "string" ? ascendRaw : "",
     existingWarnings: fixups.warnings,
     existingFixups: fixups.fixups,
-    callBridge: (m, p) => client.call(m, p ?? {}),
+    callBridge: (m, p) => client.call(m, p),
   });
   const loadExtras = buildLoadFixupExtras(aug, impRes);
-  const effectiveCode = await exportPostFixupCode(resolvedCode, aug, (m, p) =>
-    client.call(m, p ?? {}),
-  );
+  const effectiveCode = await exportPostFixupCode(resolvedCode, aug, (m, p) => client.call(m, p));
   client.recordLoadedBuild(effectiveCode, buildInfo);
   return {
     effectiveCode,

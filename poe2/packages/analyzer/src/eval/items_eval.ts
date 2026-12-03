@@ -10,6 +10,7 @@ import {
 import {
   BuildTransaction,
   captureDigest,
+  type EngineMethodParams,
   restoreSnapshot,
   takeSnapshot,
 } from "@pob4agents/lua-bridge";
@@ -63,15 +64,14 @@ export async function rankUniquesForBuild(
   const maxScan = Math.max(10, Math.min(Math.trunc(options.maxScan ?? 300), 600));
   const evalSanctified = options.evalSanctified ?? true;
 
-  const rpcParams: Record<string, unknown> = {
+  const stat = options.stat?.trim() ?? "";
+  const rpcParams: EngineMethodParams["rank_uniques_slot"] = {
     slot: canonSlot,
     top,
     evalSanctified,
     maxScan,
+    ...(stat.length > 0 ? { stat } : {}),
   };
-  if (options.stat !== undefined && options.stat.trim().length > 0) {
-    rpcParams.stat = options.stat.trim();
-  }
 
   const res = await worker.call("rank_uniques_slot", rpcParams, 60_000);
   const info = await fetchBuildInfoOrEmpty(worker);

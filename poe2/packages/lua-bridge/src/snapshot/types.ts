@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 import type { EngineCaps } from "../bridge/caps.js";
-import type { BatchCallItem } from "../bridge/protocol.js";
+import type { EngineCall, EngineMethod, EngineMethodParams } from "../bridge/methods.js";
 
 export type BuildScope = "ACTIVE_SETS" | "SETS" | "REPLACES_BUILD";
 
@@ -13,13 +13,13 @@ export interface SnapshotWorker {
   getGeneration(): number;
   getRequestCount(): number;
   getCaps(): EngineCaps;
-  call(
-    method: string,
-    params?: Readonly<Record<string, unknown>>,
+  call<M extends EngineMethod>(
+    method: M,
+    params: EngineMethodParams[M],
     timeoutMs?: number,
   ): Promise<Record<string, unknown>>;
   callBatch?(
-    calls: readonly BatchCallItem[],
+    calls: readonly EngineCall[],
     timeoutMs?: number,
   ): Promise<Array<Record<string, unknown>>>;
 }

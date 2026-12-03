@@ -253,9 +253,10 @@ export async function applyEquipItemOp(
     }
   }
 
-  const addParams: Record<string, unknown> = { raw: rawItem };
-  if (slot !== undefined) addParams.slotName = slot;
-  const addRes = await worker.call("add_item", addParams);
+  const addRes = await worker.call("add_item", {
+    raw: rawItem,
+    ...(slot !== undefined ? { slotName: slot } : {}),
+  });
   if (addRes.noOp === true || addRes.changed === false) {
     return {
       changed: false,

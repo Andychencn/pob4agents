@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { AppError, type BridgeTransport, EXIT_CODES, isRecord } from "@pob4agents/core";
 import {
-  type BatchCallItem,
+  type EngineCall,
   type EngineCaps,
   MAX_UNDO_STEPS,
   parseNumericOrNull,
@@ -144,7 +144,7 @@ export function createTransportWorkerAdapter(
     getCaps() {
       return caps;
     },
-    async call(method, params = {}, timeoutMs) {
+    async call(method, params, timeoutMs) {
       reqSeq += 1;
       const reqId = `an_${reqSeq}`;
       const res = await transport.request({
@@ -167,7 +167,7 @@ export function createTransportWorkerAdapter(
       }
       return { value: raw };
     },
-    async callBatch(calls: readonly BatchCallItem[], timeoutMs?: number) {
+    async callBatch(calls: readonly EngineCall[], timeoutMs?: number) {
       const out: Array<Record<string, unknown>> = [];
       for (const item of calls) {
         out.push(await worker.call(item.method, item.params ?? {}, timeoutMs));

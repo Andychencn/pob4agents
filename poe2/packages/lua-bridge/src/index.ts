@@ -7,6 +7,12 @@ export {
   type BridgeChildSpawner,
   BridgeClient,
 } from "./bridge/client.js";
+export type {
+  EngineCall,
+  EngineCaller,
+  EngineMethod,
+  EngineMethodParams,
+} from "./bridge/methods.js";
 export {
   AsyncMutex,
   type BridgeClientFactory,
