@@ -267,37 +267,16 @@ export interface PruneNodesOptions {
 }
 
 function collectIndependentAllocatedRoots(
-  graph: TreeGraph,
   allocSet: ReadonlySet<number>,
   explicitRoots?: ReadonlySet<number> | undefined,
 ): Set<number> {
-  const independent = new Set<number>(explicitRoots ?? []);
-  const startRoots: number[] = [];
-  for (const aid of allocSet) {
-    const nd = graph.nodes.get(aid);
-    if (nd !== undefined && (nd.isClassStart || nd.isAscendancyStart)) {
-      startRoots.push(aid);
-    }
-  }
-  if (startRoots.length === 0) {
+  const independent = new Set<number>();
+  if (explicitRoots === undefined) {
     return independent;
   }
-  const baseReach = new Set<number>(startRoots);
-  const queue = [...startRoots];
-  for (let head = 0; head < queue.length; head += 1) {
-    const cur = queue[head];
-    const cnd = cur !== undefined ? graph.nodes.get(cur) : undefined;
-    if (cnd === undefined) continue;
-    for (const nb of cnd.neighbors) {
-      if (allocSet.has(nb) && !baseReach.has(nb)) {
-        baseReach.add(nb);
-        queue.push(nb);
-      }
-    }
-  }
-  for (const aid of allocSet) {
-    if (!baseReach.has(aid)) {
-      independent.add(aid);
+  for (const rid of explicitRoots) {
+    if (allocSet.has(rid)) {
+      independent.add(rid);
     }
   }
   return independent;
@@ -306,11 +285,7 @@ function collectIndependentAllocatedRoots(
 export function pruneNodes(opts: PruneNodesOptions): readonly PruneCandidate[] {
   const allocSet = new Set<number>(opts.allocatedIds);
   const protectedSet = opts.protectedNodeIds ?? new Set<number>();
-  const independentRoots = collectIndependentAllocatedRoots(
-    opts.graph,
-    allocSet,
-    opts.independentRootIds,
-  );
+  const independentRoots = collectIndependentAllocatedRoots(allocSet, opts.independentRootIds);
   const maxCluster = opts.maxClusterSize ?? 6;
   const candidates: PruneCandidate[] = [];
 

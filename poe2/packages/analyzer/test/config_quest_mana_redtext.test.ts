@@ -12,11 +12,13 @@ import {
   evaluateManaSustainabilityCurve,
   evaluateRunesLive,
   inspectBuildConfig,
+  JEWEL_RADIUS_SIZES,
   triageRedTextProbe,
 } from "@pob4agents/analyzer";
 import { type BridgeTransport, ok } from "@pob4agents/core";
 import { loadQuestKeysFromLua } from "@pob4agents/lua-bridge";
 import { parseRuneInstillCatalog } from "@pob4agents/solvers";
+import { parseXmlAttributes } from "../src/xml_utils.js";
 import { createStatefulMockBridge } from "./mock_bridge.js";
 
 const SAMPLE_CONFIG_XML = [
@@ -653,5 +655,138 @@ describe("Config XML inputs, quest rewards alignment, mainSocketGroup mana, boun
     assert.equal(repBare.topCandidates[0]?.name, "Reusable Ammunition");
     assert.equal(repBare.topCandidates[0]?.gain, 4200);
     assert.equal(repBare.topCandidates[0]?.details.gainVsUnanointed, 4200);
+
+    // Case 4: Budget filters out all candidates (0 evaluated) -> must NOT falsely claim [current-anoint-optimal].
+    const repZeroBudget = await evaluateInstillsLive(
+      makeInstillTransport(anointedAmulet, {}, { dps: -4226, ehp: -4764 }),
+      { catalog, metric: "CombinedDPS", maxBudgetEx: 0.001 },
+    );
+    assert.equal(repZeroBudget.evaluatedCount, 0);
+    assert.equal(repZeroBudget.currentAnointStatus, undefined);
+    assert.equal(
+      repZeroBudget.warnings.some((w) => w.includes("[current-anoint-optimal]")),
+      false,
+    );
+  });
+
+  it("preserves locked + other replaceable runes on 3-socket partial-locked evaluateRunesLive and calibrates PoE2 jewel radii + XML edge guards", async () => {
+    // 1. PoE2 engine jewel radii (Modules/Data.lua:657-673 * 1.2)
+    assert.equal(JEWEL_RADIUS_SIZES.small?.outer, 1200);
+    assert.equal(JEWEL_RADIUS_SIZES.medium?.outer, 1380);
+    assert.equal(JEWEL_RADIUS_SIZES.large?.outer, 1560);
+    assert.equal(JEWEL_RADIUS_SIZES.very_large?.outer, 1800);
+
+    // 2. Null-prototype parseXmlAttributes + empty number="" ignored (not coerced to 0)
+    const attrs = parseXmlAttributes(' name="x" constructor="bad" __proto__="bad" number=""');
+    assert.equal(Object.getPrototypeOf(attrs), null);
+    assert.equal(attrs.name, "x");
+    assert.equal(Object.hasOwn(attrs, "constructor"), false);
+    const emptyNumCfg = await inspectBuildConfig(
+      makeOverrideTransport({
+        save_xml: {
+          xml: '<PathOfBuilding2><Config activeConfigSet="1"><ConfigSet id="1"><Input name="emptyNum" number=""/><Input name="realNum" number="12"/></ConfigSet></Config></PathOfBuilding2>',
+        },
+        list_config: { sections: [] },
+      }),
+    );
+    assert.equal(Object.hasOwn(emptyNumCfg.inputs, "emptyNum"), false);
+    assert.equal(emptyNumCfg.inputs.realNum, 12);
+
+    // 3. 3-socket partial-locked item (1 bound + 2 replaceable): evaluating a new rune preserves bound + 2nd replaceable rune.
+    const parsedCat = parseRuneInstillCatalog({
+      runes: [
+        {
+          name: "Kolr's Hunt",
+          kind: "rune",
+          is_socket_bound: true,
+          slots: { gloves: { stats: ["6% increased Attack Speed"], is_socket_bound: true } },
+        },
+        {
+          name: "Greater Iron Rune",
+          kind: "rune",
+          is_socket_bound: false,
+          slots: { gloves: { stats: ["+20 to Armour"] } },
+        },
+        {
+          name: "Soul Core of Topotante",
+          kind: "soul_core",
+          is_socket_bound: false,
+          slots: { gloves: { stats: ["+15% to Fire Resistance"] } },
+        },
+        {
+          name: "Idol of Sirrius",
+          kind: "idol",
+          is_socket_bound: false,
+          slots: { gloves: { stats: ["+10% increased Attack Speed"] } },
+        },
+      ],
+      emotions: [],
+      instills: [],
+      spirit_supports: [],
+    });
+    assert.equal(parsedCat.ok, true);
+
+    const threeSocketGloves = [
+      "Rarity: RARE",
+      "Three Socket Grip",
+      "War Wraps",
+      "Sockets: S S S",
+      "Rune: Kolr's Hunt",
+      "Rune: Greater Iron Rune",
+      "Rune: Soul Core of Topotante",
+      "Implicits: 3",
+      "{enchant}{rune}6% increased Attack Speed",
+      "{enchant}{rune}+20 to Armour",
+      "{enchant}{rune}+15% to Fire Resistance",
+      "+50 to maximum Life",
+    ].join("\n");
+
+    const seenRaws: string[] = [];
+    const base = createStatefulMockBridge().transport;
+    const captureTransport: BridgeTransport = {
+      start: () => base.start(),
+      health: () => base.health(),
+      close: () => base.close(),
+      async request(req) {
+        if (req.method === "get_stats") {
+          return ok({
+            id: req.id,
+            ok: true,
+            durationMs: 1,
+            result: { stats: { CombinedDPS: 50000 } },
+          });
+        }
+        if (req.method === "item_tooltip") {
+          const raw = typeof req.params?.raw === "string" ? req.params.raw : "";
+          seenRaws.push(raw);
+          return ok({
+            id: req.id,
+            ok: true,
+            durationMs: 1,
+            result: { lines: ["Equipping this item will give you:", "+1000 Combined DPS"] },
+          });
+        }
+        return base.request(req);
+      },
+    };
+
+    const rep = await evaluateRunesLive(captureTransport, {
+      slot: "Gloves",
+      catalog: parsedCat.value,
+      rawItemText: threeSocketGloves,
+      itemType: "Gloves",
+      baseName: "War Wraps",
+      metric: "CombinedDPS",
+    });
+    assert.equal(rep.replaceableSocketCount, 2);
+    assert.deepEqual(rep.lockedSockets, ["Kolr's Hunt"]);
+    assert.ok(seenRaws.length > 0);
+    const sirriusRaw = seenRaws.find((r) => r.includes("Rune: Idol of Sirrius"));
+    assert.ok(sirriusRaw !== undefined, "expected candidate Idol of Sirrius to be evaluated");
+    assert.ok(sirriusRaw.includes("Rune: Kolr's Hunt"), "must preserve locked bound rune");
+    assert.ok(
+      sirriusRaw.includes("Rune: Soul Core of Topotante"),
+      "must preserve the remaining replaceable rune in 3-socket item",
+    );
   });
 });

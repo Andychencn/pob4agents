@@ -220,9 +220,13 @@ export async function evaluateRunesLive(
       readonly entry: (typeof shortlist)[number];
       readonly mutatedRaw: string;
     }> = [];
+    const lockedIdxSet = new Set<number>(parity.lockedSocketIndices);
+    const replaceableExisting = parity.existingRunes.filter((_, idx) => !lockedIdxSet.has(idx));
+    const hasOpenSocket = parity.runeSocketCount > parity.existingRunes.length;
     for (const entry of shortlist) {
-      const targetRunes =
-        lockedSockets.length > 0 ? [...lockedSockets, entry.rune.name] : [entry.rune.name];
+      const targetRunes = hasOpenSocket
+        ? [...lockedSockets, ...replaceableExisting, entry.rune.name]
+        : [...lockedSockets, entry.rune.name, ...replaceableExisting.slice(1)];
       const applied = applyRunesToItemRaw(rawItemText, targetRunes, options.catalog, {
         itemType,
         baseName,
@@ -372,9 +376,12 @@ function evaluateCurrentAnointStatus(
   candidates: readonly RankedCandidate[],
   pf: ReturnType<typeof computeParetoFrontier>,
   warnings: string[],
-): "optimal" | "upgrade_available" | "unanointed" {
+): "optimal" | "upgrade_available" | "unanointed" | undefined {
   if (existingAnoint === null) {
     return "unanointed";
+  }
+  if (candidates.length === 0) {
+    return undefined;
   }
   const bestNet = pf.ranked[0];
   if (pf.bisAnchor === null || bestNet === undefined || bestNet.gain <= 0) {

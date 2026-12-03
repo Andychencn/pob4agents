@@ -18,6 +18,7 @@ import {
 import { readDaemonState, startDaemonServer } from "@pob4agents/pob2-cli";
 import { formatSummaryMarkdown } from "../src/cli/commands/builds/inspect.js";
 import { formatParetoMarkdown } from "../src/cli/commands/craft/rune_instill_helpers.js";
+import { discoverIndependentJumpRoots } from "../src/daemon/handlers/tree_optimize.js";
 import { captureCli } from "./support/cli.js";
 
 const SAMPLE_BUILD_XML = [
@@ -423,9 +424,114 @@ describe("CLI Markdown formatting, non-main target routing, bound-rune inspectio
         null,
         "failed URL load must NOT spawn or leave an idle daemon state",
       );
+
+      // Protocol-less WeGame share URL also fails fast offline BEFORE spawning any daemon.
+      const bareWeGame = await captureCli(
+        ["--offline", "load", "www.wegame.com.cn/helper/poe2/share/abc", "--json"],
+        {
+          runtimeDir,
+          env: { POB2_RUNTIME_DIR: runtimeDir, POB2_NO_CHANGELOG_NOTICE: "1" },
+        },
+      );
+      assert.equal(bareWeGame.code, 1);
+      assert.equal(readDaemonState(runtimeDir), null);
     } finally {
       fs.rmSync(runtimeDir, { recursive: true, force: true });
     }
+  });
+
+  it("filters discoverIndependentJumpRoots to active allocated jewel slots only and matches PoE2 small radius (1200)", async () => {
+    const ksNode = {
+      nodeId: 900,
+      name: "Pain Attunement",
+      x: 0,
+      y: 0,
+      isJewelSocket: false,
+      isKeystone: true,
+      isNotable: false,
+      isSmall: false,
+      isClassStart: false,
+      isAscendancyStart: false,
+      isAscendancy: false,
+      groupId: 1,
+      stats: [],
+      neighbors: [],
+    };
+    const islandNode = {
+      ...ksNode,
+      nodeId: 21784,
+      name: "Pack Encouragement",
+      x: 1050,
+      y: 0,
+      isKeystone: false,
+      isNotable: true,
+    };
+    const topology = {
+      source: "injected" as const,
+      treeVersion: "0_5",
+      nodes: new Map([
+        [900, ksNode],
+        [21784, islandNode],
+      ]),
+      jewelSockets: [],
+      keystones: [ksNode],
+      classStartNodeIds: [],
+    };
+    const fnRaw =
+      "Rarity: UNIQUE\nFrom Nothing\nDiamond\nRadius: Small\nPassives in Radius of Pain Attunement can be Allocated\nwithout being connected to your tree";
+
+    const makeWorker = (slots: Array<Record<string, unknown>>) => ({
+      slotName: "ztw",
+      lastGoodCode: null,
+      hasLoadedBuild: true,
+      isAlive: () => true,
+      engineDir: undefined,
+      async call(method: string) {
+        if (method === "list_items") {
+          return {
+            activeItemSetId: "1",
+            slots,
+            items: [{ id: 1, name: "From Nothing", raw: fnRaw }],
+          };
+        }
+        return {};
+      },
+      async getEngineDiagnostics() {
+        return {};
+      },
+      async refreshRecovery() {},
+      getGeneration: () => 1,
+      getRequestCount: () => 0,
+      getCaps: () => ({}),
+    });
+
+    // Empty slots -> unequipped From Nothing MUST NOT be treated as active!
+    const emptyRoots = await discoverIndependentJumpRoots(makeWorker([]), topology, [21784]);
+    assert.equal(emptyRoots.size, 0);
+
+    // Inactive jewel slot -> excluded!
+    const inactiveRoots = await discoverIndependentJumpRoots(
+      makeWorker([{ name: "Jewel 46882", selItemId: 1, nodeId: 46882, inactive: true }]),
+      topology,
+      [46882, 21784],
+    );
+    assert.equal(inactiveRoots.size, 0);
+
+    // Unallocated jewel socket -> excluded!
+    const unallocSocketRoots = await discoverIndependentJumpRoots(
+      makeWorker([{ name: "Jewel 46882", selItemId: 1, nodeId: 46882 }]),
+      topology,
+      [21784],
+    );
+    assert.equal(unallocSocketRoots.size, 0);
+
+    // Active, allocated jewel socket -> finds node at distance 1050 (inside PoE2 1200 Small radius)!
+    const activeRoots = await discoverIndependentJumpRoots(
+      makeWorker([{ name: "Jewel 46882", selItemId: 1, nodeId: 46882 }]),
+      topology,
+      [46882, 21784],
+    );
+    assert.deepEqual([...activeRoots], [21784]);
   });
 
   it("routes skills/items/config/spirit/diagnose --node-power/rune rank cleanly on non-main --target ztw", async () => {

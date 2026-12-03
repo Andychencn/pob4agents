@@ -30,10 +30,11 @@ export function parseIntCsvSet(raw: string | undefined): Set<number> {
 
 export function parseXmlAttributes(openTagHeader: string): Record<string, string> {
   const attrs: Record<string, string> = {};
+  Object.setPrototypeOf(attrs, null);
   for (const m of openTagHeader.matchAll(ATTR_RE)) {
     const key = m[1];
     const val = m[2];
-    if (key !== undefined && val !== undefined) {
+    if (key !== undefined && val !== undefined && !FORBIDDEN_MAP_KEYS.has(key)) {
       attrs[key] = val;
     }
   }
@@ -192,9 +193,12 @@ export function parseActiveConfigSetInputsFromXml(
     if (attrs.boolean !== undefined) {
       out.set(name, attrs.boolean.trim().toLowerCase() === "true");
     } else if (attrs.number !== undefined) {
-      const parsed = Number(attrs.number.trim());
-      if (Number.isFinite(parsed)) {
-        out.set(name, parsed);
+      const rawNum = attrs.number.trim();
+      if (rawNum.length > 0) {
+        const parsed = Number(rawNum);
+        if (Number.isFinite(parsed)) {
+          out.set(name, parsed);
+        }
       }
     } else if (attrs.string !== undefined) {
       out.set(name, decodeXmlEntities(attrs.string));

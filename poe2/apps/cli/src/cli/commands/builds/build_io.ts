@@ -12,7 +12,11 @@ import {
   validateBuildXml,
   validateUrl,
 } from "@pob4agents/core";
-import { type ResolvedBuildSource, resolvePoe2BuildSource } from "@pob4agents/importers";
+import {
+  isWeGameShareUrl,
+  type ResolvedBuildSource,
+  resolvePoe2BuildSource,
+} from "@pob4agents/importers";
 import { resolveEngineRoot, resolveProxy } from "@pob4agents/updater";
 import { callDaemon } from "../../../daemon/index.js";
 import { parseSubFlags, resolveTargetSlot } from "../../args.js";
@@ -149,7 +153,11 @@ async function handleLoadCommand(ctx: CliCommandContext): Promise<number> {
           throw err;
         }
       }
-    } else if (/^https?:\/\//i.test(trimmed) || /^pob2:\/\//i.test(trimmed)) {
+    } else if (
+      /^https?:\/\//i.test(trimmed) ||
+      /^pob2:\/\//i.test(trimmed) ||
+      isWeGameShareUrl(trimmed)
+    ) {
       try {
         const engineDir = resolveEngineRoot(ctx.runtimeDir, {
           env: ctx.env,

@@ -296,6 +296,7 @@ export function rankRunesOffline(opts: RankRunesOptions): ParetoRankingReport {
       lockedSockets.push(rn);
     }
   }
+  const warnings: string[] = [];
   if (
     lockedSockets.length > 0 &&
     parity.runeSocketCount > 0 &&
@@ -313,6 +314,12 @@ export function rankRunesOffline(opts: RankRunesOptions): ParetoRankingReport {
         `[socket-bound-locked] All ${parity.runeSocketCount} rune socket(s) are permanently locked by isSocketBound augment(s) (${lockedSockets.join(", ")}); 0 replaceable sockets available (cannot overwrite).`,
       ],
     };
+  }
+  if (lockedSockets.length > 0 && parity.runeSocketCount > 0) {
+    const replaceableCount = Math.max(0, parity.runeSocketCount - lockedSockets.length);
+    warnings.push(
+      `[socket-bound-partial] Preserving ${lockedSockets.length} locked isSocketBound socket(s) (${lockedSockets.join(", ")}); evaluating ${replaceableCount} replaceable socket(s).`,
+    );
   }
 
   let eligible = eligibleRunesForItem(
@@ -363,7 +370,7 @@ export function rankRunesOffline(opts: RankRunesOptions): ParetoRankingReport {
     budgetChampion: pf.budgetChampion,
     paretoFrontier: pf.paretoFrontier,
     topCandidates: pf.ranked.slice(0, Math.max(1, opts.limit ?? 15)),
-    warnings: [],
+    warnings,
   };
 }
 

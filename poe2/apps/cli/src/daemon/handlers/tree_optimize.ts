@@ -67,11 +67,13 @@ function readRecordList(
   return out;
 }
 
+const JEWEL_SLOT_NODE_RE = /^Jewel\s+(\d+)$/i;
+
 function resolveFromNothingRadiusOuter(rawText: string): number {
   const m = JEWEL_RADIUS_LINE_RE.exec(rawText);
   const tierKey = (m?.[1] ?? "small").trim().toLowerCase().replace(/\s+/g, "_");
   const entry = ownValue(JEWEL_RADIUS_SIZES, tierKey);
-  return entry !== undefined ? entry.outer : (JEWEL_RADIUS_SIZES.small?.outer ?? 800);
+  return entry !== undefined ? entry.outer : (JEWEL_RADIUS_SIZES.small?.outer ?? 1200);
 }
 
 export async function discoverIndependentJumpRoots(
@@ -92,6 +94,21 @@ export async function discoverIndependentJumpRoots(
   const allocSet = new Set<number>(allocatedIds);
   const equippedIds = new Set<number>();
   for (const sl of itemsRes.slots) {
+    if (sl.inactive === true) {
+      continue;
+    }
+    const rawNodeId = readOptionalNumber(sl, "nodeId");
+    const slotName = readStringOr(sl, "name");
+    const nameMatch = JEWEL_SLOT_NODE_RE.exec(slotName);
+    const socketNodeId =
+      rawNodeId !== undefined && rawNodeId > 0
+        ? Math.trunc(rawNodeId)
+        : nameMatch?.[1] !== undefined
+          ? Number.parseInt(nameMatch[1], 10)
+          : null;
+    if (socketNodeId !== null && !allocSet.has(socketNodeId)) {
+      continue;
+    }
     const selId =
       readOptionalNumber(sl, "selItemId") ??
       readOptionalNumber(sl, "selectedId") ??
@@ -103,7 +120,7 @@ export async function discoverIndependentJumpRoots(
   }
   for (const item of itemsRes.items) {
     const itemId = Math.trunc(readOptionalNumber(item, "id") ?? 0);
-    if (equippedIds.size > 0 && itemId > 0 && !equippedIds.has(itemId)) {
+    if (itemId <= 0 || !equippedIds.has(itemId)) {
       continue;
     }
     const raw = readStringOr(item, "raw");

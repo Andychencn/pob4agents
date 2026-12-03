@@ -3,6 +3,7 @@ export {
   classifyImportInput,
   decodeBuildPayloadPure,
   extractActiveSpecNodeIds,
+  isWeGameShareUrl,
 } from "./classify.js";
 export {
   formatFoxIdolUnsimulatedWarning,

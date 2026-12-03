@@ -266,7 +266,7 @@ export function parseTooltipMetricDelta(
 }
 
 function extractMetricFromStats(stats: Readonly<Record<string, unknown>>, metric: string): number {
-  if (stats[metric] !== undefined) {
+  if (Object.hasOwn(stats, metric) && stats[metric] !== undefined) {
     return readFiniteNumber(stats, metric, 0);
   }
   const low = metric.toLowerCase();

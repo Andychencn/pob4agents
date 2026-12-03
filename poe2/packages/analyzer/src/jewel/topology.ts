@@ -45,17 +45,18 @@ export interface RuntimeTreeTopology {
   readonly classStartNodeIds: readonly number[];
 }
 
+// PoE2 engine effective radii: Modules/Data.lua:657-673 * Data/Misc.lua:36 (PassiveTreeJewelDistanceMultiplier = 1.2).
 export const JEWEL_RADIUS_SIZES: Readonly<
   Record<string, { readonly outer: number; readonly inner: number }>
 > = {
-  small: { outer: 800, inner: 0 },
-  medium: { outer: 1200, inner: 0 },
-  large: { outer: 1500, inner: 0 },
+  small: { outer: 1200, inner: 0 },
+  medium: { outer: 1380, inner: 0 },
+  large: { outer: 1560, inner: 0 },
   very_large: { outer: 1800, inner: 0 },
-  massive: { outer: 2200, inner: 0 },
-  ring_medium: { outer: 1500, inner: 800 },
-  ring_large: { outer: 1800, inner: 1100 },
-  ring_massive: { outer: 2200, inner: 1400 },
+  massive: { outer: 2520, inner: 0 },
+  ring_medium: { outer: 1320, inner: 960 },
+  ring_large: { outer: 1860, inner: 1500 },
+  ring_massive: { outer: 2520, inner: 2160 },
 } as const;
 
 const NUM_FIELD = (field: string): RegExp =>
