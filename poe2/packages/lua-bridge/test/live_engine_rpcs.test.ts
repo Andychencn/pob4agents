@@ -26,11 +26,12 @@ import {
 } from "@pob4agents/lua-bridge";
 import { digestFromStats, verifyBuildRestored } from "../src/snapshot/index.js";
 
+// Ranger start (50459) plus 4 connected normal passive nodes so points.used === 4 (> 0).
 const LIVE_POE2_RANGER_XML = `<?xml version="1.0" encoding="UTF-8"?>
 <PathOfBuilding2>
   <Build level="90" targetVersion="0_1" className="Ranger" ascendClassName="Deadeye" mainSocketGroup="1"/>
   <Tree activeSpec="1">
-    <Spec treeVersion="0_5" classId="2" ascendClassId="1" nodes="50459"/>
+    <Spec treeVersion="0_5" classId="2" ascendClassId="1" nodes="50459,13828,1140,56651,38143"/>
   </Tree>
   <Skills activeSkillSet="1">
     <SkillSet id="1">
@@ -91,18 +92,52 @@ function asSnapshotWorker(client: BridgeClient): SnapshotWorker {
   };
 }
 
-function runRedTextProbeInRealLuajit(
+function runLuajitHarness(
   engineDir: string,
   runtimeDir: string,
+  slotTag: string,
+  bodyLua: string,
+  extraEnv: Readonly<Record<string, string>> = {},
 ): Record<string, unknown> {
-  const harnessDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-redtext-moddb-nil-"));
+  const harnessDir = fs.mkdtempSync(path.join(os.tmpdir(), `pob2-lua-harness-${slotTag}-`));
   try {
     const assets = locatePoe2Assets();
-    const probePath = path.join(assets.luaDir, "red_text_probe.lua").replaceAll("\\", "/");
+    const luaDir = assets.luaDir.replaceAll("\\", "/");
     const runnerScript = `
 local game_dir = (arg and arg[1] or "."):gsub("\\\\", "/")
-package.path = game_dir .. "/lua/?.lua;" .. game_dir .. "/?.lua;" .. (package.path or "")
+_G.__POB_LUA_DIR = ${JSON.stringify(luaDir)}
+package.path = game_dir .. "/lua/?.lua;" .. game_dir .. "/?.lua;" .. ${JSON.stringify(`${luaDir}/?.lua;`)} .. (package.path or "")
 local dkjson = require("dkjson")
+${bodyLua}
+`;
+    fs.writeFileSync(path.join(harnessDir, "headless_runner.lua"), runnerScript, "utf8");
+    const spec = buildEngineLaunchSpec({
+      engineDir,
+      runtimeDir,
+      luaDir: harnessDir,
+      slotName: slotTag,
+      env: { ...process.env, ...extraEnv },
+    });
+    const out = execFileSync(spec.exe, [...spec.args], {
+      cwd: spec.cwd,
+      env: spec.env,
+      encoding: "utf8",
+      timeout: 20_000,
+    }).trim();
+    const parsed: unknown = JSON.parse(out);
+    assert.equal(isRecord(parsed), true, `expected JSON object from harness ${slotTag}`);
+    return isRecord(parsed) ? parsed : {};
+  } finally {
+    fs.rmSync(harnessDir, { recursive: true, force: true });
+  }
+}
+
+function verifyIsolatedLuaEdgeCases(engineDir: string, runtimeDir: string): void {
+  const assets = locatePoe2Assets();
+  const luaDir = assets.luaDir.replaceAll("\\", "/");
+
+  // 1. red_text_probe.lua omits canUseBonded when mod_db == nil, emits bool when present.
+  const redTextBody = `
 local mode = os.getenv("POB2_TEST_MODDB_MODE") or "nil"
 package.loaded.pob_host = {
   now_ms = function() return 0 end,
@@ -122,38 +157,89 @@ package.loaded.pob_host = {
     }
   end,
 }
-local probe_mod = dofile(${JSON.stringify(probePath)})
-local res = probe_mod.rpc_handlers.red_text_probe({})
-io.stdout:write(dkjson.encode(res), "\\n")
+local probe_mod = dofile(${JSON.stringify(`${luaDir}/red_text_probe.lua`)})
+io.stdout:write(dkjson.encode(probe_mod.rpc_handlers.red_text_probe({})), "\\n")
 io.stdout:flush()
 `;
-    fs.writeFileSync(path.join(harnessDir, "headless_runner.lua"), runnerScript, "utf8");
-    const runMode = (mode: "nil" | "true" | "false"): Record<string, unknown> => {
-      const spec = buildEngineLaunchSpec({
-        engineDir,
-        runtimeDir,
-        luaDir: harnessDir,
-        slotName: `redtext-${mode}`,
-        env: { ...process.env, POB2_TEST_MODDB_MODE: mode },
-      });
-      const out = execFileSync(spec.exe, [...spec.args], {
-        cwd: spec.cwd,
-        env: spec.env,
-        encoding: "utf8",
-        timeout: 20_000,
-      }).trim();
-      const parsed: unknown = JSON.parse(out);
-      assert.equal(isRecord(parsed), true, `expected JSON object for mode=${mode}`);
-      return isRecord(parsed) ? parsed : {};
-    };
-    return {
-      whenNil: runMode("nil"),
-      whenTrue: runMode("true"),
-      whenFalse: runMode("false"),
-    };
-  } finally {
-    fs.rmSync(harnessDir, { recursive: true, force: true });
-  }
+  const whenNil = runLuajitHarness(engineDir, runtimeDir, "rt-nil", redTextBody, {
+    POB2_TEST_MODDB_MODE: "nil",
+  });
+  const whenTrue = runLuajitHarness(engineDir, runtimeDir, "rt-true", redTextBody, {
+    POB2_TEST_MODDB_MODE: "true",
+  });
+  const whenFalse = runLuajitHarness(engineDir, runtimeDir, "rt-false", redTextBody, {
+    POB2_TEST_MODDB_MODE: "false",
+  });
+  assert.equal(Object.hasOwn(whenNil, "canUseBonded"), false);
+  assert.equal(ownValue(whenTrue, "canUseBonded"), true);
+  assert.equal(ownValue(whenFalse, "canUseBonded"), false);
+
+  // 2. fast_calc_cow.lua clears mainEnv/calcsEnv outputs (slots 3 & 4) even when calcsOutput (slot 2) is nil.
+  const nilHoleBody = `
+local main_env_out = { Tribute = 99, Life = 1200 }
+local calcs_env_out = { Tribute = 88, Life = 1200 }
+local main_out = { Tribute = 77, Life = 1200 }
+local fake_build = {
+  calcsTab = {
+    mainOutput = main_out,
+    calcsOutput = nil,
+    mainEnv = { player = { output = main_env_out }, weaponSetEnvs = { stale = true } },
+    calcsEnv = { player = { output = calcs_env_out }, weaponSetEnvs = { stale = true } },
+  },
+  spec = {},
+  configTab = {},
+}
+package.loaded.pob_host = {
+  json_obj = function(t) return t or {} end,
+  frame = function() end,
+  get_build = function() return fake_build end,
+}
+local cow_mod = dofile(${JSON.stringify(`${luaDir}/fast_calc_cow.lua`)})
+cow_mod.rpc_handlers.clear_derived_cache({ stats = { "Tribute" }, rebuild = false })
+io.stdout:write(dkjson.encode({
+  mainOutCleared = main_out.Tribute == nil,
+  mainEnvOutCleared = main_env_out.Tribute == nil,
+  calcsEnvOutCleared = calcs_env_out.Tribute == nil,
+  lifePreserved = main_env_out.Life == 1200 and calcs_env_out.Life == 1200,
+}), "\\n")
+io.stdout:flush()
+`;
+  const nilHole = runLuajitHarness(engineDir, runtimeDir, "cow-nil-hole", nilHoleBody);
+  assert.equal(ownValue(nilHole, "mainOutCleared"), true);
+  assert.equal(ownValue(nilHole, "mainEnvOutCleared"), true);
+  assert.equal(ownValue(nilHole, "calcsEnvOutCleared"), true);
+  assert.equal(ownValue(nilHole, "lifePreserved"), true);
+
+  // 3. direct_calc_kernel.lua restores spec.nodes[*].finalModList when buildOutput throws.
+  const rollbackBody = `
+local orig_final = { tag = "original_final" }
+local base_mod = { tag = "base_mod" }
+local node_a = { modList = base_mod, finalModList = orig_final }
+local node_b = { modList = base_mod, finalModList = nil }
+local fake_build = {
+  calcsTab = { calcs = { buildOutput = function() error("simulated #2529 crash", 0) end } },
+  spec = { nodes = { [1] = node_a, [2] = node_b } },
+}
+package.loaded.pob_host = {
+  json_obj = function(t) return t or {} end,
+  frame = function() end,
+  get_build = function() return fake_build end,
+}
+local dc_mod = dofile(${JSON.stringify(`${luaDir}/direct_calc_kernel.lua`)})
+local ok, err = pcall(dc_mod.rpc_handlers.direct_calc, {})
+io.stdout:write(dkjson.encode({
+  failed = not ok,
+  errMsg = tostring(err),
+  restoredNodeA = node_a.finalModList == orig_final,
+  restoredNodeB = node_b.finalModList == nil,
+}), "\\n")
+io.stdout:flush()
+`;
+  const dcRollback = runLuajitHarness(engineDir, runtimeDir, "dc-rollback", rollbackBody);
+  assert.equal(ownValue(dcRollback, "failed"), true);
+  assert.match(String(ownValue(dcRollback, "errMsg") ?? ""), /simulated #2529 crash/);
+  assert.equal(ownValue(dcRollback, "restoredNodeA"), true);
+  assert.equal(ownValue(dcRollback, "restoredNodeB"), true);
 }
 
 async function verifyCowDerivedIsolation(
@@ -232,10 +318,20 @@ async function verifyDirectCalcParity(client: BridgeClient, worker: SnapshotWork
 
   const directPoints = isRecord(directRes.points) ? directRes.points : {};
   const infoPoints = isRecord(freshInfoRes.points) ? freshInfoRes.points : {};
-  assert.equal(readOptionalNumber(directPoints, "used"), readOptionalNumber(infoPoints, "used"));
+  const directUsed = readOptionalNumber(directPoints, "used") ?? 0;
+  const infoUsed = readOptionalNumber(infoPoints, "used") ?? 0;
+  assert.ok(directUsed > 0, `expected non-zero allocated passive points, got ${directUsed}`);
+  assert.equal(directUsed, infoUsed);
 
   const directSkillFlags = isRecord(directRes.skillFlags) ? directRes.skillFlags : undefined;
   assert.ok(directSkillFlags !== undefined, "expected skillFlags object from direct_calc");
+  assert.ok(
+    Object.keys(directSkillFlags).length > 0,
+    "expected non-empty skillFlags from PoB2 statSet.skillFlags",
+  );
+  assert.equal(ownValue(directSkillFlags, "attack"), true);
+  assert.equal(ownValue(directSkillFlags, "projectile"), true);
+  assert.equal(ownValue(directSkillFlags, "hit"), true);
 
   const digestWithFlags = digestFromStats(expectedStats, {
     buildInfo: freshInfoRes,
@@ -315,6 +411,12 @@ async function verifyRuntimeTreeTopology(
 
   const topoRepeat = await client.call("get_tree_topology", {}, 20_000);
   assert.equal(readOptionalNumber(topoRepeat, "nodeCount"), nodeList.length);
+
+  // Explicit nonexistent tree version must reject rather than silently falling back to spec.tree.
+  await assert.rejects(
+    () => client.callRaw("get_tree_topology", { version: "nonexistent_99_9" }, 20_000),
+    /PoB2 passive tree unavailable for version nonexistent_99_9/,
+  );
 }
 
 describe("@pob4agents/lua-bridge Live LuaJIT Engine RPCs", () => {
@@ -354,13 +456,7 @@ describe("@pob4agents/lua-bridge Live LuaJIT Engine RPCs", () => {
       const liveProbe = await client.call("red_text_probe", {}, 20_000);
       assert.equal(ownValue(liveProbe, "canUseBonded"), false);
 
-      const isolatedProbe = runRedTextProbeInRealLuajit(liveEngineDir, runtimeDir);
-      const whenNil = isRecord(isolatedProbe.whenNil) ? isolatedProbe.whenNil : {};
-      const whenTrue = isRecord(isolatedProbe.whenTrue) ? isolatedProbe.whenTrue : {};
-      const whenFalse = isRecord(isolatedProbe.whenFalse) ? isolatedProbe.whenFalse : {};
-      assert.equal(Object.hasOwn(whenNil, "canUseBonded"), false);
-      assert.equal(ownValue(whenTrue, "canUseBonded"), true);
-      assert.equal(ownValue(whenFalse, "canUseBonded"), false);
+      verifyIsolatedLuaEdgeCases(liveEngineDir, runtimeDir);
     } finally {
       await client.close();
       fs.rmSync(runtimeDir, { recursive: true, force: true });

@@ -22,7 +22,7 @@ local function resolve_tree_and_version(params)
 			return loaded, tostring(ver)
 		end
 	end
-	if type(spec) == "table" and type(spec.tree) == "table" and type(spec.tree.nodes) == "table" then
+	if not req_ver and type(spec) == "table" and type(spec.tree) == "table" and type(spec.tree.nodes) == "table" then
 		return spec.tree, tostring(spec.treeVersion or ver)
 	end
 	error("PoB2 passive tree unavailable for version " .. tostring(ver), 0)

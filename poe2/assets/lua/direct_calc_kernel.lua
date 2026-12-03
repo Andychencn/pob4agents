@@ -1,7 +1,8 @@
 -- SPDX-License-Identifier: GPL-3.0-only
 -- PoE2 Direct Main-Pass Calculation RPC (`direct_calc`).
 -- Runs `Modules.Calcs.buildOutput(build, "MAIN")` directly without UI sidebar / CALCS rebuild
--- overhead while preserving exact `get_stats` scalar flattening and `Build.lua` points parity.
+-- overhead while preserving exact `get_stats` scalar flattening, `statSet.skillFlags`,
+-- `finalModList` rollback safety, and `Build.lua` points parity.
 local H = require("pob_host")
 local M = {}
 
@@ -17,8 +18,23 @@ local function scalar_out(v)
 	return v
 end
 
+local function extract_raw_skill_flags(env)
+	local ms = type(env) == "table" and type(env.player) == "table" and type(env.player.mainSkill) == "table"
+		and env.player.mainSkill or nil
+	if type(ms) ~= "table" then return nil end
+	local ae = type(ms.activeEffect) == "table" and ms.activeEffect or nil
+	if type(ae) == "table" and type(ae.statSet) == "table" and type(ae.statSet.skillFlags) == "table" then
+		return ae.statSet.skillFlags
+	end
+	if type(ms.skillFlags) == "table" then
+		return ms.skillFlags
+	end
+	return nil
+end
+
 local function rpc_direct_calc(_params)
-	local b = H.get_build({ rebuild = false })
+	-- When `buildFlag` is dirty, run a frame first so `EstimatePlayerProgress()` and `outputRevision` stay synced.
+	local b = H.get_build({ rebuild = true })
 	local ct = b.calcsTab
 	local calcs_mod = (type(ct) == "table" and ct.calcs) or require("Modules.Calcs")
 	if type(calcs_mod) ~= "table" or type(calcs_mod.buildOutput) ~= "function" then
@@ -26,12 +42,27 @@ local function rpc_direct_calc(_params)
 	end
 	if type(wipeGlobalCache) == "function" then wipeGlobalCache() end
 	local spec = b.spec
+	local saved_nodes, saved_prev, n_saved = {}, {}, 0
 	if type(spec) == "table" and type(spec.nodes) == "table" then
 		for _, node in pairs(spec.nodes) do
-			if type(node) == "table" then node.finalModList = node.modList end
+			if type(node) == "table" then
+				n_saved = n_saved + 1
+				saved_nodes[n_saved] = node
+				saved_prev[n_saved] = node.finalModList
+				node.finalModList = node.modList
+			end
 		end
 	end
-	local env = calcs_mod.buildOutput(b, "MAIN")
+	local ok, env_or_err = xpcall(function()
+		return calcs_mod.buildOutput(b, "MAIN")
+	end, debug.traceback)
+	if not ok then
+		for i = 1, n_saved do
+			saved_nodes[i].finalModList = saved_prev[i]
+		end
+		error("direct_calc buildOutput failed: " .. tostring(env_or_err), 0)
+	end
+	local env = env_or_err
 	local main_out = (type(env) == "table" and type(env.player) == "table" and type(env.player.output) == "table")
 		and env.player.output or {}
 	local stats, n = H.json_obj({}), 0
@@ -51,8 +82,7 @@ local function rpc_direct_calc(_params)
 		end
 	end
 	local skill_flags = H.json_obj({})
-	local raw_flags = type(env) == "table" and type(env.player) == "table"
-		and type(env.player.mainSkill) == "table" and env.player.mainSkill.skillFlags or nil
+	local raw_flags = extract_raw_skill_flags(env)
 	if type(raw_flags) == "table" then
 		for k, v in pairs(raw_flags) do
 			if type(k) == "string" and is_scalar(v) then skill_flags[k] = scalar_out(v) end

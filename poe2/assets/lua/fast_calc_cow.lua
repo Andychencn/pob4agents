@@ -316,7 +316,8 @@ local function wipe_derived_stat_caches(b, keys)
 			type(ct.mainEnv) == "table" and type(ct.mainEnv.player) == "table" and ct.mainEnv.player.output or nil,
 			type(ct.calcsEnv) == "table" and type(ct.calcsEnv.player) == "table" and ct.calcsEnv.player.output or nil,
 		}
-		for _, tbl in ipairs(targets) do
+		for idx = 1, 4 do
+			local tbl = targets[idx]
 			if type(tbl) == "table" then
 				for i = 1, #keys do tbl[keys[i]] = nil end
 			end

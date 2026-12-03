@@ -46,13 +46,13 @@
     },
     {
       "file": "lua/direct_calc_kernel.lua",
-      "bytes": 2852,
-      "sha256": "a838355f59769d7d098ab1204d681d88815d9e853d4538ce52653f8dd3af9e40"
+      "bytes": 3852,
+      "sha256": "38ab2ef9dff0dabaec4fb4bce147117b86bb63054b8fb7df6e8069f0fb9903fe"
     },
     {
       "file": "lua/fast_calc_cow.lua",
-      "bytes": 20461,
-      "sha256": "2a68343781329b2b5bc55a06e0c97fc3020bdf974c33f68ec3695349594b4d4d"
+      "bytes": 20474,
+      "sha256": "b91f2fb21bdef3779086de7a309db67d721af7af3aa278f48ec0c9ebf8f60d89"
     },
     {
       "file": "lua/headless_runner.lua",
@@ -86,8 +86,8 @@
     },
     {
       "file": "lua/tree_topology_kernel.lua",
-      "bytes": 4750,
-      "sha256": "20a9b596941b98b5d4a0f391948c18d39eb99693fc0d57d2dcac14f269df5461"
+      "bytes": 4766,
+      "sha256": "5d6811af6d04c4a1767690ae7d0baaf05e6f01e28eee6a04966b85924153cd11"
     },
     {
       "file": "lua/unique_rank_kernel.lua",
