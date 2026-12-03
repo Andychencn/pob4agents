@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { z } from "zod";
 import { GameIdSchema } from "./envelope.js";
+import { RedTextGateSummarySchema, UnsupportedModsAuditSchema } from "./red_text.js";
 
 /**
  * Version of the CLI <-> daemon RPC. Bump it whenever an action, its params or
  * its result change shape: a CLI only talks to a daemon with the same
  * protocol and CLI version, and restarts any other.
  */
-export const DAEMON_PROTOCOL_VERSION = 1;
+export const DAEMON_PROTOCOL_VERSION = 2;
 
 /** Largest RPC request body the daemon reads; the client refuses larger ones up front. */
 export const DAEMON_MAX_RPC_BODY_BYTES = 16 * 1024 * 1024;
@@ -55,6 +56,8 @@ export const DaemonSlotStatusSchema = z.object({
   hasLoadedBuild: z.boolean(),
   buildInfo: BuildInfoSchema.nullable().optional(),
   hello: z.record(z.string(), z.unknown()).nullable().optional(),
+  redTextGate: RedTextGateSummarySchema.nullable().optional(),
+  ackedGateKey: z.string().nullable().optional(),
 });
 
 export type DaemonSlotStatus = z.infer<typeof DaemonSlotStatusSchema>;
@@ -196,7 +199,9 @@ export const DiagnoseOutputSchema = z.object({
   audit: z.object({
     resistances: ResistanceAuditSchema,
     dehydration: DehydrationAuditSchema.or(z.record(z.string(), z.unknown())),
+    unsupportedMods: UnsupportedModsAuditSchema.exactOptional(),
   }),
+  redTextGate: RedTextGateSummarySchema.exactOptional(),
   findings: z.array(DiagnoseFindingSchema),
   warnings: z.array(z.string()).optional(),
 });

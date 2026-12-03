@@ -21,6 +21,10 @@ import {
   MechanicsFactsDocSchema,
   QuestSpectreCatalogSchema,
   RESISTANCE_POLICY,
+  type RedTextGateSummary,
+  RedTextGateSummarySchema,
+  type RedTextModEntry,
+  type RedTextModEntrySchema,
   ResistanceAuditSchema,
   RuneInstillCatalogSchema,
   SCHEMA_REGISTRY,
@@ -37,11 +41,39 @@ import {
   Trade2QueryBodySchema,
   Trade2StatI18nDocSchema,
   toJsonSchema,
+  type UnsupportedModsAudit,
+  UnsupportedModsAuditSchema,
   WaystoneRegexOutputSchema,
   WegameRunesGemsSchema,
   WhatIfOutputSchema,
 } from "@pob4agents/schema";
 import { z } from "zod";
+
+type Mutual<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+type SameKeys<A, B> =
+  Mutual<keyof A, keyof B> extends true
+    ? false extends {
+        [K in keyof A & keyof B]-?: Same<NonNullable<A[K]>, NonNullable<B[K]>>;
+      }[keyof A & keyof B]
+      ? false
+      : true
+    : false;
+type Same<A, B> =
+  Mutual<A, B> extends true
+    ? [A] extends [readonly (infer EA)[]]
+      ? [B] extends [readonly (infer EB)[]]
+        ? Same<NonNullable<EA>, NonNullable<EB>>
+        : false
+      : [A] extends [object]
+        ? SameKeys<A, B>
+        : true
+    : false;
+
+const redTextTypesMatch: readonly true[] = [
+  true satisfies Same<RedTextModEntry, z.infer<typeof RedTextModEntrySchema>>,
+  true satisfies Same<RedTextGateSummary, z.infer<typeof RedTextGateSummarySchema>>,
+  true satisfies Same<UnsupportedModsAudit, z.infer<typeof UnsupportedModsAuditSchema>>,
+];
 
 describe("@pob4agents/schema", () => {
   it("parses success and error envelopes with discriminated union", () => {
@@ -620,5 +652,80 @@ describe("@pob4agents/schema", () => {
       ]).success,
       false,
     );
+  });
+
+  it("enforces strict RedText schemas, Same<> type equality, round-trip, and WhatIf hypothetical fields", () => {
+    assert.equal(redTextTypesMatch.length, 3);
+
+    const sampleAudit: UnsupportedModsAudit = {
+      totalRawCount: 5,
+      filteredLowNoiseCount: 2,
+      filteredByRule: { qol: 1, comment: 1, zero: 0, duplicate: 0 },
+      lowRelevanceCount: 1,
+      coreSuspects: [
+        {
+          kind: "unparsed_red_text",
+          tier: "core_suspect",
+          sourceKind: "unique_item",
+          slot: "Body Armour",
+          sourceName: "Sample Unique",
+          weaponSet: null,
+          inWeaponSetActive: true,
+          line: "Damage is taken from Mana before Life",
+          parseFailure: "extra",
+          extraFragment: "Damage is taken from Mana before Life",
+          affectedDimensions: ["ehp", "mechanics"],
+          directionHint: "uncertain",
+          impactSummary: "Qualitative EHP/mechanics impact not modeled by PoB2.",
+        },
+      ],
+      impactful: [
+        {
+          kind: "untranslated_item",
+          tier: "impactful",
+          sourceKind: "rare_or_magic_item",
+          slot: "Ring 1",
+          sourceName: "未翻译戒指",
+          inWeaponSetActive: true,
+          line: "Untranslated CJK item text (3 line(s))",
+          untranslatedLineCount: 3,
+          affectedDimensions: ["dps", "ehp", "mechanics"],
+          directionHint: "likely_understated",
+          impactSummary: "Untranslated item text was ignored by PoB2.",
+        },
+      ],
+      gate: { required: true, coreCount: 1, gateKey: "abcdef012345" },
+      confirmPrompts: ["Confirm how core red-text mechanics behave in combat."],
+      guardrailNotice: "Keep PoB2 red text strictly isolated from native panel calculations.",
+    };
+
+    const parsed = UnsupportedModsAuditSchema.parse(sampleAudit);
+    assert.deepEqual(parsed, sampleAudit);
+    assert.equal(
+      UnsupportedModsAuditSchema.safeParse({ ...sampleAudit, extraUnknownKey: 1 }).success,
+      false,
+    );
+    assert.equal(
+      RedTextGateSummarySchema.safeParse({
+        required: true,
+        coreCount: 1,
+        gateKey: "abcdef012345",
+        rogue: true,
+      }).success,
+      false,
+    );
+
+    const hypoWhatIf = WhatIfOutputSchema.parse({
+      ok: true,
+      game: "poe2",
+      target: "main",
+      applied: false,
+      ops: [{ op: "set_custom_mods", applied: true }],
+      delta: {},
+      hypothetical: true,
+      label: "[用户假设推演，非 PoB2 原生实算]",
+    });
+    assert.equal(hypoWhatIf.hypothetical, true);
+    assert.equal(hypoWhatIf.label, "[用户假设推演，非 PoB2 原生实算]");
   });
 });

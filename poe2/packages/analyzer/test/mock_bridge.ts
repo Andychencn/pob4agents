@@ -549,14 +549,6 @@ function handleAuditRpc(ctx: MockRuntimeContext, method: string): Record<string,
         overloaded: false,
       },
       charmBloat: { conditionUsingCharm: false, hasForUtopia: false, charms: [] },
-      unsimulatedRedCards: [
-        {
-          tag: "[PoB2未模拟]",
-          issue: "#2123",
-          skillName: "Tempest Bell",
-          reason: "Bell strike cadence is not simulated.",
-        },
-      ],
       bondedRunes: {
         ascendClassName: state.ascendClassName,
         isShaman: false,
@@ -572,6 +564,27 @@ function handleAuditRpc(ctx: MockRuntimeContext, method: string): Record<string,
         ws1: { dps: 123729 },
         ws2: { dps: 0 },
       },
+    };
+  }
+  if (method === "red_text_probe") {
+    return {
+      game: "poe2",
+      activeWeaponSet: 1,
+      items: [],
+      passives: [],
+      customMods: [],
+      unsimulatedSkills: [
+        {
+          tag: "[PoB2未模拟]",
+          issue: "#2123",
+          skillName: "Tempest Bell",
+          groupIndex: 1,
+          isMainGroup: true,
+          label: "Tempest Bell",
+          reason: "Bell strike cadence is not simulated.",
+        },
+      ],
+      foxIdolUnsimulated: [],
     };
   }
   if (method === "eval_honest_dehydration") {

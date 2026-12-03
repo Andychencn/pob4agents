@@ -4,9 +4,9 @@
   "license": "GPL-3.0-only",
   "assetRoot": "assets",
   "counts": {
-    "lua": 15,
+    "lua": 16,
     "data": 9,
-    "total": 24
+    "total": 25
   },
   "requiredRuntimeEntries": {
     "lua": [
@@ -36,8 +36,8 @@
     },
     {
       "file": "lua/deep_audit_probe.lua",
-      "bytes": 23338,
-      "sha256": "6486aedb52f602ca0feb1dc8db8e492a2319c933b1bbf544a22606d79acef8ae"
+      "bytes": 20842,
+      "sha256": "1f7188fa7aa214c3a0b24e7eda4d542aa00e56425727b12fe6c3d4acfb0b77b1"
     },
     {
       "file": "lua/dehydration_and_fixup.lua",
@@ -68,6 +68,11 @@
       "file": "lua/poe2_shields.lua",
       "bytes": 12006,
       "sha256": "74b4849360aa87c20fe9dc8dd43a2fed0398fbfc7f44cabb0d191849cacd6cc9"
+    },
+    {
+      "file": "lua/red_text_probe.lua",
+      "bytes": 15458,
+      "sha256": "fe6a8bab8cb263d7f72fe8f17dc89bdf287cb64811fbb80a6a2036a877dca67d"
     },
     {
       "file": "lua/trade_kernel.lua",

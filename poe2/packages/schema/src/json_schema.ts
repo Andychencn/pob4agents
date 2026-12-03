@@ -32,6 +32,11 @@ import { ErrorEnvelopeSchema } from "./envelope.js";
 import { CliErrorEnvelopeSchema } from "./error.js";
 import { DataFingerprintSchema, SchemaDriftReportSchema } from "./fingerprint.js";
 import {
+  RedTextGateSummarySchema,
+  RedTextModEntrySchema,
+  UnsupportedModsAuditSchema,
+} from "./red_text.js";
+import {
   TabletInspectOutputSchema,
   TabletPlanInputSchema,
   TabletPlanOutputSchema,
@@ -78,6 +83,9 @@ export const SCHEMA_REGISTRY = {
   SummaryOutput: SummaryOutputSchema,
   ResistanceAudit: ResistanceAuditSchema,
   DiagnoseOutput: DiagnoseOutputSchema,
+  RedTextModEntry: RedTextModEntrySchema,
+  RedTextGateSummary: RedTextGateSummarySchema,
+  UnsupportedModsAudit: UnsupportedModsAuditSchema,
   StopOutput: StopOutputSchema,
   Trade2AuthContext: Trade2AuthContextSchema,
   Trade2QueryBody: Trade2QueryBodySchema,

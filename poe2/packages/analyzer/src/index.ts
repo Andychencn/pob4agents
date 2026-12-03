@@ -36,7 +36,6 @@ export { diagnoseBuild, runDeepAudit } from "./audit/deep_audit.js";
 export {
   auditCampaignQuestRewards,
   auditLineageSupportConflicts,
-  scanUnparsedMods,
 } from "./audit/l2_quest_lineage.js";
 export {
   auditIncursionLimbs,
@@ -44,6 +43,7 @@ export {
   detectQualityBreakpoints,
   evaluateManaSustainabilityCurve,
 } from "./audit/mana_limbs.js";
+export { runRedTextAudit, triageRedTextProbe } from "./audit/red_text.js";
 export { detectWorkerResOverrideLines } from "./audit/res_override.js";
 export {
   auditDirtyConfigAttribution,
