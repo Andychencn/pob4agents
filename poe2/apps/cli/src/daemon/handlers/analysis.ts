@@ -6,7 +6,6 @@ import {
   compareBuilds,
   diagnoseBuild,
   diffBuilds,
-  discoverRuntimeTreeTopology,
   extractBuildNotes,
   inspectAllocatedTree,
   inspectBuildConfig,
@@ -20,7 +19,6 @@ import {
   SPECIAL_JEWEL_FAMILIES,
   type SpecialJewelFamily,
   scanSpecialJewelRadar,
-  topologyToTreeGraph,
 } from "@pob4agents/analyzer";
 import {
   AppError,
@@ -32,15 +30,6 @@ import {
   readOptionalNumber,
 } from "@pob4agents/core";
 import { normalizeSlotName } from "@pob4agents/lua-bridge";
-import {
-  planWeaponSetAllocation,
-  pruneNodes,
-  rankWheels,
-  scoreStatLinesOffline,
-  steinerShortestPath,
-  type WeaponSetCandidateNode,
-} from "@pob4agents/solvers";
-import { loadRuneInstillCatalog } from "../../assets/data_loader.js";
 import type { DaemonRpcHost } from "../types.js";
 import { requireBridgePool } from "./engine.js";
 import {
@@ -51,6 +40,7 @@ import {
   refreshSlotRedTextGate,
   updateSlotRedTextGate,
 } from "./red_text_gate.js";
+import { handleTreeOptimizeRpc } from "./tree_optimize.js";
 import {
   createDaemonBuildSourceResolver,
   ensureCodeAndXml,
@@ -58,37 +48,6 @@ import {
   runKeepingRev,
   wrapBridgeClientAsAnalyzerWorker,
 } from "./worker_bridge.js";
-
-function readNumList(obj: Readonly<Record<string, unknown>>, key: string): number[] {
-  const raw = obj[key];
-  if (!Array.isArray(raw)) {
-    return [];
-  }
-  const out: number[] = [];
-  for (const item of raw) {
-    if (typeof item === "number" && Number.isFinite(item)) {
-      out.push(Math.trunc(item));
-    }
-  }
-  return out;
-}
-
-function readRecordList(
-  obj: Readonly<Record<string, unknown>>,
-  key: string,
-): Record<string, unknown>[] {
-  const raw = obj[key];
-  if (!Array.isArray(raw)) {
-    return [];
-  }
-  const out: Record<string, unknown>[] = [];
-  for (const item of raw) {
-    if (isRecord(item)) {
-      out.push(item);
-    }
-  }
-  return out;
-}
 
 async function runAnalyzerOnSlot<T extends object>(
   host: DaemonRpcHost,
@@ -136,169 +95,6 @@ function parseRadiusTier(raw: string | undefined): keyof typeof JEWEL_RADIUS_SIZ
     return low;
   }
   return undefined;
-}
-
-async function handleTreeOptimizeRpc(
-  host: DaemonRpcHost,
-  params: Readonly<Record<string, unknown>>,
-): Promise<Record<string, unknown>> {
-  const mode = readNonBlankString(params, "mode") ?? "rank-wheels";
-  const target = readNonBlankString(params, "target");
-  const metric = readNonBlankString(params, "metric") ?? "CombinedDPS";
-  const limit = readOptionalNumber(params, "limit") ?? 20;
-
-  return runAnalyzerOnSlot(host, target, async (worker) => {
-    const treeState = await inspectAllocatedTree(worker);
-    const info = await worker.call("get_build_info", {}).catch(() => ({}));
-    const charLevel = Math.max(1, Math.min(100, readOptionalNumber(info, "level") ?? 90));
-    const topology = await discoverRuntimeTreeTopology(worker, {
-      engineDir: host.engineDir,
-      treeVersion: treeState.versionStamp.treeVersion,
-    });
-
-    let goldPrices: readonly number[] = [];
-    try {
-      const cat = loadRuneInstillCatalog({
-        assetsDir: host.assetsDir,
-        env: host.getEnv(),
-      });
-      goldPrices = cat.goldRespecPrices;
-    } catch {
-      goldPrices = [];
-    }
-
-    const { graph, nodes: graphNodes } = topologyToTreeGraph(topology, goldPrices);
-    const allocatedIds = treeState.allocatedNodes;
-
-    const metricMap = new Map<number, number>();
-    for (const nd of graphNodes) {
-      metricMap.set(nd.id, scoreStatLinesOffline(nd.stats, metric));
-    }
-    try {
-      const npRes = await worker.call("node_power", { maxDepth: 4 }, 30_000);
-      for (const row of readRecordList(npRes, "report")) {
-        const nid = readOptionalNumber(row, "id") ?? readOptionalNumber(row, "nodeId");
-        const val =
-          readOptionalNumber(row, "dpsPct") ??
-          readOptionalNumber(row, "power") ??
-          readOptionalNumber(row, "deltaDps");
-        if (nid !== undefined && val !== undefined) {
-          metricMap.set(Math.trunc(nid), val);
-        }
-      }
-    } catch {
-      // Offline stat heuristic fallback already populated.
-    }
-
-    if (mode === "rank-wheels") {
-      const wheels = rankWheels({
-        graph,
-        allocatedIds,
-        metricName: metric,
-        nodeMetricGain: metricMap,
-        maxPointsNeeded: readOptionalNumber(params, "maxPoints") ?? 12,
-        limit,
-      });
-      return {
-        ok: true,
-        game: GAME_ID,
-        mode,
-        topologySource: topology.source,
-        metric,
-        allocatedCount: allocatedIds.length,
-        wheels,
-      };
-    }
-
-    if (mode === "prune") {
-      const rec = host.requireLoadedSlot(target);
-      const gate = await ensureSlotRedTextGate(rec, worker);
-      const protectedIds = new Set(readNumList(params, "protectedNodeIds"));
-      const candidates = pruneNodes({
-        graph,
-        allocatedIds,
-        characterLevel: charLevel,
-        metricName: metric,
-        nodeMetricLoss: metricMap,
-        protectedNodeIds: protectedIds,
-        maxClusterSize: readOptionalNumber(params, "maxClusterSize") ?? 6,
-        limit,
-      });
-      return appendRedTextGateWarningIfNeeded(
-        rec,
-        gate,
-        readNonBlankString(params, "red_text_ack"),
-        {
-          ok: true,
-          game: GAME_ID,
-          mode,
-          topologySource: topology.source,
-          characterLevel: charLevel,
-          metric,
-          candidates,
-        },
-      );
-    }
-
-    if (mode === "steiner") {
-      const targetNodeIds = readNumList(params, "targetNodeIds");
-      if (targetNodeIds.length === 0) {
-        throw new AppError(
-          "POE2-INVALID-ARGS",
-          "InvalidArgs",
-          "tree steiner requires non-empty --targets <id1,id2,...>.",
-          { exitCode: EXIT_CODES.INVALID_ARGS },
-        );
-      }
-      const steiner = steinerShortestPath(graph, allocatedIds, targetNodeIds);
-      return {
-        ...steiner,
-        game: GAME_ID,
-        mode,
-        topologySource: topology.source,
-      };
-    }
-
-    if (mode === "weapon-set") {
-      const maxPts = readOptionalNumber(params, "maxWeaponSetPoints") ?? 24;
-      const allocSet = new Set(allocatedIds);
-      const candidates: WeaponSetCandidateNode[] = [];
-      for (const nd of graphNodes) {
-        if (allocSet.has(nd.id) || nd.kind !== "notable" || nd.isAscendancy) {
-          continue;
-        }
-        const gain = metricMap.get(nd.id) ?? 0;
-        if (gain > 0) {
-          candidates.push({
-            nodeId: nd.id,
-            preferredSet: candidates.length % 2 === 0 ? 1 : 2,
-            metricGain: gain,
-            metricName: metric,
-          });
-        }
-      }
-      const plan = planWeaponSetAllocation({
-        graph,
-        sharedNodeIds: allocatedIds,
-        candidates: candidates.slice(0, 40),
-        characterLevel: charLevel,
-        maxWeaponSetPoints: maxPts,
-      });
-      return {
-        ...plan,
-        game: GAME_ID,
-        mode,
-        topologySource: topology.source,
-      };
-    }
-
-    throw new AppError(
-      "POE2-INVALID-ARGS",
-      "InvalidArgs",
-      `Unsupported tree_optimize mode '${mode}'.`,
-      { exitCode: EXIT_CODES.INVALID_ARGS },
-    );
-  });
 }
 
 async function handleExportRpc(
@@ -553,11 +349,13 @@ export function registerAnalysisRpcHandlers(host: DaemonRpcHost): void {
       });
     }
     const rec = host.requireLoadedSlot(target);
+    const includeNodePower = readOptionalBoolean(params, "node_power");
+    const ack = readNonBlankString(params, "red_text_ack");
     return runAnalyzerOnSlot(host, target, async (worker) => {
       const res = await diagnoseBuild(worker, {
         overcapTarget: readOptionalNumber(params, "overcap"),
         chaosFloor: readOptionalNumber(params, "chaos_floor"),
-        includeNodePower: readOptionalBoolean(params, "node_power"),
+        includeNodePower,
         engineDir: host.engineDir,
         allRed: readOptionalBoolean(params, "all_red"),
       });
@@ -568,6 +366,9 @@ export function registerAnalysisRpcHandlers(host: DaemonRpcHost): void {
         markSlotRedTextProbeDegraded(rec);
       } else {
         updateSlotRedTextGate(rec, res.redTextGate);
+      }
+      if (includeNodePower === true) {
+        return appendRedTextGateWarningIfNeeded(rec, res.redTextGate, ack, { ...res });
       }
       return res;
     });
@@ -635,6 +436,8 @@ export function registerAnalysisRpcHandlers(host: DaemonRpcHost): void {
     ),
   );
 
-  host.registerRpcHandler("tree_optimize", async (params) => handleTreeOptimizeRpc(host, params));
+  host.registerRpcHandler("tree_optimize", async (params) =>
+    handleTreeOptimizeRpc(host, params, runAnalyzerOnSlot),
+  );
   registerMutationAndItemRpcHandlers(host);
 }

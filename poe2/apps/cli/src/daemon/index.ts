@@ -43,7 +43,7 @@ export {
   writeDaemonState,
 } from "./runtime.js";
 export { runDaemonUntilStopped, startDaemonServer } from "./server.js";
-export { resolveSlotRecoveryPath } from "./slot_recovery.js";
+export { readSlotRecoveryFile, resolveSlotRecoveryPath } from "./slot_recovery.js";
 export type {
   DaemonClientOptions,
   DaemonConfig,

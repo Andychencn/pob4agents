@@ -13,7 +13,11 @@ import {
 import { inspectBasePool, inspectItemText } from "@pob4agents/craft";
 import { lockSecurableQuery, priceSingleItem, queryGameData } from "@pob4agents/importers";
 import { inspectTablet, parseRealm } from "@pob4agents/solvers";
-import { loadCraftEngine, loadTrade2MetaBundle } from "../../../assets/data_loader.js";
+import {
+  loadCraftEngine,
+  loadRuneInstillCatalog,
+  loadTrade2MetaBundle,
+} from "../../../assets/data_loader.js";
 import { resolveEffectiveAssetsDir } from "../../../assets/ssot_assets.js";
 import { callDaemon, readDaemonState } from "../../../daemon/index.js";
 import { parseIntFlag, parseSubFlags, resolveTargetSlot } from "../../args.js";
@@ -269,17 +273,29 @@ async function handleItemInspect(ctx: CliCommandContext, args: readonly string[]
     cwd: ctx.cwd,
     env: ctx.env,
   });
+  let socketBoundRuneNames: ReadonlySet<string> | undefined;
+  try {
+    socketBoundRuneNames = loadRuneInstillCatalog({
+      assetsDir: ctx.options.assetsDir,
+      cwd: ctx.cwd,
+      env: ctx.env,
+    }).socketBoundNames;
+  } catch {
+    socketBoundRuneNames = undefined;
+  }
   let rep: ReturnType<typeof inspectItemText>;
   try {
     rep = inspectItemText(rawText, engine, {
       ...(baseOverride !== undefined ? { baseOverride } : {}),
       ...(ilvlOverride !== undefined ? { ilvlOverride } : {}),
+      ...(socketBoundRuneNames !== undefined ? { socketBoundRuneNames } : {}),
     });
   } catch (err) {
     if (baseOverride === undefined && fallbackBase !== undefined) {
       rep = inspectItemText(rawText, engine, {
         baseOverride: fallbackBase,
         ...(ilvlOverride !== undefined ? { ilvlOverride } : {}),
+        ...(socketBoundRuneNames !== undefined ? { socketBoundRuneNames } : {}),
       });
     } else {
       throw err;

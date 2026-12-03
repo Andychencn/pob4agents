@@ -284,35 +284,46 @@ export function registerRebalanceRuneRpcHandlers(host: DaemonRpcHost): void {
 
   host.registerRpcHandler("rank_instill", async (params) => {
     const target = readNonBlankString(params, "target");
-    host.requireLoadedSlot(target);
+    const rec = host.requireLoadedSlot(target);
+    const ack = readNonBlankString(params, "red_text_ack");
     const catalog = loadRuneInstillCatalog({ assetsDir: host.assetsDir, env: host.getEnv() });
-    const report = await runOnSlot(host, target, (worker) =>
-      evaluateInstillsLive(worker, {
+    return runOnSlot(host, target, async (worker) => {
+      const gate = await ensureSlotRedTextGate(rec, worker);
+      const out = await evaluateInstillsLive(worker, {
         catalog,
         metric: readNonBlankString(params, "metric") ?? "CombinedDPS",
         maxBudgetEx: readOptionalNumber(params, "budget"),
         limit: readOptionalNumber(params, "limit") ?? 15,
         topLiveEval: readOptionalNumber(params, "top_live_eval") ?? 20,
-      }),
-    );
-    return { ...report, ok: true, game: GAME_ID, patch: catalog.version };
+      });
+      return appendRedTextGateWarningIfNeeded(rec, gate, ack, {
+        ...out,
+        ok: true,
+        game: GAME_ID,
+        patch: catalog.version,
+      });
+    });
   });
 
   host.registerRpcHandler("fix_gaps", async (params) => {
     const target = readNonBlankString(params, "target");
     const rec = host.requireLoadedSlot(target);
+    const ack = readNonBlankString(params, "red_text_ack");
     const overcapTarget = readOptionalNumber(params, "overcap") ?? 20;
     const chaosTarget = readOptionalNumber(params, "chaos_target") ?? 0;
     const apply = readOptionalBoolean(params, "apply") === true;
     const catalog = loadRuneInstillCatalog({ assetsDir: host.assetsDir, env: host.getEnv() });
 
     return runOnSlot(host, target, async (worker) => {
+      const gateRev = rec.rev;
+      const gate = await ensureSlotRedTextGate(rec, worker);
       const run = () => runLiveFixGaps(worker, catalog, { overcapTarget, chaosTarget, apply });
       const res = await (apply ? run() : runKeepingRev(rec, run));
+      const stamped = appendRedTextGateWarningIfNeeded(rec, gate, ack, { ...res }, gateRev);
       if (apply) {
         await refreshSlotRedTextGate(rec, worker).catch(() => markSlotRedTextProbeDegraded(rec));
       }
-      return res;
+      return stamped;
     });
   });
 
