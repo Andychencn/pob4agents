@@ -22,13 +22,25 @@ export function hasEngineDiagnosticIssues(diag: Readonly<Record<string, unknown>
   return detector !== undefined && readInteger(detector, "droppedCount", 0) > 0;
 }
 
+function setOwnEntry(out: Record<string, unknown>, key: string, value: unknown): void {
+  if (key === "__proto__" || key === "constructor" || key === "prototype") {
+    return;
+  }
+  Object.defineProperty(out, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  });
+}
+
 export function slimWeaponSetState(
   ws: Readonly<Record<string, unknown>>,
 ): Readonly<Record<string, unknown>> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(ws)) {
     if (k !== "hashOverrides" && k !== "nodeModes") {
-      out[k] = v;
+      setOwnEntry(out, k, v);
     }
   }
   return out;
@@ -51,7 +63,7 @@ export function slimItemSlot(
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(slot)) {
     if (k !== "valid") {
-      out[k] = v;
+      setOwnEntry(out, k, v);
     }
   }
   return out;
@@ -72,7 +84,7 @@ function slimSkillGem(gem: Readonly<Record<string, unknown>>): Readonly<Record<s
     ) {
       continue;
     }
-    out[k] = v;
+    setOwnEntry(out, k, v);
   }
   return out;
 }
@@ -83,9 +95,13 @@ export function slimSkillGroup(
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(group)) {
     if ((k === "gems" || k === "gemList") && Array.isArray(v)) {
-      out[k] = v.map((entry) => (isRecord(entry) ? slimSkillGem(entry) : entry));
+      setOwnEntry(
+        out,
+        k,
+        v.map((entry) => (isRecord(entry) ? slimSkillGem(entry) : entry)),
+      );
     } else {
-      out[k] = v;
+      setOwnEntry(out, k, v);
     }
   }
   return out;

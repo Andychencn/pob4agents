@@ -361,6 +361,7 @@ async function detectAndSanitizeNonShamanBonded(
   readonly fixups: Record<string, unknown>[];
   readonly warnings: string[];
   readonly buildInfo?: Record<string, unknown> | undefined;
+  readonly mutated?: boolean | undefined;
 }> {
   const fixups: Record<string, unknown>[] = [];
   const warnings: string[] = [];
@@ -447,7 +448,12 @@ async function detectAndSanitizeNonShamanBonded(
     });
     warnings.push(formatBondedNonShamanWarning(asc, affected.length, strippedSlots));
   }
-  return { fixups, warnings, ...(buildInfo !== undefined ? { buildInfo } : {}) };
+  return {
+    fixups,
+    warnings,
+    ...(buildInfo !== undefined ? { buildInfo } : {}),
+    ...(strippedSlots.length > 0 ? { mutated: true } : {}),
+  };
 }
 
 interface TreeDisconnectedCheckResult {
@@ -579,7 +585,8 @@ export async function applyPostLoadFixups(
   fixups.push(...r3.fixups);
   warnings.push(...r3.warnings);
 
-  const resScan = await detectWorkerResOverrideLines(worker, savedXml);
+  const xmlAfterBonded = r3.mutated ? null : savedXml;
+  const resScan = await detectWorkerResOverrideLines(worker, xmlAfterBonded);
   if (resScan.matches.length > 0) {
     fixups.push({
       issue: "res_override_lines",
@@ -596,7 +603,7 @@ export async function applyPostLoadFixups(
     fixups,
     warnings,
     notes,
-    savedXml,
+    savedXml: xmlAfterBonded,
     ...(r3.buildInfo !== undefined ? { buildInfo: r3.buildInfo } : {}),
     ...(treeDisc.disconnectedNodesDropped !== undefined
       ? {

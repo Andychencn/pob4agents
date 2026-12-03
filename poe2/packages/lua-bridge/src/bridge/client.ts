@@ -258,6 +258,9 @@ export class BridgeClient implements BridgeTransport {
     this.attachChildListeners(child);
     await startupPromise;
     await this.probeVersionAndLocale();
+    if (this.closing || !this.isAlive()) {
+      throw toBridgeAppError(new Error("PoB2 Lua worker closed during startup."));
+    }
   }
 
   private createStartupPromise(child: BridgeChildProcess): Promise<void> {
@@ -313,7 +316,10 @@ export class BridgeClient implements BridgeTransport {
             this.translateEnabled = trans;
           }
         }
-      } catch {
+      } catch (err) {
+        if (this.closing || !this.isAlive()) {
+          throw toBridgeAppError(err);
+        }
         // Minimal/mock hosts may omit the version RPC.
       }
     }
@@ -323,7 +329,10 @@ export class BridgeClient implements BridgeTransport {
           [{ method: "set_locale", params: { lang: this.locale } }],
           5_000,
         );
-      } catch {
+      } catch (err) {
+        if (this.closing || !this.isAlive()) {
+          throw toBridgeAppError(err);
+        }
         // Non-fatal locale sync.
       }
     }
