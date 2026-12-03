@@ -210,12 +210,14 @@ io.stdout:flush()
   assert.equal(ownValue(nilHole, "calcsEnvOutCleared"), true);
   assert.equal(ownValue(nilHole, "lifePreserved"), true);
 
-  // 3. direct_calc_kernel.lua restores spec.nodes[*].finalModList when buildOutput throws.
+  // 3. direct_calc_kernel.lua restores spec.nodes[*].finalModList and wipes GlobalCache when buildOutput throws.
   const rollbackBody = `
 local orig_final = { tag = "original_final" }
 local base_mod = { tag = "base_mod" }
 local node_a = { modList = base_mod, finalModList = orig_final }
 local node_b = { modList = base_mod, finalModList = nil }
+local wipe_count = 0
+_G.wipeGlobalCache = function() wipe_count = wipe_count + 1 end
 local fake_build = {
   calcsTab = { calcs = { buildOutput = function() error("simulated #2529 crash", 0) end } },
   spec = { nodes = { [1] = node_a, [2] = node_b } },
@@ -232,6 +234,7 @@ io.stdout:write(dkjson.encode({
   errMsg = tostring(err),
   restoredNodeA = node_a.finalModList == orig_final,
   restoredNodeB = node_b.finalModList == nil,
+  wipeCount = wipe_count,
 }), "\\n")
 io.stdout:flush()
 `;
@@ -240,6 +243,7 @@ io.stdout:flush()
   assert.match(String(ownValue(dcRollback, "errMsg") ?? ""), /simulated #2529 crash/);
   assert.equal(ownValue(dcRollback, "restoredNodeA"), true);
   assert.equal(ownValue(dcRollback, "restoredNodeB"), true);
+  assert.equal(ownValue(dcRollback, "wipeCount"), 2);
 }
 
 async function verifyCowDerivedIsolation(

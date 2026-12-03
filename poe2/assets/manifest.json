@@ -46,8 +46,8 @@
     },
     {
       "file": "lua/direct_calc_kernel.lua",
-      "bytes": 3852,
-      "sha256": "38ab2ef9dff0dabaec4fb4bce147117b86bb63054b8fb7df6e8069f0fb9903fe"
+      "bytes": 3920,
+      "sha256": "88eb6079422ed412862c5afb6ab930ecc4d95f6d609a2b2387802ac5ea8c127b"
     },
     {
       "file": "lua/fast_calc_cow.lua",

@@ -60,6 +60,7 @@ local function rpc_direct_calc(_params)
 		for i = 1, n_saved do
 			saved_nodes[i].finalModList = saved_prev[i]
 		end
+		if type(wipeGlobalCache) == "function" then wipeGlobalCache() end
 		error("direct_calc buildOutput failed: " .. tostring(env_or_err), 0)
 	end
 	local env = env_or_err
