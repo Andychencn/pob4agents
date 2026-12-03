@@ -151,14 +151,18 @@ handle_post_install_changelog() { # installed-bin prev-version
   new_ver="$(extract_pob2_version "$new_ver_out")"
   if [ -n "$prev_ver" ] && [ -n "$new_ver" ] && [ "$prev_ver" != "$new_ver" ]; then
     notes="$("$bin_path" changelog --since "$prev_ver" --announced-only --mark-seen 2>/dev/null || true)"
-    case "$notes" in
-      *"--- BEGIN USER RELEASE NOTES ---"*)
-        printf '\n%s\n' "$notes"
-        ;;
-    esac
+  elif [ -z "$prev_ver" ]; then
+    # Fresh install: nothing to diff against, so show the newest announced note once.
+    notes="$("$bin_path" changelog --announced-only --mark-seen 2>/dev/null || true)"
   else
     "$bin_path" changelog --mark-seen >/dev/null 2>&1 || true
+    return 0
   fi
+  case "$notes" in
+    *"--- BEGIN USER RELEASE NOTES ---"*)
+      printf '\n%s\n' "$notes"
+      ;;
+  esac
 }
 
 # --- Ed25519 (RFC 8032, OpenSSL 3 or Node built-in crypto) ------------------------------------

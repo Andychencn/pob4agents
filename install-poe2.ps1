@@ -245,18 +245,22 @@ function Get-InstalledPob2Version([string]$ExePath) {
 }
 
 function Show-PostInstallChangelog([string]$ExePath, [string]$PrevVer, [string]$NewVer) {
+    $cliArgs = @("changelog")
     if ($PrevVer -and $NewVer -and ($PrevVer -ne $NewVer)) {
-        $notes = Invoke-Pob2Utf8 -ExePath $ExePath -CliArgs @("changelog", "--since", $PrevVer, "--announced-only", "--mark-seen") -TimeoutMs 15000
-        if ($notes -and $notes.Contains("--- BEGIN USER RELEASE NOTES ---")) {
-            $prevEnc = $null
-            try { $prevEnc = [Console]::OutputEncoding } catch {}
-            try {
-                try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch {}
-                Write-Host ""; Write-Host ($notes.Trim())
-            } finally { if ($null -ne $prevEnc) { try { [Console]::OutputEncoding = $prevEnc } catch {} } }
-        }
-    } else {
-        $null = Invoke-Pob2Utf8 -ExePath $ExePath -CliArgs @("changelog", "--mark-seen") -TimeoutMs 15000
+        $cliArgs += @("--since", $PrevVer, "--announced-only")
+    } elseif (-not $PrevVer) {
+        # Fresh install: nothing to diff against, so show the newest announced note once.
+        $cliArgs += @("--announced-only")
+    }
+    $cliArgs += @("--mark-seen")
+    $notes = Invoke-Pob2Utf8 -ExePath $ExePath -CliArgs $cliArgs -TimeoutMs 15000
+    if ($notes -and $notes.Contains("--- BEGIN USER RELEASE NOTES ---")) {
+        $prevEnc = $null
+        try { $prevEnc = [Console]::OutputEncoding } catch {}
+        try {
+            try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch {}
+            Write-Host ""; Write-Host ($notes.Trim())
+        } finally { if ($null -ne $prevEnc) { try { [Console]::OutputEncoding = $prevEnc } catch {} } }
     }
 }
 
