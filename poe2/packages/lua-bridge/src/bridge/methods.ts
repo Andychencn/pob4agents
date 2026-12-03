@@ -5,6 +5,8 @@
  * params against this table at compile time; the daemon's `rpc` passthrough
  * and the generic request port use `callRaw`, which the engine checks instead.
  * Results stay records that callers narrow. Add a method here before calling it.
+ * Entries marked "not in the current Lua" are sent anyway: `bridge.lua` comes
+ * from PobTools-zh and changes between engine versions, and the callers fall back.
  */
 
 type NoParams = Readonly<Record<string, never>>;
@@ -28,13 +30,16 @@ export type EngineMethodParams = {
   // Stats
   get_stats: NoParams;
   get_sidebar: NoParams;
+  // Not in the current Lua; called only when `caps.directCalc` is set.
   direct_calc: NoParams;
+  // Not in the current Lua; called only when `caps.clearDerivedCache` is set.
   clear_derived_cache: {
     readonly stats: readonly string[];
     readonly baseline: Readonly<Record<string, unknown>>;
   };
 
   // Copy-on-write snapshots
+  // isolateDerivedStats and clearDerivedStats are not read by the current Lua.
   cow_snapshot: { readonly isolateDerivedStats: readonly string[] };
   cow_restore: {
     readonly snapId: string;
@@ -63,6 +68,7 @@ export type EngineMethodParams = {
   };
   list_config: NoParams;
   set_config: { readonly var: string; readonly value: unknown };
+  // The current bridge.lua reads only `list`.
   set_custom_mods: {
     readonly text: string;
     readonly list: readonly {
@@ -92,10 +98,13 @@ export type EngineMethodParams = {
   trade_eval_items: {
     readonly slotName: string;
     readonly items: readonly { readonly id: string; readonly itemText: string }[];
+    readonly stat?: string;
+    readonly ehpWeight?: number;
   };
 
   // Passive tree
   get_tree_state: NoParams;
+  // Not in the current Lua; the jewel radar falls back to reading tree.lua.
   get_tree_topology: NoParams;
   tree_data: NoParams;
   tree_click: { readonly id: number };
@@ -119,10 +128,9 @@ export type EngineCaller = <M extends EngineMethod>(
   params: EngineMethodParams[M],
 ) => Promise<Record<string, unknown>>;
 
-/** One call in a batch; `method` picks the params type. */
+/** One call in a batch; `method` picks the params type, required unless the method takes none. */
 export type EngineCall = {
-  readonly [M in EngineMethod]: {
-    readonly method: M;
-    readonly params?: EngineMethodParams[M] | undefined;
-  };
+  readonly [M in EngineMethod]: EngineMethodParams[M] extends NoParams
+    ? { readonly method: M; readonly params?: NoParams | undefined }
+    : { readonly method: M; readonly params: EngineMethodParams[M] };
 }[EngineMethod];
