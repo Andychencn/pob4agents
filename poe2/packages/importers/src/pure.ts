@@ -11,7 +11,6 @@ export {
   decodeBuildPayloadPure,
   extractActiveSpecNodeIds,
   type ImportSourceKind,
-  isPoeNinjaCharacterUrl,
   isWeGameShareUrl,
   looksLikeHtmlChallengePage,
   looksLikeLocalFilePath,

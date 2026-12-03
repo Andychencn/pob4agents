@@ -365,7 +365,7 @@ Implicits: 2
     assert.equal(out.stats.Life, 3420);
   });
 
-  it("P2-6: honors NO_PROXY bypass rules and fails fast with structured guidance on poe.ninja character URLs", async () => {
+  it("P2-6: honors NO_PROXY bypass rules, rejects poe.ninja overview pages with 0 network calls, and guides on 404 character lookups", async () => {
     assert.equal(
       shouldBypassProxy("https://example.com/a", { NO_PROXY: "example.com,foo.bar" }),
       true,
@@ -380,17 +380,59 @@ Implicits: 2
     );
 
     await assert.rejects(
-      () =>
-        resolvePoe2BuildSource(
-          "https://poe.ninja/poe2/builds/forbiddenrites/character/Keiriel-1675/WallOfFleshV?timemachine=week-1",
-        ),
+      () => resolvePoe2BuildSource("https://poe.ninja/poe2/builds/forbiddenrites"),
       (err: unknown) =>
         err instanceof AppError &&
         err.code === "POE2-IMPORT-ERROR" &&
+        err.details?.reason === "poe_ninja_overview_page_unsupported" &&
         err.message.includes("poe.ninja/poe2/pob/") &&
         err.message.includes("pobb.in") &&
         err.message.includes("--clipboard"),
     );
+
+    const server = http.createServer((req, res) => {
+      if ((req.url ?? "").startsWith("/api/data/snapshot-versions")) {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify([
+            {
+              url: "forbiddenrites",
+              name: "Forbidden Rites",
+              snapshotName: "forbidden-rites",
+              overviewType: 0,
+            },
+          ]),
+        );
+        return;
+      }
+      res.writeHead(404, { "Content-Type": "text/plain" });
+      res.end("Not Found");
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+    const addr = server.address();
+    assert.ok(addr !== null && typeof addr === "object");
+    try {
+      await assert.rejects(
+        () =>
+          resolvePoe2BuildSource(
+            "https://poe.ninja/poe2/builds/forbiddenrites/character/Keiriel-1675/WallOfFleshV?timemachine=week-1",
+            {
+              poeNinjaBaseUrl: `http://127.0.0.1:${addr.port}`,
+              allowLoopbackForTest: true,
+            },
+          ),
+        (err: unknown) =>
+          err instanceof AppError &&
+          err.code === "POE2-IMPORT-ERROR" &&
+          err.details?.reason === "poe_ninja_character_not_indexed" &&
+          err.message.includes("Copy PoB Code") &&
+          err.message.includes("pob2 load --clipboard") &&
+          err.message.includes("poe.ninja/poe2/pob/") &&
+          err.message.includes("pobb.in"),
+      );
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 
   it("P2-7: translates PoE2 classes & ascendancies bidirectionally and parses Unique implicits/mods", () => {

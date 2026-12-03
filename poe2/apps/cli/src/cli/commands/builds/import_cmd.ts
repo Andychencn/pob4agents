@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import fs from "node:fs";
 import path from "node:path";
-import { AppError, EXIT_CODES, echoArg, GAME_ID } from "@pob4agents/core";
+import { AppError, EXIT_CODES, echoArg, GAME_ID, isTruthyEnv } from "@pob4agents/core";
 import { extractXmlImportSummaryAndStats, scanLocalPob2Builds } from "@pob4agents/importers";
 import { resolveEngineRoot } from "@pob4agents/updater";
 import {
@@ -105,12 +105,14 @@ async function handleImportCommand(ctx: CliCommandContext): Promise<number> {
     resolvedInput.sourceLabel.toLowerCase().endsWith(".json") &&
     fs.existsSync(resolvedInput.sourceLabel);
 
+  const isOffline = ctx.flags.offline || isTruthyEnv(ctx.env.POB2_OFFLINE);
   const resolved = await resolveFullPoe2BuildSource(
     isJsonFile ? resolvedInput.sourceLabel : resolvedInput.content,
     {
       engineDir,
       buildsDirs,
       env: ctx.env,
+      offline: isOffline ? true : undefined,
       platform: ctx.options.platform,
       timeoutMs: timeoutSec !== undefined ? Math.round(timeoutSec * 1000) : undefined,
     },
@@ -142,6 +144,7 @@ async function handleImportCommand(ctx: CliCommandContext): Promise<number> {
         target,
         code: resolved.code,
         sourceLabel: resolved.sourceLabel,
+        ...(isOffline ? { offline: true } : {}),
       },
       { runtimeDir: ctx.runtimeDir, env: ctx.env, platform: ctx.options.platform },
     );

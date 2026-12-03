@@ -360,9 +360,11 @@ async function handleCompareRpc(
   const refXml = readNonBlankString(params, "ref_xml");
   const refTarget = readNonBlankString(params, "ref_target");
   host.requireLoadedSlot(target);
+  const offline = readOptionalBoolean(params, "offline") ?? (host.offline ? true : undefined);
   const sourceResolver = createDaemonBuildSourceResolver({
     engineDir: host.engineDir,
     env: host.getEnv(),
+    offline,
     platform: host.getPlatform(),
   });
   requireBridgePool(host);
@@ -487,10 +489,11 @@ function registerMutationAndItemRpcHandlers(host: DaemonRpcHost): void {
 }
 
 export function registerAnalysisRpcHandlers(host: DaemonRpcHost): void {
-  const buildResolver = () =>
+  const buildResolver = (offline?: boolean) =>
     createDaemonBuildSourceResolver({
       engineDir: host.engineDir,
       env: host.getEnv(),
+      offline,
       platform: host.getPlatform(),
     });
 
@@ -541,10 +544,12 @@ export function registerAnalysisRpcHandlers(host: DaemonRpcHost): void {
       readNonBlankString(params, "xml") ??
       readNonBlankString(params, "code");
     if (source !== undefined) {
+      const offline = readOptionalBoolean(params, "offline") ?? (host.offline ? true : undefined);
       await host.loadIntoSlot({
         target,
         source,
         sourceLabel: readNonBlankString(params, "sourceLabel"),
+        ...(offline !== undefined ? { offline } : {}),
       });
     }
     const rec = host.requireLoadedSlot(target);
@@ -570,16 +575,17 @@ export function registerAnalysisRpcHandlers(host: DaemonRpcHost): void {
 
   host.registerRpcHandler("compare", (params) => handleCompareRpc(host, params));
 
-  host.registerRpcHandler("diff", async (params) =>
-    runAnalyzerOnSlot(host, readNonBlankString(params, "target"), (worker) =>
+  host.registerRpcHandler("diff", async (params) => {
+    const offline = readOptionalBoolean(params, "offline") ?? (host.offline ? true : undefined);
+    return runAnalyzerOnSlot(host, readNonBlankString(params, "target"), (worker) =>
       diffBuilds(worker, {
         source: readNonBlankString(params, "source"),
         xml: readNonBlankString(params, "xml"),
-        sourceResolver: buildResolver(),
+        sourceResolver: buildResolver(offline),
         engineDir: host.engineDir,
       }),
-    ),
-  );
+    );
+  });
 
   host.registerRpcHandler("items", async (params) =>
     runAnalyzerOnSlot(host, readNonBlankString(params, "target"), (worker) =>

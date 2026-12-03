@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 import fs from "node:fs";
-import { AppError, EXIT_CODES, isRecord, readNumberOr, readStringOr } from "@pob4agents/core";
+import {
+  AppError,
+  EXIT_CODES,
+  isRecord,
+  isTruthyEnv,
+  readNumberOr,
+  readStringOr,
+} from "@pob4agents/core";
 import { normalizeSlotName } from "@pob4agents/lua-bridge";
 import type { DaemonRpcParams } from "@pob4agents/schema";
 import { callDaemon } from "../../../daemon/index.js";
@@ -113,8 +120,12 @@ async function handleCompareCommand(ctx: CliCommandContext): Promise<number> {
     }
   }
 
+  const isOffline = ctx.flags.offline || isTruthyEnv(ctx.env.POB2_OFFLINE);
   const refSource = resolveOptionalBuildSourceArg(ctx, refInline, fileFlag, useClipboard);
-  const rpcParams: DaemonRpcParams<"compare"> = { target: mainSlot };
+  const rpcParams: DaemonRpcParams<"compare"> = {
+    target: mainSlot,
+    ...(isOffline ? { offline: true } : {}),
+  };
   if (refSource !== undefined) {
     rpcParams.ref_source = refSource;
   } else {
@@ -165,9 +176,10 @@ async function handleDiffCommand(ctx: CliCommandContext): Promise<number> {
     );
   }
 
+  const isOffline = ctx.flags.offline || isTruthyEnv(ctx.env.POB2_OFFLINE);
   const res = await callDaemon(
     "diff",
-    { target, source },
+    { target, source, ...(isOffline ? { offline: true } : {}) },
     {
       runtimeDir: ctx.runtimeDir,
       env: ctx.env,
