@@ -49,6 +49,8 @@ export interface CleanBuildNotes {
 export interface PostLoadFixupsOptions {
   readonly autoFix?: boolean | undefined;
   readonly inputXml?: string | undefined;
+  readonly savedXml?: string | null | undefined;
+  readonly buildInfo?: Readonly<Record<string, unknown>> | undefined;
   readonly requestedNodeIds?: readonly number[] | undefined;
   readonly engineDir?: string | undefined;
   readonly treeGraph?: TreeGraphData | undefined;
@@ -58,6 +60,8 @@ export interface PostLoadFixupsResult {
   readonly fixups: readonly Record<string, unknown>[];
   readonly warnings: readonly string[];
   readonly notes: CleanBuildNotes;
+  readonly savedXml?: string | null | undefined;
+  readonly buildInfo?: Record<string, unknown> | undefined;
   readonly disconnectedNodesDropped?: number | undefined;
   readonly requestedNodeCount?: number | undefined;
   readonly loadedNodeCount?: number | undefined;
@@ -352,18 +356,33 @@ async function detectAndSanitizeNonShamanBonded(
   worker: FixupBridgeCaller,
   autoFix: boolean,
   savedXml: string | null,
-): Promise<{ readonly fixups: Record<string, unknown>[]; readonly warnings: string[] }> {
+  preFetchedBuildInfo?: Readonly<Record<string, unknown>> | undefined,
+): Promise<{
+  readonly fixups: Record<string, unknown>[];
+  readonly warnings: string[];
+  readonly buildInfo?: Record<string, unknown> | undefined;
+  readonly mutated?: boolean | undefined;
+}> {
   const fixups: Record<string, unknown>[] = [];
   const warnings: string[] = [];
+  let buildInfo: Record<string, unknown> | undefined;
   let asc = "";
-  try {
-    const info = await worker.call("get_build_info", {});
-    asc = isRecord(info) ? (readOptionalString(info, "ascendClassName") ?? "").trim() : "";
-  } catch {
-    return { fixups, warnings };
+  if (preFetchedBuildInfo !== undefined) {
+    buildInfo = { ...preFetchedBuildInfo };
+    asc = (readOptionalString(buildInfo, "ascendClassName") ?? "").trim();
+  } else {
+    try {
+      const info = await worker.call("get_build_info", {});
+      if (isRecord(info)) {
+        buildInfo = info;
+        asc = (readOptionalString(info, "ascendClassName") ?? "").trim();
+      }
+    } catch {
+      return { fixups, warnings };
+    }
   }
   if (asc.toLowerCase() === "shaman") {
-    return { fixups, warnings };
+    return { fixups, warnings, ...(buildInfo !== undefined ? { buildInfo } : {}) };
   }
 
   const equipped = await collectWorkerEquippedItems(worker, savedXml);
@@ -429,7 +448,12 @@ async function detectAndSanitizeNonShamanBonded(
     });
     warnings.push(formatBondedNonShamanWarning(asc, affected.length, strippedSlots));
   }
-  return { fixups, warnings };
+  return {
+    fixups,
+    warnings,
+    ...(buildInfo !== undefined ? { buildInfo } : {}),
+    ...(strippedSlots.length > 0 ? { mutated: true } : {}),
+  };
 }
 
 interface TreeDisconnectedCheckResult {
@@ -555,12 +579,14 @@ export async function applyPostLoadFixups(
   fixups.push(...r2.fixups);
   warnings.push(...r2.warnings);
 
-  const savedXml = await fetchWorkerSavedXml(worker);
-  const r3 = await detectAndSanitizeNonShamanBonded(worker, autoFix, savedXml);
+  const savedXml =
+    options.savedXml !== undefined ? options.savedXml : await fetchWorkerSavedXml(worker);
+  const r3 = await detectAndSanitizeNonShamanBonded(worker, autoFix, savedXml, options.buildInfo);
   fixups.push(...r3.fixups);
   warnings.push(...r3.warnings);
 
-  const resScan = await detectWorkerResOverrideLines(worker, savedXml);
+  const xmlAfterBonded = r3.mutated ? null : savedXml;
+  const resScan = await detectWorkerResOverrideLines(worker, xmlAfterBonded);
   if (resScan.matches.length > 0) {
     fixups.push({
       issue: "res_override_lines",
@@ -577,6 +603,8 @@ export async function applyPostLoadFixups(
     fixups,
     warnings,
     notes,
+    savedXml: xmlAfterBonded,
+    ...(r3.buildInfo !== undefined ? { buildInfo: r3.buildInfo } : {}),
     ...(treeDisc.disconnectedNodesDropped !== undefined
       ? {
           disconnectedNodesDropped: treeDisc.disconnectedNodesDropped,

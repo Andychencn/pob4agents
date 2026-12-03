@@ -111,8 +111,8 @@
     },
     {
       "file": "lua/zh_translate.lua",
-      "bytes": 11491,
-      "sha256": "a5f216579091a177243f25d136ed8d30cc9478b46eaceba416f17c17327aca3f"
+      "bytes": 12750,
+      "sha256": "1f43ba638c4c1a630997a80035bb613dbf46c7a3a7e6ae9d7eeceef29c1e8e95"
     },
     {
       "file": "data/CHANGELOG.md",

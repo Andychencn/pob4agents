@@ -42,6 +42,8 @@ export function normalizeCliEnvelope(
   return out;
 }
 
+const JSON_HINT_THRESHOLD_BYTES = 16_384;
+
 function hasExplicitOutPath(ctx: CliCommandContext): boolean {
   return ctx.flags.outPath !== undefined && ctx.flags.outPath.trim().length > 0;
 }
@@ -96,6 +98,15 @@ export function emitCommandOutput(
       ? JSON.stringify(redacted)
       : JSON.stringify(redacted, null, 2);
     writeSinkText(ctx, serialized);
+    if (ctx.flags.json && !hasProjection && !ctx.flags.quiet && !hasExplicitOutPath(ctx)) {
+      const byteLen = Buffer.byteLength(serialized, "utf8");
+      if (byteLen > JSON_HINT_THRESHOLD_BYTES) {
+        const kb = Math.round(byteLen / 1024);
+        ctx.io.stderr(
+          `[pob2-hint] Unprojected JSON output is ${kb}KB; use --fields <paths> or --compact to reduce tokens.\n`,
+        );
+      }
+    }
     return EXIT_CODES.OK;
   }
 

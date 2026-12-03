@@ -3,7 +3,8 @@
 Every subcommand of the TypeScript `pob2` (`apps/cli`) with its flags, in one place. For when to use which, start with the recipes in [the skill](../../skill/SKILL.md); `pob2 help <command>`, `pob2 help --brief` and the flag lists in `apps/cli/src/cli/commands/` are authoritative when this list and the CLI disagree.
 
 ```text
-# Global options, anywhere on the line: --json (one JSON envelope on stdout) | --compact (one-line JSON) | --fields <a.b,c> (case-insensitive dot-path projection; list elements are traversed; top-level redTextGate is preserved on diagnose/audit) | --section <s1,s2> (top-level section filter) | --out, -o <file> | --red-text-ack <gateKey> (acknowledge confirmed core red-text gateKey on downstream optimization commands) | --offline (no update, live market checks, or remote build URL fetches; same as POB2_OFFLINE=1) | --quiet, -q (no changelog notice) | -V, --version | -h, --help | -- (end of options)
+# Global options, anywhere on the line: --json (one JSON envelope on stdout) | --compact (one-line JSON) | --fields <a.b,c> (case-insensitive dot-path projection; list elements are traversed; top-level redTextGate is preserved on diagnose/audit) | --section <s1,s2> (top-level section filter) | --out, -o <file> (write complete output to a file, bypassing the 16,000-codepoint stdout text valve) | --red-text-ack <gateKey> (acknowledge confirmed core red-text gateKey on downstream optimization commands) | --offline (no update, live market checks, or remote build URL fetches; same as POB2_OFFLINE=1) | --quiet, -q (no changelog notice or large-JSON stderr hint) | -V, --version | -h, --help | -- (end of options)
+# Output valve (#TG-TS4): human-readable stdout over 16,000 Unicode codepoints emits a bounded preview with narrowing hints (explicit --out <file> writes complete output); unprojected --json over 16 KB emits a 1-line stderr hint without altering stdout.
 # Build slots: --target <slot> (default POB2_SLOT, else main; compare is the usual second slot; [a-zA-Z0-9._-], at most 48 characters). Commands without an equipment slot also take --slot as an alias of --target; items, item, craft, rune, tablet and trade use --slot for the equipment slot.
 # Inline input guard (#TG-TS1): a bare argument longer than 4,096 characters exits 1 with POE2-INPUT-TOO-LARGE and is never echoed; pass --clipboard, @<file>, - (stdin), a URL or a file path.
 # Refused everywhere: --cookie / --poesessid / --cn-poesessid / --session-cookie (POE2-COOKIE-LEAK-BLOCK) and --status (Trade2 is locked to securable).
@@ -25,14 +26,14 @@ pob2 update [--check] [--force] [--engine-dir <dir>] [--proxy <url>] [--mirror <
 pob2 update --check --cli                                                        # The pob2 CLI's own release: reads bucket/pob2.json (never /releases/latest), `cli: {current, latest, upToDate, releasesUrl}`, exits 0 whether or not a newer CLI exists; latest/upToDate are null offline or when the channel cannot be read
 
 # Inspection, audit, compare & what-if (build numbers come from the engine)
-pob2 summary [--target <slot>]                                                   # DPS, EHP, Life, Spirit, resistances, version stamp
-pob2 diagnose [<source>] [--clipboard] [--file <path>] [--target <slot>] [--overcap 15] [--chaos-floor 0] [--node-power] [--all-red]   # Optional load, then summary + deep audit + notes + top-level redTextGate in one call
+pob2 summary [--target <slot>] [--full]                                          # DPS, EHP, Life, Spirit, resistances, version stamp (--full adds full weaponSetState & engineDiagnostics)
+pob2 diagnose [<source>] [--clipboard] [--file <path>] [--target <slot>] [--overcap 15] [--chaos-floor 0] [--node-power] [--all-red] [--full]   # Optional load, then summary + deep audit + notes + top-level redTextGate in one call (--full keeps duplicate audit.findings/engineDiagnostics & full summary subtrees)
 pob2 audit [--target <slot>] [--overcap 15] [--chaos-floor 0] [--all-red]        # 4-dimension dewatering, red-text/unsimulated triage (--all-red expands inactive weapon-set lowRelevance), quest rewards, Lineage conflicts, mana curve; resistances use cap + overcap and are never equalized
 pob2 compare [<other-source>] [--clipboard] [--file <path>] [--ref-target <slot>] [--target <slot>]   # 5-dimension power report (items, tree, main skill, supports, config) + treeDiff
 pob2 diff <other-source> [--clipboard] [--file <path>] [--target <slot>]         # Stats, passives, WS1/WS2 and gold respec against another build
-pob2 items [--slot <equipment slot>] [--include-raw] [--target <slot>]
-pob2 skills [--target <slot>]                                                    # Skill groups, gems, weapon-set bindings
-pob2 config [--target <slot>]                                                    # Configuration toggles and custom mods
+pob2 items [--slot <equipment slot>] [--include-raw] [--full] [--target <slot>]  # Active/occupied slots without valid[] matrix (--full returns all hidden empty slots & valid[])
+pob2 skills [--target <slot>] [--full]                                           # Skill groups, gems, weapon-set bindings (--full restores UI-only gem fields)
+pob2 config [--target <slot>] [--full]                                           # Configuration toggles and custom mods (--full restores the full UI sections catalog & raw)
 pob2 tree [inspect] [--target <slot>]                                            # Allocated nodes, overrides, weapon-set state
 pob2 tree rank-wheels [--target <slot>] [--metric CombinedDPS] [--max-points 12] [--limit N] [--graph-file <json>]   # Reachable wheels by gain per point
 pob2 tree prune [--target <slot>] [--metric CombinedDPS] [--level N] [--max-cluster 6] [--protect <ids>] [--limit N] [--graph-file <json>]   # Lowest-loss clusters with gold respec cost

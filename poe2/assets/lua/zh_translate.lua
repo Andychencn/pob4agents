@@ -100,10 +100,18 @@ local function get_active_dict()
 		["Effective Hit Pool"] = "有效生命池", ["Average Hit"] = "平均击中", ["Hit Chance"] = "命中率",
 	}
 	for uk, uv in pairs(ui_fb) do if d.merged[uk] == nil then d.merged[uk] = uv end end
-	if subdir == "zh-rCN" then d.twFallback = add_tw_fallback(d) end
+	d.twFallbackLoaded = (subdir ~= "zh-rCN")
+	d.twFallback = false
 	d.loaded = true
 	dict_cache[subdir] = d
 	return d
+end
+
+local function ensure_tw_fallback(d)
+	if not d or d.twFallbackLoaded then return false end
+	d.twFallbackLoaded = true
+	d.twFallback = add_tw_fallback(d)
+	return d.twFallback == true
 end
 
 local function split_lead_color(text)
@@ -116,7 +124,7 @@ local function split_lead_color(text)
 	return text:sub(1, i - 1), text:sub(i)
 end
 
-local function translate_piece(d, piece, is_base_hint)
+local function translate_piece_once(d, piece, is_base_hint)
 	if draw_override and draw_override[piece] then return draw_override[piece] end
 	if is_base_hint then
 		local clean_b = piece:gsub(" %(.+%)$", "")
@@ -132,10 +140,16 @@ local function translate_piece(d, piece, is_base_hint)
 	return nil
 end
 
-local function translate_display(s)
-	if type(s) ~= "string" or s == "" or not translate_enabled or active_lang == "en" then return s end
-	local d = get_active_dict()
-	if not d or not d.loaded then return s end
+local function translate_piece(d, piece, is_base_hint)
+	local hit = translate_piece_once(d, piece, is_base_hint)
+	if hit ~= nil then return hit end
+	if ensure_tw_fallback(d) then
+		return translate_piece_once(d, piece, is_base_hint)
+	end
+	return nil
+end
+
+local function translate_display_once(d, s)
 	if draw_override and draw_override[s] then return draw_override[s] end
 	if d.merged[s] then return d.merged[s] end
 	local lead, rest = split_lead_color(s)
@@ -163,6 +177,19 @@ local function translate_display(s)
 		end
 		if changed then return lead .. lws .. table.concat(parts, ", ") .. rws end
 	end
+	return nil
+end
+
+local function translate_display(s)
+	if type(s) ~= "string" or s == "" or not translate_enabled or active_lang == "en" then return s end
+	local d = get_active_dict()
+	if not d or not d.loaded then return s end
+	local hit = translate_display_once(d, s)
+	if hit ~= nil then return hit end
+	if ensure_tw_fallback(d) then
+		hit = translate_display_once(d, s)
+		if hit ~= nil then return hit end
+	end
 	return s
 end
 
@@ -170,7 +197,11 @@ local function gem_name_zh(_id, name)
 	if not translate_enabled or active_lang == "en" or type(name) ~= "string" or name == "" then return nil end
 	local d = get_active_dict()
 	if not d or not d.loaded then return nil end
-	local hit = d.gems[name] or d.gems[name .. " Support"] or d.gems[(name:gsub(" Support$", ""))]
+	local short = (name:gsub(" Support$", ""))
+	local hit = d.gems[name] or d.gems[name .. " Support"] or d.gems[short]
+	if not hit and ensure_tw_fallback(d) then
+		hit = d.gems[name] or d.gems[name .. " Support"] or d.gems[short]
+	end
 	return (hit and hit ~= name) and hit or nil
 end
 
@@ -179,6 +210,9 @@ local function ascendancy_name_zh(_id, name)
 	local d = get_active_dict()
 	if not d or not d.loaded then return nil end
 	local hit = d.passives[name] or d.merged[name]
+	if not hit and ensure_tw_fallback(d) then
+		hit = d.passives[name] or d.merged[name]
+	end
 	return (hit and hit ~= name) and hit or nil
 end
 
@@ -189,11 +223,20 @@ local function item_name_zh(it)
 	local base_raw = type(it.baseName) == "string" and it.baseName or nil
 	local base = base_raw and base_raw:gsub(" %(.+%)$", "") or nil
 	if type(it.title) == "string" and it.title ~= "" and base then
-		local t_zh = d.uniques[it.title] or d.merged[it.title] or it.title
-		local b_zh = d.items[base] or d.items[base_raw] or d.merged[base] or base
+		local t_zh = d.uniques[it.title] or d.merged[it.title]
+		local b_zh = d.items[base] or d.items[base_raw] or d.merged[base]
+		if (not t_zh or not b_zh) and ensure_tw_fallback(d) then
+			t_zh = t_zh or d.uniques[it.title] or d.merged[it.title]
+			b_zh = b_zh or d.items[base] or d.items[base_raw] or d.merged[base]
+		end
+		t_zh = t_zh or it.title
+		b_zh = b_zh or base
 		if t_zh ~= it.title or b_zh ~= base then return t_zh .. ", " .. b_zh end
 	elseif base then
 		local b_zh = d.items[base] or d.items[base_raw] or d.merged[base]
+		if not b_zh and ensure_tw_fallback(d) then
+			b_zh = d.items[base] or d.items[base_raw] or d.merged[base]
+		end
 		if b_zh then return b_zh end
 	end
 	return nil

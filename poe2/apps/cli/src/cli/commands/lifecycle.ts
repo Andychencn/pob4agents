@@ -263,6 +263,7 @@ async function runDaemonCommand(
   const port = parseIntFlag(parsed.strings.get("--port"), "--port", { min: 0, max: 65535 });
   const isForeground = defaultForeground || parsed.booleans.get("--foreground") === true;
 
+  const warmEngine = parsed.booleans.get("--warm-engine") === true;
   await runDaemonUntilStopped({
     runtimeDir: rtRaw !== undefined ? path.resolve(ctx.cwd, rtRaw) : ctx.runtimeDir,
     engineDir: engRaw !== undefined ? path.resolve(ctx.cwd, engRaw) : undefined,
@@ -274,7 +275,8 @@ async function runDaemonCommand(
     offline: ctx.flags.offline,
     env: ctx.env,
     platform: ctx.options.platform,
-    warmMainWorker: parsed.booleans.get("--warm-engine") === true,
+    warmMainWorker: warmEngine,
+    prewarmMainWorker: !isForeground && !warmEngine,
     announceStderr: isForeground ? ctx.io.stderr : undefined,
   });
 

@@ -325,7 +325,7 @@ async function ensureDaemonStarted(
           return { state, statusResult: probed };
         }
       }
-      await sleep(80);
+      await sleep(25);
     }
 
     throw new AppError(
