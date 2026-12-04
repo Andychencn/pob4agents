@@ -564,7 +564,7 @@ describe("CLI Markdown formatting, non-main target routing, bound-rune inspectio
 
       const spiritRes = await captureCli(["spirit", "--target", "ztw"], { runtimeDir, env });
       assert.equal(spiritRes.code, 0, spiritRes.stdout + spiritRes.stderr);
-      assert.ok(spiritRes.stdout.includes("pool=245/150 (-95 unreserved)"));
+      assert.ok(spiritRes.stdout.includes("reserved=245/150 (-95 unreserved)"));
       assert.ok(spiritRes.stdout.includes("Current Active Reservations"));
       assert.ok(spiritRes.stdout.includes("Solver Recommendations"));
 
