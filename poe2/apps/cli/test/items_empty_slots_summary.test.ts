@@ -13,6 +13,7 @@ import {
   type BridgeChildSpawner,
   BridgeClient,
   type BridgeClientFactory,
+  isValidEngineDir,
 } from "@pob4agents/lua-bridge";
 import { startDaemonServer } from "@pob4agents/pob2-cli";
 import { formatItemsMarkdown } from "../src/cli/commands/builds/inspect_format.js";
@@ -343,6 +344,38 @@ describe("pob2 items default Markdown empty-slots summary", () => {
     assert.ok(lastLine.includes("more"));
   });
 
+  it("prefers engine slots[].valid over 2H type fallback so Giant's Blood / Instruments of Power / Lord of the Wilds empty offhands are not misreported", () => {
+    const { equipped, items: baseItems } = makeFullNonWeaponGear();
+    const withWeapon2Valid = (valid: readonly number[]): Array<Record<string, unknown>> =>
+      makeStandardSlots(equipped).map((sl) => (sl.name === "Weapon 2" ? { ...sl, valid } : sl));
+
+    for (const weapon of [
+      { id: 1, name: "Earthshaker", baseName: "Cultist Greathammer", type: "Two Hand Mace" },
+      { id: 1, name: "Pillar of the Caged God", baseName: "Long Quarterstaff", type: "Staff" },
+      { id: 1, name: "Primal Fang", baseName: "Changeling Talisman", type: "Talisman" },
+    ]) {
+      const allowedMd = formatItemsMarkdown({
+        slots: withWeapon2Valid([1, 20]),
+        items: [weapon, ...baseItems],
+      });
+      assert.equal(
+        allowedMd.split("\n").at(-1),
+        "Empty slots: Weapon 2",
+        `expected empty Weapon 2 when engine valid[] is non-empty for ${weapon.type}`,
+      );
+
+      const blockedMd = formatItemsMarkdown({
+        slots: withWeapon2Valid([]),
+        items: [weapon, ...baseItems],
+      });
+      assert.equal(
+        blockedMd.split("\n").at(-1),
+        "Empty slots: none (Weapon 2 occupied by 2H)",
+        `expected 2H occupancy when engine valid[] is empty for ${weapon.type}`,
+      );
+    }
+  });
+
   it("renders empty-slots summary end-to-end via captureCli(['items']) while keeping --json unchanged", async () => {
     const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-items-e2e-"));
     const equipped = new Map<string, number>([
@@ -423,6 +456,91 @@ describe("pob2 items default Markdown empty-slots summary", () => {
       assert.equal(parsed.game, "poe2");
       assert.ok(Array.isArray(parsed.slots) && Array.isArray(parsed.items));
       assert.equal(Object.hasOwn(parsed, "emptySlots"), false);
+    } finally {
+      await server.stop();
+      fs.rmSync(runtimeDir, { recursive: true, force: true });
+    }
+  });
+
+  const liveEngineDir = [process.env.POB2_ENGINE_DIR, process.env.POB2_ROOT]
+    .map((v) => v?.trim() ?? "")
+    .find((v) => v.length > 0 && isValidEngineDir(v));
+
+  it("verifies empty-slots summary and 2H offhand occupancy on a legal build against the real PoB2 engine", {
+    skip: liveEngineDir === undefined,
+  }, async () => {
+    const engineDir = liveEngineDir ?? "";
+    const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-items-live-"));
+    const legalCrossbowXml = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      "<PathOfBuilding2>",
+      '  <Build level="90" targetVersion="0_1" className="Mercenary" ascendClassName="Witchhunter" mainSocketGroup="1" />',
+      '  <Tree activeSpec="1"><Spec treeVersion="0_5" classId="9" ascendClassId="1" nodes="" /></Tree>',
+      '  <Skills activeSkillSet="1"><SkillSet id="1" /></Skills>',
+      '  <Items activeItemSet="1">',
+      '    <Item id="1">Rarity: RARE\nIron Volley\nMakeshift Crossbow\nImplicits: 0\n+20 to Accuracy Rating</Item>',
+      '    <Item id="2">Rarity: RARE\nGale Mask\nRusted Greathelm\nImplicits: 0\n+40 to maximum Life</Item>',
+      '    <Item id="3">Rarity: RARE\nIron Coat\nRusted Cuirass\nImplicits: 0\n+60 to maximum Life</Item>',
+      '    <Item id="4">Rarity: RARE\nStone Grip\nStocky Mitts\nImplicits: 0\n+30 to maximum Life</Item>',
+      '    <Item id="5">Rarity: RARE\nSteel Stride\nRough Greaves\nImplicits: 0\n+25 to maximum Life</Item>',
+      '    <Item id="6">Rarity: RARE\nFate Chain\nCrimson Amulet\nImplicits: 0\n+20 to maximum Life</Item>',
+      '    <Item id="7">Rarity: RARE\nDusk Band\nIron Ring\nImplicits: 0\n+20 to maximum Life</Item>',
+      '    <Item id="8">Rarity: RARE\nFlame Loop\nRuby Ring\nImplicits: 0\n+20 to maximum Life</Item>',
+      '    <Item id="9">Rarity: RARE\nStout Sash\nRawhide Belt\nImplicits: 0\n+25 to maximum Life</Item>',
+      '    <ItemSet id="1">',
+      '      <Slot name="Weapon 1" itemId="1" />',
+      '      <Slot name="Helmet" itemId="2" />',
+      '      <Slot name="Body Armour" itemId="3" />',
+      '      <Slot name="Gloves" itemId="4" />',
+      '      <Slot name="Boots" itemId="5" />',
+      '      <Slot name="Amulet" itemId="6" />',
+      '      <Slot name="Ring 1" itemId="7" />',
+      '      <Slot name="Ring 2" itemId="8" />',
+      '      <Slot name="Belt" itemId="9" />',
+      "    </ItemSet>",
+      "  </Items>",
+      '  <Config activeConfigSet="1"><ConfigSet id="1" title="Default" /></Config>',
+      "</PathOfBuilding2>",
+    ].join("\n");
+
+    const server = await startDaemonServer({
+      runtimeDir,
+      engineDir,
+      disableGlobalIdle: true,
+      offline: true,
+      announceStderr: () => {},
+    });
+    try {
+      const env = {
+        POB2_RUNTIME_DIR: runtimeDir,
+        POB2_ENGINE_DIR: engineDir,
+        POB2_NO_CHANGELOG_NOTICE: "1",
+        POB2_NO_PREWARM: "1",
+      };
+      const loadRes = await captureCli(["load", xmlToShareCode(legalCrossbowXml), "--json"], {
+        runtimeDir,
+        env,
+      });
+      assert.equal(loadRes.code, 0, loadRes.stdout + loadRes.stderr);
+
+      const mdRes = await captureCli(["items"], { runtimeDir, env });
+      assert.equal(mdRes.code, 0, mdRes.stdout + mdRes.stderr);
+      assert.ok(mdRes.stdout.includes("- [Weapon 1] #1"));
+      const lastLine = mdRes.stdout.trimEnd().split("\n").at(-1) ?? "";
+      assert.ok(lastLine.startsWith("Empty slots: "), `unexpected last line: ${lastLine}`);
+      assert.ok(lastLine.includes("Flask 1") && lastLine.includes("Flask 2"), lastLine);
+      assert.ok(lastLine.includes("(Weapon 2 occupied by 2H)"), lastLine);
+      assert.equal(lastLine.includes("Arm 1"), false, lastLine);
+      assert.equal(lastLine.includes("Ring 3"), false, lastLine);
+      assert.ok(Buffer.byteLength(lastLine, "utf8") <= 120, `Exceeded 120B: ${lastLine}`);
+
+      const fullJsonRes = await captureCli(["items", "--full", "--json"], { runtimeDir, env });
+      assert.equal(fullJsonRes.code, 0, fullJsonRes.stdout + fullJsonRes.stderr);
+      const parsed: unknown = JSON.parse(fullJsonRes.stdout);
+      assert.ok(isRecord(parsed) && Array.isArray(parsed.slots));
+      const weapon2 = parsed.slots.find((s) => isRecord(s) && s.name === "Weapon 2");
+      assert.ok(isRecord(weapon2) && Array.isArray(weapon2.valid));
+      assert.equal(weapon2.valid.length, 0);
     } finally {
       await server.stop();
       fs.rmSync(runtimeDir, { recursive: true, force: true });

@@ -328,11 +328,11 @@ function readSlotSelectedItemId(slot: Readonly<Record<string, unknown>>): number
 }
 
 /**
- * Determine whether an equipped mainhand weapon blocks the paired offhand slot by default.
- * Callers skip this check whenever the offhand already has an item equipped (safe for
- * Giant's Blood, Instruments of Power, and Lord of the Wilds when an offhand is worn);
- * for an empty offhand, `list_items` does not expose those keystone flags, so standard
- * PoE2 two-handed occupancy rules apply (Bow allows Quiver and is excluded).
+ * Fallback check for whether an equipped mainhand weapon blocks the paired offhand slot.
+ * Callers prefer engine `slots[].valid` (when non-empty, the engine confirms an offhand item
+ * can be equipped under keystones such as Giant's Blood, Instruments of Power, or Lord of the
+ * Wilds) and skip this check whenever an offhand is already equipped. When `valid` is absent or
+ * empty, standard PoE2 two-handed occupancy rules apply (Bow allows Quiver and is excluded).
  */
 function occupiesOffhandWithTwoHander(
   item: Readonly<Record<string, unknown>> | undefined,
@@ -450,7 +450,12 @@ export function formatItemsMarkdown(
           : slotName === "Weapon 2 Swap"
             ? "Weapon 1 Swap"
             : null;
-      if (pairedMain !== null && occupiesOffhandWithTwoHander(equippedBySlot.get(pairedMain))) {
+      const engineAllowsOffhand = isUnknownArray(sl.valid) && sl.valid.length > 0;
+      if (
+        pairedMain !== null &&
+        !engineAllowsOffhand &&
+        occupiesOffhandWithTwoHander(equippedBySlot.get(pairedMain))
+      ) {
         occupiedBy2H.push(slotName);
       } else {
         emptySlots.push(slotName);

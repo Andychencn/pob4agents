@@ -167,6 +167,26 @@ function parseStarterCurrency(raw: string | undefined): StarterCurrency | undefi
   );
 }
 
+const IGNORED_TARGET_SLUG_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,47}$/;
+
+function validateIgnoredTargetFlag(raw: string | undefined): void {
+  if (raw === undefined) {
+    return;
+  }
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || trimmed.startsWith("-") || !IGNORED_TARGET_SLUG_RE.test(trimmed)) {
+    throw new AppError(
+      "POE2-INVALID-ARGS",
+      "InvalidArgs",
+      `Option '--target' requires a valid slot name (got '${echoArg(raw)}'); note that 'regex waystone' does not use a build slot.`,
+      {
+        exitCode: EXIT_CODES.INVALID_ARGS,
+        hint: "Remove '--target' or pass a valid build slot name (e.g. '--target main').",
+      },
+    );
+  }
+}
+
 function handleRegexWaystone(ctx: CliCommandContext, args: readonly string[]): number {
   const parsed = parseSubFlags(
     args,
@@ -185,6 +205,7 @@ function handleRegexWaystone(ctx: CliCommandContext, args: readonly string[]): n
     },
     "regex waystone",
   );
+  validateIgnoredTargetFlag(parsed.strings.get("--target"));
 
   const realmRes = parseRealm(parsed.strings.get("--realm") ?? "intl");
   if (!realmRes.ok) {

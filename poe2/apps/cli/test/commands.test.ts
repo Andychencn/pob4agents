@@ -250,6 +250,18 @@ describe("Stage-1 CLI command contracts (tablet, regex, relic, craft, fix-gaps, 
     assert.equal(wsTargetMissingVal.code, 1);
     assert.match(wsTargetMissingVal.stdout, /POE2-INVALID-ARGS/);
 
+    // Adjacent flag after --target must not be silently swallowed as a slot name.
+    for (const badArgv of [
+      ["regex", "waystone", "--target", "--list", "--json"],
+      ["regex", "waystone", "--target", "--list", "--avoid", "no_regen", "--json"],
+      ["regex", "waystone", "--target", "bad/slot", "--list", "--json"],
+      ["regex", "waystone", "--target=-flag", "--list", "--json"],
+    ]) {
+      const badTarget = await captureCli(badArgv);
+      assert.equal(badTarget.code, 1, `expected exit 1 for ${badArgv.join(" ")}`);
+      assert.match(badTarget.stdout, /POE2-INVALID-ARGS/);
+    }
+
     const starterRe = await captureCli([
       "regex",
       "starter",
