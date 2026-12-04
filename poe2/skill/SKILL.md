@@ -34,12 +34,12 @@ description: PoE2 (流放之路2/降临) headless PoB2 (`pob2`): diagnose, what-
 ## 3. 核心命令速查（`--target` 构筑槽，`--slot` 装备槽）
 - 迁移：`uniques->item db`｜`rank-instill->instill rank`｜`what-if <equip|tree|skill|config|apply>`｜`craft --want`。
 ```powershell
-pob2 load <src> [--target main|ref] | pob2 import <src> [--load] [--xml-out f]
+pob2 load <src> [--target main|ref] | pob2 import <src> [--load] [--xml-out f] # --clipboard/@file/-/URL/WeGame
 pob2 diagnose [--overcap 20] [--chaos-floor 0] [--node-power] [--all-red] [--section S] [--fields F]
 pob2 summary [--section S] [--fields F] | pob2 audit [--overcap 20] [--chaos-floor 0]
 pob2 compare [REF] [--ref-target ref] | pob2 diff <src> | pob2 ground "<kw>" [--limit 10]
 pob2 items [--slot S] | pob2 skills | pob2 tree | pob2 config | pob2 notes | pob2 export [--xml]
-pob2 what-if <equip|tree|skill|config|apply> ... [--apply] # undo/redo 撤销
+pob2 what-if <equip|tree|skill|config|apply> ... [--apply] # CoW 默认回滚; undo/redo 撤销
 pob2 item inspect [--slot S|--text T|--file f] [--base B] [--ilvl 82] | pob2 item db --slot S [--limit 15]
 pob2 instill <rank|lookup|bridge> | pob2 rune <rank|inspect> --slot S
 pob2 fix-gaps [--overcap 20] [--chaos-target 0] [--apply] | pob2 spirit [--budget 220] [--apply]
