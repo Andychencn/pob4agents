@@ -1,4 +1,4 @@
-<img width="1885" height="127" alt="image" src="https://github.com/user-attachments/assets/ed1f484c-8397-4b91-9952-bd85339272f1" /># pob4agents (`pob` / `pob2`)
+# pob4agents (`pob` / `pob2`)
 
 **简体中文** | [English](README_EN.md)
 
