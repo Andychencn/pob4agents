@@ -76,6 +76,7 @@ export {
   parseFactCards,
   queryFactCards,
   stripPobColorCodes,
+  VALID_POE2_EQUIPMENT_SLOTS,
   type VerifiedFactCardEntry,
   validateBuildXml,
   validateUrl,

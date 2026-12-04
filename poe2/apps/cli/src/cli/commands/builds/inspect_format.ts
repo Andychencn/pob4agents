@@ -6,6 +6,7 @@ import {
   readBooleanOr,
   readNumberOr,
   readStringOr,
+  VALID_POE2_EQUIPMENT_SLOTS,
 } from "@pob4agents/core";
 
 function readFiniteOptional(obj: Readonly<Record<string, unknown>>, key: string): number | null {
@@ -296,4 +297,170 @@ export function resolveSkillGroupLabel(g: Readonly<Record<string, unknown>>): {
     "Skill Group";
   const gemSummary = detailedGems.length > 1 ? detailedGems.join(", ") : "";
   return { title, gemSummary };
+}
+
+const OPTIONAL_LIMB_SLOTS: ReadonlySet<string> = new Set(["Arm 1", "Arm 2", "Leg 1", "Leg 2"]);
+const STANDARD_EQUIPMENT_SLOTS: ReadonlySet<string> = new Set(
+  VALID_POE2_EQUIPMENT_SLOTS.filter((slot) => !OPTIONAL_LIMB_SLOTS.has(slot)),
+);
+const TWO_HAND_OFFHAND_BLOCKING_TYPES: ReadonlySet<string> = new Set([
+  "crossbow",
+  "quarterstaff",
+  "warstaff",
+  "staff",
+  "talisman",
+  "fishing rod",
+  "two hand axe",
+  "two hand mace",
+  "two hand sword",
+  "two handed axe",
+  "two handed mace",
+  "two handed sword",
+]);
+const EMPTY_SLOTS_MAX_BYTES = 120;
+
+function readSlotSelectedItemId(slot: Readonly<Record<string, unknown>>): number {
+  return Math.trunc(
+    readNumberOr(slot, "selItemId", 0) ||
+      readNumberOr(slot, "selectedId", 0) ||
+      readNumberOr(slot, "itemId", 0),
+  );
+}
+
+/**
+ * Determine whether an equipped mainhand weapon blocks the paired offhand slot by default.
+ * Callers skip this check whenever the offhand already has an item equipped (safe for
+ * Giant's Blood, Instruments of Power, and Lord of the Wilds when an offhand is worn);
+ * for an empty offhand, `list_items` does not expose those keystone flags, so standard
+ * PoE2 two-handed occupancy rules apply (Bow allows Quiver and is excluded).
+ */
+function occupiesOffhandWithTwoHander(
+  item: Readonly<Record<string, unknown>> | undefined,
+): boolean {
+  if (item === undefined) {
+    return false;
+  }
+  const typeLow = readStringOr(item, "type").trim().toLowerCase();
+  if (typeLow.length === 0) {
+    return false;
+  }
+  return (
+    TWO_HAND_OFFHAND_BLOCKING_TYPES.has(typeLow) ||
+    typeLow.startsWith("two hand") ||
+    typeLow.startsWith("two-hand")
+  );
+}
+
+function formatCompactEmptySlotsLine(
+  emptySlots: readonly string[],
+  occupiedBy2H: readonly string[],
+): string | null {
+  if (emptySlots.length === 0 && occupiedBy2H.length === 0) {
+    return null;
+  }
+  const suffix = occupiedBy2H.length > 0 ? ` (${occupiedBy2H.join(", ")} occupied by 2H)` : "";
+  if (emptySlots.length === 0) {
+    return `Empty slots: none${suffix}`;
+  }
+  const prefix = "Empty slots: ";
+  const fullLine = `${prefix}${emptySlots.join(", ")}${suffix}`;
+  if (Buffer.byteLength(fullLine, "utf8") <= EMPTY_SLOTS_MAX_BYTES) {
+    return fullLine;
+  }
+  const kept: string[] = [];
+  for (let i = 0; i < emptySlots.length; i += 1) {
+    const slot = emptySlots[i];
+    if (slot === undefined) continue;
+    const remaining = emptySlots.length - (i + 1);
+    const tail = remaining > 0 ? `, +${remaining} more` : "";
+    const candidate = `${prefix}${[...kept, slot].join(", ")}${tail}${suffix}`;
+    if (Buffer.byteLength(candidate, "utf8") > EMPTY_SLOTS_MAX_BYTES) {
+      break;
+    }
+    kept.push(slot);
+  }
+  const omitted = emptySlots.length - kept.length;
+  if (kept.length === 0) {
+    return `${prefix}${emptySlots.length} empty${suffix}`;
+  }
+  return `${prefix}${kept.join(", ")}${omitted > 0 ? `, +${omitted} more` : ""}${suffix}`;
+}
+
+export function formatItemsMarkdown(
+  res: Readonly<Record<string, unknown>>,
+  canonSlot?: string,
+): string {
+  const items: readonly unknown[] = isUnknownArray(res.items) ? res.items : [];
+  const slots: readonly unknown[] = isUnknownArray(res.slots) ? res.slots : [];
+  const itemsById = new Map<number, Readonly<Record<string, unknown>>>();
+  for (const it of items) {
+    if (!isRecord(it)) continue;
+    const id = readNumberOr(it, "id", 0);
+    if (id > 0) {
+      itemsById.set(Math.trunc(id), it);
+    }
+  }
+  const equippedRows: Array<{
+    readonly slotName: string;
+    readonly id: number;
+    readonly name: string;
+  }> = [];
+  const equippedBySlot = new Map<string, Readonly<Record<string, unknown>>>();
+  for (const sl of slots) {
+    if (!isRecord(sl) || sl.inactive === true) continue;
+    const selId = readSlotSelectedItemId(sl);
+    if (selId <= 0) continue;
+    const item = itemsById.get(selId);
+    if (item === undefined) continue;
+    const slotName = readStringOr(sl, "name").trim() || readStringOr(sl, "label").trim() || "Slot";
+    const itemName =
+      readStringOr(item, "name").trim() || readStringOr(item, "baseName").trim() || "Item";
+    equippedRows.push({ slotName, id: selId, name: itemName });
+    equippedBySlot.set(slotName, item);
+  }
+  const lines = [
+    `### Equipped PoE2 Items (slot=${canonSlot ?? "all"}, equipped=${equippedRows.length > 0 ? equippedRows.length : items.length})`,
+  ];
+  if (equippedRows.length > 0) {
+    for (const row of equippedRows.slice(0, 40)) {
+      lines.push(`- [${row.slotName}] #${row.id} ${row.name}`);
+    }
+  } else {
+    for (const it of items.slice(0, 30)) {
+      if (!isRecord(it)) continue;
+      lines.push(
+        `- #${String(it.id ?? "?")} ${readStringOr(it, "name").trim() || readStringOr(it, "baseName").trim() || "Item"}`,
+      );
+    }
+  }
+
+  if (canonSlot === undefined && slots.length > 0) {
+    const emptySlots: string[] = [];
+    const occupiedBy2H: string[] = [];
+    const seen = new Set<string>();
+    for (const sl of slots) {
+      if (!isRecord(sl) || sl.inactive === true || sl.shown === false) continue;
+      const slotName = readStringOr(sl, "name").trim();
+      if (!STANDARD_EQUIPMENT_SLOTS.has(slotName) || seen.has(slotName)) continue;
+      seen.add(slotName);
+      if (equippedBySlot.has(slotName)) continue;
+      const pairedMain =
+        slotName === "Weapon 2"
+          ? "Weapon 1"
+          : slotName === "Weapon 2 Swap"
+            ? "Weapon 1 Swap"
+            : null;
+      if (pairedMain !== null && occupiesOffhandWithTwoHander(equippedBySlot.get(pairedMain))) {
+        occupiedBy2H.push(slotName);
+      } else {
+        emptySlots.push(slotName);
+      }
+    }
+    const summaryLine = formatCompactEmptySlotsLine(emptySlots, occupiedBy2H);
+    if (summaryLine !== null) {
+      lines.push(summaryLine);
+    }
+  }
+
+  return lines.join("\n");
 }

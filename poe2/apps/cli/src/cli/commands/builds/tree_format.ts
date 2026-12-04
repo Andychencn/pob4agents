@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import {
+  isRecord,
+  isUnknownArray,
+  readNumberOr,
+  readOptionalNumber,
+  readStringArray,
+  readStringOr,
+} from "@pob4agents/core";
+
+const MAX_RANK_WHEELS_MD_ROWS = 20;
+
+function formatCompactMetric(value: number): string {
+  if (!Number.isFinite(value)) {
+    return "0";
+  }
+  if (Math.abs(value) >= 100) {
+    return value.toFixed(1);
+  }
+  return Number(value.toFixed(2)).toString();
+}
+
+function formatSignedMetric(value: number): string {
+  const formatted = formatCompactMetric(value);
+  return value > 0 ? `+${formatted}` : formatted;
+}
+
+function formatWeaponSetPoints(points: Readonly<Record<string, unknown>>): string | null {
+  const rawWs = points.weaponSets;
+  if (isUnknownArray(rawWs) && rawWs.length >= 2) {
+    const ws1 = isRecord(rawWs[0]) ? rawWs[0] : null;
+    const ws2 = isRecord(rawWs[1]) ? rawWs[1] : null;
+    const u1 = ws1 !== null ? readOptionalNumber(ws1, "used") : undefined;
+    const u2 = ws2 !== null ? readOptionalNumber(ws2, "used") : undefined;
+    if (u1 !== undefined && u2 !== undefined) {
+      const m1 = ws1 !== null ? readOptionalNumber(ws1, "max") : undefined;
+      const m2 = ws2 !== null ? readOptionalNumber(ws2, "max") : undefined;
+      const s1 = m1 !== undefined ? `${Math.trunc(u1)}/${Math.trunc(m1)}` : `${Math.trunc(u1)}`;
+      const s2 = m2 !== undefined ? `${Math.trunc(u2)}/${Math.trunc(m2)}` : `${Math.trunc(u2)}`;
+      return `WS1 ${s1} / WS2 ${s2}`;
+    }
+  }
+  if (isRecord(rawWs)) {
+    const u1 = readOptionalNumber(rawWs, "set1") ?? readOptionalNumber(rawWs, "1");
+    const u2 = readOptionalNumber(rawWs, "set2") ?? readOptionalNumber(rawWs, "2");
+    if (u1 !== undefined || u2 !== undefined) {
+      const parts: string[] = [];
+      if (u1 !== undefined) parts.push(`WS1 ${Math.trunc(u1)}`);
+      if (u2 !== undefined) parts.push(`WS2 ${Math.trunc(u2)}`);
+      return parts.join(" / ");
+    }
+  }
+  const topWs1 = readOptionalNumber(points, "weaponSet1Used");
+  const topWs2 = readOptionalNumber(points, "weaponSet2Used");
+  if (topWs1 !== undefined || topWs2 !== undefined) {
+    const parts: string[] = [];
+    if (topWs1 !== undefined) parts.push(`WS1 ${Math.trunc(topWs1)}`);
+    if (topWs2 !== undefined) parts.push(`WS2 ${Math.trunc(topWs2)}`);
+    return parts.join(" / ");
+  }
+  return null;
+}
+
+function formatPointsBreakdownLine(rawPoints: unknown): string | null {
+  if (!isRecord(rawPoints)) {
+    return null;
+  }
+  const parts: string[] = [];
+  const used = readOptionalNumber(rawPoints, "used");
+  const usedMax =
+    readOptionalNumber(rawPoints, "usedMax") ?? readOptionalNumber(rawPoints, "total");
+  if (used !== undefined && usedMax !== undefined) {
+    const u = Math.trunc(used);
+    const m = Math.trunc(usedMax);
+    const diff = m - u;
+    const suffix =
+      diff > 0 ? ` (${diff} unallocated)` : diff < 0 ? ` (${Math.abs(diff)} over)` : "";
+    parts.push(`Passives ${u}/${m}${suffix}`);
+  } else if (used !== undefined) {
+    parts.push(`Passives ${Math.trunc(used)}`);
+  }
+
+  const wsPart = formatWeaponSetPoints(rawPoints);
+  if (wsPart !== null) {
+    parts.push(wsPart);
+  }
+
+  const ascUsed =
+    readOptionalNumber(rawPoints, "ascUsed") ?? readOptionalNumber(rawPoints, "ascendancyUsed");
+  const ascMax =
+    readOptionalNumber(rawPoints, "ascMax") ?? readOptionalNumber(rawPoints, "ascendancyTotal");
+  if (ascUsed !== undefined && ascMax !== undefined) {
+    parts.push(`Ascendancy ${Math.trunc(ascUsed)}/${Math.trunc(ascMax)}`);
+  } else if (ascUsed !== undefined) {
+    parts.push(`Ascendancy ${Math.trunc(ascUsed)}`);
+  }
+
+  const sockets = readOptionalNumber(rawPoints, "sockets");
+  if (sockets !== undefined && sockets >= 0) {
+    parts.push(`Jewel sockets ${Math.trunc(sockets)}`);
+  }
+
+  if (parts.length > 0) {
+    return `- Points: ${parts.join(" | ")}`;
+  }
+
+  const display = readStringOr(rawPoints, "display").trim();
+  return display.length > 0 ? `- Points: ${display}` : null;
+}
+
+export function formatTreeInspectMarkdown(res: Readonly<Record<string, unknown>>): string {
+  const cls = readStringOr(res, "className", "Unknown") || "Unknown";
+  const asc = readStringOr(res, "ascendClassName", "None") || "None";
+  const lines = [
+    `### PoE2 Passive Tree — ${cls} / ${asc}`,
+    `- Allocated nodes: ${Math.trunc(readNumberOr(res, "allocatedCount", 0))}`,
+  ];
+  const pointsLine = formatPointsBreakdownLine(res.points);
+  if (pointsLine !== null) {
+    lines.push(pointsLine);
+  }
+  return lines.join("\n");
+}
+
+export function formatTreeRankWheelsMarkdown(
+  res: Readonly<Record<string, unknown>>,
+  fallbackMetric: string,
+): string {
+  const metric = readStringOr(res, "metric").trim() || fallbackMetric;
+  const wheels: readonly unknown[] = isUnknownArray(res.wheels) ? res.wheels : [];
+  const lines = [`### PoE2 Tree Wheel Ranking (${metric}, ${wheels.length} wheel(s))`];
+  if (wheels.length === 0) {
+    lines.push("- (no reachable unallocated wheels within point budget)");
+  } else {
+    for (let i = 0; i < Math.min(wheels.length, MAX_RANK_WHEELS_MD_ROWS); i += 1) {
+      const wheel = wheels[i];
+      if (!isRecord(wheel)) continue;
+      const wheelId = readStringOr(wheel, "wheelId").trim();
+      const notableNames = readStringArray(wheel, "notableNames")
+        .map((n) => n.trim())
+        .filter((n) => n.length > 0);
+      const label =
+        notableNames.length > 0 ? notableNames.join(" + ") : wheelId || `wheel_${i + 1}`;
+      const idTag = wheelId.length > 0 && notableNames.length > 0 ? ` (${wheelId})` : "";
+      const pts = Math.trunc(readNumberOr(wheel, "pointsNeeded", 0));
+      const gain = readNumberOr(wheel, "totalMetricGain", 0);
+      const gpp = readNumberOr(wheel, "gainPerPoint", 0);
+      const rowMetric = readStringOr(wheel, "metricName").trim() || metric;
+      lines.push(
+        `- #${i + 1} ${label}${idTag}: ${formatSignedMetric(gain)} ${rowMetric} | ${pts} pt${pts === 1 ? "" : "s"} | ${formatCompactMetric(gpp)}/pt`,
+      );
+    }
+    if (wheels.length > MAX_RANK_WHEELS_MD_ROWS) {
+      lines.push(
+        `- ... ${wheels.length - MAX_RANK_WHEELS_MD_ROWS} more wheel(s) (use --limit or --json)`,
+      );
+    }
+  }
+  const warns: readonly unknown[] = isUnknownArray(res.warnings) ? res.warnings : [];
+  for (const w of warns) {
+    if (typeof w === "string" && w.trim().length > 0) {
+      lines.push(`- [warning] ${w.trim()}`);
+    }
+  }
+  return lines.join("\n");
+}

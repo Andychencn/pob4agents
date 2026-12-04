@@ -18,6 +18,7 @@ import { emitCommandOutput } from "../../output.js";
 import type { CliCommandContext, CliCommandRegistry } from "../../types.js";
 import {
   formatAuditMarkdown,
+  formatItemsMarkdown,
   formatRedTextBanner,
   formatSummaryMarkdown,
   resolveSkillGroupLabel,
@@ -190,52 +191,7 @@ async function handleItemsCommand(ctx: CliCommandContext): Promise<number> {
     },
     { runtimeDir: ctx.runtimeDir, env: ctx.env, platform: ctx.options.platform },
   );
-  const items: readonly unknown[] = isUnknownArray(res.items) ? res.items : [];
-  const slots: readonly unknown[] = isUnknownArray(res.slots) ? res.slots : [];
-  const itemsById = new Map<number, Readonly<Record<string, unknown>>>();
-  for (const it of items) {
-    if (!isRecord(it)) continue;
-    const id = readNumberOr(it, "id", 0);
-    if (id > 0) {
-      itemsById.set(Math.trunc(id), it);
-    }
-  }
-  const equippedRows: Array<{
-    readonly slotName: string;
-    readonly id: number;
-    readonly name: string;
-  }> = [];
-  for (const sl of slots) {
-    if (!isRecord(sl) || sl.inactive === true) continue;
-    const selId = Math.trunc(
-      readNumberOr(sl, "selItemId", 0) ||
-        readNumberOr(sl, "selectedId", 0) ||
-        readNumberOr(sl, "itemId", 0),
-    );
-    if (selId <= 0) continue;
-    const item = itemsById.get(selId);
-    if (item === undefined) continue;
-    const slotName = readStringOr(sl, "name").trim() || readStringOr(sl, "label").trim() || "Slot";
-    const itemName =
-      readStringOr(item, "name").trim() || readStringOr(item, "baseName").trim() || "Item";
-    equippedRows.push({ slotName, id: selId, name: itemName });
-  }
-  const lines = [
-    `### Equipped PoE2 Items (slot=${canonSlot ?? "all"}, equipped=${equippedRows.length > 0 ? equippedRows.length : items.length})`,
-  ];
-  if (equippedRows.length > 0) {
-    for (const row of equippedRows.slice(0, 40)) {
-      lines.push(`- [${row.slotName}] #${row.id} ${row.name}`);
-    }
-  } else {
-    for (const it of items.slice(0, 30)) {
-      if (!isRecord(it)) continue;
-      lines.push(
-        `- #${String(it.id ?? "?")} ${readStringOr(it, "name").trim() || readStringOr(it, "baseName").trim() || "Item"}`,
-      );
-    }
-  }
-  return emitCommandOutput(ctx, res, lines.join("\n"));
+  return emitCommandOutput(ctx, res, formatItemsMarkdown(res, canonSlot));
 }
 
 async function handleSkillsCommand(ctx: CliCommandContext): Promise<number> {

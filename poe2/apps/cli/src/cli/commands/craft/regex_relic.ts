@@ -180,6 +180,7 @@ function handleRegexWaystone(ctx: CliCommandContext, args: readonly string[]): n
         "--max-chars",
         "--bench-iterations",
         "--bricks-file",
+        "--target",
       ],
     },
     "regex waystone",

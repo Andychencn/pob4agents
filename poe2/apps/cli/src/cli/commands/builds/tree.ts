@@ -31,6 +31,7 @@ import {
   parseTrade2RealmFlag,
   resolveDefaultLeagueForRealm,
 } from "../trade/helpers.js";
+import { formatTreeInspectMarkdown, formatTreeRankWheelsMarkdown } from "./tree_format.js";
 import { formatJewelRadarTradeMarkdown, runJewelRadarTradeSearch } from "./tree_jewel_trade.js";
 
 function parseIntCsv(raw: string | undefined, flagName: string): number[] {
@@ -171,11 +172,7 @@ async function handleTreeInspect(ctx: CliCommandContext, args: readonly string[]
     { target },
     { runtimeDir: ctx.runtimeDir, env: ctx.env, platform: ctx.options.platform },
   );
-  const md = [
-    `### PoE2 Passive Tree — ${readStringOr(res, "className", "Unknown")} / ${readStringOr(res, "ascendClassName", "None")}`,
-    `- Allocated nodes: ${readNumberOr(res, "allocatedCount", 0)}`,
-  ].join("\n");
-  return emitCommandOutput(ctx, res, md);
+  return emitCommandOutput(ctx, res, formatTreeInspectMarkdown(res));
 }
 
 async function handleTreeRankWheels(
@@ -227,8 +224,7 @@ async function handleTreeRankWheels(
       allocatedCount: doc.allocatedIds.length,
       wheels,
     };
-    const md = `### PoE2 Tree Wheel Ranking (${metric}, ${wheels.length} wheel(s))`;
-    return emitCommandOutput(ctx, payload, md);
+    return emitCommandOutput(ctx, payload, formatTreeRankWheelsMarkdown(payload, metric));
   }
 
   const target = resolveTargetSlot(
@@ -240,12 +236,7 @@ async function handleTreeRankWheels(
     { mode: "rank-wheels", target, metric, maxPoints, limit },
     { runtimeDir: ctx.runtimeDir, env: ctx.env, platform: ctx.options.platform },
   );
-  const wheels = Array.isArray(res.wheels) ? res.wheels : [];
-  return emitCommandOutput(
-    ctx,
-    res,
-    `### PoE2 Tree Wheel Ranking (${metric}, ${wheels.length} wheel(s))`,
-  );
+  return emitCommandOutput(ctx, res, formatTreeRankWheelsMarkdown(res, metric));
 }
 
 async function handleTreePrune(ctx: CliCommandContext, args: readonly string[]): Promise<number> {

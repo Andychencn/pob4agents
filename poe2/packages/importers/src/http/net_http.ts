@@ -23,7 +23,7 @@ import {
   USER_AGENT,
   validateProxyUrl,
 } from "@pob4agents/updater";
-import { isRecord } from "../shared/guards.js";
+import { isRecord, isUnknownArray } from "../shared/guards.js";
 
 export interface HttpRequestSpec {
   readonly method: "GET" | "POST";
@@ -32,6 +32,7 @@ export interface HttpRequestSpec {
   readonly body?: string | Uint8Array | undefined;
   readonly timeoutMs?: number | undefined;
   readonly maxBytes?: number | undefined;
+  readonly signal?: AbortSignal | undefined;
 }
 
 export interface HttpResponsePayload {
@@ -41,6 +42,7 @@ export interface HttpResponsePayload {
 }
 
 export type HttpTransport = (req: HttpRequestSpec) => Promise<HttpResponsePayload>;
+export type RetrySleepFn = (delayMs: number, signal?: AbortSignal) => Promise<void>;
 
 export interface NetHttpClientOptions {
   readonly transport?: HttpTransport | undefined;
@@ -48,6 +50,8 @@ export interface NetHttpClientOptions {
   readonly offline?: boolean | undefined;
   readonly cacheDir?: string | undefined;
   readonly defaultTimeoutMs?: number | undefined;
+  readonly transientRetryDelayMs?: number | undefined;
+  readonly retrySleep?: RetrySleepFn | undefined;
   readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
   readonly extraSecretsToRedact?: readonly string[] | undefined;
 }
@@ -107,17 +111,126 @@ function decompressBody(raw: Buffer, contentEncoding: string | undefined): Buffe
   return raw;
 }
 
+const DEFAULT_TRANSIENT_RETRY_DELAY_MS = 600;
+const MAX_ERROR_GRAPH_DEPTH = 8;
+const MAX_ERROR_GRAPH_NODES = 64;
+const TRANSIENT_NETWORK_ERROR_CODES: ReadonlySet<string> = new Set([
+  "ECONNRESET",
+  "ETIMEDOUT",
+  "UND_ERR_SOCKET",
+]);
+
+function readOwnErrorCode(err: unknown): string | undefined {
+  if (!isRecord(err) || !Object.hasOwn(err, "code")) return undefined;
+  return typeof err.code === "string" ? err.code : undefined;
+}
+
+function readErrorCause(err: unknown): unknown {
+  if (err instanceof Error) return err.cause;
+  return isRecord(err) && Object.hasOwn(err, "cause") ? err.cause : undefined;
+}
+
+function readAggregateErrors(err: unknown): readonly unknown[] {
+  if (!isRecord(err) || !Object.hasOwn(err, "errors")) return [];
+  return isUnknownArray(err.errors) ? err.errors : [];
+}
+
+function isSignalAborted(signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true;
+}
+
+function createAbortError(reason?: unknown): Error {
+  if (reason instanceof Error) return reason;
+  const err = new Error(
+    typeof reason === "string" && reason.length > 0 ? reason : "HTTP request aborted",
+  );
+  err.name = "AbortError";
+  Object.defineProperty(err, "code", { value: "ABORT_ERR", configurable: true, writable: true });
+  return err;
+}
+
+function matchesErrorGraph(root: unknown, predicate: (node: unknown) => boolean): boolean {
+  const seen = new Set<unknown>();
+  const queue: Array<readonly [unknown, number]> = [[root, 0]];
+  let visited = 0;
+  for (let head = 0; head < queue.length && visited < MAX_ERROR_GRAPH_NODES; head += 1) {
+    const entry = queue[head];
+    if (entry === undefined) continue;
+    const [cur, depth] = entry;
+    if (cur === null || cur === undefined || seen.has(cur)) continue;
+    seen.add(cur);
+    visited += 1;
+    if (predicate(cur)) return true;
+    if (depth >= MAX_ERROR_GRAPH_DEPTH) continue;
+    const cause = readErrorCause(cur);
+    if (cause !== null && cause !== undefined) queue.push([cause, depth + 1]);
+    for (const child of readAggregateErrors(cur)) {
+      if (child !== null && child !== undefined) queue.push([child, depth + 1]);
+    }
+  }
+  return false;
+}
+
+function isAbortError(err: unknown): boolean {
+  return matchesErrorGraph(
+    err,
+    (node) =>
+      (node instanceof Error && node.name === "AbortError") ||
+      readOwnErrorCode(node) === "ABORT_ERR",
+  );
+}
+
+function isTransientNetworkError(err: unknown): boolean {
+  if (err instanceof AppError || isAbortError(err)) return false;
+  return matchesErrorGraph(err, (node) => {
+    const code = readOwnErrorCode(node);
+    return code !== undefined && TRANSIENT_NETWORK_ERROR_CODES.has(code);
+  });
+}
+
+function sleepWithSignal(delayMs: number, signal?: AbortSignal): Promise<void> {
+  if (isSignalAborted(signal)) return Promise.reject(createAbortError(signal?.reason));
+  if (delayMs <= 0) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      reject(createAbortError(signal?.reason));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, delayMs);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 function dispatchHttpRequest(
   reqOpts: http.RequestOptions,
   useHttps: boolean,
   bodyBuf: Buffer | undefined,
   maxBytes: number,
   timeoutMs: number,
+  signal: AbortSignal | undefined,
   resolve: (value: HttpResponsePayload) => void,
   reject: (reason?: unknown) => void,
 ): void {
+  if (signal?.aborted === true) {
+    reject(createAbortError(signal.reason));
+    return;
+  }
   const mod = useHttps ? https : http;
   let deadline: NodeJS.Timeout | undefined;
+  let settled = false;
+  const resolveOnce = (value: HttpResponsePayload): void => {
+    if (settled) return;
+    settled = true;
+    resolve(value);
+  };
+  const rejectOnce = (reason?: unknown): void => {
+    if (settled) return;
+    settled = true;
+    reject(reason);
+  };
   // Closes a proxy tunnel that never reached the request (see PROXY_TUNNEL_SIGNAL).
   const tunnel = new AbortController();
   const options = { ...reqOpts, [PROXY_TUNNEL_SIGNAL]: tunnel.signal };
@@ -138,17 +251,27 @@ function dispatchHttpRequest(
       const normHeaders = normalizeHeaders(res.headers);
       try {
         const decoded = decompressBody(Buffer.concat(chunks), normHeaders["content-encoding"]);
-        resolve({ status: res.statusCode ?? 0, headers: normHeaders, body: decoded });
+        resolveOnce({ status: res.statusCode ?? 0, headers: normHeaders, body: decoded });
       } catch (err) {
-        reject(err);
+        rejectOnce(err);
       }
     });
-    res.on("error", reject);
+    res.on("error", rejectOnce);
   });
+  const onAbort = (): void => {
+    const abortErr = createAbortError(signal?.reason);
+    clearTimeout(deadline);
+    clientReq.destroy(abortErr);
+    tunnel.abort();
+    rejectOnce(abortErr);
+  };
+  if (signal !== undefined) {
+    signal.addEventListener("abort", onAbort, { once: true });
+  }
   clientReq.on("timeout", () => {
     clientReq.destroy(new Error(`HTTP request timed out after ${timeoutMs}ms`));
   });
-  clientReq.on("error", reject);
+  clientReq.on("error", rejectOnce);
   // A deadline for the response to start: the request's own (idle) timeout starts only once the
   // agent hands over a socket, so a proxy that accepts CONNECT and then stalls the TLS handshake
   // would hang forever. Once the response starts, the idle timeout alone governs the body. Set
@@ -157,9 +280,14 @@ function dispatchHttpRequest(
     const err = new Error(`HTTP request timed out after ${timeoutMs}ms`);
     clientReq.destroy(err);
     tunnel.abort();
-    reject(err);
+    rejectOnce(err);
   }, timeoutMs);
-  clientReq.on("close", () => clearTimeout(deadline));
+  clientReq.on("close", () => {
+    clearTimeout(deadline);
+    if (signal !== undefined) {
+      signal.removeEventListener("abort", onAbort);
+    }
+  });
   if (bodyBuf !== undefined) {
     clientReq.write(bodyBuf);
   }
@@ -224,6 +352,7 @@ export function createNodeHttpTransport(
         bodyBuf,
         maxBytes,
         timeoutMs,
+        req.signal,
         resolve,
         reject,
       );
@@ -284,6 +413,8 @@ export class NetHttpClient {
   readonly hasCustomTransport: boolean;
   readonly hasExplicitCacheDir: boolean;
   private readonly defaultTimeoutMs: number;
+  private readonly transientRetryDelayMs: number;
+  private readonly retrySleep: RetrySleepFn;
   private readonly transport: HttpTransport;
   private readonly extraSecrets: readonly string[];
 
@@ -297,6 +428,11 @@ export class NetHttpClient {
     this.hasExplicitCacheDir = options.cacheDir !== undefined;
     this.cacheDir = options.cacheDir ?? resolveCacheDir(undefined, env);
     this.defaultTimeoutMs = options.defaultTimeoutMs ?? 15_000;
+    this.transientRetryDelayMs = Math.max(
+      0,
+      options.transientRetryDelayMs ?? DEFAULT_TRANSIENT_RETRY_DELAY_MS,
+    );
+    this.retrySleep = options.retrySleep ?? sleepWithSignal;
     this.transport = options.transport ?? createNodeHttpTransport(this.proxy, env);
     const proxySecretTokens: string[] = [];
     if (this.proxy !== null) {
@@ -316,25 +452,67 @@ export class NetHttpClient {
     return redactSecrets(text, this.extraSecrets);
   }
 
+  private wrapRequestError(
+    req: Pick<HttpRequestSpec, "method" | "url">,
+    verb: "aborted" | "failed",
+    cause: unknown,
+  ): AppError {
+    const msg = this.redact(cause instanceof Error ? cause.message : String(cause));
+    return new AppError(
+      "POE2-IMPORT-ERROR",
+      "ImportError",
+      `HTTP ${req.method} ${this.redact(req.url)} ${verb}: ${msg}`,
+      { exitCode: EXIT_CODES.INVALID_ARGS, cause },
+    );
+  }
+
   async request(req: HttpRequestSpec): Promise<HttpResponsePayload> {
     assertNotOffline(this, req.url);
-    try {
-      return await this.transport({
-        ...req,
-        timeoutMs: req.timeoutMs ?? this.defaultTimeoutMs,
-      });
-    } catch (err) {
-      if (err instanceof AppError) {
-        throw err;
+    const totalTimeoutMs = req.timeoutMs ?? this.defaultTimeoutMs;
+    const startedAtMs = Date.now();
+    // Only idempotent GET requests may retry on transient transport socket errors.
+    const maxAttempts = req.method === "GET" ? 2 : 1;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      if (isSignalAborted(req.signal)) {
+        throw this.wrapRequestError(req, "aborted", createAbortError(req.signal?.reason));
       }
-      const msg = this.redact(err instanceof Error ? err.message : String(err));
-      throw new AppError(
-        "POE2-IMPORT-ERROR",
-        "ImportError",
-        `HTTP ${req.method} ${this.redact(req.url)} failed: ${msg}`,
-        { exitCode: EXIT_CODES.INVALID_ARGS, cause: err },
-      );
+      const attemptTimeoutMs =
+        attempt === 1 ? totalTimeoutMs : Math.max(1, totalTimeoutMs - (Date.now() - startedAtMs));
+      try {
+        return await this.transport({ ...req, timeoutMs: attemptTimeoutMs });
+      } catch (err) {
+        if (err instanceof AppError) {
+          throw err;
+        }
+        const canRetry =
+          req.method === "GET" &&
+          attempt < maxAttempts &&
+          !isSignalAborted(req.signal) &&
+          isTransientNetworkError(err);
+        if (canRetry) {
+          const remainingBeforeSleep = totalTimeoutMs - (Date.now() - startedAtMs);
+          if (remainingBeforeSleep > 0) {
+            const delayMs = Math.min(this.transientRetryDelayMs, remainingBeforeSleep);
+            try {
+              await this.retrySleep(delayMs, req.signal);
+            } catch (sleepErr) {
+              throw this.wrapRequestError(req, "aborted", sleepErr);
+            }
+            if (!isSignalAborted(req.signal) && Date.now() - startedAtMs < totalTimeoutMs) {
+              continue;
+            }
+          }
+        }
+        throw this.wrapRequestError(req, "failed", err);
+      }
     }
+    throw new AppError(
+      "POE2-IMPORT-ERROR",
+      "ImportError",
+      `HTTP ${req.method} ${this.redact(req.url)} failed`,
+      { exitCode: EXIT_CODES.INVALID_ARGS },
+    );
   }
 
   async getCachedJson(options: {
