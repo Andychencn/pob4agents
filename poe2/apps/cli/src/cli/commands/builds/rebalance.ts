@@ -479,7 +479,7 @@ async function handleSpiritCommand(ctx: CliCommandContext): Promise<number> {
   }
   if (recLines.length > 0) {
     lines.push(...recLines);
-  } else if (mode === "deficit" && breakdownDegraded) {
+  } else if (breakdownDegraded) {
     lines.push(
       "- Recommended: (none — Spirit breakdown probe degraded; inspect active reservations manually)",
     );

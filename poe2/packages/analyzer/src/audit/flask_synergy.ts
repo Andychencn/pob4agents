@@ -30,8 +30,8 @@ export interface HerbalismSynergyNote {
 
 const CONSTANT_NON_UNIQUE_LIFE_FLASK_RE =
   /non-unique\s+life\s+flasks\s+apply\s+their\s+effects\s+constantly/i;
-const LESS_LIFE_FLASK_RECOVERY_RE = /(\d+)%\s+less\s+life\s+flask\s+recovery/i;
-const FLASK_SLOT_RE = /^flask\s+\d+$/i;
+const LESS_LIFE_FLASK_RECOVERY_RE = /(?:^|\s)(\d{1,3})%\s+less\s+life\s+flask\s+recovery\b/i;
+const FLASK_SLOT_RE = /^flask\s+\d{1,2}$/i;
 const LIFE_FLASK_RE = /\blife\s+flask\b/i;
 const UNIQUE_RARITY_LINE_RE = /^Rarity:\s*UNIQUE\b/im;
 const HERBALISM_TERM = "herbalism";

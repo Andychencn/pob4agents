@@ -202,6 +202,10 @@ function ingestItems(
 ): void {
   const canUseBonded = readOptionalBoolean(probe, "canUseBonded");
   const hasFoxIdol = foxIndex.foxSlots.size > 0;
+  const isShaman =
+    (readStringOr(probe, "ascendClassName") || options.ascendClassName || "")
+      .trim()
+      .toLowerCase() === "shaman";
   const charmBuildFocused = isCharmBuildFocused(probe, {
     ascendClassName: options.ascendClassName,
     hasCharmCorePassive: options.hasCharmCorePassive,
@@ -237,7 +241,7 @@ function ingestItems(
       continue;
     }
     const isBondedLine = isBondedPrefixedLine(line);
-    if (canUseBonded === false && !hasFoxIdol && isBondedLine) {
+    if (canUseBonded === false && !isShaman && !hasFoxIdol && isBondedLine) {
       buckets.qol += 1;
       continue;
     }

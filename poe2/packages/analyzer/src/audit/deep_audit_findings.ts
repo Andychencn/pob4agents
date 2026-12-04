@@ -280,7 +280,9 @@ export function appendCoreProbeFindings(
   const canUseBonded = readBooleanOr(bonded, "canUseBonded", false);
   const hasFoxIdol = readBooleanOr(bonded, "hasFoxIdol", false) || hasFoxIdolFromRedText;
   const bondedAsc = readStringOr(bonded, "ascendClassName") || "None";
-  if (affCnt > 0 && !canUseBonded && hasFoxIdol) {
+  const isShaman =
+    readBooleanOr(bonded, "isShaman", false) || bondedAsc.trim().toLowerCase() === "shaman";
+  if (affCnt > 0 && !canUseBonded && (isShaman || hasFoxIdol)) {
     const slots = affectedItems.map((it) => readStringOr(it, "slot")).filter((s) => s.length > 0);
     findings.push({
       category: "inactive_bonded_runes",

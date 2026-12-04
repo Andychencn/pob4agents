@@ -197,10 +197,11 @@ async function handleLiveSpiritRpc(
     const deficitOptions = isDeficit
       ? buildDeficitOptionsFromReservations(currentReservations, duplicateFreeGroups)
       : [];
+    const packOptions = breakdownDegraded ? [] : compatible;
     const plan = solveSpiritPlan({
       mode: isDeficit ? "deficit" : "pack",
       targetSpirit: isDeficit ? deficit : budgetForPack,
-      options: isDeficit ? deficitOptions : compatible,
+      options: isDeficit ? deficitOptions : packOptions,
     });
     const warnings = [...plan.warnings];
     if (!breakdownProbeOk) {

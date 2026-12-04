@@ -104,7 +104,7 @@ function respondMockRpc(
   params: Readonly<Record<string, unknown>>,
   getLastCode: () => string,
   setLastCode: (code: string) => void,
-  breakdownMode: "normal" | "empty" | "fail" | "tree_only" = "normal",
+  breakdownMode: "normal" | "empty" | "fail" | "fail_positive" | "tree_only" = "normal",
 ): Record<string, unknown> {
   switch (method) {
     case "version":
@@ -143,8 +143,8 @@ function respondMockRpc(
           Mana: 720,
           EnergyShield: 0,
           Spirit: 150,
-          SpiritReserved: 150,
-          SpiritUnreserved: -95,
+          SpiritReserved: breakdownMode === "fail_positive" ? 60 : 150,
+          SpiritUnreserved: breakdownMode === "fail_positive" ? 90 : -95,
         },
       };
     case "list_skills":
@@ -192,7 +192,7 @@ function respondMockRpc(
 
 function createSpiritBreakdownMockFactory(
   runtimeDir: string,
-  breakdownMode: "normal" | "empty" | "fail" | "tree_only" = "normal",
+  breakdownMode: "normal" | "empty" | "fail" | "fail_positive" | "tree_only" = "normal",
 ): BridgeClientFactory {
   return (slotName) => {
     const spawner: BridgeChildSpawner = () => {
@@ -220,7 +220,10 @@ function createSpiritBreakdownMockFactory(
               typeof parsed.method === "string"
             ) {
               const p = isRecord(parsed.params) ? parsed.params : {};
-              if (parsed.method === "get_spirit_breakdown" && breakdownMode === "fail") {
+              if (
+                parsed.method === "get_spirit_breakdown" &&
+                (breakdownMode === "fail" || breakdownMode === "fail_positive")
+              ) {
                 stdout.write(
                   `${JSON.stringify({
                     id: parsed.id,
@@ -482,6 +485,62 @@ describe("live spirit CLI formatting with engine SpiritReserved breakdown", () =
       );
       assert.match(mdRun.stdout, /NOT downgraded.*true overload/);
       assert.doesNotMatch(mdRun.stdout, /Dual weapon set note \(ws2Populated=true\)/);
+    } finally {
+      await running.stop().catch(() => {});
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses additive pack recommendations when get_spirit_breakdown fails even with positive unreserved Spirit", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-spirit-deg-pos-"));
+    const xmlPath = path.join(tmp, "amz01.xml");
+    fs.writeFileSync(
+      xmlPath,
+      '<PathOfBuilding2><Build level="96" className="Huntress" ascendClassName="Amazon"/></PathOfBuilding2>',
+      "utf8",
+    );
+    const env: NodeJS.ProcessEnv = { POB2_RUNTIME_DIR: tmp, POB2_NO_CHANGELOG_NOTICE: "1" };
+    const running = await startDaemonServer({
+      runtimeDir: tmp,
+      disableGlobalIdle: true,
+      offline: true,
+      env,
+      bridgeClientFactory: createSpiritBreakdownMockFactory(tmp, "fail_positive"),
+    });
+
+    try {
+      const loadRun = await captureCli(["load", xmlPath, "--target", "amz01", "--json"], {
+        runtimeDir: tmp,
+        env,
+      });
+      assert.equal(loadRun.code, 0, loadRun.stdout);
+
+      const jsonRun = await captureCli(["spirit", "--target", "amz01", "--json"], {
+        runtimeDir: tmp,
+        env,
+      });
+      assert.equal(jsonRun.code, 0);
+      const doc: unknown = JSON.parse(jsonRun.stdout);
+      assert.ok(isRecord(doc));
+      assert.equal(doc.mode, "pack");
+      assert.equal(doc.spiritUnreserved, 90);
+      assert.equal(doc.spiritBreakdownSource, "degraded");
+      assert.ok(isUnknownArray(doc.selected) && doc.selected.length === 0);
+      assert.ok(isUnknownArray(doc.allEvaluated) && doc.allEvaluated.length === 0);
+      assert.ok(
+        isUnknownArray(doc.warnings) &&
+          doc.warnings.some(
+            (w) => typeof w === "string" && w.includes("spirit-breakdown-degraded"),
+          ),
+      );
+
+      const mdRun = await captureCli(["spirit", "--target", "amz01"], {
+        runtimeDir: tmp,
+        env,
+      });
+      assert.equal(mdRun.code, 0);
+      assert.match(mdRun.stdout, /Spirit breakdown probe degraded; inspect active reservations/);
+      assert.doesNotMatch(mdRun.stdout, /Archmage|Grim Feast|Clarity/);
     } finally {
       await running.stop().catch(() => {});
       fs.rmSync(tmp, { recursive: true, force: true });

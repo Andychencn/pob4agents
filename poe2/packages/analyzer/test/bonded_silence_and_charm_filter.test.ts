@@ -140,6 +140,23 @@ describe("3-state Bonded silence matrix and Charm 1..3 red-text noise filtering"
     assert.equal(diag.audit.unsupportedMods.coreSuspects[0]?.slot, "Gloves");
   });
 
+  it("still reports inactive_bonded_runes and keeps Bonded red-text for Shaman without Wisdom of the Maji and without Fox Idol", async () => {
+    const diag = await diagnoseBuild(
+      makeBondedDiagnoseTransport({
+        ascendClassName: "Shaman",
+        canUseBonded: false,
+        hasFoxIdol: false,
+      }),
+    );
+    const finding = diag.findings.find((f) => f.category === "inactive_bonded_runes");
+    assert.ok(finding !== undefined);
+    assert.equal(finding.severity, "warning");
+    assert.match(finding.message, /Build \(Shaman\) lacks Shaman's 'Wisdom of the Maji'/);
+    assert.equal(diag.audit.unsupportedMods.impactful.length, 1);
+    assert.equal(diag.audit.unsupportedMods.impactful[0]?.slot, "Gloves");
+    assert.equal(diag.audit.unsupportedMods.filteredByRule.qol, 0);
+  });
+
   it("silences ordinary Charm 1..3 defense/cleansing/Guard lines on non-Charm builds while passing unique charms, charge-generating charms, Ritualist, and For Utopia/Charm-core builds", () => {
     const ordinaryCharms = [
       {
@@ -229,10 +246,21 @@ describe("3-state Bonded silence matrix and Charm 1..3 red-text noise filtering"
           extraFragment: "Grants a Frenzy Charge on use",
           parseFailure: "extra",
         },
+        {
+          slot: "Charm 3",
+          itemId: 36,
+          itemName: "Furious Ruby Charm",
+          rarity: "MAGIC",
+          isFlaskOrCharm: true,
+          line: "Gains 10 Rage on use",
+          extraFragment: "Gains 10 Rage on use",
+          parseFailure: "extra",
+        },
       ],
     });
-    assert.equal(withChargeCharm.impactful.length, 1);
-    assert.match(withChargeCharm.impactful[0]?.line ?? "", /Frenzy Charge/);
+    assert.equal(withChargeCharm.impactful.length, 2);
+    assert.ok(withChargeCharm.impactful.some((e) => e.line.includes("Frenzy Charge")));
+    assert.ok(withChargeCharm.impactful.some((e) => e.line.includes("Gains 10 Rage")));
     assert.equal(withChargeCharm.filteredByRule.qol, 3);
 
     // 4. Ritualist ascendancy passes ordinary charms through
