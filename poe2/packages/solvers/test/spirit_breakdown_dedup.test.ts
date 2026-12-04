@@ -209,6 +209,67 @@ describe("engine spirit breakdown parsing and duplicate free-group detection", (
     assert.equal(plan.selected[0]?.optionId, "cut_g3_eternal_rage");
   });
 
+  it("emits whole-group deletion when duplicate manual active skill has reservedFlat=0 but totalGroupReservedFlat>0 from supports", () => {
+    const rawEntries = [
+      {
+        groupIndex: 6,
+        label: "Herald of Thunder",
+        name: "Herald of Thunder",
+        reservedFlat: 0,
+        totalGroupReservedFlat: 25,
+        noReservation: false,
+        fromItem: false,
+        supports: [
+          { name: "Precision I", baseFlat: 10, reservedFlat: 10 },
+          { name: "Herbalism I", baseFlat: 15, reservedFlat: 15 },
+        ],
+      },
+      {
+        groupIndex: 14,
+        label: "Herald of Thunder",
+        name: "Herald of Thunder",
+        reservedFlat: 0,
+        totalGroupReservedFlat: 0,
+        noReservation: true,
+        fromItem: true,
+        sourceSlot: "Amulet",
+        supports: [],
+      },
+    ];
+
+    const parsed = parseEngineSpiritReservations(rawEntries);
+    const dups = detectDuplicateFreeSpiritGroups(parsed, -20);
+    assert.equal(dups.length, 1);
+    assert.equal(dups[0]?.recoverableSpirit, 25);
+    assert.equal(dups[0]?.unreservedAfterDedup, 5);
+
+    const deficitOpts = buildDeficitOptionsFromReservations(parsed, dups);
+    assert.equal(deficitOpts.length, 1);
+    assert.equal(deficitOpts[0]?.optionId, "cut_g6_herald_of_thunder");
+    assert.equal(deficitOpts[0]?.spiritDelta, 25);
+    assert.match(deficitOpts[0]?.label ?? "", /frees 25 Spirit incl\. supports/);
+
+    const plan = solveSpiritPlan({ mode: "deficit", targetSpirit: 20, options: deficitOpts });
+    assert.equal(plan.achievedSpirit, 25);
+    assert.equal(plan.remainingDeficit, 0);
+
+    // Even when only support reservations + duplicate hint are supplied, still synthesize the group delete.
+    const supportOnly = parsed.filter((r) => r.isSupport);
+    const synthOpts = buildDeficitOptionsFromReservations(supportOnly, dups);
+    assert.equal(synthOpts.length, 1);
+    assert.equal(synthOpts[0]?.optionId, "cut_g6_herald_of_thunder");
+    assert.equal(synthOpts[0]?.spiritDelta, 25);
+
+    // Zero-recoverable duplicate hint must not suppress positive support_disable options.
+    const firstDup = dups[0];
+    assert.ok(firstDup !== undefined);
+    const zeroHintOpts = buildDeficitOptionsFromReservations(supportOnly, [
+      { ...firstDup, recoverableSpirit: 0, unreservedAfterDedup: -20 },
+    ]);
+    assert.equal(zeroHintOpts.length, 2);
+    assert.ok(zeroHintOpts.every((o) => o.kind === "support_disable"));
+  });
+
   it("ignores non-array or malformed entries without falling back to guessed costs", () => {
     assert.deepEqual(parseEngineSpiritReservations(null), []);
     assert.deepEqual(parseEngineSpiritReservations([{ name: "" }]), []);

@@ -377,39 +377,93 @@ export function buildDeficitOptionsFromReservations(
   const dupByGroup = new Map<number, DuplicateSpiritGroupHint>();
   const dupByKey = new Map<string, DuplicateSpiritGroupHint>();
   for (const d of duplicateFreeGroups) {
+    if (d.recoverableSpirit <= 0) {
+      continue;
+    }
     if (d.manualGroupIndex > 0) {
       dupByGroup.set(d.manualGroupIndex, d);
     }
     dupByKey.set(`${d.manualGroupIndex}:${d.skillName.trim().toLowerCase()}`, d);
   }
   const out: SpiritOption[] = [];
-  for (const res of reservations) {
-    if (res.spiritCost <= 0) {
-      continue;
-    }
-    // Supports inside a duplicate manual group are freed together when deleting that group.
-    if (res.isSupport && res.groupIndex > 0 && dupByGroup.has(res.groupIndex)) {
-      continue;
-    }
-    const dupHint = !res.isSupport
-      ? (dupByKey.get(`${res.groupIndex}:${res.name.trim().toLowerCase()}`) ??
-        (res.groupIndex > 0 ? dupByGroup.get(res.groupIndex) : undefined))
-      : undefined;
-    const isDupManual = dupHint !== undefined;
-    const freedSpirit = isDupManual ? dupHint.recoverableSpirit : res.spiritCost;
-    const kind = res.isSupport ? "support_disable" : "aura_toggle";
-    const inclSupports = isDupManual && freedSpirit > res.spiritCost ? " incl. supports" : "";
+  const emittedDupHints = new Set<DuplicateSpiritGroupHint>();
+  const emittedDupGroups = new Set<number>();
+
+  const pushDupGroupOption = (
+    groupIndex: number,
+    skillName: string,
+    activeSpiritCost: number,
+    dupHint: DuplicateSpiritGroupHint,
+  ): void => {
+    const freedSpirit = dupHint.recoverableSpirit;
+    const inclSupports = freedSpirit > activeSpiritCost ? " incl. supports" : "";
     out.push({
-      optionId: `cut_g${res.groupIndex}_${res.name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
-      choiceGroup: `cut_g${res.groupIndex}_${res.name.toLowerCase()}`,
-      kind,
-      label: isDupManual
-        ? `Delete duplicate manual ${res.name} (Group #${res.groupIndex}, frees ${freedSpirit} Spirit${inclSupports} — already granted free by item)`
-        : `Disable ${res.name} (Group #${res.groupIndex}, frees ${freedSpirit} Spirit)`,
+      optionId: `cut_g${groupIndex}_${skillName.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
+      choiceGroup: `cut_g${groupIndex}_${skillName.toLowerCase()}`,
+      kind: "aura_toggle",
+      label: `Delete duplicate manual ${skillName} (Group #${groupIndex}, frees ${freedSpirit} Spirit${inclSupports} — already granted free by item)`,
       spiritDelta: freedSpirit,
       deltaDps: 0,
       deltaEhp: 0,
-      lossScore: isDupManual ? 0.1 : res.isSupport ? 5.0 : 12.0,
+      lossScore: 0.1,
+      valueScore: 0,
+    });
+    emittedDupHints.add(dupHint);
+    if (groupIndex > 0) {
+      emittedDupGroups.add(groupIndex);
+    }
+  };
+
+  for (const res of reservations) {
+    if (res.isSupport) {
+      continue;
+    }
+    const dupHint =
+      dupByKey.get(`${res.groupIndex}:${res.name.trim().toLowerCase()}`) ??
+      (res.groupIndex > 0 ? dupByGroup.get(res.groupIndex) : undefined);
+    if (dupHint !== undefined && !emittedDupHints.has(dupHint)) {
+      pushDupGroupOption(res.groupIndex, res.name, res.spiritCost, dupHint);
+      continue;
+    }
+    if (res.spiritCost <= 0) {
+      continue;
+    }
+    out.push({
+      optionId: `cut_g${res.groupIndex}_${res.name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
+      choiceGroup: `cut_g${res.groupIndex}_${res.name.toLowerCase()}`,
+      kind: "aura_toggle",
+      label: `Disable ${res.name} (Group #${res.groupIndex}, frees ${res.spiritCost} Spirit)`,
+      spiritDelta: res.spiritCost,
+      deltaDps: 0,
+      deltaEhp: 0,
+      lossScore: 12.0,
+      valueScore: 0,
+    });
+  }
+
+  for (const d of duplicateFreeGroups) {
+    if (d.recoverableSpirit > 0 && !emittedDupHints.has(d)) {
+      pushDupGroupOption(d.manualGroupIndex, d.skillName, 0, d);
+    }
+  }
+
+  for (const res of reservations) {
+    if (!res.isSupport || res.spiritCost <= 0) {
+      continue;
+    }
+    // Only suppress a support when its duplicate manual group actually emitted a whole-group option.
+    if (res.groupIndex > 0 && emittedDupGroups.has(res.groupIndex)) {
+      continue;
+    }
+    out.push({
+      optionId: `cut_g${res.groupIndex}_${res.name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
+      choiceGroup: `cut_g${res.groupIndex}_${res.name.toLowerCase()}`,
+      kind: "support_disable",
+      label: `Disable ${res.name} (Group #${res.groupIndex}, frees ${res.spiritCost} Spirit)`,
+      spiritDelta: res.spiritCost,
+      deltaDps: 0,
+      deltaEhp: 0,
+      lossScore: 5.0,
       valueScore: 0,
     });
   }

@@ -406,6 +406,13 @@ describe("live spirit CLI formatting with engine SpiritReserved breakdown", () =
               (w) => typeof w === "string" && w.includes("spirit-breakdown-degraded"),
             ),
         );
+        assert.equal(
+          isUnknownArray(doc.warnings) &&
+            doc.warnings.some(
+              (w) => typeof w === "string" && w.includes("spirit-deficit-no-removable"),
+            ),
+          false,
+        );
 
         const mdRun = await captureCli(["spirit", "--target", "amz01"], {
           runtimeDir: tmp,
@@ -413,7 +420,8 @@ describe("live spirit CLI formatting with engine SpiritReserved breakdown", () =
         });
         assert.equal(mdRun.code, 0);
         assert.match(mdRun.stdout, /engine Spirit breakdown probe degraded/);
-        assert.match(mdRun.stdout, /no removable reservations detected in deficit mode/);
+        assert.match(mdRun.stdout, /Spirit breakdown probe degraded; inspect active reservations/);
+        assert.doesNotMatch(mdRun.stdout, /spirit-deficit-no-removable/);
         assert.doesNotMatch(mdRun.stdout, /Archmage|Grim Feast|Clarity/);
       } finally {
         await running.stop().catch(() => {});

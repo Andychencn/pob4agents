@@ -475,6 +475,10 @@ async function handleSpiritCommand(ctx: CliCommandContext): Promise<number> {
   }
   if (recLines.length > 0) {
     lines.push(...recLines);
+  } else if (mode === "deficit" && breakdownDegraded) {
+    lines.push(
+      "- Recommended: (none — Spirit breakdown probe degraded; inspect active reservations manually)",
+    );
   } else if (mode === "deficit") {
     lines.push("- Recommended: (none — no removable reservations detected in deficit mode)");
   } else {

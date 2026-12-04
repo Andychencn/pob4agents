@@ -211,7 +211,7 @@ async function handleLiveSpiritRpc(
         `[spirit-breakdown-degraded] Engine reported reserved Spirit (${snap.spiritReserved}/${snap.spiritTotal}) but get_spirit_breakdown returned 0 active reservations (sum=${reservationsSum}); inspect enabled auras manually.`,
       );
     }
-    if (isDeficit && deficitOptions.length === 0) {
+    if (isDeficit && deficitOptions.length === 0 && !breakdownDegraded) {
       warnings.push(
         `[spirit-deficit-no-removable] Spirit is in deficit (${snap.spiritUnreserved} unreserved) with no removable reservation entries detected; not recommending additional Spirit reservations.`,
       );
