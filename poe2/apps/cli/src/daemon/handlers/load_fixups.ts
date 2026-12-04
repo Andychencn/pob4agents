@@ -123,10 +123,11 @@ export async function detectNonShamanBondedFromXml(
     slotMatch = SLOT_TAG_RE.exec(itemsBlock);
   }
 
-  const affected: Record<string, unknown>[] = [];
-  const strippedSlots: string[] = [];
-  const extraWarnings: string[] = [];
-  const extraFixups: Readonly<Record<string, unknown>>[] = [];
+  const candidates: Array<{
+    readonly slotName: string;
+    readonly itemId: number;
+    readonly part: ReturnType<typeof partitionItemBondedLines>;
+  }> = [];
   let hasFoxIdol = false;
 
   ITEM_BLOCK_RE.lastIndex = 0;
@@ -151,6 +152,23 @@ export async function detectNonShamanBondedFromXml(
     const part = partitionItemBondedLines(slotName, body);
     if (part.hasFoxIdolOnBodyArmour) {
       hasFoxIdol = true;
+    }
+    candidates.push({ slotName, itemId, part });
+  }
+
+  // PoB2 natively gates `^bonded: ` behind `Condition:CanUseBondedModifiers`.
+  // Without Fox Idol on Body Armour, stay strictly read-only (zero silent `add_item` writes).
+  if (!hasFoxIdol) {
+    return null;
+  }
+
+  const affected: Record<string, unknown>[] = [];
+  const strippedSlots: string[] = [];
+  const extraWarnings: string[] = [];
+  const extraFixups: Readonly<Record<string, unknown>>[] = [];
+
+  for (const { slotName, itemId, part } of candidates) {
+    if (part.hasFoxIdolOnBodyArmour) {
       extraWarnings.push(
         formatFoxIdolUnsimulatedWarning(asc, part.localIdolBondedLines.length, part.idolRunes),
       );
@@ -185,10 +203,6 @@ export async function detectNonShamanBondedFromXml(
       stripped: sanitized,
       gatedByEngine: part.hasRuneHeader && !sanitized,
     });
-  }
-
-  if (!hasFoxIdol) {
-    return null;
   }
 
   if (affected.length === 0) {

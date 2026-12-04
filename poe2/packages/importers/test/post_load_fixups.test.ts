@@ -315,9 +315,50 @@ describe("@pob4agents/importers P1-3 full post-load fixup warnings (tree-disconn
     });
     assert.equal(res.disconnectedNodesDropped, 4);
     assert.deepEqual(res.droppedNodeIds, [4959, 19722, 55149, 63400]);
-    assert.deepEqual(strippedSlots, ["Gloves", "Boots", "Helmet"]);
+    // Without Fox Idol, PoB2 natively gates Bonded: lines — zero silent add_item mutations!
+    assert.deepEqual(strippedSlots, []);
     assert.ok(res.warnings.some((w) => w.includes("[tree-disconnected]")));
     assert.ok(res.warnings.some((w) => w.includes("[#2536]")));
     assert.ok(!res.warnings.some((w) => w.includes("[bonded-non-shaman]")));
+
+    // With Fox Idol on Body Armour, explicit non-rune-header Bonded: lines on other slots are stripped AND recorded in fixups.
+    const foxExplicitXml = explicitBondedXml.replace(
+      '<ItemSet id="1" title="Default">',
+      `<Item id="4">Rarity: RARE\nFox Plate\nExpert Plate\nRune: Fox Idol\nBonded: +5% to Quality of all Skills\n</Item>\n    <ItemSet id="1" title="Default">\n      <Slot name="Body Armour" itemId="4"/>`,
+    );
+    const foxStrippedSlots: string[] = [];
+    const foxWorker = {
+      caps: { deepAuditProbe: true },
+      async call(
+        method: string,
+        params?: Record<string, unknown>,
+      ): Promise<Record<string, unknown>> {
+        if (method === "get_build_info") {
+          return { className: "Mercenary", classId: 9, ascendClassName: "Witchhunter" };
+        }
+        if (method === "select_best_main_skill") {
+          return { changed: false, applied: false };
+        }
+        if (method === "save_xml") {
+          return { xml: foxExplicitXml };
+        }
+        if (method === "add_item" && typeof params?.slotName === "string") {
+          foxStrippedSlots.push(params.slotName);
+          return { ok: true };
+        }
+        return { ok: true };
+      },
+    };
+    const foxRes = await applyPostLoadFixups(foxWorker, {
+      autoFix: true,
+      inputXml: foxExplicitXml,
+      treeGraph: graph,
+    });
+    assert.deepEqual(foxStrippedSlots, ["Gloves", "Boots", "Helmet"]);
+    const bondedFixup = foxRes.fixups.find((f) => f.issue === "non_shaman_bonded_runes");
+    assert.ok(bondedFixup !== undefined);
+    assert.deepEqual(bondedFixup.strippedSlots, ["Gloves", "Boots", "Helmet"]);
+    assert.ok(foxRes.warnings.some((w) => w.includes("[fox-idol-bonded-unsimulated]")));
+    assert.ok(foxRes.warnings.some((w) => w.includes("[bonded-non-shaman]")));
   });
 });
