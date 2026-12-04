@@ -2,7 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { readOptionalString } from "@pob4agents/core";
+import { AppError, readOptionalString } from "@pob4agents/core";
 import { isValidEngineDir, resolveGameDir } from "@pob4agents/lua-bridge";
 import {
   BOOTSTRAP_PRECHECK_TIMEOUT_MS,
@@ -19,7 +19,7 @@ import {
   STATE_UP_TO_DATE,
   STATE_UPDATED,
 } from "../constants.js";
-import { EngineGateError, EngineLockError, UpdateAppError } from "../errors.js";
+import { EngineGateError, EngineLockError, isProgrammingError, UpdateAppError } from "../errors.js";
 import { ensureWritableDir, type WritableDirFsOps } from "../json_io.js";
 import type { SleepFn } from "../net/download_throttle.js";
 import { resolveHttpFetcher } from "../net/http_fetch.js";
@@ -320,6 +320,50 @@ async function applyIncrementalManifestUpdate(params: {
   });
 }
 
+async function fetchRemoteManifestForCheck(params: {
+  readonly fetcher: HttpFetcher;
+  readonly manifestUrl: string;
+  readonly prevEtag: string | null;
+  readonly plat: NodeJS.Platform;
+  readonly options: IncrementalUpdateOptions;
+}): Promise<{
+  readonly remoteManifest: PobManifest | null;
+  readonly newEtag: string | null;
+  readonly manifestSigVerified: boolean;
+}> {
+  const headers: Record<string, string> = params.prevEtag
+    ? { "If-None-Match": params.prevEtag }
+    : {};
+  const resp = await params.fetcher(params.manifestUrl, {
+    headers,
+    timeoutMs: params.options.force ? METADATA_FETCH_TIMEOUT_MS : 10_000,
+  });
+  if (resp.status === 304) {
+    return {
+      remoteManifest: null,
+      newEtag: resp.headers.etag ?? params.prevEtag,
+      manifestSigVerified: false,
+    };
+  }
+  if (resp.status === 200) {
+    const sigRes = await verifyFetchedPayloadSignature(params.manifestUrl, resp, params.fetcher, {
+      label: "PoE2 manifest.xml",
+      publicKeys: params.options.publicKeys,
+      requireSignature: params.options.requireSignature,
+      timeoutMs: METADATA_FETCH_TIMEOUT_MS,
+    });
+    return {
+      remoteManifest: parsePobManifest(decodeResponseText(resp), {
+        includeWin32Runtime: params.plat === "win32",
+        slim: true,
+      }),
+      newEtag: resp.headers.etag ?? params.prevEtag,
+      manifestSigVerified: sigRes.verified,
+    };
+  }
+  throw new UpdateAppError("POE2-UPDATE-ERROR", `HTTP ${resp.status} fetching PoB2 manifest`);
+}
+
 export async function checkAndApplyUpdates(
   options: IncrementalUpdateOptions = {},
 ): Promise<UpdateStateSnapshot> {
@@ -415,37 +459,28 @@ export async function checkAndApplyUpdates(
     enabled: options.rawDirectProbe,
   });
   const prevEtag = options.force ? null : (readOptionalString(prev, "pobManifestEtag") ?? null);
-  const headers: Record<string, string> = prevEtag ? { "If-None-Match": prevEtag } : {};
   const manifestUrl = rewriteGithubUrl(POB2_MANIFEST_URL, effMirror, env, { skipRawMirror });
 
   let remoteManifest: PobManifest | null = null;
   let newEtag: string | null = prevEtag;
   let manifestSigVerified = false;
   try {
-    const resp = await fetcher(manifestUrl, {
-      headers,
-      timeoutMs: options.force ? METADATA_FETCH_TIMEOUT_MS : 10_000,
+    const fetched = await fetchRemoteManifestForCheck({
+      fetcher,
+      manifestUrl,
+      prevEtag,
+      plat,
+      options,
     });
-    if (resp.status === 304) {
-      newEtag = resp.headers.etag ?? prevEtag;
-    } else if (resp.status === 200) {
-      const sigRes = await verifyFetchedPayloadSignature(manifestUrl, resp, fetcher, {
-        label: "PoE2 manifest.xml",
-        publicKeys: options.publicKeys,
-        requireSignature: options.requireSignature,
-        timeoutMs: METADATA_FETCH_TIMEOUT_MS,
-      });
-      manifestSigVerified = sigRes.verified;
-      remoteManifest = parsePobManifest(decodeResponseText(resp), {
-        includeWin32Runtime: plat === "win32",
-        slim: true,
-      });
-      newEtag = resp.headers.etag ?? prevEtag;
-    } else {
-      throw new UpdateAppError("POE2-UPDATE-ERROR", `HTTP ${resp.status} fetching PoB2 manifest`);
-    }
+    remoteManifest = fetched.remoteManifest;
+    newEtag = fetched.newEtag;
+    manifestSigVerified = fetched.manifestSigVerified;
   } catch (err) {
-    if (isSignatureVerificationError(err)) {
+    if (
+      isProgrammingError(err) ||
+      isSignatureVerificationError(err) ||
+      (err instanceof AppError && err.code === "POE2-INVALID-ARGS")
+    ) {
       throw err;
     }
     const detail = err instanceof Error ? err.message : String(err);

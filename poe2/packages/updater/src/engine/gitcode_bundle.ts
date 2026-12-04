@@ -2,10 +2,17 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { EXIT_CODES, isRecord, parseSemverTuple, readOptionalString } from "@pob4agents/core";
+import {
+  AppError,
+  EXIT_CODES,
+  isRecord,
+  parseSemverTuple,
+  readOptionalString,
+} from "@pob4agents/core";
 import {
   LARGE_DOWNLOAD_IDLE_TIMEOUT_MS,
   METADATA_FETCH_TIMEOUT_MS,
+  POB2_BUNDLE_MAX_BYTES,
   POB2_ENGINE_BUNDLE_NAME,
   POB2_ZH_PACK_BUNDLE_NAME,
   POBTOOLS_DATA_ONLY_PREFIXES,
@@ -16,7 +23,7 @@ import {
   STATE_UP_TO_DATE,
   STATE_UPDATED,
 } from "../constants.js";
-import { EngineGateError, EngineLockError, UpdateAppError } from "../errors.js";
+import { EngineGateError, EngineLockError, isProgrammingError, UpdateAppError } from "../errors.js";
 import { fetchWithRetry, type SleepFn } from "../net/download_throttle.js";
 import { assetUrl, channelJsonUrl, decodeResponseText, type HttpFetcher } from "../net/releases.js";
 import {
@@ -233,6 +240,22 @@ async function downloadAndVerifyGitCodeBundle(
       sleep: options.sleep,
     },
   );
+  if (resp.body.byteLength > POB2_BUNDLE_MAX_BYTES) {
+    throw new UpdateAppError(
+      "POE2-UPDATE-ERROR",
+      `GitCode bundle '${bundleName}' exceeds maximum allowed size (${resp.body.byteLength} > ${POB2_BUNDLE_MAX_BYTES} bytes).`,
+      {
+        exitCode: EXIT_CODES.INVALID_ARGS,
+        details: {
+          source: "gitcode",
+          tag,
+          asset: bundleName,
+          bytes: resp.body.byteLength,
+          maxBytes: POB2_BUNDLE_MAX_BYTES,
+        },
+      },
+    );
+  }
   const actual = crypto.createHash("sha256").update(resp.body).digest("hex").toLowerCase();
   if (actual !== expectedSha256.trim().toLowerCase()) {
     throw new UpdateAppError(
@@ -278,7 +301,9 @@ async function stageGitCodeDualBundles(
   readonly dataVersion: string | null;
 }> {
   const sums = await fetchVerifiedGitCodeSums(tag, options);
-  const engineSha = sums[POB2_ENGINE_BUNDLE_NAME];
+  const engineSha = Object.hasOwn(sums, POB2_ENGINE_BUNDLE_NAME)
+    ? sums[POB2_ENGINE_BUNDLE_NAME]
+    : undefined;
   if (!engineSha) {
     throw new UpdateAppError(
       "POE2-UPDATE-ERROR",
@@ -289,7 +314,9 @@ async function stageGitCodeDualBundles(
       },
     );
   }
-  const zhPackSha = sums[POB2_ZH_PACK_BUNDLE_NAME];
+  const zhPackSha = Object.hasOwn(sums, POB2_ZH_PACK_BUNDLE_NAME)
+    ? sums[POB2_ZH_PACK_BUNDLE_NAME]
+    : undefined;
   if (!zhPackSha) {
     throw new UpdateAppError(
       "POE2-UPDATE-ERROR",
@@ -439,7 +466,11 @@ export async function checkAndApplyGitCodeUpdates(
   try {
     tag = await resolveGitCodeReleaseTag(options);
   } catch (err) {
-    if (isSignatureVerificationError(err)) {
+    if (
+      isProgrammingError(err) ||
+      isSignatureVerificationError(err) ||
+      (err instanceof AppError && err.code === "POE2-INVALID-ARGS")
+    ) {
       throw err;
     }
     const detail = err instanceof Error ? err.message : String(err);
@@ -455,11 +486,13 @@ export async function checkAndApplyGitCodeUpdates(
   if (!needsUpdate || options.checkOnly === true) {
     return makeSnapshotRecord(STATE_UP_TO_DATE, options.engDir, options.rtDir, options.env, {
       localPobVersion: options.localVers.localPobVersion,
-      remotePobVersion:
-        readOptionalString(options.prevState, "remotePobVersion") ??
-        options.localVers.localPobVersion,
+      remotePobVersion: needsUpdate
+        ? tag
+        : (readOptionalString(options.prevState, "remotePobVersion") ??
+          options.localVers.localPobVersion),
       source: "gitcode",
       releaseTag: options.checkOnly ? prevTag : tag,
+      remoteReleaseTag: tag,
       updateAvailable: needsUpdate,
     });
   }

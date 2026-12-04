@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import zlib from "node:zlib";
+import { AppError } from "@pob4agents/core";
 import { isValidEngineDir } from "@pob4agents/lua-bridge";
 import {
   bootstrapEngine,
@@ -24,8 +25,9 @@ import {
   POB2_ENGINE_BUNDLE_NAME,
   POB2_ZH_PACK_BUNDLE_NAME,
   POBTOOLS_META_FILENAME,
+  STATE_DEGRADED_NETWORK,
 } from "../src/constants.js";
-import { SIG_NAME, SUMS_NAME } from "../src/net/signature.js";
+import { parseSha256Sums, SIG_NAME, SUMS_NAME } from "../src/net/signature.js";
 
 const FORBIDDEN_GITHUB_HOST_RE =
   /^https?:\/\/(?:[^/]*\.)?(?:github\.com|githubusercontent\.com|codeload\.github\.com)(?:[:/]|$)/i;
@@ -294,8 +296,27 @@ describe("@pob4agents/updater GitCode dual-archive bootstrap and update (zero Gi
       assert.equal(noOpUpd.state, STATE_UP_TO_DATE);
       assert.equal(noOpUpd.updateAvailable, false);
 
-      // 3. Advance GitCode bucket version -> checkAndApplyUpdates upgrades cleanly to v2
+      // 3. Advance GitCode bucket version -> checkOnly surfaces remoteReleaseTag without overwriting installed tag
       activeVersion = "0.2.1";
+      const checkSnap = await checkAndApplyUpdates({
+        engineDir: snap1.engineDir,
+        runtimeDir: rt1,
+        source: "gitcode",
+        checkOnly: true,
+        gitcodeChannelUrl: `${server.url}/raw/main/bucket/pob2.json`,
+        gitcodeDownloadBase: `${server.url}/releases/download`,
+        fetcher: zeroGithubFetcher,
+        publicKeys: [kp.pubB64],
+        platform: "win32",
+        env: {},
+      });
+      assert.equal(checkSnap.state, STATE_UP_TO_DATE);
+      assert.equal(checkSnap.updateAvailable, true);
+      assert.equal(checkSnap.releaseTag, "poe2-v0.2.0");
+      assert.equal(checkSnap.remoteReleaseTag, "poe2-v0.2.1");
+      assert.equal(checkSnap.remotePobVersion, "poe2-v0.2.1");
+
+      // 4. Apply upgrade cleanly to v2
       const updSnap = await checkAndApplyUpdates({
         engineDir: snap1.engineDir,
         runtimeDir: rt1,
@@ -315,7 +336,7 @@ describe("@pob4agents/updater GitCode dual-archive bootstrap and update (zero Gi
         "-- launch 0.24.1\n",
       );
 
-      // 4. Bootstrap via POB2_SOURCE=gitcode + POB2_RELEASE_TAG override (also 0 GitHub requests)
+      // 5. Bootstrap via POB2_SOURCE=gitcode + POB2_RELEASE_TAG override (also 0 GitHub requests)
       const rt2 = path.join(tmpRoot, "rt-env");
       const snap2 = await bootstrapEngine({
         runtimeDir: rt2,
@@ -329,6 +350,30 @@ describe("@pob4agents/updater GitCode dual-archive bootstrap and update (zero Gi
       assert.equal(snap2.state, STATE_UPDATED);
       assert.equal(snap2.releaseTag, "poe2-v0.2.0");
       assert.equal(snap2.localPobVersion, "0.24.0");
+
+      // 6. includeZh=false keeps Data/bridge/bridge.lua and skips zh-rCN; platform=linux strips Win32 DLLs
+      const rt3 = path.join(tmpRoot, "rt-linux-nozh");
+      const snap3 = await bootstrapEngine({
+        runtimeDir: rt3,
+        source: "gitcode",
+        includeZh: false,
+        gitcodeChannelUrl: `${server.url}/raw/main/bucket/pob2.json`,
+        gitcodeDownloadBase: `${server.url}/releases/download`,
+        fetcher: zeroGithubFetcher,
+        publicKeys: [kp.pubB64],
+        platform: "linux",
+        probeFn: () => ({ ok: true }),
+        env: {},
+      });
+      assert.equal(snap3.state, STATE_UPDATED);
+      assert.equal(fs.existsSync(path.join(snap3.engineDir, "Data", "bridge", "bridge.lua")), true);
+      assert.equal(
+        fs.existsSync(path.join(snap3.engineDir, "Data", "poe2", "zh-rCN", "stat.lua")),
+        false,
+      );
+      assert.equal(fs.existsSync(path.join(snap3.engineDir, "PoE2", "lua51.dll")), false);
+      assert.equal(fs.existsSync(path.join(snap3.engineDir, "PoE2", "zlib1.dll")), false);
+      assert.equal(fs.existsSync(path.join(snap3.engineDir, "PoE2", "Launch.lua")), true);
       assert.equal(
         seenUrls.filter((u) => FORBIDDEN_GITHUB_HOST_RE.test(u)).length,
         0,
@@ -487,5 +532,119 @@ describe("@pob4agents/updater GitCode dual-archive bootstrap and update (zero Gi
       await server.close();
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
+  });
+
+  it("propagates programming errors and invalid POB2_RELEASE_TAG in update checks, and distinguishes GitCode network hint", async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-gitcode-err-"));
+    try {
+      const rt = path.join(tmpRoot, "rt");
+      const eng = path.join(rt, "engine");
+      fs.mkdirSync(path.join(eng, "PoE2"), { recursive: true });
+      fs.mkdirSync(path.join(eng, "Data", "bridge"), { recursive: true });
+      fs.writeFileSync(path.join(eng, "PoE2", "Launch.lua"), "-- ok\n", "utf8");
+      fs.writeFileSync(path.join(eng, "PoE2", "lua51.dll"), "MZ", "utf8");
+      fs.writeFileSync(path.join(eng, "PoE2", "zlib1.dll"), "MZ", "utf8");
+      fs.writeFileSync(path.join(eng, "Data", "bridge", "bridge.lua"), "-- ok\n", "utf8");
+
+      await assert.rejects(
+        () =>
+          checkAndApplyUpdates({
+            engineDir: eng,
+            runtimeDir: rt,
+            source: "gitcode",
+            env: { POB2_RELEASE_TAG: "not-a-valid-tag!!" },
+            platform: "win32",
+          }),
+        (err: unknown) => err instanceof AppError && err.code === "POE2-INVALID-ARGS",
+      );
+
+      await assert.rejects(
+        () =>
+          checkAndApplyUpdates({
+            engineDir: eng,
+            runtimeDir: rt,
+            source: "gitcode",
+            fetcher: async () => {
+              throw new ReferenceError("boom-ref-gitcode");
+            },
+            platform: "win32",
+            env: {},
+          }),
+        (err: unknown) => err instanceof ReferenceError && err.message === "boom-ref-gitcode",
+      );
+
+      await assert.rejects(
+        () =>
+          checkAndApplyUpdates({
+            engineDir: eng,
+            runtimeDir: rt,
+            source: "gitcode",
+            fetcher: async () => {
+              throw new TypeError("Cannot read properties of undefined (reading 'foo')");
+            },
+            platform: "win32",
+            env: {},
+          }),
+        (err: unknown) => err instanceof TypeError && err.message.includes("reading 'foo'"),
+      );
+
+      await assert.rejects(
+        () =>
+          checkAndApplyUpdates({
+            engineDir: eng,
+            runtimeDir: rt,
+            source: "github",
+            fetcher: async () => {
+              throw new ReferenceError("boom-ref-github");
+            },
+            platform: "win32",
+            env: {},
+          }),
+        (err: unknown) => err instanceof ReferenceError && err.message === "boom-ref-github",
+      );
+
+      const degraded = await checkAndApplyUpdates({
+        engineDir: eng,
+        runtimeDir: rt,
+        source: "gitcode",
+        fetcher: async () => ({
+          status: 503,
+          url: "https://raw.gitcode.com/x",
+          headers: {},
+          body: Buffer.alloc(0),
+        }),
+        maxAttempts: 1,
+        sleep: async () => {},
+        platform: "win32",
+        env: {},
+      });
+      assert.equal(degraded.state, STATE_DEGRADED_NETWORK);
+      assert.equal(degraded.source, "gitcode");
+      assert.ok(degraded.userHint?.includes("GitCode update check failed for PoB2"));
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("parses GNU binary-mode SHA256SUMS lines into a null-prototype map and rejects malformed or duplicate entries", () => {
+    const d1 = "a".repeat(64);
+    const d2 = "b".repeat(64);
+    const parsed = parseSha256Sums(
+      `# comment\n\n${d1}  pob2-engine.zip\n${d2} *pob2-zh-pack.zip\n`,
+    );
+    assert.equal(Object.getPrototypeOf(parsed), null);
+    assert.equal(parsed["pob2-engine.zip"], d1);
+    assert.equal(parsed["pob2-zh-pack.zip"], d2);
+    assert.equal(Object.hasOwn(parsed, "toString"), false);
+    assert.equal(Object.hasOwn(parsed, "constructor"), false);
+
+    assert.throws(
+      () => parseSha256Sums(`${d1}  pob2-engine.zip\n${d2}  pob2-engine.zip\n`),
+      (err: unknown) => isSignatureVerificationError(err),
+    );
+    assert.throws(
+      () => parseSha256Sums(`${d1}  pob2-engine.zip\nnot-a-valid-checksum-line\n`),
+      (err: unknown) => isSignatureVerificationError(err),
+    );
   });
 });

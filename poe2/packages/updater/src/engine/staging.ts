@@ -14,7 +14,12 @@ import {
   rewriteGithubUrl,
   validateProxyUrl,
 } from "../constants.js";
-import { createBootstrapPrecheckError, EngineLockError, UpdateAppError } from "../errors.js";
+import {
+  createBootstrapPrecheckError,
+  EngineLockError,
+  isProgrammingError,
+  UpdateAppError,
+} from "../errors.js";
 import { resolveHttpFetcher } from "../net/http_fetch.js";
 import { probeHeadOrRangeGet } from "../net/raw_direct.js";
 import { channelJsonUrl, type HttpFetcher } from "../net/releases.js";
@@ -177,7 +182,10 @@ export async function runBootstrapPrecheck(
       source: effSource,
     };
   } catch (err) {
-    if (err instanceof UpdateAppError && err.contractCode === "POE2-BOOTSTRAP-PRECHECK-FAILED") {
+    if (
+      isProgrammingError(err) ||
+      (err instanceof UpdateAppError && err.contractCode === "POE2-BOOTSTRAP-PRECHECK-FAILED")
+    ) {
       throw err;
     }
     const detail = err instanceof Error ? err.message : String(err);
@@ -345,10 +353,12 @@ export function makeSnapshotRecord(
         localPobVersion: fields.localPobVersion,
         networkError: cleanErr,
         rolledBack: fields.rolledBack,
+        source: fields.source,
       }),
     ...(fields.rolledBack !== undefined ? { rolledBack: fields.rolledBack } : {}),
     ...(fields.source !== undefined ? { source: fields.source } : {}),
     ...(fields.releaseTag !== undefined ? { releaseTag: fields.releaseTag } : {}),
+    ...(fields.remoteReleaseTag !== undefined ? { remoteReleaseTag: fields.remoteReleaseTag } : {}),
     ...(fields.offline !== undefined ? { offline: fields.offline } : {}),
     ...(fields.updateAvailable !== undefined ? { updateAvailable: fields.updateAvailable } : {}),
     ...(fields.updateSkipped !== undefined ? { updateSkipped: fields.updateSkipped } : {}),

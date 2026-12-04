@@ -21,7 +21,7 @@ const POBTOOLS_TRUST_TS_PATH = path.join(
 );
 
 export const POB2_MANIFEST_URL =
-  "https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/dev/manifest.xml";
+  "https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/master/manifest.xml";
 export const POBTOOLS_LATEST_URL = "https://github.com/Hsiung-Shao/PobTools-zh/releases/latest";
 export const POBTOOLS_DOWNLOAD_BASE =
   "https://github.com/Hsiung-Shao/PobTools-zh/releases/download";
@@ -178,7 +178,7 @@ export function parseSlimManifest(xmlText) {
   if (!version) {
     throw new Error("PoB2 manifest missing <Version number=...>");
   }
-  const branch = (verAttrs.branch ?? "dev").trim() || "dev";
+  const branch = (verAttrs.branch ?? "master").trim() || "master";
   const platform = (verAttrs.platform ?? "win32").trim() || "win32";
   const sources = Object.create(null);
   for (const sm of stripped.matchAll(/<Source\b([^>]*)\/?>/gi)) {
@@ -317,6 +317,30 @@ export function validateSafeName(name, isTag) {
   return clean;
 }
 
+class NonRetryableHttpError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "NonRetryableHttpError";
+  }
+}
+
+function sleepAbortable(ms, signal) {
+  if (signal?.aborted) {
+    return Promise.reject(signal.reason instanceof Error ? signal.reason : new Error("Aborted"));
+  }
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason instanceof Error ? signal.reason : new Error("Aborted"));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 export async function fetchBufferWithRetry(url, options = {}) {
   const maxAttempts = options.maxAttempts ?? 4;
   const timeoutMs = options.timeoutMs ?? 60_000;
@@ -342,22 +366,25 @@ export async function fetchBufferWithRetry(url, options = {}) {
         return { status: resp.status, url: resp.url, headers: resp.headers, body: buf };
       }
       const retryable = resp.status === 429 || resp.status >= 500;
+      if (!retryable) {
+        throw new NonRetryableHttpError(`HTTP ${resp.status} fetching ${url}`);
+      }
       lastErr = new Error(`HTTP ${resp.status} fetching ${url}`);
-      if (!retryable || attempt === maxAttempts) {
+      if (attempt === maxAttempts) {
         throw lastErr;
       }
       const ra = Number.parseInt(resp.headers.get("retry-after") ?? "", 10);
       const waitMs = Number.isFinite(ra) && ra > 0 ? Math.min(ra * 1000, 15_000) : attempt * 1000;
-      await new Promise((r) => setTimeout(r, waitMs));
+      await sleepAbortable(waitMs, extSignal);
     } catch (err) {
-      if (extSignal?.aborted) {
+      if (extSignal?.aborted || err instanceof NonRetryableHttpError) {
         throw err;
       }
       lastErr = err;
       if (attempt === maxAttempts) {
         throw err;
       }
-      await new Promise((r) => setTimeout(r, attempt * 1000));
+      await sleepAbortable(attempt * 1000, extSignal);
     }
   }
   throw lastErr ?? new Error(`Failed fetching ${url}`);

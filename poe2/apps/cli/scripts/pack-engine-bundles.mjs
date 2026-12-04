@@ -6,6 +6,7 @@
 
 import crypto from "node:crypto";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -216,12 +217,18 @@ export async function packZhPackFromDir(zhSrcDir, outZipPath, maxBytes) {
   }
 }
 
-async function fetchVerifiedPobToolsManifest(tag, expectedLine, publicKeys) {
-  const url = `${POBTOOLS_DOWNLOAD_BASE}/${tag}/PobTools-manifest-${tag}.json`;
-  const [mResp, sResp] = await Promise.all([
-    fetchBufferWithRetry(url, { timeoutMs: 30_000 }),
-    fetchBufferWithRetry(`${url}.sig`, { timeoutMs: 30_000 }),
-  ]);
+async function fetchVerifiedPobToolsManifest(tag, expectedLine, publicKeys, options = {}) {
+  const downloadBase = options.downloadBase ?? POBTOOLS_DOWNLOAD_BASE;
+  const allowNotFound = options.allowNotFound === true;
+  const url = `${downloadBase}/${encodeURIComponent(tag)}/PobTools-manifest-${encodeURIComponent(tag)}.json`;
+  const mResp = await fetchBufferWithRetry(url, {
+    timeoutMs: 30_000,
+    acceptStatuses: allowNotFound ? new Set([200, 404]) : new Set([200]),
+  });
+  if (allowNotFound && mResp.status === 404) {
+    return null;
+  }
+  const sResp = await fetchBufferWithRetry(`${url}.sig`, { timeoutMs: 30_000 });
   if (!verifyP256Signature(mResp.body, sResp.body.toString("utf8"), publicKeys)) {
     throw new Error(`PobTools-zh ECDSA P-256 verification failed for ${tag}`);
   }
@@ -234,9 +241,11 @@ async function fetchVerifiedPobToolsManifest(tag, expectedLine, publicKeys) {
   return parsed;
 }
 
-export async function packZhPackFromUpstream(outZipPath, maxBytes) {
-  const publicKeys = readPobToolsPublicKeys();
-  const latestResp = await fetchBufferWithRetry(POBTOOLS_LATEST_URL, {
+export async function packZhPackFromUpstream(outZipPath, maxBytes, options = {}) {
+  const publicKeys = options.publicKeys ?? readPobToolsPublicKeys();
+  const latestUrl = options.latestUrl ?? POBTOOLS_LATEST_URL;
+  const downloadBase = options.downloadBase ?? POBTOOLS_DOWNLOAD_BASE;
+  const latestResp = await fetchBufferWithRetry(latestUrl, {
     redirect: "manual",
     timeoutMs: 30_000,
     acceptStatuses: new Set([200, 301, 302, 303, 307, 308]),
@@ -255,16 +264,17 @@ export async function packZhPackFromUpstream(outZipPath, maxBytes) {
     ),
     true,
   );
-  const appManifest = await fetchVerifiedPobToolsManifest(tag, "app", publicKeys);
+  const appManifest = await fetchVerifiedPobToolsManifest(tag, "app", publicKeys, { downloadBase });
   const version = String(appManifest.version ?? tag.replace(/^v/i, "")).trim();
   const appAsset = pickZipAsset(appManifest, "app");
   if (appAsset?.sha256.length !== 64) {
     throw new Error(`PobTools-zh app manifest ${tag} missing verified zip asset`);
   }
   const appName = validateSafeName(appAsset.name, false);
-  const appZipResp = await fetchBufferWithRetry(`${POBTOOLS_DOWNLOAD_BASE}/${tag}/${appName}`, {
-    timeoutMs: 120_000,
-  });
+  const appZipResp = await fetchBufferWithRetry(
+    `${downloadBase}/${encodeURIComponent(tag)}/${encodeURIComponent(appName)}`,
+    { timeoutMs: 120_000 },
+  );
   if (sha256Hex(appZipResp.body) !== appAsset.sha256) {
     throw new Error(`SHA-256 mismatch for PobTools-zh asset '${appName}'`);
   }
@@ -276,18 +286,24 @@ export async function packZhPackFromUpstream(outZipPath, maxBytes) {
     let dataVersion = null;
     if (rawDataTag) {
       const dataTag = validateSafeName(rawDataTag, true);
-      const dataManifest = await fetchVerifiedPobToolsManifest(dataTag, "data", publicKeys);
-      const dataAsset = pickZipAsset(dataManifest, "data");
-      if (dataAsset && dataAsset.sha256.length === 64) {
-        const dataName = validateSafeName(dataAsset.name, false);
-        const dataResp = await fetchBufferWithRetry(
-          `${POBTOOLS_DOWNLOAD_BASE}/${dataTag}/${dataName}`,
-          { timeoutMs: 120_000 },
-        );
-        if (sha256Hex(dataResp.body) !== dataAsset.sha256) {
-          throw new Error(`SHA-256 mismatch for PobTools-zh data asset '${dataName}'`);
+      const dataManifest = await fetchVerifiedPobToolsManifest(dataTag, "data", publicKeys, {
+        downloadBase,
+        allowNotFound: true,
+      });
+      if (dataManifest !== null) {
+        const dataAsset = pickZipAsset(dataManifest, "data");
+        if (dataAsset && dataAsset.sha256.length === 64) {
+          const dataName = validateSafeName(dataAsset.name, false);
+          const dataResp = await fetchBufferWithRetry(
+            `${downloadBase}/${encodeURIComponent(dataTag)}/${encodeURIComponent(dataName)}`,
+            { timeoutMs: 120_000 },
+          );
+          if (sha256Hex(dataResp.body) !== dataAsset.sha256) {
+            throw new Error(`SHA-256 mismatch for PobTools-zh data asset '${dataName}'`);
+          }
+          extractZipEntriesSafe(dataResp.body, tmp, { onlyPrefixes: ZH_PACK_PREFIXES });
+          dataVersion = dataTag;
         }
-        extractZipEntriesSafe(dataResp.body, tmp, { onlyPrefixes: ZH_PACK_PREFIXES });
       }
     }
     const transPath = path.join(tmp, "Data", "translations_version.json");
@@ -317,6 +333,97 @@ export async function packZhPackFromUpstream(outZipPath, maxBytes) {
     return { tag, version, dataVersion, bytes };
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+async function runUpstreamHttpSelfTest(tmp, pubHex, privateKey) {
+  const sign = (buf) =>
+    crypto.sign("sha256", buf, { key: privateKey, dsaEncoding: "ieee-p1363" }).toString("hex");
+  const appStage = path.join(tmp, "http-app");
+  fs.mkdirSync(path.join(appStage, "Data", "bridge"), { recursive: true });
+  fs.writeFileSync(path.join(appStage, "Data", "bridge", "bridge.lua"), "-- bridge\n", "utf8");
+  const appZipPath = path.join(tmp, "app-fixture.zip");
+  writeReproducibleZip(appZipPath, appStage);
+  const appZipBytes = fs.readFileSync(appZipPath);
+
+  const specialAsset = "PobTools+Update(1)[zh].zip";
+  const encodedAsset = encodeURIComponent(specialAsset);
+  const appManifestBuf = Buffer.from(
+    JSON.stringify({
+      tag: "v1.2.3",
+      line: "app",
+      version: "1.2.3",
+      dataTag: "data-missing-404",
+      assets: [{ name: specialAsset, sha256: sha256Hex(appZipBytes) }],
+    }),
+    "utf8",
+  );
+  let notFoundHits = 0;
+  let encodedAssetHits = 0;
+  const sockets = new Set();
+  const server = http.createServer((req, res) => {
+    const u = req.url ?? "/";
+    if (u === "/always-404") {
+      notFoundHits += 1;
+      res.writeHead(404);
+      res.end("nope");
+      return;
+    }
+    if (u === "/releases/latest") {
+      res.writeHead(302, { Location: "/releases/tag/v1.2.3" });
+      res.end();
+      return;
+    }
+    if (u === "/releases/download/v1.2.3/PobTools-manifest-v1.2.3.json") {
+      res.writeHead(200);
+      res.end(appManifestBuf);
+      return;
+    }
+    if (u === "/releases/download/v1.2.3/PobTools-manifest-v1.2.3.json.sig") {
+      res.writeHead(200);
+      res.end(sign(appManifestBuf));
+      return;
+    }
+    if (u === `/releases/download/v1.2.3/${encodedAsset}`) {
+      encodedAssetHits += 1;
+      res.writeHead(200);
+      res.end(appZipBytes);
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  server.on("connection", (s) => {
+    sockets.add(s);
+    s.on("close", () => sockets.delete(s));
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const addr = server.address();
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+  try {
+    let failed404 = false;
+    try {
+      await fetchBufferWithRetry(`${baseUrl}/always-404`, { maxAttempts: 4, timeoutMs: 5_000 });
+    } catch {
+      failed404 = true;
+    }
+    if (!failed404 || notFoundHits !== 1) {
+      throw new Error(`Self-test: non-retryable 404 retried (hits=${notFoundHits}, expected 1)`);
+    }
+    const outZh = path.join(tmp, "http-zh-out.zip");
+    const res = await packZhPackFromUpstream(outZh, DEFAULT_MAX_BUNDLE_BYTES, {
+      latestUrl: `${baseUrl}/releases/latest`,
+      downloadBase: `${baseUrl}/releases/download`,
+      publicKeys: [pubHex],
+    });
+    if (encodedAssetHits !== 1 || res.tag !== "v1.2.3" || res.dataVersion !== null) {
+      throw new Error("Self-test: URL-encoded asset or 404 dataTag fallback failed");
+    }
+  } finally {
+    for (const s of sockets) {
+      s.destroy();
+    }
+    await new Promise((r) => server.close(() => r()));
   }
 }
 
@@ -352,7 +459,7 @@ async function runSelfTest() {
     const dll = "MZ";
     const manifestXml = `<?xml version="1.0" encoding="UTF-8"?>
 <PoBVersion>
-  <Version number="0.25.0" branch="dev" platform="win32"/>
+  <Version number="0.25.0" branch="master" platform="win32"/>
   <Source part="program" url="https://example.invalid/{branch}/src/"/>
   <File name="Launch.lua" part="program" sha1="${sha1Hex(Buffer.from(launch))}"/>
   <File name="lua51.dll" part="runtime" runtime="win32" sha1="${sha1Hex(Buffer.from(dll))}"/>
@@ -410,8 +517,9 @@ async function runSelfTest() {
     if (!shaRejected) {
       throw new Error("Self-test: corrupted engine file passed SHA-1 check");
     }
+    await runUpstreamHttpSelfTest(tmp, pubHex, privateKey);
     process.stdout.write(
-      "pack-engine-bundles self-test passed (engine+zh pack, P-256 sig, SHA-1 guard, 50 MiB cap).\n",
+      "pack-engine-bundles self-test passed (engine+zh pack, P-256 sig, SHA-1 guard, 50 MiB cap, 404/encoding/dataTag).\n",
     );
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
