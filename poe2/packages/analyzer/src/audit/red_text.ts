@@ -9,10 +9,7 @@ import {
   readStringOr,
 } from "@pob4agents/core";
 import type {
-  DiagnoseFinding,
-  RedTextDirectionHint,
   RedTextModEntry,
-  RedTextModKind,
   RedTextParseFailure,
   RedTextSourceKind,
   UnsupportedModsAudit,
@@ -26,9 +23,6 @@ import {
 } from "../worker_adapter.js";
 import {
   buildConfirmPrompts,
-  classifyAffectedDimensions,
-  classifyDirectionHint,
-  describeImpactSummary,
   EXTRA_UNSIMULATED_SKILL_RULES,
   INACTIVE_NON_SHAMAN_BONDED_SUMMARY,
   isBondedPrefixedLine,
@@ -37,11 +31,13 @@ import {
   isNonCoreAscendancyQolLine,
   isQolNoiseLine,
   isZeroValueRedLine,
+  makeRedTextEntry as makeEntry,
   normalizeBondedLine,
   normalizeRedTextLine,
   RED_TEXT_CORE_CAP,
   RED_TEXT_GUARDRAIL_NOTICE,
 } from "./red_text_rules.js";
+import { buildItemSemanticComboIndex } from "./red_text_semantics.js";
 
 export interface RedTextTriageOptions {
   readonly allRed?: boolean | undefined;
@@ -79,54 +75,6 @@ interface TriageBuckets {
   readonly coreCandidates: CandidateEntry[];
   readonly impactful: RedTextModEntry[];
   readonly lowRelevance: RedTextModEntry[];
-}
-
-function makeEntry(opts: {
-  readonly kind: RedTextModKind;
-  readonly tier: RedTextModEntry["tier"];
-  readonly sourceKind: RedTextSourceKind;
-  readonly sourceName: string;
-  readonly line: string;
-  readonly slot?: string;
-  readonly weaponSet?: 1 | 2 | null;
-  readonly inWeaponSetActive?: boolean;
-  readonly untranslatedLineCount?: number;
-  readonly parseFailure?: RedTextParseFailure;
-  readonly extraFragment?: string;
-  readonly demotedFromCore?: boolean;
-  readonly directionHintOverride?: RedTextDirectionHint;
-  readonly impactSummaryOverride?: string;
-}): RedTextModEntry {
-  const affectedDimensions = classifyAffectedDimensions(opts.line, opts.kind);
-  const directionHint = opts.directionHintOverride ?? classifyDirectionHint(opts.line, opts.kind);
-  const impactSummary =
-    opts.impactSummaryOverride ??
-    describeImpactSummary(
-      opts.kind,
-      opts.sourceKind,
-      affectedDimensions,
-      directionHint,
-      opts.untranslatedLineCount,
-    );
-  return {
-    kind: opts.kind,
-    tier: opts.tier,
-    sourceKind: opts.sourceKind,
-    ...(opts.slot ? { slot: opts.slot } : {}),
-    sourceName: opts.sourceName,
-    ...(opts.weaponSet !== undefined ? { weaponSet: opts.weaponSet } : {}),
-    ...(opts.inWeaponSetActive !== undefined ? { inWeaponSetActive: opts.inWeaponSetActive } : {}),
-    line: opts.line,
-    ...(opts.untranslatedLineCount !== undefined
-      ? { untranslatedLineCount: opts.untranslatedLineCount }
-      : {}),
-    ...(opts.parseFailure !== undefined ? { parseFailure: opts.parseFailure } : {}),
-    ...(opts.extraFragment ? { extraFragment: opts.extraFragment } : {}),
-    ...(opts.demotedFromCore === true ? { demotedFromCore: true } : {}),
-    affectedDimensions,
-    directionHint,
-    impactSummary,
-  };
 }
 
 function pushIntoTierBucket(
@@ -246,12 +194,24 @@ function ingestItems(
 ): void {
   const canUseBonded = readOptionalBoolean(probe, "canUseBonded");
   const cjkBuckets = new Map<string, CjkItemBucket>();
-  for (const item of readRecordArray(probe, "items")) {
-    const line = readStringOr(item, "line").trim();
-    if (line.length === 0) {
+  const rawItems = readRecordArray(probe, "items");
+  const comboIndex = buildItemSemanticComboIndex(rawItems);
+  for (let i = 0; i < rawItems.length; i += 1) {
+    const item = rawItems[i];
+    if (item === undefined) {
+      continue;
+    }
+    const rawLine = readStringOr(item, "line").trim();
+    if (rawLine.length === 0) {
       continue;
     }
     buckets.totalRawCount += 1;
+    if (comboIndex.skipIndices.has(i)) {
+      buckets.duplicate += 1;
+      continue;
+    }
+    const comboMatch = comboIndex.primaryByIndex.get(i);
+    const line = comboMatch !== undefined ? comboMatch.combinedLine : rawLine;
     const slot = readStringOr(item, "slot");
     const slotLow = slot.toLowerCase();
     const isFoxSlot = foxIndex.foxSlots.has(slotLow);
@@ -320,13 +280,18 @@ function ingestItems(
       inWeaponSetActive,
       line,
       parseFailure,
-      ...(extraFragment ? { extraFragment } : {}),
-      ...(isInactiveNonShamanBonded
+      ...(extraFragment && comboMatch === undefined ? { extraFragment } : {}),
+      ...(comboMatch !== undefined
         ? {
-            directionHintOverride: "uncertain",
-            impactSummaryOverride: INACTIVE_NON_SHAMAN_BONDED_SUMMARY,
+            directionHintOverride: comboMatch.directionHint,
+            impactSummaryOverride: comboMatch.impactSummary,
           }
-        : {}),
+        : isInactiveNonShamanBonded
+          ? {
+              directionHintOverride: "uncertain",
+              impactSummaryOverride: INACTIVE_NON_SHAMAN_BONDED_SUMMARY,
+            }
+          : {}),
     });
     recordEntry(buckets, entry, 3);
   }
@@ -613,32 +578,4 @@ export async function probeAndTriageRedText(
   } catch {
     return { audit: triageRedTextProbe({}, options), probeOk: false };
   }
-}
-
-export function buildRedTextSummaryFinding(
-  unsupportedMods: UnsupportedModsAudit,
-): DiagnoseFinding | null {
-  const coreCount = unsupportedMods.coreSuspects.length;
-  const impactfulCount = unsupportedMods.impactful.length;
-  if (coreCount === 0 && impactfulCount === 0) {
-    return null;
-  }
-  const hasUnsimulated =
-    unsupportedMods.coreSuspects.some((e) => e.kind === "unsimulated_mechanic") ||
-    unsupportedMods.impactful.some((e) => e.kind === "unsimulated_mechanic");
-  const gatePart =
-    unsupportedMods.gate.gateKey !== null ? `, gateKey=${unsupportedMods.gate.gateKey}` : "";
-  return {
-    category: "red_text_summary",
-    severity: coreCount > 0 ? "warning" : "advisory",
-    code: hasUnsimulated ? "POE2-UNSIMULATED-R06" : "POE2-RED-TEXT-SUMMARY",
-    message: `Detected ${coreCount} core suspect and ${impactfulCount} impactful PoB2 red-text / unsimulated modifier(s) (${unsupportedMods.lowRelevanceCount} low-relevance${gatePart}); inspect audit.unsupportedMods before optimizing.`,
-    details: {
-      coreCount,
-      impactfulCount,
-      lowRelevanceCount: unsupportedMods.lowRelevanceCount,
-      gateKey: unsupportedMods.gate.gateKey,
-      required: unsupportedMods.gate.required,
-    },
-  };
 }

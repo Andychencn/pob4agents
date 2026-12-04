@@ -14,9 +14,10 @@ import {
   readRecord,
   readRecordArray,
 } from "../worker_adapter.js";
+import type { HerbalismSynergyNote } from "./flask_synergy.js";
 import type { CampaignQuestRewardsAudit, LineageSupportAudit } from "./l2_quest_lineage.js";
 import type { IncursionLimbsAudit, ManaSustainabilityAudit } from "./mana_limbs.js";
-import { buildRedTextSummaryFinding } from "./red_text.js";
+import { buildRedTextSummaryFinding } from "./red_text_rules.js";
 import {
   classifyWeaponSetSwapFinding,
   type DirtyConfigAudit,
@@ -345,6 +346,7 @@ export function appendExtensionFindings(
   manaAudit: ManaSustainabilityAudit,
   limbsAudit: IncursionLimbsAudit,
   findings: DiagnoseFinding[],
+  herbalismSynergies: readonly HerbalismSynergyNote[] = [],
 ): void {
   for (const iss of resAudit.issues) {
     findings.push({
@@ -383,6 +385,25 @@ export function appendExtensionFindings(
       code: pad.supportId,
       message: `Support \`${pad.gemName}\` in group #${pad.groupIndex} (${pad.groupLabel}) pads conditional EHP: ${pad.caveat}`,
       details: { supportId: pad.supportId, mechanism: pad.mechanism },
+    });
+  }
+  for (const syn of herbalismSynergies) {
+    const lessNote =
+      syn.lessRecoveryPct !== undefined
+        ? `${syn.lessRecoveryPct}% less Life Flask Recovery`
+        : "% less Life Flask Recovery";
+    findings.push({
+      category: "constant_life_flask_synergy",
+      severity: "info",
+      code: "herbalism_constant_life_flask",
+      message: `Support \`${syn.gemName}\` in group #${syn.groupIndex} (${syn.groupLabel}) synergizes with \`${syn.sourceItemName}\`'s constant Non-Unique Life Flask effect (\`${syn.flaskName}\`) to provide sustained life recovery (exempted from padding_ehp_support); note that \`${syn.sourceItemName}\`'s \`${lessNote}\` is not modeled by PoB2.`,
+      details: {
+        gemName: syn.gemName,
+        groupIndex: syn.groupIndex,
+        sourceItemName: syn.sourceItemName,
+        flaskName: syn.flaskName,
+        ...(syn.lessRecoveryPct !== undefined ? { lessRecoveryPct: syn.lessRecoveryPct } : {}),
+      },
     });
   }
   const redTextFinding = buildRedTextSummaryFinding(unsupportedMods);

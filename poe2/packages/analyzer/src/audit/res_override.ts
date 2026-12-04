@@ -6,13 +6,14 @@ import {
   scanResOverrideLinesInItems,
 } from "@pob4agents/importers/pure";
 import { type AnalyzerWorker, readInteger, readRecordArray } from "../worker_adapter.js";
+import type { EquippedItemDetail } from "./flask_synergy.js";
 
-/** Scan the slot's equipped items (from `list_items`) for `X Resistance is N%` lines. */
-export async function detectWorkerResOverrideLines(
+/** Collect equipped item metadata and raw text from `list_items` (fetching `item_raw` when absent). */
+export async function collectEquippedItemRecords(
   worker: AnalyzerWorker,
   preloadedListing?: Readonly<Record<string, unknown>>,
-): Promise<ResOverrideScanResult> {
-  const equipped: EquippedItemRawTuple[] = [];
+): Promise<readonly EquippedItemDetail[]> {
+  const equipped: EquippedItemDetail[] = [];
   let listing: Readonly<Record<string, unknown>> = {};
   if (preloadedListing !== undefined) {
     listing = preloadedListing;
@@ -56,15 +57,31 @@ export async function detectWorkerResOverrideLines(
           rawText = "";
         }
       }
-      if (rawText.length > 0) {
-        equipped.push({
-          slotName,
-          itemName:
-            readStringOr(meta, "name") || readStringOr(meta, "baseName") || `Item #${selId}`,
-          rawText,
-        });
-      }
+      equipped.push({
+        slotName,
+        itemName:
+          readStringOr(meta, "name") ||
+          readStringOr(meta, "title") ||
+          readStringOr(meta, "baseName") ||
+          `Item #${selId}`,
+        baseName: readStringOr(meta, "baseName"),
+        rarity: readStringOr(meta, "rarity"),
+        type: readStringOr(meta, "type"),
+        rawText,
+      });
     }
   }
+  return equipped;
+}
+
+/** Scan the slot's equipped items (from `list_items`) for `X Resistance is N%` lines. */
+export async function detectWorkerResOverrideLines(
+  worker: AnalyzerWorker,
+  preloadedListing?: Readonly<Record<string, unknown>>,
+): Promise<ResOverrideScanResult> {
+  const details = await collectEquippedItemRecords(worker, preloadedListing);
+  const equipped: EquippedItemRawTuple[] = details
+    .filter((d) => d.rawText.length > 0)
+    .map((d) => ({ slotName: d.slotName, itemName: d.itemName, rawText: d.rawText }));
   return scanResOverrideLinesInItems(equipped);
 }

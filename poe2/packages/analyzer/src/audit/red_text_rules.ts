@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import type {
+  DiagnoseFinding,
   RedTextAffectedDimension,
   RedTextDirectionHint,
   RedTextModEntry,
   RedTextModKind,
+  RedTextParseFailure,
   RedTextSourceKind,
+  UnsupportedModsAudit,
 } from "@pob4agents/schema";
 
 export const RED_TEXT_CORE_CAP = 3;
@@ -216,6 +219,82 @@ export function describeImpactSummary(
     return `该${sourceKind === "skill_loop" ? "技能循环" : "局部魔偶 Bonded 机制"}未被 PoB2 原生模拟，影响${dimText}，${dirText}。`;
   }
   return `PoB2 未解析该词条，涉及${dimText}，${dirText}。`;
+}
+
+export function makeRedTextEntry(opts: {
+  readonly kind: RedTextModKind;
+  readonly tier: RedTextModEntry["tier"];
+  readonly sourceKind: RedTextSourceKind;
+  readonly sourceName: string;
+  readonly line: string;
+  readonly slot?: string;
+  readonly weaponSet?: 1 | 2 | null;
+  readonly inWeaponSetActive?: boolean;
+  readonly untranslatedLineCount?: number;
+  readonly parseFailure?: RedTextParseFailure;
+  readonly extraFragment?: string;
+  readonly demotedFromCore?: boolean;
+  readonly directionHintOverride?: RedTextDirectionHint;
+  readonly impactSummaryOverride?: string;
+}): RedTextModEntry {
+  const affectedDimensions = classifyAffectedDimensions(opts.line, opts.kind);
+  const directionHint = opts.directionHintOverride ?? classifyDirectionHint(opts.line, opts.kind);
+  const impactSummary =
+    opts.impactSummaryOverride ??
+    describeImpactSummary(
+      opts.kind,
+      opts.sourceKind,
+      affectedDimensions,
+      directionHint,
+      opts.untranslatedLineCount,
+    );
+  return {
+    kind: opts.kind,
+    tier: opts.tier,
+    sourceKind: opts.sourceKind,
+    ...(opts.slot ? { slot: opts.slot } : {}),
+    sourceName: opts.sourceName,
+    ...(opts.weaponSet !== undefined ? { weaponSet: opts.weaponSet } : {}),
+    ...(opts.inWeaponSetActive !== undefined ? { inWeaponSetActive: opts.inWeaponSetActive } : {}),
+    line: opts.line,
+    ...(opts.untranslatedLineCount !== undefined
+      ? { untranslatedLineCount: opts.untranslatedLineCount }
+      : {}),
+    ...(opts.parseFailure !== undefined ? { parseFailure: opts.parseFailure } : {}),
+    ...(opts.extraFragment ? { extraFragment: opts.extraFragment } : {}),
+    ...(opts.demotedFromCore === true ? { demotedFromCore: true } : {}),
+    affectedDimensions,
+    directionHint,
+    impactSummary,
+  };
+}
+
+export function buildRedTextSummaryFinding(
+  unsupportedMods: UnsupportedModsAudit,
+): DiagnoseFinding | null {
+  const coreCount = unsupportedMods.coreSuspects.length;
+  const impactfulCount = unsupportedMods.impactful.length;
+  if (coreCount === 0 && impactfulCount === 0) {
+    return null;
+  }
+  const hasUnsimulated =
+    unsupportedMods.coreSuspects.some((e) => e.kind === "unsimulated_mechanic") ||
+    unsupportedMods.impactful.some((e) => e.kind === "unsimulated_mechanic");
+  const gatePart =
+    unsupportedMods.gate.gateKey !== null ? `, gateKey=${unsupportedMods.gate.gateKey}` : "";
+  return {
+    category: "red_text_summary",
+    severity: coreCount > 0 ? "warning" : "advisory",
+    code: hasUnsimulated ? "POE2-UNSIMULATED-R06" : "POE2-RED-TEXT-SUMMARY",
+    message: `Detected ${coreCount} core suspect and ${impactfulCount} impactful PoB2 red-text / unsimulated modifier(s) (${unsupportedMods.lowRelevanceCount} low-relevance${gatePart}); inspect audit.unsupportedMods before optimizing.`,
+    details: {
+      coreCount,
+      impactfulCount,
+      lowRelevanceCount: unsupportedMods.lowRelevanceCount,
+      gateKey: unsupportedMods.gate.gateKey,
+      required: unsupportedMods.gate.required,
+    },
+  };
 }
 
 export function buildConfirmPrompts(coreSuspects: readonly RedTextModEntry[]): readonly string[] {
