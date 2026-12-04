@@ -15,11 +15,23 @@ export function hasEngineDiagnosticIssues(diag: Readonly<Record<string, unknown>
     return true;
   }
   const shield = readOptionalRecord(diag, "mainOutputShield");
-  if (shield !== undefined && shield.triggered === true) {
-    return true;
+  if (shield !== undefined) {
+    if (shield.triggered === true || shield.installed === false) {
+      return true;
+    }
+    if (
+      typeof shield.status === "string" &&
+      shield.status.length > 0 &&
+      shield.status !== "healthy"
+    ) {
+      return true;
+    }
   }
   const detector = readOptionalRecord(diag, "missingBaseDetector");
-  return detector !== undefined && readInteger(detector, "droppedCount", 0) > 0;
+  return (
+    detector !== undefined &&
+    (detector.installed === false || readInteger(detector, "droppedCount", 0) > 0)
+  );
 }
 
 function setOwnEntry(out: Record<string, unknown>, key: string, value: unknown): void {

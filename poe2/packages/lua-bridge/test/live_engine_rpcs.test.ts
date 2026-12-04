@@ -699,4 +699,66 @@ describe("@pob4agents/lua-bridge Live LuaJIT Engine RPCs", () => {
       fs.rmSync(runtimeDir, { recursive: true, force: true });
     }
   });
+
+  it("verifies zh_translate.lua lazy dictionary and TW-fallback loading on real LuaJIT", {
+    skip: !hasRealEngine,
+  }, () => {
+    const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-zh-lazy-"));
+    try {
+      const dataRoot = path.join(runtimeDir, "data");
+      const cnDir = path.join(dataRoot, "poe2", "zh-rCN");
+      const twDir = path.join(dataRoot, "poe2", "zh-rTW");
+      fs.mkdirSync(cnDir, { recursive: true });
+      fs.mkdirSync(twDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(cnDir, "ui.json"),
+        JSON.stringify({ entries: { "CN Direct": "简中直出" } }),
+        "utf8",
+      );
+      fs.writeFileSync(
+        path.join(twDir, "pob_manual.json"),
+        JSON.stringify({ entries: { "TW Fallback Entry": "繁體後備詞條" } }),
+        "utf8",
+      );
+
+      const assets = locatePoe2Assets();
+      const luaDir = assets.luaDir.replaceAll("\\", "/");
+      const posixDataRoot = dataRoot.replaceAll("\\", "/");
+      const body = `
+package.loaded.pob_host = dofile(${JSON.stringify(`${luaDir}/pob_host.lua`)})
+local zt = dofile(${JSON.stringify(`${luaDir}/zh_translate.lua`)})
+zt.install_pre_bridge(${JSON.stringify(posixDataRoot)}, { lang = "zh-CN" })
+local after_install = zt.get_locale()
+local cn_hit = zt.translate_display("CN Direct")
+local after_cn = zt.set_locale("zh-CN")
+local tw_hit = zt.translate_display("TW Fallback Entry")
+local after_tw = zt.set_locale("zh-CN")
+local en_state = zt.set_locale("en")
+local en_pass = zt.translate_display("CN Direct")
+io.stdout:write(dkjson.encode({
+  loadedAfterInstall = after_install.dictLoaded,
+  cnHit = cn_hit,
+  loadedAfterCn = after_cn.dictLoaded,
+  twFallbackAfterCn = after_cn.twFallback == true,
+  twHit = tw_hit,
+  twFallbackAfterTw = after_tw.twFallback == true,
+  enTranslate = en_state.translate,
+  enPass = en_pass,
+}), "\\n")
+io.stdout:flush()
+`;
+      const res = runLuajitHarness(liveEngineDir, runtimeDir, "zh-lazy", body);
+      assert.equal(ownValue(res, "loadedAfterInstall"), false);
+      assert.equal(ownValue(res, "cnHit"), "简中直出");
+      assert.equal(ownValue(res, "loadedAfterCn"), true);
+      assert.equal(ownValue(res, "twFallbackAfterCn"), false);
+      assert.equal(typeof ownValue(res, "twHit"), "string");
+      assert.notEqual(ownValue(res, "twHit"), "TW Fallback Entry");
+      assert.equal(ownValue(res, "twFallbackAfterTw"), true);
+      assert.equal(ownValue(res, "enTranslate"), false);
+      assert.equal(ownValue(res, "enPass"), "CN Direct");
+    } finally {
+      fs.rmSync(runtimeDir, { recursive: true, force: true });
+    }
+  });
 });

@@ -205,6 +205,47 @@ describe("@pob4agents/analyzer — default slim inspection and --full opt-in", (
     const degradedSum = await buildSummary(degradedTransport);
     assert.ok(degradedSum.engineDiagnostics !== undefined);
 
+    // Unmounted shields or non-healthy status must stay visible in default slim summary/diagnose.
+    const unmountedShieldTransport = withMethodOverrides({
+      get_engine_diagnostics: {
+        ok: true,
+        game: "poe2",
+        mainOutputShield: { installed: false, triggered: false, status: "healthy" },
+        missingBaseDetector: { installed: true, droppedCount: 0, droppedItems: [] },
+        engineWarnings: [],
+      },
+    });
+    const unmountedShieldSum = await buildSummary(unmountedShieldTransport);
+    assert.ok(unmountedShieldSum.engineDiagnostics !== undefined);
+
+    const unhealthyStatusTransport = withMethodOverrides({
+      get_engine_diagnostics: {
+        ok: true,
+        game: "poe2",
+        mainOutputShield: {
+          installed: true,
+          triggered: false,
+          status: "degraded_nil_main_output",
+        },
+        missingBaseDetector: { installed: true, droppedCount: 0, droppedItems: [] },
+        engineWarnings: [],
+      },
+    });
+    const unhealthyStatusSum = await buildSummary(unhealthyStatusTransport);
+    assert.ok(unhealthyStatusSum.engineDiagnostics !== undefined);
+
+    const unmountedDetectorTransport = withMethodOverrides({
+      get_engine_diagnostics: {
+        ok: true,
+        game: "poe2",
+        mainOutputShield: { installed: true, triggered: false, status: "healthy" },
+        missingBaseDetector: { installed: false, droppedCount: 0, droppedItems: [] },
+        engineWarnings: [],
+      },
+    });
+    const unmountedDetectorSum = await buildSummary(unmountedDetectorTransport);
+    assert.ok(unmountedDetectorSum.engineDiagnostics !== undefined);
+
     const slimDiag = await diagnoseBuild(worker);
     DiagnoseOutputSchema.parse(slimDiag);
     assert.deepEqual(Object.keys(slimDiag).slice(0, 3), ["ok", "game", "redTextGate"]);

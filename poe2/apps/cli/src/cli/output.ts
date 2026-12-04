@@ -103,7 +103,7 @@ export function emitCommandOutput(
       if (byteLen > JSON_HINT_THRESHOLD_BYTES) {
         const kb = Math.round(byteLen / 1024);
         ctx.io.stderr(
-          `[pob2-hint] Unprojected JSON output is ${kb}KB; use --fields <paths> or --compact to reduce tokens.\n`,
+          `[pob2-hint] Unprojected JSON output is ${kb}KB; use --fields <paths> or --section <names> to reduce tokens.\n`,
         );
       }
     }

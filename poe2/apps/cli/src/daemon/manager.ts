@@ -6,22 +6,14 @@ import {
   EXIT_CODES,
   echoArg,
   GAME_ID,
-  isRecord,
+  isTruthyEnv,
   POB2_ENV_KEYS,
-  readOptionalBoolean,
-  readOptionalString,
-  validateBuildXml,
-  validateUrl,
 } from "@pob4agents/core";
-import { isWeGameShareUrl } from "@pob4agents/importers";
 import {
   type BridgeClient,
   BridgePool,
   isValidEngineDir,
   normalizeSlotName,
-  peekHistory,
-  pushUndoEntry,
-  stepHistory,
 } from "@pob4agents/lua-bridge";
 import { DAEMON_RPC_PARAMS, type DaemonRpcAction, isDaemonRpcAction } from "@pob4agents/schema";
 import { getActiveLang, resolveEngineRoot } from "@pob4agents/updater";
@@ -29,30 +21,13 @@ import { resolveEffectiveAssetsDir, resolveSchemaErrorCode } from "../assets/sso
 import { CpuWorkerPool } from "../workers/cpu_pool.js";
 import { registerAnalysisRpcHandlers } from "./handlers/analysis.js";
 import { handleBridgeRpc, registerEngineRpcHandlers } from "./handlers/engine.js";
-import {
-  augmentPostLoadFixups,
-  buildLoadFixupExtras,
-  mergeUniqueWarnings,
-  runBridgeLoadWithFixups,
-} from "./handlers/load_fixups.js";
 import { registerRebalanceRuneRpcHandlers } from "./handlers/rebalance_rune.js";
-import {
-  clearSlotRedTextGate,
-  markSlotRedTextProbeDegraded,
-  refreshSlotRedTextGate,
-} from "./handlers/red_text_gate.js";
-import {
-  ensureCodeAndXml,
-  extractNotesFromXmlFallback,
-  parseBuildInfoFromXml,
-  resolveFullPoe2BuildSource,
-  slotHistoryEntry,
-} from "./handlers/worker_bridge.js";
 import {
   removeDaemonStateIfOwned,
   resolveDaemonIdleSec,
   resolveDaemonStatePath,
 } from "./runtime.js";
+import { executeDaemonSlotLoad, executeDaemonSlotUndoRedo } from "./slot_ops.js";
 import {
   buildSlotStatusSnapshot,
   persistSlotsToRecoveryFile,
@@ -268,7 +243,11 @@ export class DaemonManager implements DaemonRpcHost {
    * Rejections are swallowed here; the next real RPC surfaces genuine failures.
    */
   scheduleSlotPrewarm(rawSlot = "main"): void {
-    if (this.stopping || this.bridgePool === null) {
+    if (
+      this.stopping ||
+      this.bridgePool === null ||
+      isTruthyEnv(this.env[POB2_ENV_KEYS.NO_PREWARM])
+    ) {
       return;
     }
     const slot = normalizeSlotName(rawSlot);
@@ -372,177 +351,15 @@ export class DaemonManager implements DaemonRpcHost {
     };
   }
 
-  private pushUndoSnapshot(rec: DaemonSlotRecord): void {
-    const current = slotHistoryEntry(rec);
-    if (current !== null) {
-      pushUndoEntry(rec, current);
-    }
+  private handleLoad(params: Readonly<Record<string, unknown>>): Promise<Record<string, unknown>> {
+    return executeDaemonSlotLoad(this, params);
   }
 
-  private async handleLoad(
-    params: Readonly<Record<string, unknown>>,
-  ): Promise<Record<string, unknown>> {
-    const target = normalizeSlotName(
-      readOptionalString(params, "target") ?? this.env[POB2_ENV_KEYS.SLOT],
-    );
-    const rawInput =
-      readOptionalString(params, "code") ??
-      readOptionalString(params, "xml") ??
-      readOptionalString(params, "xml_code") ??
-      readOptionalString(params, "source");
-    if (rawInput === undefined || rawInput.trim().length === 0) {
-      throw new AppError(
-        "POE2-INVALID-ARGS",
-        "InvalidArgs",
-        "RPC 'load' requires a non-empty 'code', 'xml', or 'source' payload.",
-        { exitCode: EXIT_CODES.INVALID_ARGS },
-      );
-    }
-
-    const trimmedInput = rawInput.trim();
-    validateUrl(trimmedInput, { expectedGame: "poe2", cliSubcommand: "load" });
-    if (trimmedInput.startsWith("<")) {
-      validateBuildXml(trimmedInput, { expectedGame: "poe2", sourceHint: "load" });
-    }
-    const shouldOverlapPrewarm =
-      trimmedInput.startsWith("<") ||
-      /^https?:\/\//i.test(trimmedInput) ||
-      /^pob2:\/\//i.test(trimmedInput) ||
-      isWeGameShareUrl(trimmedInput);
-    if (shouldOverlapPrewarm) {
-      this.scheduleSlotPrewarm(target);
-    }
-
-    const buildsDir = readOptionalString(params, "builds_dir");
-    const proxy = readOptionalString(params, "proxy");
-    const offline = readOptionalBoolean(params, "offline") ?? (this.offline ? true : undefined);
-    const resolved = await resolveFullPoe2BuildSource(rawInput, {
-      engineDir: this.engineDir,
-      buildsDirs: buildsDir !== undefined ? [buildsDir] : undefined,
-      env: this.env,
-      proxy,
-      offline,
-      platform: this.platform,
-    });
-    const sourceLabel = readOptionalString(params, "sourceLabel") ?? resolved.sourceLabel;
-    const rec = this.ensureSlotRecord(target);
-
-    let buildInfo: Record<string, unknown> = isRecord(params.buildInfo)
-      ? { ...params.buildInfo }
-      : { ...parseBuildInfoFromXml(resolved.xml) };
-    let notes = extractNotesFromXmlFallback(resolved.xml);
-    let fixupWarnings: readonly string[] = [];
-    let loadExtras: Record<string, unknown> = {};
-    let effectiveCode = resolved.code;
-    // Commit under the slot lock so concurrent loads never split record and engine.
-    const commitRecord = (): void => {
-      this.pushUndoSnapshot(rec);
-      rec.committedCode = effectiveCode;
-      rec.sourceLabel = sourceLabel;
-      rec.buildInfo = buildInfo;
-      rec.pendingRehydrate = false;
-      rec.rev += 1;
-      clearSlotRedTextGate(rec);
-      this.persistSlotsRecovery();
-    };
-
-    if (this.bridgePool !== null) {
-      await this.bridgePool.runOnSlot(target, async (client) => {
-        const res = await runBridgeLoadWithFixups(client, resolved.code, resolved.xml);
-        effectiveCode = res.effectiveCode;
-        buildInfo = res.buildInfo;
-        notes = res.notes;
-        fixupWarnings = res.fixupWarnings;
-        loadExtras = res.loadExtras;
-        commitRecord();
-        await refreshSlotRedTextGate(rec, client).catch(() => markSlotRedTextProbeDegraded(rec));
-      });
-    } else {
-      const aug = await augmentPostLoadFixups({
-        resolvedXml: resolved.xml,
-        ascendClassName: readOptionalString(buildInfo, "ascendClassName") ?? "",
-        existingWarnings: [],
-        existingFixups: [],
-      });
-      fixupWarnings = aug.fixupWarnings;
-      loadExtras = buildLoadFixupExtras(aug, null);
-      commitRecord();
-    }
-
-    const allWarnings = mergeUniqueWarnings(resolved.warnings, fixupWarnings);
-    return {
-      ok: true,
-      game: GAME_ID,
-      loaded: true,
-      target,
-      sourceKind: resolved.sourceKind,
-      sourceLabel,
-      rev: rec.rev,
-      undoDepth: rec.undoStack.length,
-      redoDepth: rec.redoStack.length,
-      buildInfo,
-      notes,
-      importWarnings: resolved.warnings,
-      fixupWarnings,
-      ...loadExtras,
-      ...(allWarnings.length > 0 ? { warnings: allWarnings } : {}),
-    };
-  }
-
-  private async handleUndoOrRedo(
+  private handleUndoOrRedo(
     direction: "undo" | "redo",
     params: Readonly<Record<string, unknown>>,
   ): Promise<Record<string, unknown>> {
-    const target = normalizeSlotName(
-      readOptionalString(params, "target") ?? this.env[POB2_ENV_KEYS.SLOT],
-    );
-    // Runs under the slot lock, and the stacks move only after the engine has
-    // accepted the restored build, so a failed import leaves history intact.
-    const apply = async (client: BridgeClient | null): Promise<Record<string, unknown>> => {
-      const rec = this.requireLoadedSlot(target);
-      const nextEntry = peekHistory(rec, direction);
-      if (nextEntry === undefined) {
-        throw new AppError(
-          "POE2-INVALID-ARGS",
-          "InvalidArgs",
-          `Build slot '${target}' ${direction} stack is empty.`,
-          { exitCode: EXIT_CODES.INVALID_ARGS },
-        );
-      }
-
-      // call() respawns a dead engine, so the engine confirms every restore.
-      if (client !== null) {
-        const restoredCode = ensureCodeAndXml(nextEntry.code).code;
-        await client.call("import_code", { code: restoredCode, mode: "replace" });
-        const info = await client.call("get_build_info", {}).catch(() => nextEntry.buildInfo);
-        client.recordLoadedBuild(restoredCode, info ?? undefined);
-      }
-
-      stepHistory(rec, direction, slotHistoryEntry(rec));
-      rec.committedCode = nextEntry.code;
-      rec.sourceLabel = nextEntry.sourceLabel;
-      rec.buildInfo = nextEntry.buildInfo;
-      rec.pendingRehydrate = false;
-      rec.rev += 1;
-      clearSlotRedTextGate(rec);
-      this.persistSlotsRecovery();
-      if (client !== null) {
-        await refreshSlotRedTextGate(rec, client).catch(() => markSlotRedTextProbeDegraded(rec));
-      }
-
-      return {
-        ok: true,
-        game: GAME_ID,
-        action: direction,
-        target,
-        rev: rec.rev,
-        undoDepth: rec.undoStack.length,
-        redoDepth: rec.redoStack.length,
-        sourceLabel: rec.sourceLabel,
-      };
-    };
-
-    return this.bridgePool !== null ? this.bridgePool.runOnSlot(target, apply) : apply(null);
+    return executeDaemonSlotUndoRedo(this, direction, params);
   }
 
   async dispatch(
