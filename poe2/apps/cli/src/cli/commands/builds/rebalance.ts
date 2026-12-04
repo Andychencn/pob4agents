@@ -400,19 +400,51 @@ async function handleSpiritCommand(ctx: CliCommandContext): Promise<number> {
     `### PoE2 Spirit Knapsack (slot=\`${target}\`, mode=${mode}) | pool=${spRes}/${spTot} (${spUnres} unreserved) | target=${targetSp} | achieved=${achievedSp}`,
   ];
   const activeReservations: string[] = [];
+  let activeSum = 0;
   if (isUnknownArray(res.currentReservations)) {
     for (const r of res.currentReservations) {
       if (isRecord(r) && typeof r.name === "string" && r.name.length > 0) {
-        const cost = typeof r.spiritCost === "number" ? ` (${r.spiritCost} Spirit)` : "";
-        activeReservations.push(`${r.name}${cost}`);
+        const gIdx =
+          typeof r.groupIndex === "number" && r.groupIndex > 0 ? `#${r.groupIndex} ` : "";
+        const slotTag =
+          typeof r.sourceSlot === "string" && r.sourceSlot.length > 0 ? ` [${r.sourceSlot}]` : "";
+        const supTag = r.isSupport === true ? " [Support]" : "";
+        const costNum = typeof r.spiritCost === "number" ? r.spiritCost : 0;
+        activeSum += costNum;
+        const costText =
+          r.noReservation === true && costNum === 0
+            ? " (0 Spirit (item-granted, no reservation))"
+            : ` (${costNum} Spirit)`;
+        activeReservations.push(`${gIdx}${r.name}${slotTag}${supTag}${costText}`);
       }
     }
   }
   lines.push("#### Current Active Reservations (当前已保留现状)");
   if (activeReservations.length > 0) {
-    lines.push(`- Active (${activeReservations.length}): ${activeReservations.join(", ")}`);
+    lines.push(
+      `- Active (${activeReservations.length}, sum=${activeSum} Spirit): ${activeReservations.join(", ")}`,
+    );
   } else {
     lines.push("- Active: (none detected)");
+  }
+  if (isUnknownArray(res.duplicateFreeGroups) && res.duplicateFreeGroups.length > 0) {
+    for (const dup of res.duplicateFreeGroups) {
+      if (!isRecord(dup) || typeof dup.skillName !== "string") {
+        continue;
+      }
+      const mIdx = typeof dup.manualGroupIndex === "number" ? dup.manualGroupIndex : 0;
+      const fIdx = typeof dup.freeGroupIndex === "number" ? dup.freeGroupIndex : 0;
+      const fSlot =
+        typeof dup.freeSourceSlot === "string" && dup.freeSourceSlot.length > 0
+          ? ` [${dup.freeSourceSlot}]`
+          : "";
+      const recov = typeof dup.recoverableSpirit === "number" ? dup.recoverableSpirit : 0;
+      const after = typeof dup.unreservedAfterDedup === "number" ? dup.unreservedAfterDedup : 0;
+      const afterText = after >= 0 ? `+${after}` : `${after}`;
+      lines.push(
+        `- Dedup hint: Group #${mIdx} ${dup.skillName} duplicates item-granted Group #${fIdx} ${dup.skillName}${fSlot} (0 Spirit, no reservation); deleting manual Group #${mIdx} recovers ${recov} Spirit (unreserved: ${spUnres} -> ${afterText} Spirit).`,
+      );
+    }
   }
   lines.push("#### Solver Recommendations (求解器推荐方案)");
   const recLines: string[] = [];

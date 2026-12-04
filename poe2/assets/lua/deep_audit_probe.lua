@@ -412,11 +412,17 @@ local function handle_deep_audit_probe(_params)
 		},
 		crossbow = crossbow,
 		resists = resists,
-		spirit = {
-			total = tonumber(output.Spirit) or 0, unreserved = tonumber(output.SpiritUnreserved) or 0,
-			demanded = (tonumber(output.Spirit) or 0) - (tonumber(output.SpiritUnreserved) or 0),
-			overloaded = (tonumber(output.SpiritUnreserved) or 0) < 0,
-		},
+		spirit = (function()
+			local ok_sp, df = pcall(require, "dehydration_and_fixup")
+			local bd = (ok_sp and type(df) == "table" and type(df.collect_spirit_breakdown) == "function")
+				and df.collect_spirit_breakdown(build) or nil
+			return {
+				total = tonumber(output.Spirit) or 0, unreserved = tonumber(output.SpiritUnreserved) or 0,
+				demanded = (tonumber(output.Spirit) or 0) - (tonumber(output.SpiritUnreserved) or 0),
+				overloaded = (tonumber(output.SpiritUnreserved) or 0) < 0,
+				reservations = bd and bd.entries or {},
+			}
+		end)(),
 		charmBloat = {
 			conditionUsingCharm = build.configTab and build.configTab.input and (build.configTab.input.conditionUsingCharm and true or false) or false,
 			hasForUtopia = has_utopia, charms = active_charms,

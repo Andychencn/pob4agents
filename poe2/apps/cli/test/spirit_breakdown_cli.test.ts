@@ -1,0 +1,338 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { PassThrough } from "node:stream";
+import { StringDecoder } from "node:string_decoder";
+import { describe, it } from "node:test";
+import { isRecord, isUnknownArray } from "@pob4agents/core";
+import {
+  type BridgeChildProcess,
+  type BridgeChildSpawner,
+  BridgeClient,
+  type BridgeClientFactory,
+} from "@pob4agents/lua-bridge";
+import { startDaemonServer } from "@pob4agents/pob2-cli";
+import { captureCli } from "./support/cli.js";
+
+const SAMPLE_SPIRIT_BREAKDOWN: Readonly<Record<string, unknown>> = {
+  game: "poe2",
+  spiritTotal: 150,
+  spiritReserved: 150,
+  spiritDemanded: 245,
+  spiritUnreserved: -95,
+  entries: [
+    {
+      groupIndex: 3,
+      label: "Eternal Rage",
+      name: "Eternal Rage",
+      skillId: "EternalRagePlayer",
+      reservedFlat: 100,
+      totalGroupReservedFlat: 100,
+      reservedPercent: 0,
+      noReservation: false,
+      fromItem: false,
+      supports: [],
+    },
+    {
+      groupIndex: 7,
+      label: "Berserk",
+      name: "Berserk",
+      skillId: "BerserkPlayer",
+      reservedFlat: 30,
+      totalGroupReservedFlat: 55,
+      reservedPercent: 0,
+      noReservation: false,
+      fromItem: false,
+      supports: [
+        { name: "Precision I", skillId: "SupportPrecisionPlayer", baseFlat: 10, reservedFlat: 10 },
+        { name: "Herbalism I", skillId: "SupportHerbalismPlayer", baseFlat: 15, reservedFlat: 15 },
+      ],
+    },
+    {
+      groupIndex: 11,
+      label: "Mirage Archer",
+      name: "Mirage Archer",
+      skillId: "MirageArcherPlayer",
+      reservedFlat: 60,
+      totalGroupReservedFlat: 60,
+      reservedPercent: 0,
+      noReservation: false,
+      fromItem: false,
+      supports: [],
+    },
+    {
+      groupIndex: 12,
+      label: "Herald of Ash",
+      name: "Herald of Ash",
+      skillId: "HeraldOfAshPlayer",
+      reservedFlat: 30,
+      totalGroupReservedFlat: 30,
+      reservedPercent: 0,
+      noReservation: false,
+      fromItem: false,
+      supports: [],
+    },
+    {
+      groupIndex: 14,
+      label: "Eternal Rage",
+      name: "Eternal Rage",
+      skillId: "EternalRagePlayer",
+      reservedFlat: 0,
+      totalGroupReservedFlat: 0,
+      reservedPercent: 0,
+      noReservation: true,
+      fromItem: true,
+      sourceSlot: "Amulet",
+      sourceItemName: "Absent Amulet",
+      supports: [],
+    },
+  ],
+  breakdownReservations: [
+    { skillName: "Eternal Rage", base: 100, total: 100 },
+    { skillName: "Berserk", base: 55, total: 55 },
+    { skillName: "Mirage Archer", base: 60, total: 60 },
+    { skillName: "Herald of Ash", base: 30, total: 30 },
+  ],
+};
+
+function respondMockRpc(
+  method: string,
+  params: Readonly<Record<string, unknown>>,
+  getLastCode: () => string,
+  setLastCode: (code: string) => void,
+): Record<string, unknown> {
+  switch (method) {
+    case "version":
+      return { pobVersion: "0.23.1", bridge: "2.0.0", caps: { deepAuditProbe: false } };
+    case "import_code":
+      if (typeof params.code === "string") {
+        setLastCode(params.code);
+      }
+      return { ok: true };
+    case "export_code":
+      return { code: getLastCode() };
+    case "get_build_info":
+      return {
+        level: 96,
+        classId: 8,
+        className: "Huntress",
+        ascendClassName: "Amazon",
+        treeVersion: "0_5",
+      };
+    case "get_build_header":
+      return { buildName: "AbsentAmuletBuild" };
+    case "get_sidebar":
+      return { warnings: [] };
+    case "get_notes":
+      return { text: "" };
+    case "get_weapon_set_state":
+      return { useSecondWeaponSet: false, skillWeaponSets: [] };
+    case "get_engine_diagnostics":
+      return { engineDir: "" };
+    case "get_stats":
+      return {
+        stats: {
+          CombinedDPS: 41440,
+          TotalEHP: 53353,
+          Life: 2400,
+          Mana: 720,
+          EnergyShield: 0,
+          Spirit: 150,
+          SpiritReserved: 150,
+          SpiritUnreserved: -95,
+        },
+      };
+    case "list_skills":
+      return {
+        mainSocketGroup: 1,
+        groups: [
+          {
+            index: 1,
+            label: "Explosive Grenade",
+            enabled: true,
+            gems: [{ name: "Explosive Grenade", isSupport: false, enabled: true }],
+          },
+        ],
+      };
+    case "get_spirit_breakdown":
+      return { ...SAMPLE_SPIRIT_BREAKDOWN };
+    case "list_items":
+      return { slots: [], items: [] };
+    case "save_xml":
+      return {
+        xml: '<PathOfBuilding2><Build level="96" className="Huntress" ascendClassName="Amazon"/></PathOfBuilding2>',
+      };
+    default:
+      return {};
+  }
+}
+
+function createSpiritBreakdownMockFactory(runtimeDir: string): BridgeClientFactory {
+  return (slotName) => {
+    const spawner: BridgeChildSpawner = () => {
+      const emitter = new EventEmitter();
+      const stdin = new PassThrough();
+      const stdout = new PassThrough();
+      const stderr = new PassThrough();
+      const decoder = new StringDecoder("utf8");
+      let buf = "";
+      let killed = false;
+      let exitCode: number | null = null;
+      let lastCode = "";
+
+      stdin.on("data", (chunk: Buffer | string) => {
+        buf += typeof chunk === "string" ? chunk : decoder.write(chunk);
+        let idx = buf.indexOf("\n");
+        while (idx >= 0) {
+          const line = buf.slice(0, idx).trim();
+          buf = buf.slice(idx + 1);
+          if (line.length > 0) {
+            const parsed: unknown = JSON.parse(line);
+            if (
+              isRecord(parsed) &&
+              typeof parsed.id === "number" &&
+              typeof parsed.method === "string"
+            ) {
+              const p = isRecord(parsed.params) ? parsed.params : {};
+              const result = respondMockRpc(
+                parsed.method,
+                p,
+                () => lastCode,
+                (c) => {
+                  lastCode = c;
+                },
+              );
+              stdout.write(`${JSON.stringify({ id: parsed.id, ok: true, result })}\n`);
+            }
+          }
+          idx = buf.indexOf("\n");
+        }
+      });
+
+      queueMicrotask(() => {
+        stdout.write(`${JSON.stringify({ event: "gate_result", data: { ok: true } })}\n`);
+        stdout.write(
+          `${JSON.stringify({
+            event: "hello",
+            data: {
+              pobVersion: "0.23.1",
+              bridge: "2.0.0",
+              capabilities: { deepAuditProbe: false },
+            },
+          })}\n`,
+        );
+      });
+
+      const child: BridgeChildProcess = Object.assign(emitter, {
+        stdin,
+        stdout,
+        stderr,
+        pid: 42001,
+        get killed() {
+          return killed;
+        },
+        get exitCode() {
+          return exitCode;
+        },
+        kill: () => {
+          killed = true;
+          exitCode = 0;
+          emitter.emit("exit", 0, null);
+          return true;
+        },
+      });
+      return child;
+    };
+
+    return new BridgeClient({
+      slotName,
+      engineDir: runtimeDir,
+      runtimeDir,
+      spawnChild: spawner,
+      launchSpecOverride: {
+        exe: "mock-luajit",
+        args: [],
+        cwd: runtimeDir,
+        env: {},
+        gameDir: runtimeDir,
+        dataRoot: runtimeDir,
+        bridgeLua: path.join(runtimeDir, "bridge.lua"),
+        runnerLua: path.join(runtimeDir, "runner.lua"),
+        backend: "custom-cmd",
+      },
+    });
+  };
+}
+
+describe("live spirit CLI formatting with engine SpiritReserved breakdown", () => {
+  it("reports exact 245 Spirit breakdown, 0 Spirit item-granted Amulet skill, and duplicate manual group recovery in JSON and Markdown", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-spirit-bd-"));
+    const xmlPath = path.join(tmp, "amz01.xml");
+    fs.writeFileSync(
+      xmlPath,
+      '<PathOfBuilding2><Build level="96" className="Huntress" ascendClassName="Amazon"/></PathOfBuilding2>',
+      "utf8",
+    );
+    const env: NodeJS.ProcessEnv = { POB2_RUNTIME_DIR: tmp, POB2_NO_CHANGELOG_NOTICE: "1" };
+    const running = await startDaemonServer({
+      runtimeDir: tmp,
+      disableGlobalIdle: true,
+      offline: true,
+      env,
+      bridgeClientFactory: createSpiritBreakdownMockFactory(tmp),
+    });
+
+    try {
+      const loadRun = await captureCli(["load", xmlPath, "--target", "amz01", "--json"], {
+        runtimeDir: tmp,
+        env,
+      });
+      assert.equal(loadRun.code, 0, loadRun.stdout);
+
+      const jsonRun = await captureCli(["spirit", "--target", "amz01", "--json"], {
+        runtimeDir: tmp,
+        env,
+      });
+      assert.equal(jsonRun.code, 0);
+      const doc: unknown = JSON.parse(jsonRun.stdout);
+      assert.ok(isRecord(doc));
+      assert.equal(doc.spiritTotal, 150);
+      assert.equal(doc.spiritReserved, 245);
+      assert.equal(doc.spiritUnreserved, -95);
+      assert.equal(doc.reservationsSum, 245);
+      assert.equal(doc.spiritBreakdownSource, "engine");
+      assert.ok(isUnknownArray(doc.currentReservations));
+      assert.equal(doc.currentReservations.length, 7);
+      assert.ok(isUnknownArray(doc.duplicateFreeGroups));
+      assert.equal(doc.duplicateFreeGroups.length, 1);
+
+      const mdRun = await captureCli(["spirit", "--target", "amz01"], {
+        runtimeDir: tmp,
+        env,
+      });
+      assert.equal(mdRun.code, 0);
+      assert.match(mdRun.stdout, /pool=245\/150 \(-95 unreserved\)/);
+      assert.match(mdRun.stdout, /sum=245 Spirit/);
+      assert.match(mdRun.stdout, /#3 Eternal Rage \(100 Spirit\)/);
+      assert.match(mdRun.stdout, /#7 Berserk \(30 Spirit\)/);
+      assert.match(mdRun.stdout, /#7 Precision I \[Support\] \(10 Spirit\)/);
+      assert.match(mdRun.stdout, /#7 Herbalism I \[Support\] \(15 Spirit\)/);
+      assert.match(mdRun.stdout, /#11 Mirage Archer \(60 Spirit\)/);
+      assert.match(mdRun.stdout, /#12 Herald of Ash \(30 Spirit\)/);
+      assert.match(
+        mdRun.stdout,
+        /#14 Eternal Rage \[Amulet\] \(0 Spirit \(item-granted, no reservation\)\)/,
+      );
+      assert.match(
+        mdRun.stdout,
+        /deleting manual Group #3 recovers 100 Spirit \(unreserved: -95 -> \+5 Spirit\)/,
+      );
+    } finally {
+      await running.stop().catch(() => {});
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+});

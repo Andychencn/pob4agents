@@ -179,9 +179,189 @@ local function handle_select_best_main_skill(params)
 	}
 end
 
+local function collect_spirit_breakdown(build)
+	local ct = build and build.calcsTab
+	local env = (ct and ct.calcsEnv) or (ct and ct.mainEnv)
+	if not env or not env.player or not env.player.breakdown or not env.player.breakdown.SpiritReserved then
+		local ok_c, built = pcall(calcs.buildOutput, build, "CALCS")
+		if ok_c and type(built) == "table" and built.player then
+			env = built
+		end
+	end
+	local player = env and env.player or {}
+	local out = player.output or {}
+	local sp_tot = tonumber(out.Spirit) or 0
+	local sp_unres = tonumber(out.SpiritUnreserved) or sp_tot
+	local sp_res_clamped = tonumber(out.SpiritReserved) or math.max(0, math.min(sp_tot, sp_tot - sp_unres))
+	local sp_demanded = math.max(0, sp_tot - sp_unres)
+
+	local sg_index_map = {}
+	local sg_list = (build and build.skillsTab and build.skillsTab.socketGroupList) or {}
+	for gi, sg in ipairs(sg_list) do
+		sg_index_map[sg] = gi
+	end
+
+	local raw_bd = (player.breakdown and player.breakdown.SpiritReserved and player.breakdown.SpiritReserved.reservations) or {}
+	local breakdown_rows = {}
+	for _, row in ipairs(raw_bd) do
+		if type(row) == "table" then
+			breakdown_rows[#breakdown_rows + 1] = {
+				skillName = tostring(row.skillName or ""),
+				base = row.base,
+				mult = row.mult or nil,
+				more = row.more or nil,
+				inc = row.inc or nil,
+				efficiency = row.efficiency or nil,
+				efficiencyMore = row.efficiencyMore or nil,
+				count = row.count or nil,
+				total = row.total,
+			}
+		end
+	end
+
+	local entries = {}
+	for _, active_skill in ipairs(player.activeSkillList or {}) do
+		local ae = active_skill and active_skill.activeEffect
+		local ge = ae and ae.grantedEffect
+		local src = ae and ae.srcInstance
+		local sd = active_skill and active_skill.skillData or {}
+		local sg = active_skill and active_skill.socketGroup
+		local total_flat = tonumber(sd.SpiritReservedBase) or 0
+		local total_pct = tonumber(sd.SpiritReservedPercent) or 0
+		local no_res = (src and src.noReservation) and true or false
+		local from_item = ((src and src.fromItem) or (sg and sg.sourceItem ~= nil)) and true or false
+		local disabled = (active_skill and active_skill.skillFlags and active_skill.skillFlags.disable) and true or false
+		local has_res_type = (active_skill and active_skill.skillTypes and SkillType and active_skill.skillTypes[SkillType.HasReservation]) and true or false
+		local orig_lvl = (ge and ge.levels and ae and ae.level) and ge.levels[ae.level] or nil
+		local orig_flat = orig_lvl and tonumber(orig_lvl.spiritReservationFlat) or 0
+		local orig_pct = orig_lvl and tonumber(orig_lvl.spiritReservationPercent) or 0
+
+		local include = (total_flat > 0) or (total_pct > 0) or (no_res and not disabled and (has_res_type or orig_flat > 0 or orig_pct > 0))
+		if include then
+			local group_idx = (sg and sg_index_map[sg]) or 0
+			local skill_name = (ge and type(ge.name) == "string" and ge.name ~= "" and ge.name)
+				or (src and type(src.nameSpec) == "string" and src.nameSpec ~= "" and src.nameSpec)
+				or ""
+			local grp_label = (sg and type(sg.label) == "string" and sg.label ~= "" and sg.label)
+				or skill_name
+				or ("Group #" .. tostring(group_idx))
+			local skill_id = (ge and tostring(ge.id or "")) or (src and tostring(src.skillId or "")) or ""
+			local src_slot = (sg and type(sg.slot) == "string" and sg.slot ~= "" and sg.slot) or nil
+			local src_item = (sg and sg.sourceItem and (sg.sourceItem.title or sg.sourceItem.name)) or nil
+
+			local raw_supports = {}
+			local sup_base_sum = 0
+			for _, eff in ipairs(active_skill.effectList or {}) do
+				local sge = eff and eff.grantedEffect
+				if sge and sge.support then
+					local slvl = sge.levels and eff.level and sge.levels[eff.level] or nil
+					local sflat = slvl and tonumber(slvl.spiritReservationFlat) or 0
+					if sflat > 0 then
+						sup_base_sum = sup_base_sum + sflat
+						raw_supports[#raw_supports + 1] = {
+							name = (type(sge.name) == "string" and sge.name ~= "" and sge.name)
+								or (eff.srcInstance and tostring(eff.srcInstance.nameSpec or ""))
+								or "",
+							skillId = tostring(sge.id or ""),
+							baseFlat = sflat,
+						}
+					end
+				end
+			end
+
+			local active_base_flat = no_res and 0
+				or (tonumber(sd.spiritReservationFlat)
+					or (ae and ae.grantedEffectLevel and tonumber(ae.grantedEffectLevel.spiritReservationFlat))
+					or 0)
+			local supports_out = {}
+			local active_reserved_flat = total_flat
+
+			if #raw_supports > 0 then
+				if active_base_flat + sup_base_sum == total_flat then
+					active_reserved_flat = active_base_flat
+					for _, s in ipairs(raw_supports) do
+						supports_out[#supports_out + 1] = {
+							name = s.name,
+							skillId = s.skillId,
+							baseFlat = s.baseFlat,
+							reservedFlat = s.baseFlat,
+						}
+					end
+				elseif active_base_flat == 0 then
+					active_reserved_flat = 0
+					local remaining = total_flat
+					for si, s in ipairs(raw_supports) do
+						local alloc
+						if si == #raw_supports then
+							alloc = math.max(0, remaining)
+						else
+							alloc = math.min(remaining, math.floor(s.baseFlat * total_flat / math.max(1, sup_base_sum) + 0.5))
+						end
+						remaining = math.max(0, remaining - alloc)
+						supports_out[#supports_out + 1] = {
+							name = s.name,
+							skillId = s.skillId,
+							baseFlat = s.baseFlat,
+							reservedFlat = alloc,
+						}
+					end
+				else
+					local denom = math.max(1, active_base_flat + sup_base_sum)
+					local sup_alloc_sum = 0
+					for _, s in ipairs(raw_supports) do
+						local alloc = math.min(math.max(0, total_flat - sup_alloc_sum), math.floor(s.baseFlat * total_flat / denom + 0.5))
+						sup_alloc_sum = sup_alloc_sum + alloc
+						supports_out[#supports_out + 1] = {
+							name = s.name,
+							skillId = s.skillId,
+							baseFlat = s.baseFlat,
+							reservedFlat = alloc,
+						}
+					end
+					active_reserved_flat = math.max(0, total_flat - sup_alloc_sum)
+				end
+			elseif no_res and total_flat == 0 then
+				active_reserved_flat = 0
+			end
+
+			entries[#entries + 1] = {
+				groupIndex = group_idx,
+				label = grp_label,
+				name = skill_name,
+				skillId = skill_id,
+				reservedFlat = active_reserved_flat,
+				totalGroupReservedFlat = total_flat,
+				reservedPercent = total_pct,
+				noReservation = no_res,
+				fromItem = from_item,
+				sourceSlot = src_slot,
+				sourceItemName = src_item,
+				supports = supports_out,
+			}
+		end
+	end
+
+	return {
+		game = "poe2",
+		spiritTotal = sp_tot,
+		spiritReserved = sp_res_clamped,
+		spiritDemanded = sp_demanded,
+		spiritUnreserved = sp_unres,
+		entries = entries,
+		breakdownReservations = breakdown_rows,
+	}
+end
+
+local function handle_get_spirit_breakdown(_params)
+	return collect_spirit_breakdown(get_build())
+end
+
+M.collect_spirit_breakdown = collect_spirit_breakdown
+
 M.rpc_handlers = {
 	eval_honest_dehydration = handle_eval_honest_dehydration,
 	select_best_main_skill = handle_select_best_main_skill,
+	get_spirit_breakdown = handle_get_spirit_breakdown,
 }
 
 return M
