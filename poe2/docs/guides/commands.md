@@ -21,8 +21,8 @@ pob2 undo | pob2 redo [--target <slot>]                                         
 pob2 status [--no-start] [--runtime-dir <dir>] [--engine-dir <dir>]              # Daemon pid, capabilities, engine and runtime dirs, slots; --no-start on a stopped daemon prints the payload and exits 5
 pob2 stop [--runtime-dir <dir>]
 pob2 serve [--runtime-dir <dir>] [--engine-dir <dir>] [--lua-dir <dir>] [--data-dir <dir>] [--host <h>] [--port <n>] [--warm-engine]   # Foreground daemon, no idle shutdown
-pob2 bootstrap [--from-dir <dir>] [--target-dir <dir>] [--proxy <url>] [--mirror <url>] [--source github|gitcode] [--force]   # Install or seed the slim PoB2 engine; a 5 s connectivity precheck fails with POE2-BOOTSTRAP-PRECHECK-FAILED and names the next step
-pob2 update [--check] [--force] [--engine-dir <dir>] [--proxy <url>] [--mirror <url>] [--source github|gitcode]   # Incremental SHA-1-checked engine update (through the running daemon, which restarts its engines; otherwise in the CLI process)
+pob2 bootstrap [--from-dir <dir>] [--target-dir <dir>] [--proxy <url>] [--mirror <url>] [--source github|gitcode] [--force]   # Install or seed the slim PoB2 engine (`--source gitcode` / `POB2_SOURCE=gitcode` fetches Ed25519-signed `pob2-engine.zip` + `pob2-zh-pack.zip` directly from GitCode with zero GitHub requests; a 5 s precheck fails with POE2-BOOTSTRAP-PRECHECK-FAILED)
+pob2 update [--check] [--force] [--engine-dir <dir>] [--proxy <url>] [--mirror <url>] [--source github|gitcode]   # Incremental SHA-1-checked engine update (`--source gitcode` uses Ed25519-signed GitCode dual bundles with zero GitHub requests; through the running daemon if alive, otherwise in the CLI process)
 pob2 update --check --cli                                                        # The pob2 CLI's own release: reads bucket/pob2.json (never /releases/latest), `cli: {current, latest, upToDate, releasesUrl}`, exits 0 whether or not a newer CLI exists; latest/upToDate are null offline or when the channel cannot be read
 
 # Inspection, audit, compare & what-if (build numbers come from the engine)
@@ -77,7 +77,7 @@ pob2 relic plan [--pool <path>] [--bench-iterations N] [--realm intl|tw|cn] [--l
 pob2 trade link | search | price | recommend | shopping-list | appraise ...       # See trade.md
 
 # Offline grounding & encyclopedia (no daemon unless ground --verify probes a running one)
-pob2 ground [<query...>] [--verify] [--category <cat>] [--limit 5] [--patch <ver>] [--engine-dir <dir>] [--target <slot>]   # PoE2 mechanics cards, formulas, PoE1 traps, and --verify engine self-check
+pob2 ground [<query...>] [--verify [--strict]] [--category <cat>] [--limit 5] [--patch <ver>] [--engine-dir <dir>] [--target <slot>]   # PoE2 mechanics cards, formulas, PoE1 traps, and --verify engine self-check (default exits 0 when needs_review=0 even with unprobed cards; --strict also exits 1 on unprobed>0)
 pob2 data gem|unique|mod|base|rune|companion|translate|tree [<query...>] [--realm intl|tw|cn] [--limit 20]   # companion also takes --tameable, --max-spirit <N>, --engine-dir <dir>, --spectres-lua <file>
 
 # Core, locale & agent setup

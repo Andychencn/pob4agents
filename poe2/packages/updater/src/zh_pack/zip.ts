@@ -2,7 +2,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import zlib from "node:zlib";
 import {
   compareSemver,
   isRecord,
@@ -12,46 +11,31 @@ import {
 } from "@pob4agents/core";
 
 import {
+  LARGE_DOWNLOAD_IDLE_TIMEOUT_MS,
+  METADATA_FETCH_TIMEOUT_MS,
   POBTOOLS_APP_ONLY_PREFIXES,
   POBTOOLS_DATA_ONLY_PREFIXES,
   POBTOOLS_DOWNLOAD_BASE,
   POBTOOLS_LATEST_URL,
   POBTOOLS_META_FILENAME,
   rewriteGithubUrl,
+  trimTrailingSlashes,
 } from "../constants.js";
 import { UpdateAppError } from "../errors.js";
-import { decodeResponseText, type HttpFetcher } from "../net/releases.js";
+import { fetchWithRetry, type SleepFn } from "../net/download_throttle.js";
+import { decodeResponseText, type HttpFetcher, type HttpFetchInit } from "../net/releases.js";
 import { verifyPobToolsManifest } from "./trust.js";
+import { type ExtractZipOptions, extractZipSafely } from "./zip_extract.js";
 
-const EOCD_SIG = 0x06054b50;
-const CD_SIG = 0x02014b50;
-const LFH_SIG = 0x04034b50;
-const DEFAULT_MAX_ZIP_ENTRIES = 5_000;
-const DEFAULT_MAX_ZIP_TOTAL_BYTES = 256 * 1024 * 1024;
-const DEFAULT_MAX_ZIP_ENTRY_BYTES = 64 * 1024 * 1024;
+export { type ExtractZipOptions, extractZipSafely };
 
 const SAFE_TAG_RE = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/;
 const SAFE_ASSET_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._+()[\]-]{0,199}$/;
 const WINDOWS_DEVICE_RE = /^(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\..*)?$/i;
-
-const UNWRAPPED_TOP_LEVELS: ReadonlySet<string> = new Set([
-  "data",
-  "engine",
-  "fonts",
-  "poe1",
-  "poe2",
-  "ui",
-  "pobtools",
-  "filters",
-]);
-
-export interface ExtractZipOptions {
-  readonly skipPrefixes?: readonly string[] | undefined;
-  readonly onlyPrefixes?: readonly string[] | undefined;
-  readonly maxEntries?: number | undefined;
-  readonly maxTotalBytes?: number | undefined;
-  readonly maxEntryBytes?: number | undefined;
-}
+const REDIRECT_OR_OK_STATUSES: ReadonlySet<number> = new Set([200, 301, 302, 303, 307, 308]);
+const OK_OR_NOT_FOUND_STATUSES: ReadonlySet<number> = new Set([200, 404]);
+const METADATA_RETRY_ATTEMPTS = 3;
+const METADATA_BACKOFF_BASE_MS = 200;
 
 export interface PobToolsAssetDescriptor {
   readonly name: string;
@@ -72,218 +56,6 @@ export interface StagePobToolsResult {
   readonly pobToolsTag: string;
   readonly dataVersion: string | null;
   readonly signatureVerified?: boolean | undefined;
-}
-
-interface ParsedCdEntry {
-  readonly rawName: string;
-  readonly parts: readonly string[];
-  readonly method: number;
-  readonly compressedSize: number;
-  readonly uncompressedSize: number;
-  readonly localHeaderOffset: number;
-}
-
-function relMatchesPrefix(relPosixLower: string, prefix: string): boolean {
-  const p = prefix
-    .replaceAll("\\", "/")
-    .replace(/^\/+|\/+$/g, "")
-    .toLowerCase();
-  return p.length > 0 && (relPosixLower === p || relPosixLower.startsWith(`${p}/`));
-}
-
-function findEocdOffset(buf: Buffer): number {
-  const minOffset = Math.max(0, buf.length - 65_557);
-  for (let pos = buf.length - 22; pos >= minOffset; pos -= 1) {
-    if (buf.readUInt32LE(pos) === EOCD_SIG) {
-      return pos;
-    }
-  }
-  throw new UpdateAppError("POE2-UPDATE-ERROR", "Invalid ZIP archive: missing EOCD signature.");
-}
-
-function parseZipCentralDirectory(buf: Buffer, maxEntries: number): ParsedCdEntry[] {
-  if (buf.length < 22) {
-    throw new UpdateAppError("POE2-UPDATE-ERROR", "Invalid ZIP archive: truncated buffer.");
-  }
-  const eocdOff = findEocdOffset(buf);
-  const totalEntries = buf.readUInt16LE(eocdOff + 10);
-  const cdSize = buf.readUInt32LE(eocdOff + 12);
-  const cdOffset = buf.readUInt32LE(eocdOff + 16);
-
-  if (totalEntries > maxEntries) {
-    throw new UpdateAppError(
-      "POE2-UPDATE-ERROR",
-      `Refusing ZIP archive with ${totalEntries} entries (limit ${maxEntries}).`,
-    );
-  }
-  if (cdOffset + cdSize > buf.length) {
-    throw new UpdateAppError(
-      "POE2-UPDATE-ERROR",
-      "Invalid ZIP archive: central directory out of bounds.",
-    );
-  }
-
-  const entries: ParsedCdEntry[] = [];
-  let cursor = cdOffset;
-  for (let i = 0; i < totalEntries; i += 1) {
-    if (cursor + 46 > buf.length || buf.readUInt32LE(cursor) !== CD_SIG) {
-      throw new UpdateAppError(
-        "POE2-UPDATE-ERROR",
-        "Invalid ZIP archive: corrupt central directory entry.",
-      );
-    }
-    const method = buf.readUInt16LE(cursor + 10);
-    const compressedSize = buf.readUInt32LE(cursor + 20);
-    const uncompressedSize = buf.readUInt32LE(cursor + 24);
-    const nameLen = buf.readUInt16LE(cursor + 28);
-    const extraLen = buf.readUInt16LE(cursor + 30);
-    const commentLen = buf.readUInt16LE(cursor + 32);
-    const localHeaderOffset = buf.readUInt32LE(cursor + 42);
-    const nameEnd = cursor + 46 + nameLen;
-    if (nameEnd + extraLen + commentLen > buf.length) {
-      throw new UpdateAppError("POE2-UPDATE-ERROR", "Invalid ZIP archive: entry exceeds buffer.");
-    }
-    const rawName = buf.subarray(cursor + 46, nameEnd).toString("utf8");
-    cursor = nameEnd + extraLen + commentLen;
-
-    if (rawName.endsWith("/") || rawName.endsWith("\\")) {
-      continue;
-    }
-    const norm = rawName.replaceAll("\\", "/");
-    if (norm.startsWith("/") || /^[A-Za-z]:/.test(norm)) {
-      throw new UpdateAppError("POE2-UPDATE-ERROR", `Unsafe zip member path: ${rawName}`);
-    }
-    const parts = norm.split("/").filter((seg) => seg.length > 0);
-    if (parts.length === 0) {
-      continue;
-    }
-    if (parts.some((seg) => seg === ".." || seg === ".")) {
-      throw new UpdateAppError("POE2-UPDATE-ERROR", `Zip Slip detected: ${rawName}`);
-    }
-    entries.push({
-      rawName,
-      parts,
-      method,
-      compressedSize,
-      uncompressedSize,
-      localHeaderOffset,
-    });
-  }
-  return entries;
-}
-
-/**
- * Pure-Node safe ZIP extractor (store=0 & deflate=8 via `node:zlib`) with Zip-Slip containment,
- * single-top-level folder unwrapping, prefix filters, and decompression caps.
- */
-export function extractZipSafely(
-  zipBytes: Uint8Array,
-  destDir: string,
-  options: ExtractZipOptions = {},
-): Map<string, string> {
-  const buf = Buffer.isBuffer(zipBytes) ? zipBytes : Buffer.from(zipBytes);
-  const maxEntries = options.maxEntries ?? DEFAULT_MAX_ZIP_ENTRIES;
-  const maxTotalBytes = options.maxTotalBytes ?? DEFAULT_MAX_ZIP_TOTAL_BYTES;
-  const maxEntryBytes = options.maxEntryBytes ?? DEFAULT_MAX_ZIP_ENTRY_BYTES;
-  const onlyPrefixes = options.onlyPrefixes ?? [];
-  const skipPrefixes = options.skipPrefixes ?? [];
-
-  const entries = parseZipCentralDirectory(buf, maxEntries);
-  const extracted = new Map<string, string>();
-  if (entries.length === 0) {
-    return extracted;
-  }
-
-  const topLevels = new Set<string>();
-  for (const e of entries) {
-    const first = e.parts[0];
-    if (first !== undefined) {
-      topLevels.add(first);
-    }
-  }
-  const singleTop = topLevels.size === 1 ? [...topLevels][0] : undefined;
-  const stripTop = singleTop !== undefined && !UNWRAPPED_TOP_LEVELS.has(singleTop.toLowerCase());
-
-  const destResolved = path.resolve(destDir);
-  fs.mkdirSync(destResolved, { recursive: true });
-  let totalBytesWritten = 0;
-
-  for (const entry of entries) {
-    const parts = stripTop && entry.parts.length > 1 ? entry.parts.slice(1) : entry.parts;
-    if (parts.length === 0 || parts.some((p) => p === ".." || p.length === 0)) {
-      continue;
-    }
-    const relPosix = parts.join("/");
-    const relLow = relPosix.toLowerCase();
-    if (onlyPrefixes.length > 0 && !onlyPrefixes.some((op) => relMatchesPrefix(relLow, op))) {
-      continue;
-    }
-    if (skipPrefixes.some((sp) => relMatchesPrefix(relLow, sp))) {
-      continue;
-    }
-
-    const outPath = path.resolve(destResolved, ...parts);
-    const relFromDest = path.relative(destResolved, outPath);
-    if (relFromDest.startsWith("..") || path.isAbsolute(relFromDest)) {
-      throw new UpdateAppError("POE2-UPDATE-ERROR", `Zip Slip detected: ${entry.rawName}`);
-    }
-
-    const lfh = entry.localHeaderOffset;
-    if (lfh + 30 > buf.length || buf.readUInt32LE(lfh) !== LFH_SIG) {
-      throw new UpdateAppError(
-        "POE2-UPDATE-ERROR",
-        `Invalid ZIP local file header for '${entry.rawName}'.`,
-      );
-    }
-    const lfhNameLen = buf.readUInt16LE(lfh + 26);
-    const lfhExtraLen = buf.readUInt16LE(lfh + 28);
-    const dataStart = lfh + 30 + lfhNameLen + lfhExtraLen;
-    const dataEnd = dataStart + entry.compressedSize;
-    if (dataEnd > buf.length) {
-      throw new UpdateAppError(
-        "POE2-UPDATE-ERROR",
-        `Truncated ZIP entry data for '${entry.rawName}'.`,
-      );
-    }
-    const compSlice = buf.subarray(dataStart, dataEnd);
-    let content: Buffer;
-    if (entry.method === 0) {
-      if (compSlice.length > maxEntryBytes) {
-        throw new UpdateAppError(
-          "POE2-UPDATE-ERROR",
-          `ZIP entry '${entry.rawName}' exceeds max size cap.`,
-        );
-      }
-      content = compSlice;
-    } else if (entry.method === 8) {
-      try {
-        content = zlib.inflateRawSync(compSlice, { maxOutputLength: maxEntryBytes });
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        throw new UpdateAppError(
-          "POE2-UPDATE-ERROR",
-          `Failed to inflate ZIP entry '${entry.rawName}': ${msg}`,
-        );
-      }
-    } else {
-      throw new UpdateAppError(
-        "POE2-UPDATE-ERROR",
-        `Unsupported ZIP compression method ${entry.method} for '${entry.rawName}'.`,
-      );
-    }
-
-    totalBytesWritten += content.length;
-    if (totalBytesWritten > maxTotalBytes) {
-      throw new UpdateAppError(
-        "POE2-UPDATE-ERROR",
-        `ZIP extraction exceeded total byte cap (${maxTotalBytes} bytes).`,
-      );
-    }
-    fs.mkdirSync(path.dirname(outPath), { recursive: true });
-    fs.writeFileSync(outPath, content);
-    extracted.set(relPosix, outPath);
-  }
-  return extracted;
 }
 
 function validateSafeTag(rawTag: string): string {
@@ -320,11 +92,7 @@ function validateSafeZipAssetName(rawName: unknown): string {
 function extractTagFromLocation(location: string): string {
   const markerIdx = location.lastIndexOf("/tag/");
   if (markerIdx >= 0) {
-    const raw =
-      location
-        .slice(markerIdx + 5)
-        .split("?")[0]
-        ?.replace(/\/+$/g, "") ?? "";
+    const raw = trimTrailingSlashes(location.slice(markerIdx + 5).split("?")[0] ?? "");
     const decoded = decodeURIComponent(raw);
     return validateSafeTag(decoded);
   }
@@ -408,20 +176,61 @@ function requireManifestIdentity(
   }
 }
 
+async function fetchMetadata(
+  fetcher: HttpFetcher,
+  url: string,
+  label: string,
+  init: HttpFetchInit,
+  options: {
+    readonly acceptStatuses?: ReadonlySet<number> | undefined;
+    readonly signal?: AbortSignal | undefined;
+    readonly maxAttempts?: number | undefined;
+    readonly baseBackoffMs?: number | undefined;
+    readonly maxRetryAfterMs?: number | undefined;
+    readonly sleep?: SleepFn | undefined;
+  } = {},
+) {
+  return fetchWithRetry(url, init, {
+    fetcher,
+    label,
+    acceptStatuses: options.acceptStatuses,
+    signal: options.signal,
+    maxAttempts: options.maxAttempts ?? METADATA_RETRY_ATTEMPTS,
+    baseBackoffMs: options.baseBackoffMs ?? METADATA_BACKOFF_BASE_MS,
+    maxRetryAfterMs: options.maxRetryAfterMs,
+    sleep: options.sleep,
+  });
+}
+
 export async function fetchPobToolsLatestInfo(options: {
   readonly fetcher: HttpFetcher;
   readonly mirror?: string | null | undefined;
   readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
   readonly timeoutMs?: number | undefined;
+  readonly signal?: AbortSignal | undefined;
+  readonly maxAttempts?: number | undefined;
+  readonly baseBackoffMs?: number | undefined;
+  readonly maxRetryAfterMs?: number | undefined;
+  readonly sleep?: SleepFn | undefined;
   /** PobTools-zh ECDSA P-256 keys; defaults to its pinned release keys. */
   readonly pobToolsPublicKeys?: readonly string[] | undefined;
 }): Promise<PobToolsLatestInfo> {
-  const timeoutMs = options.timeoutMs ?? 8_000;
+  const timeoutMs = options.timeoutMs ?? METADATA_FETCH_TIMEOUT_MS;
   const via = (url: string): string => rewriteGithubUrl(url, options.mirror, options.env);
-  const latestResp = await options.fetcher(via(POBTOOLS_LATEST_URL), {
-    redirect: "manual",
-    timeoutMs,
-  });
+  const retryOpts = {
+    signal: options.signal,
+    maxAttempts: options.maxAttempts,
+    baseBackoffMs: options.baseBackoffMs,
+    maxRetryAfterMs: options.maxRetryAfterMs,
+    sleep: options.sleep,
+  };
+  const latestResp = await fetchMetadata(
+    options.fetcher,
+    via(POBTOOLS_LATEST_URL),
+    "PobTools-zh releases/latest",
+    { redirect: "manual", timeoutMs, signal: options.signal },
+    { ...retryOpts, acceptStatuses: REDIRECT_OR_OK_STATUSES },
+  );
 
   let tag: string;
   if (
@@ -442,13 +251,13 @@ export async function fetchPobToolsLatestInfo(options: {
   }
 
   const manifestUrl = via(`${POBTOOLS_DOWNLOAD_BASE}/${tag}/PobTools-manifest-${tag}.json`);
-  const mResp = await options.fetcher(manifestUrl, { timeoutMs });
-  if (mResp.status !== 200) {
-    throw new UpdateAppError(
-      "POE2-UPDATE-ERROR",
-      `Failed to fetch PobTools-zh manifest JSON (HTTP ${mResp.status}).`,
-    );
-  }
+  const mResp = await fetchMetadata(
+    options.fetcher,
+    manifestUrl,
+    "PobTools-zh manifest JSON",
+    { timeoutMs, signal: options.signal },
+    retryOpts,
+  );
   // The asset sha256 values below are trusted only because this manifest is
   // signed, so a missing signature fails like PobTools-zh's own client does.
   const sigOutcome = await verifyPobToolsManifest(manifestUrl, mResp, options.fetcher, {
@@ -470,16 +279,16 @@ export async function fetchPobToolsLatestInfo(options: {
     const dUrl = via(
       `${POBTOOLS_DOWNLOAD_BASE}/${safeDataTag}/PobTools-manifest-${safeDataTag}.json`,
     );
-    const dResp = await options.fetcher(dUrl, { timeoutMs });
     // 404: no data release for this tag, so install without zh data. Any
     // other failure must not install silently without it: update never
     // refreshes PobTools-zh, so that install would stay that way.
-    if (dResp.status !== 200 && dResp.status !== 404) {
-      throw new UpdateAppError(
-        "POE2-UPDATE-ERROR",
-        `Failed to fetch PobTools-zh data manifest JSON (HTTP ${dResp.status}).`,
-      );
-    }
+    const dResp = await fetchMetadata(
+      options.fetcher,
+      dUrl,
+      "PobTools-zh data manifest JSON",
+      { timeoutMs, signal: options.signal },
+      { ...retryOpts, acceptStatuses: OK_OR_NOT_FOUND_STATUSES },
+    );
     if (dResp.status === 200) {
       await verifyPobToolsManifest(dUrl, dResp, options.fetcher, {
         label: `PobTools-manifest-${safeDataTag}.json`,
@@ -504,40 +313,44 @@ export async function fetchPobToolsLatestInfo(options: {
 }
 
 // The zip is trusted through the sha256 in its signed PobTools-zh manifest.
+// Uses stalled-read (idle) timeout instead of a fixed total timeout so slow
+// links finish downloading the 51 MB archive while truly stalled streams abort.
 async function downloadAndVerifyZip(
   url: string,
   expectedSha256: string,
   assetName: string,
   fetcher: HttpFetcher,
+  options: {
+    readonly signal?: AbortSignal | undefined;
+    readonly idleTimeoutMs?: number | undefined;
+    readonly maxAttempts?: number | undefined;
+    readonly baseBackoffMs?: number | undefined;
+    readonly maxRetryAfterMs?: number | undefined;
+    readonly sleep?: SleepFn | undefined;
+  } = {},
 ): Promise<Uint8Array> {
-  let lastErr: unknown;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      const resp = await fetcher(url, { timeoutMs: 60_000 });
-      if (resp.status !== 200) {
-        throw new UpdateAppError(
-          "POE2-UPDATE-ERROR",
-          `Failed to download release asset '${assetName}' (HTTP ${resp.status}).`,
-        );
-      }
-      const actual = crypto.createHash("sha256").update(resp.body).digest("hex").toLowerCase();
-      if (expectedSha256.length === 0 || actual !== expectedSha256) {
-        throw new UpdateAppError(
-          "POE2-UPDATE-ERROR",
-          `SHA256 mismatch for '${assetName}': expected ${expectedSha256 || "<missing>"}, got ${actual}.`,
-        );
-      }
-      return resp.body;
-    } catch (err) {
-      lastErr = err;
-      if (err instanceof UpdateAppError && err.message.startsWith("SHA256 mismatch")) {
-        throw err;
-      }
-    }
+  const idleTimeoutMs = options.idleTimeoutMs ?? LARGE_DOWNLOAD_IDLE_TIMEOUT_MS;
+  const resp = await fetchWithRetry(
+    url,
+    { idleTimeoutMs, signal: options.signal },
+    {
+      fetcher,
+      label: assetName,
+      signal: options.signal,
+      maxAttempts: options.maxAttempts,
+      baseBackoffMs: options.baseBackoffMs,
+      maxRetryAfterMs: options.maxRetryAfterMs,
+      sleep: options.sleep,
+    },
+  );
+  const actual = crypto.createHash("sha256").update(resp.body).digest("hex").toLowerCase();
+  if (expectedSha256.length === 0 || actual !== expectedSha256) {
+    throw new UpdateAppError(
+      "POE2-UPDATE-ERROR",
+      `SHA256 mismatch for '${assetName}': expected ${expectedSha256 || "<missing>"}, got ${actual}.`,
+    );
   }
-  throw lastErr instanceof Error
-    ? lastErr
-    : new UpdateAppError("POE2-UPDATE-ERROR", `Failed to download '${assetName}'.`);
+  return resp.body;
 }
 
 export async function stagePobToolsAssets(
@@ -548,10 +361,21 @@ export async function stagePobToolsAssets(
     readonly includeZh?: boolean | undefined;
     readonly mirror?: string | null | undefined;
     readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
+    readonly signal?: AbortSignal | undefined;
+    readonly idleTimeoutMs?: number | undefined;
+    readonly maxAttempts?: number | undefined;
+    readonly baseBackoffMs?: number | undefined;
+    readonly maxRetryAfterMs?: number | undefined;
+    readonly sleep?: SleepFn | undefined;
   },
 ): Promise<StagePobToolsResult> {
+  if (options.signal?.aborted) {
+    throw options.signal.reason ?? new DOMException("Download aborted", "AbortError");
+  }
   const stagedFiles = new Map<string, string>();
   const via = (url: string): string => rewriteGithubUrl(url, options.mirror, options.env);
+  const extractRoot = path.join(stagingDir, "_extract");
+  fs.rmSync(extractRoot, { recursive: true, force: true });
 
   const appAsset = pickPobToolsAppAsset(toolsInfo.manifest);
   if (appAsset === null) {
@@ -569,10 +393,14 @@ export async function stagePobToolsAssets(
     appAsset.sha256,
     safeAppName,
     options.fetcher,
+    options,
   );
+  if (options.signal?.aborted) {
+    throw options.signal.reason ?? new DOMException("Download aborted", "AbortError");
+  }
   const appExtracted = extractZipSafely(
     appBytes,
-    path.join(stagingDir, "_extract", path.parse(safeAppName).name),
+    path.join(extractRoot, path.parse(safeAppName).name),
     {
       skipPrefixes: ["PoE1", "PoE2"],
       onlyPrefixes: POBTOOLS_APP_ONLY_PREFIXES,
@@ -603,10 +431,14 @@ export async function stagePobToolsAssets(
           dataAsset.sha256,
           safeDataName,
           options.fetcher,
+          options,
         );
+        if (options.signal?.aborted) {
+          throw options.signal.reason ?? new DOMException("Download aborted", "AbortError");
+        }
         const dataExtracted = extractZipSafely(
           dataBytes,
-          path.join(stagingDir, "_extract", path.parse(safeDataName).name),
+          path.join(extractRoot, path.parse(safeDataName).name),
           {
             skipPrefixes: ["PoE1", "PoE2"],
             onlyPrefixes: POBTOOLS_DATA_ONLY_PREFIXES,
@@ -620,6 +452,9 @@ export async function stagePobToolsAssets(
     }
   }
 
+  if (options.signal?.aborted) {
+    throw options.signal.reason ?? new DOMException("Download aborted", "AbortError");
+  }
   const metaPath = path.join(stagingDir, POBTOOLS_META_FILENAME);
   fs.mkdirSync(path.dirname(metaPath), { recursive: true });
   fs.writeFileSync(

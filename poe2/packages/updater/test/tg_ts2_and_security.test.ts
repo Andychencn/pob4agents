@@ -252,7 +252,8 @@ describe("@pob4agents/updater #TG-TS2 Guards (Permissions, 5s Precheck, Safe Pro
       publicKeys: [keyB64],
       env: {},
     });
-    assert.deepEqual(parsed, { "pob4agents2-0.2.0-windows-x64.zip": "a".repeat(64) });
+    assert.equal(Object.getPrototypeOf(parsed), null);
+    assert.deepEqual({ ...parsed }, { "pob4agents2-0.2.0-windows-x64.zip": "a".repeat(64) });
 
     // Tampered 1 byte in SHA256SUMS.txt must be rejected (null)
     const tamperedFetcher: HttpFetcher = async (url) => {

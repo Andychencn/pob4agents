@@ -30,6 +30,9 @@ export const POB2_GITCODE_CHANNEL_JSON_URL =
   "https://raw.gitcode.com/exilemoulei/pob4agents/raw/main/bucket/pob2.json";
 export const POB2_GITCODE_DOWNLOAD_BASE =
   "https://gitcode.com/exilemoulei/pob4agents/releases/download";
+export const POB2_ENGINE_BUNDLE_NAME = "pob2-engine.zip" as const;
+export const POB2_ZH_PACK_BUNDLE_NAME = "pob2-zh-pack.zip" as const;
+export const POB2_BUNDLE_MAX_BYTES = 50 * 1024 * 1024;
 
 export const RELEASE_SOURCES = ["github", "gitcode"] as const;
 export type ReleaseSource = (typeof RELEASE_SOURCES)[number];
@@ -55,6 +58,12 @@ export const POBTOOLS_DATA_ONLY_PREFIXES = [
 ] as const;
 
 export const BOOTSTRAP_PRECHECK_TIMEOUT_MS = 5_000;
+export const RAW_DIRECT_PROBE_TIMEOUT_MS = 4_500;
+export const METADATA_FETCH_TIMEOUT_MS = 18_000;
+export const LARGE_DOWNLOAD_IDLE_TIMEOUT_MS = 25_000;
+export const DEFAULT_DOWNLOAD_CONCURRENCY = 12;
+export const MIN_DOWNLOAD_CONCURRENCY = 1;
+export const MAX_DOWNLOAD_CONCURRENCY = 16;
 export const UPDATE_STATE_FILENAME = "update_state.json" as const;
 export const POBTOOLS_META_FILENAME = ".pobtools_poe2_version.json" as const;
 
@@ -69,10 +78,50 @@ export const OK_STATES: ReadonlySet<string> = new Set([STATE_UP_TO_DATE, STATE_U
 export const SEED_POE2_SUBDIRS = ["Classes", "Data", "Modules", "lua", "TreeData"] as const;
 export const SEED_DATA_SUBDIRS = ["bridge", "poe2"] as const;
 
-export const GITHUB_MIRROR_PREFIXES = [
-  "https://github.com/",
-  "https://raw.githubusercontent.com/",
-] as const;
+export const GITHUB_WEB_PREFIX = "https://github.com/" as const;
+export const GITHUB_RAW_PREFIX = "https://raw.githubusercontent.com/" as const;
+export const GITHUB_MIRROR_PREFIXES = [GITHUB_WEB_PREFIX, GITHUB_RAW_PREFIX] as const;
+
+export interface RewriteGithubUrlOptions {
+  readonly skipRawMirror?: boolean | undefined;
+}
+
+const FALSY_ENV_VALUES: ReadonlySet<string> = new Set(["0", "false", "no", "off"]);
+
+export function isRawDirectDisabled(env: Readonly<NodeJS.ProcessEnv> = process.env): boolean {
+  const raw = (env.POB2_RAW_DIRECT ?? "").trim().toLowerCase();
+  return raw.length > 0 && FALSY_ENV_VALUES.has(raw);
+}
+
+/**
+ * Resolve initial download worker concurrency from an explicit override or
+ * `POB2_DOWNLOAD_CONCURRENCY`. Clamps positive integers to `[1, 16]` and falls
+ * back to `12` on empty or malformed input without throwing.
+ */
+export function resolveDownloadConcurrency(
+  explicit?: number | undefined,
+  env: Readonly<NodeJS.ProcessEnv> = process.env,
+): number {
+  if (explicit !== undefined) {
+    if (!Number.isFinite(explicit)) {
+      return DEFAULT_DOWNLOAD_CONCURRENCY;
+    }
+    const floored = Math.floor(explicit);
+    if (floored < MIN_DOWNLOAD_CONCURRENCY) {
+      return DEFAULT_DOWNLOAD_CONCURRENCY;
+    }
+    return Math.min(MAX_DOWNLOAD_CONCURRENCY, floored);
+  }
+  const raw = (env.POB2_DOWNLOAD_CONCURRENCY ?? "").trim();
+  if (raw.length === 0 || !/^\d+$/.test(raw)) {
+    return DEFAULT_DOWNLOAD_CONCURRENCY;
+  }
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isSafeInteger(parsed) || parsed < MIN_DOWNLOAD_CONCURRENCY) {
+    return DEFAULT_DOWNLOAD_CONCURRENCY;
+  }
+  return Math.min(MAX_DOWNLOAD_CONCURRENCY, parsed);
+}
 
 // Generic variables other tools share; only POB2_PROXY is pob2's own.
 const SHARED_PROXY_ENV_VARS = [
@@ -201,6 +250,31 @@ export function validateProxyUrl(proxy: string): string {
   return cleaned;
 }
 
+const RELEASE_SEMVER_RE = /^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$/;
+
+export function resolveReleaseTagOverride(
+  tag?: string | null | undefined,
+  env: Readonly<NodeJS.ProcessEnv> = process.env,
+): string | null {
+  const raw = tag !== undefined && tag !== null ? tag : (env.POB2_RELEASE_TAG ?? "");
+  const cleaned = raw.trim();
+  if (cleaned.length === 0) {
+    return null;
+  }
+  const stripped = cleaned.startsWith("poe2-v")
+    ? cleaned.slice("poe2-v".length)
+    : cleaned.replace(/^v/i, "");
+  if (!RELEASE_SEMVER_RE.test(stripped)) {
+    throw new UpdateAppError(
+      "POE2-INVALID-ARGS",
+      `Invalid PoE2 release tag '${echoArg(cleaned)}': expected poe2-vX.Y.Z.`,
+      { exitCode: EXIT_CODES.INVALID_ARGS },
+      "POE2-INVALID-ARGS",
+    );
+  }
+  return `poe2-v${stripped}`;
+}
+
 export function resolveReleaseSource(
   source?: string | null | undefined,
   env: Readonly<NodeJS.ProcessEnv> = process.env,
@@ -228,7 +302,10 @@ export function resolveMirror(
   mirror?: string | null | undefined,
   env: Readonly<NodeJS.ProcessEnv> = process.env,
 ): string | null {
-  const raw = mirror !== undefined && mirror !== null ? mirror : (env.POB2_GITHUB_MIRROR ?? "");
+  const raw =
+    mirror !== undefined && mirror !== null
+      ? mirror
+      : env.POB2_GITHUB_MIRROR?.trim() || env.POB2_MIRROR?.trim() || "";
   const cleaned = raw.trim();
   if (cleaned.length === 0) {
     return null;
@@ -286,16 +363,40 @@ export function resolveMirror(
       );
     }
   }
-  return cleaned.replace(/\/+$/, "");
+  return trimTrailingSlashes(cleaned);
+}
+
+export function trimTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) {
+    end -= 1;
+  }
+  return end === value.length ? value : value.slice(0, end);
+}
+
+export function trimBoundarySlashes(value: string): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value.charCodeAt(start) === 47) {
+    start += 1;
+  }
+  while (end > start && value.charCodeAt(end - 1) === 47) {
+    end -= 1;
+  }
+  return start === 0 && end === value.length ? value : value.slice(start, end);
 }
 
 export function rewriteGithubUrl(
   url: string,
   mirror?: string | null | undefined,
   env: Readonly<NodeJS.ProcessEnv> = process.env,
+  options: RewriteGithubUrlOptions = {},
 ): string {
   const effMirror = resolveMirror(mirror, env);
   if (effMirror === null) {
+    return url;
+  }
+  if (options.skipRawMirror === true && url.startsWith(GITHUB_RAW_PREFIX)) {
     return url;
   }
   const isGithub = GITHUB_MIRROR_PREFIXES.some((prefix) => url.startsWith(prefix));

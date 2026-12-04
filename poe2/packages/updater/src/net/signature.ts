@@ -109,21 +109,49 @@ export function verifySums(
   return false;
 }
 
+const SHA256SUMS_LINE_RE = /^([0-9a-fA-F]{64}) [ *](\S.*)$/;
+
 export function parseSha256Sums(sumsText: string): Record<string, string> {
-  const out: Record<string, string> = {};
+  const seen = new Map<string, string>();
   for (const rawLine of sumsText.split(/\r?\n/)) {
-    const idx = rawLine.indexOf("  ");
-    if (idx < 0) {
+    const trimmed = rawLine.trim();
+    if (trimmed.length === 0 || trimmed.startsWith("#")) {
       continue;
     }
-    const digest = rawLine.slice(0, idx).trim().toLowerCase();
-    const name = rawLine
-      .slice(idx + 2)
-      .replace(/^\*/, "")
-      .trim();
-    if (/^[0-9a-f]{64}$/.test(digest) && name.length > 0) {
-      out[name] = digest;
+    const match = SHA256SUMS_LINE_RE.exec(rawLine);
+    if (!match?.[1] || !match[2]) {
+      throw new SignatureVerificationError(
+        `Malformed ${SUMS_NAME} line: ${rawLine.slice(0, 120)}`,
+        SUMS_NAME,
+        "malformed_sha256sums",
+      );
     }
+    const digest = match[1].toLowerCase();
+    const name = match[2].trim();
+    if (name.length === 0) {
+      throw new SignatureVerificationError(
+        `Malformed ${SUMS_NAME} line with empty filename: ${rawLine.slice(0, 120)}`,
+        SUMS_NAME,
+        "malformed_sha256sums",
+      );
+    }
+    if (seen.has(name)) {
+      throw new SignatureVerificationError(
+        `Duplicate ${SUMS_NAME} entry for '${name}'.`,
+        SUMS_NAME,
+        "duplicate_sha256sums",
+      );
+    }
+    seen.set(name, digest);
+  }
+  const out: Record<string, string> = Object.create(null);
+  for (const [name, digest] of seen.entries()) {
+    Object.defineProperty(out, name, {
+      value: digest,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
   }
   return out;
 }

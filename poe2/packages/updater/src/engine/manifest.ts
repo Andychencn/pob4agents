@@ -301,6 +301,7 @@ export function buildManifestFileUrl(
   options: {
     readonly mirror?: string | null | undefined;
     readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
+    readonly skipRawMirror?: boolean | undefined;
   } = {},
 ): string {
   const partSources = manifest.sources[entry.part];
@@ -324,7 +325,9 @@ export function buildManifestFileUrl(
     .split("/")
     .map((seg) => encodeURIComponent(seg))
     .join("/");
-  return rewriteGithubUrl(`${base}${quoted}`, options.mirror, options.env);
+  return rewriteGithubUrl(`${base}${quoted}`, options.mirror, options.env, {
+    skipRawMirror: options.skipRawMirror,
+  });
 }
 
 export function diffPobManifest(

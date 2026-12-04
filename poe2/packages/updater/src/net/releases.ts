@@ -2,12 +2,14 @@
 import { compareSemver, isRecord, parseSemverTuple, readOptionalString } from "@pob4agents/core";
 
 import {
+  METADATA_FETCH_TIMEOUT_MS,
   POB2_CHANNEL_JSON_URL,
   POB2_DOWNLOAD_BASE,
   POB2_GITCODE_CHANNEL_JSON_URL,
   POB2_GITCODE_DOWNLOAD_BASE,
   resolveReleaseSource,
   rewriteGithubUrl,
+  trimTrailingSlashes,
 } from "../constants.js";
 import { resolveHttpFetcher } from "./http_fetch.js";
 import {
@@ -24,6 +26,13 @@ export interface HttpFetchInit {
   readonly method?: "GET" | "HEAD" | undefined;
   readonly headers?: Readonly<Record<string, string>> | undefined;
   readonly timeoutMs?: number | undefined;
+  /**
+   * Idle-read timeout (stalled-read timeout) in ms: bounds connect/headers and
+   * resets whenever response body bytes arrive so slow active downloads finish.
+   */
+  readonly idleTimeoutMs?: number | undefined;
+  /** Optional external cancellation signal (e.g. sibling worker failure abort). */
+  readonly signal?: AbortSignal | undefined;
   readonly redirect?: "follow" | "manual" | undefined;
 }
 
@@ -102,12 +111,15 @@ export function channelJsonUrl(
     readonly source?: string | null | undefined;
     readonly mirror?: string | null | undefined;
     readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
+    readonly gitcodeChannelUrl?: string | undefined;
   } = {},
 ): string {
   const effSource = resolveReleaseSource(options.source, options.env);
-  const baseUrl = effSource === "gitcode" ? POB2_GITCODE_CHANNEL_JSON_URL : POB2_CHANNEL_JSON_URL;
-  // GitCode URLs are never rewritten by POB2_GITHUB_MIRROR (only github.com / raw.githubusercontent.com).
-  return rewriteGithubUrl(baseUrl, options.mirror, options.env);
+  if (effSource === "gitcode") {
+    const custom = options.gitcodeChannelUrl?.trim();
+    return custom && custom.length > 0 ? custom : POB2_GITCODE_CHANNEL_JSON_URL;
+  }
+  return rewriteGithubUrl(POB2_CHANNEL_JSON_URL, options.mirror, options.env);
 }
 
 export function assetUrl(
@@ -117,11 +129,19 @@ export function assetUrl(
     readonly source?: string | null | undefined;
     readonly mirror?: string | null | undefined;
     readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
+    readonly gitcodeDownloadBase?: string | undefined;
   } = {},
 ): string {
   const effSource = resolveReleaseSource(options.source, options.env);
-  const base = effSource === "gitcode" ? POB2_GITCODE_DOWNLOAD_BASE : POB2_DOWNLOAD_BASE;
-  return rewriteGithubUrl(`${base}/${tag}/${name}`, options.mirror, options.env);
+  if (effSource === "gitcode") {
+    const custom =
+      options.gitcodeDownloadBase !== undefined
+        ? trimTrailingSlashes(options.gitcodeDownloadBase.trim())
+        : "";
+    const base = custom.length > 0 ? custom : POB2_GITCODE_DOWNLOAD_BASE;
+    return `${base}/${tag}/${name}`;
+  }
+  return rewriteGithubUrl(`${POB2_DOWNLOAD_BASE}/${tag}/${name}`, options.mirror, options.env);
 }
 
 /**
@@ -136,7 +156,7 @@ export async function latestReleaseTag(options: ReleaseFetchOptions = {}): Promi
     env: options.env,
   });
   try {
-    const resp = await fetcher(url, { timeoutMs: options.timeoutMs ?? 8_000 });
+    const resp = await fetcher(url, { timeoutMs: options.timeoutMs ?? METADATA_FETCH_TIMEOUT_MS });
     if (resp.status !== 200) {
       return null;
     }
@@ -165,7 +185,7 @@ export async function fetchSignedSums(
   const fetcher = resolveHttpFetcher(options);
   const sumsUrl = assetUrl(tag, SUMS_NAME, options);
   const sigUrl = assetUrl(tag, SIG_NAME, options);
-  const timeoutMs = options.timeoutMs ?? 8_000;
+  const timeoutMs = options.timeoutMs ?? METADATA_FETCH_TIMEOUT_MS;
 
   try {
     const [sumsResp, sigResp] = await Promise.all([

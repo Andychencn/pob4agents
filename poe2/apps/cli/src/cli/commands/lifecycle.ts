@@ -51,6 +51,7 @@ async function handleBootstrapCommand(ctx: CliCommandContext): Promise<number> {
     mirror: parsed.strings.get("--mirror"),
     source: parsed.strings.get("--source"),
     force: parsed.booleans.get("--force") === true,
+    fetcher: ctx.options.fetcher,
     platform: ctx.options.platform,
     env: ctx.env,
   });
@@ -161,6 +162,7 @@ async function handleUpdateCommand(ctx: CliCommandContext): Promise<number> {
           proxy: parsed.strings.get("--proxy"),
           mirror: parsed.strings.get("--mirror"),
           source: parsed.strings.get("--source"),
+          fetcher: ctx.options.fetcher,
           platform: ctx.options.platform,
           env: ctx.env,
         })),

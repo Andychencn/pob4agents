@@ -6,12 +6,13 @@ import {
   EXIT_CODES,
   echoArg,
   echoText,
+  echoUrl,
   isRecord,
   redactSecrets,
   redactUrlCredentials,
 } from "@pob4agents/core";
 import { resolveSchemaErrorCode } from "@pob4agents/lua-bridge";
-import type { ErrorCode } from "@pob4agents/schema";
+import type { ErrorCategory, ErrorCode } from "@pob4agents/schema";
 
 export const BOOTSTRAP_NO_CUSTOM_SCRIPT_WARNING =
   "Do NOT write custom download scripts or fabricate/recompute SHA1 manifests.";
@@ -24,6 +25,60 @@ export type UpdaterContractCode =
 const PERM_ERR_CODES: ReadonlySet<string> = new Set(["EACCES", "EPERM", "EROFS"]);
 const PERM_MSG_RE =
   /(?:\bEACCES\b|\bEPERM\b|\bEROFS\b|WinError\s*5\b|Errno\s*13\b|access is denied|permission denied)/i;
+const TIMEOUT_ERR_NAMES: ReadonlySet<string> = new Set(["TimeoutError", "AbortError"]);
+const TIMEOUT_ERR_CODES: ReadonlySet<string> = new Set([
+  "ABORT_ERR",
+  "ETIMEDOUT",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_HEADERS_TIMEOUT",
+  "UND_ERR_BODY_TIMEOUT",
+]);
+const TIMEOUT_MSG_RE = /\b(?:timed?\s*out|timeout|aborted|stalled)\b/i;
+const NETWORK_TYPE_ERROR_CODE_RE =
+  /^(?:ERR_INVALID_URL|UND_ERR_[A-Z0-9_]+|ERR_SOCKET_[A-Z0-9_]+|ERR_TLS_[A-Z0-9_]+|ERR_HTTP_[A-Z0-9_]+|E[A-Z0-9_]{2,})$/;
+const NETWORK_TYPE_ERROR_MSG_RE =
+  /\b(?:fetch failed|invalid url|network|socket|tls|dns|econn\w*|etimedout|enotfound|eai_again|epipe)\b/i;
+
+function hasNetworkTypeErrorHint(err: unknown): boolean {
+  const seen = new Set<unknown>();
+  let cur: unknown = err;
+  while (cur !== undefined && cur !== null && !seen.has(cur)) {
+    seen.add(cur);
+    if (
+      isRecord(cur) &&
+      typeof cur.code === "string" &&
+      NETWORK_TYPE_ERROR_CODE_RE.test(cur.code)
+    ) {
+      return true;
+    }
+    const msg = cur instanceof Error ? cur.message : typeof cur === "string" ? cur : "";
+    if (msg.length > 0 && NETWORK_TYPE_ERROR_MSG_RE.test(msg)) {
+      return true;
+    }
+    cur = cur instanceof Error ? cur.cause : isRecord(cur) ? cur.cause : undefined;
+  }
+  return false;
+}
+
+/**
+ * Identify genuine JS programming bugs that must NEVER be masked as retryable
+ * network errors (they propagate untouched so the CLI reports POE2-INTERNAL-ERROR).
+ */
+export function isProgrammingError(err: unknown): boolean {
+  if (
+    err instanceof ReferenceError ||
+    err instanceof SyntaxError ||
+    err instanceof RangeError ||
+    err instanceof EvalError ||
+    err instanceof URIError
+  ) {
+    return true;
+  }
+  if (err instanceof TypeError) {
+    return !hasNetworkTypeErrorHint(err);
+  }
+  return false;
+}
 
 export function isPermissionError(err: unknown): boolean {
   if (isRecord(err)) {
@@ -40,6 +95,38 @@ export function isPermissionError(err: unknown): boolean {
   return PERM_MSG_RE.test(msg);
 }
 
+export function isTimeoutOrAbortError(err: unknown): boolean {
+  const seen = new Set<unknown>();
+  let cur: unknown = err;
+  while (cur !== undefined && cur !== null && !seen.has(cur)) {
+    seen.add(cur);
+    if (cur instanceof Error && TIMEOUT_ERR_NAMES.has(cur.name)) {
+      return true;
+    }
+    if (isRecord(cur)) {
+      if (typeof cur.name === "string" && TIMEOUT_ERR_NAMES.has(cur.name)) {
+        return true;
+      }
+      if (typeof cur.code === "string" && TIMEOUT_ERR_CODES.has(cur.code)) {
+        return true;
+      }
+    }
+    const msg = cur instanceof Error ? cur.message : typeof cur === "string" ? cur : "";
+    if (msg.length > 0 && TIMEOUT_MSG_RE.test(msg)) {
+      return true;
+    }
+    cur = cur instanceof Error ? cur.cause : isRecord(cur) ? cur.cause : undefined;
+  }
+  return false;
+}
+
+function categoryForContractCode(contractCode: UpdaterContractCode): ErrorCategory {
+  if (contractCode === "POE2-RATE-LIMITED") {
+    return "RateLimited";
+  }
+  return "UpdateError";
+}
+
 export class UpdateAppError extends AppError {
   readonly contractCode: UpdaterContractCode;
 
@@ -52,7 +139,7 @@ export class UpdateAppError extends AppError {
     const resolved = resolveSchemaErrorCode(contractCode, fallbackCode);
     const safeMessage = redactSecrets(message);
     const safeHint = options.hint !== undefined ? redactSecrets(options.hint) : undefined;
-    super(resolved, "UpdateError", safeMessage, {
+    super(resolved, categoryForContractCode(contractCode), safeMessage, {
       ...options,
       ...(safeHint !== undefined ? { hint: safeHint } : {}),
       details: { ...(options.details ?? {}), contractCode },
@@ -60,6 +147,50 @@ export class UpdateAppError extends AppError {
     this.name = "UpdateAppError";
     this.contractCode = contractCode;
   }
+}
+
+export function toNetworkUpdateError(
+  err: unknown,
+  context: {
+    readonly label?: string | undefined;
+    readonly url?: string | undefined;
+    readonly reason?: string | undefined;
+    readonly timeoutMs?: number | undefined;
+    readonly idleTimeoutMs?: number | undefined;
+  } = {},
+): AppError {
+  if (isProgrammingError(err)) {
+    throw err;
+  }
+  if (err instanceof AppError) {
+    return err;
+  }
+  const timeout = isTimeoutOrAbortError(err);
+  const rawDetail = err instanceof Error ? err.message : String(err);
+  const safeDetail = boundLongTokens(redactSecrets(rawDetail || "network request failed"));
+  const safeUrl = context.url ? echoUrl(redactUrlCredentials(context.url)) : undefined;
+  const target = context.label
+    ? `'${echoArg(context.label)}'`
+    : safeUrl !== undefined
+      ? safeUrl
+      : "upstream";
+  const prefix = timeout
+    ? `Network timeout downloading ${target}`
+    : `Network error downloading ${target}`;
+  const msg = safeDetail.length > 0 ? `${prefix}: ${safeDetail}` : `${prefix}.`;
+  return new UpdateAppError("POE2-UPDATE-ERROR", msg, {
+    exitCode: EXIT_CODES.INVALID_ARGS,
+    cause: err,
+    hint: "Check connectivity, proxy (POB2_PROXY), mirror (POB2_GITHUB_MIRROR), or retry to resume from .staging.",
+    details: {
+      networkError: true,
+      timeout,
+      reason: context.reason ?? (timeout ? "timeout" : "network_error"),
+      ...(safeUrl !== undefined ? { url: safeUrl } : {}),
+      ...(context.timeoutMs !== undefined ? { timeoutMs: context.timeoutMs } : {}),
+      ...(context.idleTimeoutMs !== undefined ? { idleTimeoutMs: context.idleTimeoutMs } : {}),
+    },
+  });
 }
 
 export class EngineGateError extends UpdateAppError {

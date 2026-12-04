@@ -161,12 +161,28 @@ function renderGroundVerifyMarkdown(
   report: GroundVerificationReport,
   probeMode: string,
   query: string,
+  strict: boolean,
 ): string {
   const querySuffix = query.length > 0 ? `, query=\`${query}\`` : "";
+  const strictSuffix = strict ? ", strict=true" : "";
   const lines = [
-    `### PoE2 Mechanics Grounding Verification (enginePatch=\`${report.activeEnginePatch ?? "unknown"}\`, mode=${probeMode}${querySuffix})`,
+    `### PoE2 Mechanics Grounding Verification (enginePatch=\`${report.activeEnginePatch ?? "unknown"}\`, mode=${probeMode}${strictSuffix}${querySuffix})`,
     `- **Summary**: total=${report.totalCards} | verified=${report.verifiedCount} | needs_review=${report.needsReviewCount} | unprobed=${report.unprobedCount}`,
   ];
+  if (report.unprobedCount > 0) {
+    const reason =
+      probeMode === "offline_unprobed"
+        ? "no local PoB2 engine or loaded build available"
+        : probeMode === "engine_fs"
+          ? "no running daemon/loaded build for live probes or cards without static assertions"
+          : "no loaded build in daemon slot or cards without live probe assertions";
+    const strictNote = strict
+      ? " Failing because `--strict` requires 0 unprobed entries."
+      : " Pass `--strict` to exit non-zero when unprobed entries remain.";
+    lines.push(
+      `- **Unprobed Notice**: ${report.unprobedCount} card(s) were not probed (${reason}) and are not counted as verified.${strictNote}`,
+    );
+  }
   if (report.entries.length === 0) {
     lines.push("- No mechanics fact cards matched the requested filter.");
     return lines.join("\n");
@@ -193,13 +209,25 @@ async function handleGroundCommand(ctx: CliCommandContext): Promise<number> {
     ctx.subArgs,
     {
       positionals: Number.POSITIVE_INFINITY,
-      booleans: ["--verify"],
+      booleans: ["--verify", "--strict"],
       strings: ["--category", "--limit", "--patch", "--engine-dir", "--target", "--slot"],
     },
     "ground",
   );
   const verify = parsed.booleans.get("--verify") === true;
+  const strict = parsed.booleans.get("--strict") === true;
   const query = parsed.positionals.join(" ").trim();
+  if (strict && !verify) {
+    throw new AppError(
+      "POE2-INVALID-ARGS",
+      "InvalidArgs",
+      "Option '--strict' is only valid with '--verify'.",
+      {
+        exitCode: EXIT_CODES.INVALID_ARGS,
+        hint: "Run 'pob2 ground --verify --strict' to fail when unprobed entries remain.",
+      },
+    );
+  }
   if (!verify && query.length === 0) {
     throw new AppError(
       "POE2-INVALID-ARGS",
@@ -283,17 +311,20 @@ async function handleGroundCommand(ctx: CliCommandContext): Promise<number> {
       : hasLocalEngine
         ? "engine_fs"
         : "offline_unprobed";
-    const md = renderGroundVerifyMarkdown(report, probeMode, query);
-    return emitCommandOutput(
+    const md = renderGroundVerifyMarkdown(report, probeMode, query, strict);
+    emitCommandOutput(
       ctx,
       {
         ...report,
+        strict,
         probeMode,
         daemonProbed: probe.daemonProbed,
         ...(query.length > 0 ? { query } : {}),
       },
       md,
     );
+    const hasFailures = report.needsReviewCount > 0 || (strict && report.unprobedCount > 0);
+    return hasFailures ? EXIT_CODES.INVALID_ARGS : EXIT_CODES.OK;
   }
 
   const detectedPatch = detectInstalledEnginePatch(engineDir);
@@ -511,7 +542,7 @@ export function registerGroundAndDataCommands(registry: CliCommandRegistry): voi
     summary:
       "Fast (<15ms, daemon-free) PoE2 mechanics grounding, formulas, trap checks, and `--verify` self-check.",
     usage:
-      "[<query...>] [--verify] [--category <cat>] [--limit 5] [--patch <ver>] [--engine-dir <dir>]",
+      "[<query...>] [--verify [--strict]] [--category <cat>] [--limit 5] [--patch <ver>] [--engine-dir <dir>]",
     handler: handleGroundCommand,
   });
 

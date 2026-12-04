@@ -53,6 +53,8 @@ export interface UpdateStateSnapshot {
   readonly userHint: string | null;
   readonly rolledBack?: boolean | undefined;
   readonly source?: string | undefined;
+  readonly releaseTag?: string | null | undefined;
+  readonly remoteReleaseTag?: string | null | undefined;
   readonly offline?: boolean | undefined;
   readonly updateAvailable?: boolean | undefined;
   readonly updateSkipped?: string | undefined;
@@ -167,6 +169,7 @@ export function buildUserHint(
     readonly localPobVersion?: string | null | undefined;
     readonly networkError?: string | null | undefined;
     readonly rolledBack?: boolean | undefined;
+    readonly source?: string | null | undefined;
   } = {},
 ): string | null {
   if (OK_STATES.has(stateName)) {
@@ -176,6 +179,12 @@ export function buildUserHint(
   const safeErr = options.networkError ? boundLongTokens(redactSecrets(options.networkError)) : "";
   const errTail = safeErr.length > 0 ? ` (${safeErr})` : "";
   if (stateName === STATE_DEGRADED_NETWORK) {
+    if (options.source === "gitcode") {
+      return (
+        `GitCode update check failed for PoB2 (local ${ver}${errTail}). ` +
+        "Check network/proxy (POB2_PROXY), switch back to GitHub (--source github / POB2_GITHUB_MIRROR), or pass POB2_ENGINE_DIR to an existing PoE2 engine."
+      );
+    }
     return (
       `GitHub update check failed for PoB2 (local ${ver}${errTail}). ` +
       "Set POB2_GITHUB_MIRROR / POB2_SOURCE=gitcode / POB2_PROXY or pass POB2_ENGINE_DIR to an existing PoE2 engine."
@@ -212,6 +221,7 @@ export function getUpdateWarning(state: Readonly<Record<string, unknown>> | null
     localPobVersion: readOptionalString(state, "localPobVersion") ?? null,
     networkError: readOptionalString(state, "networkError") ?? null,
     rolledBack: state.rolledBack === true,
+    source: readOptionalString(state, "source") ?? null,
   });
 }
 

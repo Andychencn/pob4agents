@@ -2,10 +2,11 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { readOptionalString } from "@pob4agents/core";
+import { AppError, readOptionalString } from "@pob4agents/core";
 import { isValidEngineDir, resolveGameDir } from "@pob4agents/lua-bridge";
 import {
   BOOTSTRAP_PRECHECK_TIMEOUT_MS,
+  METADATA_FETCH_TIMEOUT_MS,
   POB2_MANIFEST_URL,
   resolveEngineRoot,
   resolveMirror,
@@ -18,28 +19,33 @@ import {
   STATE_UP_TO_DATE,
   STATE_UPDATED,
 } from "../constants.js";
-import { EngineGateError, EngineLockError, UpdateAppError } from "../errors.js";
+import { EngineGateError, EngineLockError, isProgrammingError, UpdateAppError } from "../errors.js";
 import { ensureWritableDir, type WritableDirFsOps } from "../json_io.js";
+import type { SleepFn } from "../net/download_throttle.js";
 import { resolveHttpFetcher } from "../net/http_fetch.js";
+import { probeRawDirectReachability } from "../net/raw_direct.js";
 import {
   decodeResponseText,
   type HttpFetcher,
   verifyFetchedPayloadSignature,
 } from "../net/releases.js";
 import { isSignatureVerificationError, verifyLocalDirSignature } from "../net/signature.js";
-import { fetchPobToolsLatestInfo, stagePobToolsAssets } from "../zh_pack/zip.js";
 import { recoverIdleEngine, STAGING_DIRNAME, withEngineUpdateLock } from "./engine_lock.js";
+import { bootstrapEngineFromGitCode, checkAndApplyGitCodeUpdates } from "./gitcode_bundle.js";
+import { bootstrapEngineFromGitHub } from "./github_bootstrap.js";
 import { diffPobManifest, type PobManifest, parsePobManifest } from "./manifest.js";
 import { ensurePosixPermissions } from "./posix_runtime.js";
 import {
   applyStagedFilesWithGate,
   collectFilesMap,
-  defaultEngineGateProbe,
-  downloadManifestEntriesToStaging,
   type EngineProbeFn,
   makeSnapshotRecord,
   runBootstrapPrecheck,
 } from "./staging.js";
+import {
+  downloadManifestEntriesToStaging,
+  prepareResumableStagingDir,
+} from "./staging_download.js";
 import {
   detectLocalVersions,
   loadUpdateState,
@@ -63,10 +69,22 @@ export interface BootstrapEngineOptions {
   readonly proxy?: string | null | undefined;
   readonly mirror?: string | null | undefined;
   readonly source?: string | null | undefined;
+  readonly releaseTag?: string | undefined;
+  readonly gitcodeChannelUrl?: string | undefined;
+  readonly gitcodeDownloadBase?: string | undefined;
   readonly fromDir?: string | undefined;
   readonly includeZh?: boolean | undefined;
   readonly force?: boolean | undefined;
   readonly precheckTimeoutMs?: number | undefined;
+  readonly rawDirectProbe?: boolean | undefined;
+  readonly rawDirectProbeUrl?: string | undefined;
+  readonly rawDirectProbeTimeoutMs?: number | undefined;
+  readonly concurrency?: number | undefined;
+  readonly idleTimeoutMs?: number | undefined;
+  readonly maxAttempts?: number | undefined;
+  readonly baseBackoffMs?: number | undefined;
+  readonly maxRetryAfterMs?: number | undefined;
+  readonly sleep?: SleepFn | undefined;
   readonly fetcher?: HttpFetcher | undefined;
   readonly probeFn?: EngineProbeFn | undefined;
   readonly platform?: NodeJS.Platform | undefined;
@@ -84,9 +102,21 @@ export interface IncrementalUpdateOptions {
   readonly proxy?: string | null | undefined;
   readonly mirror?: string | null | undefined;
   readonly source?: string | null | undefined;
+  readonly releaseTag?: string | undefined;
+  readonly gitcodeChannelUrl?: string | undefined;
+  readonly gitcodeDownloadBase?: string | undefined;
   readonly offline?: boolean | undefined;
   readonly checkOnly?: boolean | undefined;
   readonly force?: boolean | undefined;
+  readonly rawDirectProbe?: boolean | undefined;
+  readonly rawDirectProbeUrl?: string | undefined;
+  readonly rawDirectProbeTimeoutMs?: number | undefined;
+  readonly concurrency?: number | undefined;
+  readonly idleTimeoutMs?: number | undefined;
+  readonly maxAttempts?: number | undefined;
+  readonly baseBackoffMs?: number | undefined;
+  readonly maxRetryAfterMs?: number | undefined;
+  readonly sleep?: SleepFn | undefined;
   readonly fetcher?: HttpFetcher | undefined;
   readonly probeFn?: EngineProbeFn | undefined;
   readonly platform?: NodeJS.Platform | undefined;
@@ -157,102 +187,181 @@ export async function bootstrapEngine(
       proxy: options.proxy,
       mirror: options.mirror,
       source: options.source,
+      gitcodeChannelUrl: options.gitcodeChannelUrl,
       env,
       timeoutMs: options.precheckTimeoutMs ?? BOOTSTRAP_PRECHECK_TIMEOUT_MS,
     });
     const fetcher = resolveHttpFetcher({ fetcher: options.fetcher, proxy: options.proxy, env });
-
-    const effMirror = resolveMirror(options.mirror, env);
-    const manifestUrl = rewriteGithubUrl(POB2_MANIFEST_URL, effMirror, env);
-    const [toolsInfo, mResp] = await Promise.all([
-      fetchPobToolsLatestInfo({
-        fetcher,
-        mirror: effMirror,
+    const effSource = resolveReleaseSource(options.source, env);
+    if (effSource === "gitcode") {
+      return bootstrapEngineFromGitCode({
+        engDir,
+        rtDir,
         env,
-        timeoutMs: 8_000,
-        pobToolsPublicKeys: options.pobToolsPublicKeys,
-      }),
-      fetcher(manifestUrl, { timeoutMs: 8_000 }),
-    ]);
-    if (mResp.status !== 200) {
-      throw new UpdateAppError(
-        "POE2-UPDATE-ERROR",
-        `Failed to fetch PoB2 manifest.xml (HTTP ${mResp.status}).`,
-      );
-    }
-    const manifestSig = await verifyFetchedPayloadSignature(manifestUrl, mResp, fetcher, {
-      label: "PoE2 manifest.xml",
-      publicKeys: options.publicKeys,
-      requireSignature: options.requireSignature,
-      timeoutMs: 5_000,
-    });
-    const manifest = parsePobManifest(decodeResponseText(mResp), {
-      includeWin32Runtime: plat === "win32",
-      slim: true,
-    });
-    const etag = mResp.headers.etag ?? null;
-    const stagingDir = path.join(engDir, STAGING_DIRNAME);
-    fs.rmSync(stagingDir, { recursive: true, force: true });
-    fs.mkdirSync(stagingDir, { recursive: true });
-
-    const diff = diffPobManifest(path.join(engDir, "PoE2"), manifest, {
-      verifyLocalSha1: true,
-      slim: true,
-      includeWin32Runtime: plat === "win32",
-    });
-    const [pobToolsRes, staged] = await Promise.all([
-      stagePobToolsAssets(stagingDir, toolsInfo, {
+        platform: plat,
         fetcher,
         includeZh: options.includeZh,
-        mirror: effMirror,
-        env,
-      }),
-      downloadManifestEntriesToStaging(manifest, diff.toDownload, stagingDir, {
-        fetcher,
-        mirror: effMirror,
-        env,
-      }),
-    ]);
-    for (const [rel, full] of pobToolsRes.stagedFiles.entries()) {
-      staged.set(rel, full);
-    }
-    const manifestOut = path.join(stagingDir, "PoE2", "manifest.xml");
-    fs.mkdirSync(path.dirname(manifestOut), { recursive: true });
-    fs.writeFileSync(manifestOut, manifest.rawXml, "utf8");
-    staged.set("PoE2/manifest.xml", manifestOut);
-
-    const gateProbe: EngineProbeFn =
-      options.probeFn ?? ((dir) => defaultEngineGateProbe(dir, { env, platform: plat }));
-    const applyRes = await applyStagedFilesWithGate(engDir, staged, {
-      probeFn: gateProbe,
-    });
-    if (!applyRes.ok) {
-      const errMsg = applyRes.error ?? "gate_result failed";
-      makeSnapshotRecord(STATE_DEGRADED_ROLLBACK, engDir, rtDir, env, {
-        remotePobVersion: manifest.version,
-        networkError: errMsg,
-        rolledBack: applyRes.rolledBack,
+        releaseTag: options.releaseTag,
+        gitcodeChannelUrl: options.gitcodeChannelUrl,
+        gitcodeDownloadBase: options.gitcodeDownloadBase,
+        publicKeys: options.publicKeys,
+        probeFn: options.probeFn,
+        idleTimeoutMs: options.idleTimeoutMs,
+        maxAttempts: options.maxAttempts,
+        baseBackoffMs: options.baseBackoffMs,
+        maxRetryAfterMs: options.maxRetryAfterMs,
+        sleep: options.sleep,
       });
-      throw new EngineGateError(errMsg);
     }
 
-    ensurePosixPermissions(engDir, plat);
-    const manifestSigVerified = manifestSig.verified;
-    const pobToolsSigVerified = pobToolsRes.signatureVerified === true;
-    return makeSnapshotRecord(STATE_UPDATED, engDir, rtDir, env, {
-      localPobVersion: manifest.version,
-      remotePobVersion: manifest.version,
-      pobToolsVersion: pobToolsRes.pobToolsVersion,
-      pobToolsTag: pobToolsRes.pobToolsTag,
-      dataVersion: pobToolsRes.dataVersion,
-      pobManifestEtag: etag,
-      updatedFilesCount: staged.size,
-      signatureVerified: manifestSigVerified && pobToolsSigVerified,
-      manifestSignatureVerified: manifestSigVerified,
-      pobToolsSignatureVerified: pobToolsSigVerified,
-      ...(applyRes.probe !== null ? { probe: applyRes.probe } : {}),
+    return bootstrapEngineFromGitHub({
+      engDir,
+      rtDir,
+      env,
+      platform: plat,
+      fetcher,
+      mirror: options.mirror,
+      includeZh: options.includeZh,
+      rawDirectProbe: options.rawDirectProbe,
+      rawDirectProbeUrl: options.rawDirectProbeUrl,
+      rawDirectProbeTimeoutMs: options.rawDirectProbeTimeoutMs,
+      concurrency: options.concurrency,
+      idleTimeoutMs: options.idleTimeoutMs,
+      maxAttempts: options.maxAttempts,
+      baseBackoffMs: options.baseBackoffMs,
+      maxRetryAfterMs: options.maxRetryAfterMs,
+      sleep: options.sleep,
+      probeFn: options.probeFn,
+      publicKeys: options.publicKeys,
+      requireSignature: options.requireSignature,
+      pobToolsPublicKeys: options.pobToolsPublicKeys,
     });
   });
+}
+
+async function applyIncrementalManifestUpdate(params: {
+  readonly activeDir: string;
+  readonly rtDir: string;
+  readonly env: Readonly<NodeJS.ProcessEnv>;
+  readonly plat: NodeJS.Platform;
+  readonly localPobVersion: string | null;
+  readonly remoteManifest: PobManifest;
+  readonly remoteVer: string | null;
+  readonly newEtag: string | null;
+  readonly manifestSigVerified: boolean;
+  readonly diff: ReturnType<typeof diffPobManifest>;
+  readonly fetcher: HttpFetcher;
+  readonly effMirror: string | null;
+  readonly skipRawMirror: boolean;
+  readonly options: IncrementalUpdateOptions;
+}): Promise<UpdateStateSnapshot> {
+  const {
+    activeDir,
+    rtDir,
+    env,
+    plat,
+    localPobVersion,
+    remoteManifest,
+    remoteVer,
+    newEtag,
+    manifestSigVerified,
+    diff,
+    fetcher,
+    effMirror,
+    skipRawMirror,
+    options,
+  } = params;
+  const stagingDir = path.join(activeDir, STAGING_DIRNAME);
+  prepareResumableStagingDir(stagingDir);
+  const staged = await downloadManifestEntriesToStaging(
+    remoteManifest,
+    diff.toDownload,
+    stagingDir,
+    {
+      fetcher,
+      mirror: effMirror,
+      skipRawMirror,
+      env,
+      platform: plat,
+      concurrency: options.concurrency,
+      idleTimeoutMs: options.idleTimeoutMs,
+      maxAttempts: options.maxAttempts,
+      baseBackoffMs: options.baseBackoffMs,
+      maxRetryAfterMs: options.maxRetryAfterMs,
+      sleep: options.sleep,
+    },
+  );
+  const manifestOut = path.join(stagingDir, "PoE2", "manifest.xml");
+  fs.mkdirSync(path.dirname(manifestOut), { recursive: true });
+  fs.writeFileSync(manifestOut, remoteManifest.rawXml, "utf8");
+  staged.set("PoE2/manifest.xml", manifestOut);
+
+  const applyRes = await applyStagedFilesWithGate(activeDir, staged, {
+    deletedRelPaths: diff.toDelete,
+    probeFn: options.probeFn,
+  });
+  if (!applyRes.ok) {
+    return makeSnapshotRecord(STATE_DEGRADED_ROLLBACK, activeDir, rtDir, env, {
+      localPobVersion,
+      remotePobVersion: remoteVer,
+      networkError: applyRes.error ?? "gate_result failed",
+      rolledBack: applyRes.rolledBack,
+    });
+  }
+  return makeSnapshotRecord(STATE_UPDATED, activeDir, rtDir, env, {
+    localPobVersion: remoteVer,
+    remotePobVersion: remoteVer,
+    pobManifestEtag: newEtag,
+    updatedFilesCount: staged.size,
+    deletedFilesCount: diff.toDelete.length,
+    signatureVerified: manifestSigVerified,
+    manifestSignatureVerified: manifestSigVerified,
+    ...(applyRes.probe !== null ? { probe: applyRes.probe } : {}),
+  });
+}
+
+async function fetchRemoteManifestForCheck(params: {
+  readonly fetcher: HttpFetcher;
+  readonly manifestUrl: string;
+  readonly prevEtag: string | null;
+  readonly plat: NodeJS.Platform;
+  readonly options: IncrementalUpdateOptions;
+}): Promise<{
+  readonly remoteManifest: PobManifest | null;
+  readonly newEtag: string | null;
+  readonly manifestSigVerified: boolean;
+}> {
+  const headers: Record<string, string> = params.prevEtag
+    ? { "If-None-Match": params.prevEtag }
+    : {};
+  const resp = await params.fetcher(params.manifestUrl, {
+    headers,
+    timeoutMs: params.options.force ? METADATA_FETCH_TIMEOUT_MS : 10_000,
+  });
+  if (resp.status === 304) {
+    return {
+      remoteManifest: null,
+      newEtag: resp.headers.etag ?? params.prevEtag,
+      manifestSigVerified: false,
+    };
+  }
+  if (resp.status === 200) {
+    const sigRes = await verifyFetchedPayloadSignature(params.manifestUrl, resp, params.fetcher, {
+      label: "PoE2 manifest.xml",
+      publicKeys: params.options.publicKeys,
+      requireSignature: params.options.requireSignature,
+      timeoutMs: METADATA_FETCH_TIMEOUT_MS,
+    });
+    return {
+      remoteManifest: parsePobManifest(decodeResponseText(resp), {
+        includeWin32Runtime: params.plat === "win32",
+        slim: true,
+      }),
+      newEtag: resp.headers.etag ?? params.prevEtag,
+      manifestSigVerified: sigRes.verified,
+    };
+  }
+  throw new UpdateAppError("POE2-UPDATE-ERROR", `HTTP ${resp.status} fetching PoB2 manifest`);
 }
 
 export async function checkAndApplyUpdates(
@@ -282,6 +391,18 @@ export async function checkAndApplyUpdates(
       proxy: options.proxy,
       mirror: options.mirror,
       source: options.source,
+      releaseTag: options.releaseTag,
+      gitcodeChannelUrl: options.gitcodeChannelUrl,
+      gitcodeDownloadBase: options.gitcodeDownloadBase,
+      rawDirectProbe: options.rawDirectProbe,
+      rawDirectProbeUrl: options.rawDirectProbeUrl,
+      rawDirectProbeTimeoutMs: options.rawDirectProbeTimeoutMs,
+      concurrency: options.concurrency,
+      idleTimeoutMs: options.idleTimeoutMs,
+      maxAttempts: options.maxAttempts,
+      baseBackoffMs: options.baseBackoffMs,
+      maxRetryAfterMs: options.maxRetryAfterMs,
+      sleep: options.sleep,
       fetcher: options.fetcher,
       probeFn: options.probeFn,
       platform: plat,
@@ -304,37 +425,62 @@ export async function checkAndApplyUpdates(
   }
 
   const effMirror = resolveMirror(options.mirror, env);
-  resolveReleaseSource(options.source, env);
+  const effSource = resolveReleaseSource(options.source, env);
   const fetcher = resolveHttpFetcher({ fetcher: options.fetcher, proxy: options.proxy, env });
+  if (effSource === "gitcode") {
+    return checkAndApplyGitCodeUpdates({
+      engDir: activeDir,
+      rtDir,
+      env,
+      platform: plat,
+      fetcher,
+      localVers,
+      prevState: prev,
+      checkOnly: options.checkOnly,
+      force: options.force,
+      releaseTag: options.releaseTag,
+      gitcodeChannelUrl: options.gitcodeChannelUrl,
+      gitcodeDownloadBase: options.gitcodeDownloadBase,
+      publicKeys: options.publicKeys,
+      probeFn: options.probeFn,
+      idleTimeoutMs: options.idleTimeoutMs,
+      maxAttempts: options.maxAttempts,
+      baseBackoffMs: options.baseBackoffMs,
+      maxRetryAfterMs: options.maxRetryAfterMs,
+      sleep: options.sleep,
+    });
+  }
+  const skipRawMirror = await probeRawDirectReachability({
+    fetcher,
+    mirror: effMirror,
+    env,
+    probeUrl: options.rawDirectProbeUrl,
+    timeoutMs: options.rawDirectProbeTimeoutMs,
+    enabled: options.rawDirectProbe,
+  });
   const prevEtag = options.force ? null : (readOptionalString(prev, "pobManifestEtag") ?? null);
-  const headers: Record<string, string> = prevEtag ? { "If-None-Match": prevEtag } : {};
-  const manifestUrl = rewriteGithubUrl(POB2_MANIFEST_URL, effMirror, env);
+  const manifestUrl = rewriteGithubUrl(POB2_MANIFEST_URL, effMirror, env, { skipRawMirror });
 
   let remoteManifest: PobManifest | null = null;
   let newEtag: string | null = prevEtag;
   let manifestSigVerified = false;
   try {
-    const resp = await fetcher(manifestUrl, { headers, timeoutMs: options.force ? 8_000 : 5_000 });
-    if (resp.status === 304) {
-      newEtag = resp.headers.etag ?? prevEtag;
-    } else if (resp.status === 200) {
-      const sigRes = await verifyFetchedPayloadSignature(manifestUrl, resp, fetcher, {
-        label: "PoE2 manifest.xml",
-        publicKeys: options.publicKeys,
-        requireSignature: options.requireSignature,
-        timeoutMs: 5_000,
-      });
-      manifestSigVerified = sigRes.verified;
-      remoteManifest = parsePobManifest(decodeResponseText(resp), {
-        includeWin32Runtime: plat === "win32",
-        slim: true,
-      });
-      newEtag = resp.headers.etag ?? prevEtag;
-    } else {
-      throw new UpdateAppError("POE2-UPDATE-ERROR", `HTTP ${resp.status} fetching PoB2 manifest`);
-    }
+    const fetched = await fetchRemoteManifestForCheck({
+      fetcher,
+      manifestUrl,
+      prevEtag,
+      plat,
+      options,
+    });
+    remoteManifest = fetched.remoteManifest;
+    newEtag = fetched.newEtag;
+    manifestSigVerified = fetched.manifestSigVerified;
   } catch (err) {
-    if (isSignatureVerificationError(err)) {
+    if (
+      isProgrammingError(err) ||
+      isSignatureVerificationError(err) ||
+      (err instanceof AppError && err.code === "POE2-INVALID-ARGS")
+    ) {
       throw err;
     }
     const detail = err instanceof Error ? err.message : String(err);
@@ -378,41 +524,21 @@ export async function checkAndApplyUpdates(
           remotePobVersion: remoteVer,
         });
       }
-      const stagingDir = path.join(activeDir, STAGING_DIRNAME);
-      fs.rmSync(stagingDir, { recursive: true, force: true });
-      fs.mkdirSync(stagingDir, { recursive: true });
-      const staged = await downloadManifestEntriesToStaging(
+      return applyIncrementalManifestUpdate({
+        activeDir,
+        rtDir,
+        env,
+        plat,
+        localPobVersion: localVers.localPobVersion,
         remoteManifest,
-        diff.toDownload,
-        stagingDir,
-        { fetcher, mirror: effMirror, env },
-      );
-      const manifestOut = path.join(stagingDir, "PoE2", "manifest.xml");
-      fs.mkdirSync(path.dirname(manifestOut), { recursive: true });
-      fs.writeFileSync(manifestOut, remoteManifest.rawXml, "utf8");
-      staged.set("PoE2/manifest.xml", manifestOut);
-
-      const applyRes = await applyStagedFilesWithGate(activeDir, staged, {
-        deletedRelPaths: diff.toDelete,
-        probeFn: options.probeFn,
-      });
-      if (!applyRes.ok) {
-        return makeSnapshotRecord(STATE_DEGRADED_ROLLBACK, activeDir, rtDir, env, {
-          localPobVersion: localVers.localPobVersion,
-          remotePobVersion: remoteVer,
-          networkError: applyRes.error ?? "gate_result failed",
-          rolledBack: applyRes.rolledBack,
-        });
-      }
-      return makeSnapshotRecord(STATE_UPDATED, activeDir, rtDir, env, {
-        localPobVersion: remoteVer,
-        remotePobVersion: remoteVer,
-        pobManifestEtag: newEtag,
-        updatedFilesCount: staged.size,
-        deletedFilesCount: diff.toDelete.length,
-        signatureVerified: manifestSigVerified,
-        manifestSignatureVerified: manifestSigVerified,
-        ...(applyRes.probe !== null ? { probe: applyRes.probe } : {}),
+        remoteVer,
+        newEtag,
+        manifestSigVerified,
+        diff,
+        fetcher,
+        effMirror,
+        skipRawMirror,
+        options,
       });
     });
   } catch (err) {

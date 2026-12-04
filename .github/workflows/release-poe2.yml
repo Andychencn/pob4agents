@@ -148,6 +148,7 @@ jobs:
           pnpm data-pipeline
           pnpm --filter @pob4agents/golden-parity run parity:all
           node apps/cli/scripts/release-tools.mjs --self-test
+          node apps/cli/scripts/pack-engine-bundles.mjs --self-test
 
   build-windows:
     name: Build windows-x64 SEA (pob2)
@@ -435,10 +436,25 @@ jobs:
           path: release-assets
           merge-multiple: true
 
+      - name: Build pob2-engine.zip and pob2-zh-pack.zip bundles (<= 50 MiB each)
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if node poe2/apps/cli/scripts/pack-engine-bundles.mjs --out release-assets; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::pack-engine-bundles.mjs failed after $attempt attempts"
+              exit 1
+            fi
+            echo "::warning::pack-engine-bundles.mjs attempt $attempt failed; retrying in $((attempt * 20))s"
+            sleep $((attempt * 20))
+          done
+
       - name: Write SHA256SUMS.txt
         run: node poe2/apps/cli/scripts/release-tools.mjs sums --dir release-assets
 
-      - name: Dry run - sign with a throwaway key and verify the 16-file SEA set
+      - name: Dry run - sign with a throwaway key and verify the 18-file release set
         if: needs.prepare.outputs.dry_run == 'true'
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
