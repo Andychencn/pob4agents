@@ -385,6 +385,12 @@ export function makeSnapshotRecord(
     ...(fields.pobToolsSignatureVerified !== undefined
       ? { pobToolsSignatureVerified: fields.pobToolsSignatureVerified }
       : {}),
+    ...(fields.engineBundleSha256 !== undefined
+      ? { engineBundleSha256: fields.engineBundleSha256 }
+      : {}),
+    ...(fields.zhPackBundleSha256 !== undefined
+      ? { zhPackBundleSha256: fields.zhPackBundleSha256 }
+      : {}),
     ...(fields.probe !== undefined ? { probe: fields.probe } : {}),
   };
   saveUpdateState(snapshot, rtDir, env);

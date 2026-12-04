@@ -1,39 +1,30 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { AppError, EXIT_CODES, isRecord, readOptionalString } from "@pob4agents/core";
 import {
-  AppError,
-  EXIT_CODES,
-  isRecord,
-  parseSemverTuple,
-  readOptionalString,
-} from "@pob4agents/core";
-import {
-  LARGE_DOWNLOAD_IDLE_TIMEOUT_MS,
-  METADATA_FETCH_TIMEOUT_MS,
-  POB2_BUNDLE_MAX_BYTES,
   POB2_ENGINE_BUNDLE_NAME,
   POB2_ZH_PACK_BUNDLE_NAME,
   POBTOOLS_DATA_ONLY_PREFIXES,
   POBTOOLS_META_FILENAME,
-  resolveReleaseTagOverride,
   STATE_DEGRADED_NETWORK,
   STATE_DEGRADED_ROLLBACK,
   STATE_UP_TO_DATE,
   STATE_UPDATED,
 } from "../constants.js";
 import { EngineGateError, EngineLockError, isProgrammingError, UpdateAppError } from "../errors.js";
-import { fetchWithRetry, type SleepFn } from "../net/download_throttle.js";
-import { assetUrl, channelJsonUrl, decodeResponseText, type HttpFetcher } from "../net/releases.js";
-import {
-  isSignatureVerificationError,
-  SIG_NAME,
-  SUMS_NAME,
-  verifySignedSha256Sums,
-} from "../net/signature.js";
+import { isSignatureVerificationError } from "../net/signature.js";
 import { extractZipSafely } from "../zh_pack/zip_extract.js";
 import { STAGING_DIRNAME, withEngineUpdateLock } from "./engine_lock.js";
+import {
+  downloadAndVerifyGitCodeBundle,
+  extractRequiredBundleShas,
+  fetchVerifiedGitCodeSums,
+  type GitCodeFetchOptions,
+  resolveGitCodeReleaseTag,
+  runParallelAbortable,
+  type VerifiedGitCodeSums,
+} from "./gitcode_fetch.js";
 import { parsePobManifest, SLIM_WIN32_RUNTIME_DLLS } from "./manifest.js";
 import { ensurePosixPermissions } from "./posix_runtime.js";
 import {
@@ -42,65 +33,16 @@ import {
   type EngineProbeFn,
   makeSnapshotRecord,
 } from "./staging.js";
-import type { LocalEngineVersions, UpdateStateSnapshot } from "./state.js";
+import { type LocalEngineVersions, loadUpdateState, type UpdateStateSnapshot } from "./state.js";
 
-const METADATA_RETRY_ATTEMPTS = 3;
-const METADATA_BACKOFF_BASE_MS = 200;
+export { resolveGitCodeReleaseTag, runParallelAbortable };
 
-export interface GitCodeInstallOptions {
+export interface GitCodeInstallOptions extends GitCodeFetchOptions {
   readonly engDir: string;
   readonly rtDir: string;
-  readonly env: Readonly<NodeJS.ProcessEnv>;
   readonly platform: NodeJS.Platform;
-  readonly fetcher: HttpFetcher;
   readonly includeZh?: boolean | undefined;
-  readonly releaseTag?: string | undefined;
-  readonly gitcodeChannelUrl?: string | undefined;
-  readonly gitcodeDownloadBase?: string | undefined;
-  readonly publicKeys?: readonly string[] | undefined;
   readonly probeFn?: EngineProbeFn | undefined;
-  readonly idleTimeoutMs?: number | undefined;
-  readonly maxAttempts?: number | undefined;
-  readonly baseBackoffMs?: number | undefined;
-  readonly maxRetryAfterMs?: number | undefined;
-  readonly sleep?: SleepFn | undefined;
-}
-
-/**
- * Run two async branches under a shared `AbortController`: if either rejects,
- * abort the sibling immediately and wait for BOTH to settle before rethrowing.
- */
-export async function runParallelAbortable<A, B>(
-  first: (signal: AbortSignal) => Promise<A>,
-  second: (signal: AbortSignal) => Promise<B>,
-): Promise<readonly [A, B]> {
-  const controller = new AbortController();
-  let hasError = false;
-  let firstError: unknown = null;
-  const recordFail = (err: unknown): never => {
-    if (!hasError) {
-      hasError = true;
-      firstError = err;
-    }
-    if (!controller.signal.aborted) {
-      controller.abort(err);
-    }
-    throw err;
-  };
-  const [resA, resB] = await Promise.allSettled([
-    first(controller.signal).catch(recordFail),
-    second(controller.signal).catch(recordFail),
-  ]);
-  if (hasError) {
-    throw firstError;
-  }
-  if (resA.status === "rejected") {
-    throw resA.reason;
-  }
-  if (resB.status === "rejected") {
-    throw resB.reason;
-  }
-  return [resA.value, resB.value] as const;
 }
 
 function removeIfSymlinkOrFile(targetPath: string): void {
@@ -115,161 +57,38 @@ function removeIfSymlinkOrFile(targetPath: string): void {
   }
 }
 
-export async function resolveGitCodeReleaseTag(options: {
-  readonly fetcher: HttpFetcher;
-  readonly env: Readonly<NodeJS.ProcessEnv>;
-  readonly releaseTag?: string | undefined;
-  readonly gitcodeChannelUrl?: string | undefined;
-  readonly signal?: AbortSignal | undefined;
-  readonly maxAttempts?: number | undefined;
-  readonly baseBackoffMs?: number | undefined;
-  readonly maxRetryAfterMs?: number | undefined;
-  readonly sleep?: SleepFn | undefined;
-}): Promise<string> {
-  const override = resolveReleaseTagOverride(options.releaseTag, options.env);
-  if (override !== null) {
-    return override;
-  }
-  const url = channelJsonUrl({
-    source: "gitcode",
-    env: options.env,
-    gitcodeChannelUrl: options.gitcodeChannelUrl,
-  });
-  const resp = await fetchWithRetry(
-    url,
-    { timeoutMs: METADATA_FETCH_TIMEOUT_MS, signal: options.signal },
-    {
-      fetcher: options.fetcher,
-      label: "GitCode bucket/pob2.json",
-      rejectEmptyBody: true,
-      signal: options.signal,
-      maxAttempts: options.maxAttempts ?? METADATA_RETRY_ATTEMPTS,
-      baseBackoffMs: options.baseBackoffMs ?? METADATA_BACKOFF_BASE_MS,
-      maxRetryAfterMs: options.maxRetryAfterMs,
-      sleep: options.sleep,
-    },
-  );
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(decodeResponseText(resp));
-  } catch (err) {
-    throw new UpdateAppError("POE2-UPDATE-ERROR", "GitCode bucket/pob2.json is not valid JSON.", {
-      exitCode: EXIT_CODES.INVALID_ARGS,
-      cause: err,
-    });
-  }
-  if (!isRecord(parsed)) {
-    throw new UpdateAppError(
-      "POE2-UPDATE-ERROR",
-      "GitCode bucket/pob2.json must be a JSON object.",
-      { exitCode: EXIT_CODES.INVALID_ARGS },
-    );
-  }
-  const ver = (readOptionalString(parsed, "version") ?? "").trim();
-  if (ver.length === 0 || parseSemverTuple(ver) === null) {
-    throw new UpdateAppError(
-      "POE2-UPDATE-ERROR",
-      `GitCode bucket/pob2.json has invalid version '${ver}'.`,
-      { exitCode: EXIT_CODES.INVALID_ARGS },
-    );
-  }
-  return ver.startsWith("poe2-v") ? ver : `poe2-v${ver.replace(/^v/i, "")}`;
+function readNormalizedSha256(
+  record: Readonly<Record<string, unknown>>,
+  key: string,
+): string | null {
+  const raw = readOptionalString(record, key)?.trim().toLowerCase() ?? "";
+  return /^[0-9a-f]{64}$/.test(raw) ? raw : null;
 }
 
-async function fetchVerifiedGitCodeSums(
-  tag: string,
-  options: GitCodeInstallOptions,
-): Promise<Record<string, string>> {
-  const sumsUrl = assetUrl(tag, SUMS_NAME, {
-    source: "gitcode",
-    env: options.env,
-    gitcodeDownloadBase: options.gitcodeDownloadBase,
-  });
-  const sigUrl = assetUrl(tag, SIG_NAME, {
-    source: "gitcode",
-    env: options.env,
-    gitcodeDownloadBase: options.gitcodeDownloadBase,
-  });
-  const retryCommon = {
-    fetcher: options.fetcher,
-    rejectEmptyBody: true,
-    maxAttempts: options.maxAttempts ?? METADATA_RETRY_ATTEMPTS,
-    baseBackoffMs: options.baseBackoffMs ?? METADATA_BACKOFF_BASE_MS,
-    maxRetryAfterMs: options.maxRetryAfterMs,
-    sleep: options.sleep,
+function preservedInstalledMeta(
+  localVers: LocalEngineVersions | null,
+  prevState: Readonly<Record<string, unknown>>,
+): Partial<UpdateStateSnapshot> {
+  const prevTag = readOptionalString(prevState, "releaseTag") ?? null;
+  const localPobVersion =
+    localVers?.localPobVersion ?? readOptionalString(prevState, "localPobVersion") ?? null;
+  const pobToolsVersion =
+    localVers?.pobToolsVersion ?? readOptionalString(prevState, "pobToolsVersion") ?? null;
+  const pobToolsTag =
+    localVers?.pobToolsTag ?? readOptionalString(prevState, "pobToolsTag") ?? null;
+  const dataVersion =
+    localVers?.dataVersion ?? readOptionalString(prevState, "dataVersion") ?? null;
+  const engineBundleSha256 = readNormalizedSha256(prevState, "engineBundleSha256");
+  const zhPackBundleSha256 = readNormalizedSha256(prevState, "zhPackBundleSha256");
+  return {
+    localPobVersion,
+    pobToolsVersion,
+    pobToolsTag,
+    dataVersion,
+    releaseTag: prevTag,
+    ...(engineBundleSha256 !== null ? { engineBundleSha256 } : {}),
+    ...(zhPackBundleSha256 !== null ? { zhPackBundleSha256 } : {}),
   };
-  const [sumsResp, sigResp] = await runParallelAbortable(
-    (signal) =>
-      fetchWithRetry(
-        sumsUrl,
-        { timeoutMs: METADATA_FETCH_TIMEOUT_MS, signal },
-        { ...retryCommon, label: `${tag}/${SUMS_NAME}`, signal },
-      ),
-    (signal) =>
-      fetchWithRetry(
-        sigUrl,
-        { timeoutMs: METADATA_FETCH_TIMEOUT_MS, signal },
-        { ...retryCommon, label: `${tag}/${SIG_NAME}`, signal },
-      ),
-  );
-  return verifySignedSha256Sums(sumsResp.body, decodeResponseText(sigResp), {
-    publicKeys: options.publicKeys,
-    label: `${tag}/${SUMS_NAME}`,
-  });
-}
-
-async function downloadAndVerifyGitCodeBundle(
-  tag: string,
-  bundleName: string,
-  expectedSha256: string,
-  signal: AbortSignal,
-  options: GitCodeInstallOptions,
-): Promise<Uint8Array> {
-  const url = assetUrl(tag, bundleName, {
-    source: "gitcode",
-    env: options.env,
-    gitcodeDownloadBase: options.gitcodeDownloadBase,
-  });
-  const idleTimeoutMs = options.idleTimeoutMs ?? LARGE_DOWNLOAD_IDLE_TIMEOUT_MS;
-  const resp = await fetchWithRetry(
-    url,
-    { idleTimeoutMs, signal },
-    {
-      fetcher: options.fetcher,
-      label: bundleName,
-      rejectEmptyBody: true,
-      signal,
-      maxAttempts: options.maxAttempts,
-      baseBackoffMs: options.baseBackoffMs,
-      maxRetryAfterMs: options.maxRetryAfterMs,
-      sleep: options.sleep,
-    },
-  );
-  if (resp.body.byteLength > POB2_BUNDLE_MAX_BYTES) {
-    throw new UpdateAppError(
-      "POE2-UPDATE-ERROR",
-      `GitCode bundle '${bundleName}' exceeds maximum allowed size (${resp.body.byteLength} > ${POB2_BUNDLE_MAX_BYTES} bytes).`,
-      {
-        exitCode: EXIT_CODES.INVALID_ARGS,
-        details: {
-          source: "gitcode",
-          tag,
-          asset: bundleName,
-          bytes: resp.body.byteLength,
-          maxBytes: POB2_BUNDLE_MAX_BYTES,
-        },
-      },
-    );
-  }
-  const actual = crypto.createHash("sha256").update(resp.body).digest("hex").toLowerCase();
-  if (actual !== expectedSha256.trim().toLowerCase()) {
-    throw new UpdateAppError(
-      "POE2-UPDATE-ERROR",
-      `SHA256 mismatch for '${bundleName}': expected ${expectedSha256}, got ${actual}.`,
-      { exitCode: EXIT_CODES.INVALID_ARGS, details: { source: "gitcode", tag, asset: bundleName } },
-    );
-  }
-  return resp.body;
 }
 
 function readZhMeta(metaPath: string | undefined): {
@@ -298,42 +117,23 @@ function readZhMeta(metaPath: string | undefined): {
 async function stageGitCodeDualBundles(
   tag: string,
   options: GitCodeInstallOptions,
+  prefetchedSums?: VerifiedGitCodeSums,
 ): Promise<{
   readonly staged: Map<string, string>;
   readonly pobVersion: string;
   readonly pobToolsVersion: string | null;
   readonly pobToolsTag: string | null;
   readonly dataVersion: string | null;
+  readonly engineBundleSha256: string;
+  readonly zhPackBundleSha256: string;
+  readonly signatureVerified: boolean;
+  readonly manifestSignatureVerified: boolean;
+  readonly pobToolsSignatureVerified: boolean;
 }> {
-  const sums = await fetchVerifiedGitCodeSums(tag, options);
-  const engineSha = Object.hasOwn(sums, POB2_ENGINE_BUNDLE_NAME)
-    ? sums[POB2_ENGINE_BUNDLE_NAME]
-    : undefined;
-  if (!engineSha) {
-    throw new UpdateAppError(
-      "POE2-UPDATE-ERROR",
-      `GitCode release '${tag}' does not list '${POB2_ENGINE_BUNDLE_NAME}' in ${SUMS_NAME}. Wait for a PoE2 release with dual engine bundles or install offline with --from-dir.`,
-      {
-        exitCode: EXIT_CODES.INVALID_ARGS,
-        details: { source: "gitcode", tag, missingAsset: POB2_ENGINE_BUNDLE_NAME },
-      },
-    );
-  }
-  const zhPackSha = Object.hasOwn(sums, POB2_ZH_PACK_BUNDLE_NAME)
-    ? sums[POB2_ZH_PACK_BUNDLE_NAME]
-    : undefined;
-  if (!zhPackSha) {
-    throw new UpdateAppError(
-      "POE2-UPDATE-ERROR",
-      `GitCode release '${tag}' does not list '${POB2_ZH_PACK_BUNDLE_NAME}' in ${SUMS_NAME}. Wait for a PoE2 release with dual engine bundles or install offline with --from-dir.`,
-      {
-        exitCode: EXIT_CODES.INVALID_ARGS,
-        details: { source: "gitcode", tag, missingAsset: POB2_ZH_PACK_BUNDLE_NAME },
-      },
-    );
-  }
+  const verifiedSums = prefetchedSums ?? (await fetchVerifiedGitCodeSums(tag, options));
+  const { engineSha, zhPackSha } = extractRequiredBundleShas(verifiedSums.sums, tag);
 
-  const [engineZip, zhZip] = await runParallelAbortable(
+  const [engineBundle, zhBundle] = await runParallelAbortable(
     (signal) =>
       downloadAndVerifyGitCodeBundle(tag, POB2_ENGINE_BUNDLE_NAME, engineSha, signal, options),
     (signal) =>
@@ -349,7 +149,7 @@ async function stageGitCodeDualBundles(
   fs.rmSync(zhExtractDir, { recursive: true, force: true });
 
   try {
-    const engineFiles = extractZipSafely(engineZip, engExtractDir, {
+    const engineFiles = extractZipSafely(engineBundle.bytes, engExtractDir, {
       onlyPrefixes: ["PoE2"],
     });
     const manifestPath = engineFiles.get("PoE2/manifest.xml");
@@ -379,7 +179,7 @@ async function stageGitCodeDualBundles(
     const zhPrefixes = includeZh
       ? [...POBTOOLS_DATA_ONLY_PREFIXES, POBTOOLS_META_FILENAME]
       : ["Data/bridge", POBTOOLS_META_FILENAME];
-    const zhFiles = extractZipSafely(zhZip, zhExtractDir, {
+    const zhFiles = extractZipSafely(zhBundle.bytes, zhExtractDir, {
       skipPrefixes: ["PoE1", "PoE2"],
       onlyPrefixes: zhPrefixes,
     });
@@ -406,12 +206,20 @@ async function stageGitCodeDualBundles(
       staged.set(rel, full);
     }
 
+    const manifestSignatureVerified =
+      verifiedSums.sumsSignatureVerified && engineBundle.sha256Verified;
+    const pobToolsSignatureVerified = verifiedSums.sumsSignatureVerified && zhBundle.sha256Verified;
     return {
       staged,
       pobVersion: manifest.version,
       pobToolsVersion: zhMeta.pobToolsVersion,
       pobToolsTag: zhMeta.pobToolsTag,
       dataVersion: zhMeta.dataVersion,
+      engineBundleSha256: engineBundle.sha256,
+      zhPackBundleSha256: zhBundle.sha256,
+      signatureVerified: manifestSignatureVerified && pobToolsSignatureVerified,
+      manifestSignatureVerified,
+      pobToolsSignatureVerified,
     };
   } catch (err) {
     fs.rmSync(engExtractDir, { recursive: true, force: true });
@@ -423,6 +231,7 @@ async function stageGitCodeDualBundles(
 export async function bootstrapEngineFromGitCode(
   options: GitCodeInstallOptions,
 ): Promise<UpdateStateSnapshot> {
+  const prevState = loadUpdateState(options.rtDir, options.env);
   const tag = await resolveGitCodeReleaseTag(options);
   const prepared = await stageGitCodeDualBundles(tag, options);
   const gateProbe: EngineProbeFn =
@@ -434,9 +243,10 @@ export async function bootstrapEngineFromGitCode(
   if (!applyRes.ok) {
     const errMsg = applyRes.error ?? "gate_result failed";
     makeSnapshotRecord(STATE_DEGRADED_ROLLBACK, options.engDir, options.rtDir, options.env, {
+      ...preservedInstalledMeta(null, prevState),
       remotePobVersion: prepared.pobVersion,
+      remoteReleaseTag: tag,
       source: "gitcode",
-      releaseTag: tag,
       networkError: errMsg,
       rolledBack: applyRes.rolledBack,
     });
@@ -451,10 +261,12 @@ export async function bootstrapEngineFromGitCode(
     dataVersion: prepared.dataVersion,
     source: "gitcode",
     releaseTag: tag,
+    engineBundleSha256: prepared.engineBundleSha256,
+    zhPackBundleSha256: prepared.zhPackBundleSha256,
     updatedFilesCount: prepared.staged.size,
-    signatureVerified: true,
-    manifestSignatureVerified: true,
-    pobToolsSignatureVerified: true,
+    signatureVerified: prepared.signatureVerified,
+    manifestSignatureVerified: prepared.manifestSignatureVerified,
+    pobToolsSignatureVerified: prepared.pobToolsSignatureVerified,
     ...(applyRes.probe !== null ? { probe: applyRes.probe } : {}),
   });
 }
@@ -467,30 +279,69 @@ export async function checkAndApplyGitCodeUpdates(
     readonly force?: boolean | undefined;
   },
 ): Promise<UpdateStateSnapshot> {
+  const preserved = preservedInstalledMeta(options.localVers, options.prevState);
+  const prevTag = preserved.releaseTag ?? null;
+  const prevEngineSha = preserved.engineBundleSha256 ?? null;
+  const prevZhSha = preserved.zhPackBundleSha256 ?? null;
+  const isFatalCheckError = (err: unknown): boolean =>
+    isProgrammingError(err) ||
+    isSignatureVerificationError(err) ||
+    (err instanceof AppError && err.code === "POE2-INVALID-ARGS");
+
   let tag: string;
   try {
     tag = await resolveGitCodeReleaseTag(options);
   } catch (err) {
-    if (
-      isProgrammingError(err) ||
-      isSignatureVerificationError(err) ||
-      (err instanceof AppError && err.code === "POE2-INVALID-ARGS")
-    ) {
+    if (isFatalCheckError(err)) {
       throw err;
     }
     const detail = err instanceof Error ? err.message : String(err);
     return makeSnapshotRecord(STATE_DEGRADED_NETWORK, options.engDir, options.rtDir, options.env, {
-      localPobVersion: options.localVers.localPobVersion,
+      ...preserved,
       source: "gitcode",
       networkError: detail,
     });
   }
 
-  const prevTag = readOptionalString(options.prevState, "releaseTag") ?? null;
-  const needsUpdate = options.force === true || prevTag !== tag;
+  let verifiedSums: VerifiedGitCodeSums | undefined;
+  let remoteEngineSha: string | null = null;
+  let remoteZhSha: string | null = null;
+  let sameTagBundleChanged = false;
+  if (options.force !== true && prevTag === tag) {
+    try {
+      verifiedSums = await fetchVerifiedGitCodeSums(tag, options);
+      const required = extractRequiredBundleShas(verifiedSums.sums, tag);
+      remoteEngineSha = required.engineSha;
+      remoteZhSha = required.zhPackSha;
+      sameTagBundleChanged =
+        (prevEngineSha !== null && prevEngineSha !== remoteEngineSha) ||
+        (prevZhSha !== null && prevZhSha !== remoteZhSha);
+    } catch (err) {
+      if (isFatalCheckError(err)) {
+        throw err;
+      }
+      const detail = err instanceof Error ? err.message : String(err);
+      return makeSnapshotRecord(
+        STATE_DEGRADED_NETWORK,
+        options.engDir,
+        options.rtDir,
+        options.env,
+        {
+          ...preserved,
+          remoteReleaseTag: tag,
+          source: "gitcode",
+          networkError: detail,
+        },
+      );
+    }
+  }
+
+  const needsUpdate = options.force === true || prevTag !== tag || sameTagBundleChanged;
   if (!needsUpdate || options.checkOnly === true) {
+    const backfillEngineSha = !needsUpdate ? (prevEngineSha ?? remoteEngineSha) : prevEngineSha;
+    const backfillZhSha = !needsUpdate ? (prevZhSha ?? remoteZhSha) : prevZhSha;
     return makeSnapshotRecord(STATE_UP_TO_DATE, options.engDir, options.rtDir, options.env, {
-      localPobVersion: options.localVers.localPobVersion,
+      ...preserved,
       remotePobVersion: needsUpdate
         ? tag
         : (readOptionalString(options.prevState, "remotePobVersion") ??
@@ -498,13 +349,15 @@ export async function checkAndApplyGitCodeUpdates(
       source: "gitcode",
       releaseTag: options.checkOnly ? prevTag : tag,
       remoteReleaseTag: tag,
+      ...(backfillEngineSha !== null ? { engineBundleSha256: backfillEngineSha } : {}),
+      ...(backfillZhSha !== null ? { zhPackBundleSha256: backfillZhSha } : {}),
       updateAvailable: needsUpdate,
     });
   }
 
   try {
     return await withEngineUpdateLock(options.engDir, async () => {
-      const prepared = await stageGitCodeDualBundles(tag, options);
+      const prepared = await stageGitCodeDualBundles(tag, options, verifiedSums);
       const applyRes = await applyStagedFilesWithGate(options.engDir, prepared.staged, {
         probeFn: options.probeFn,
       });
@@ -515,10 +368,10 @@ export async function checkAndApplyGitCodeUpdates(
           options.rtDir,
           options.env,
           {
-            localPobVersion: options.localVers.localPobVersion,
+            ...preserved,
             remotePobVersion: prepared.pobVersion,
+            remoteReleaseTag: tag,
             source: "gitcode",
-            releaseTag: prevTag,
             networkError: applyRes.error ?? "gate_result failed",
             rolledBack: applyRes.rolledBack,
           },
@@ -533,18 +386,21 @@ export async function checkAndApplyGitCodeUpdates(
         dataVersion: prepared.dataVersion,
         source: "gitcode",
         releaseTag: tag,
+        engineBundleSha256: prepared.engineBundleSha256,
+        zhPackBundleSha256: prepared.zhPackBundleSha256,
         updatedFilesCount: prepared.staged.size,
-        signatureVerified: true,
-        manifestSignatureVerified: true,
-        pobToolsSignatureVerified: true,
+        signatureVerified: prepared.signatureVerified,
+        manifestSignatureVerified: prepared.manifestSignatureVerified,
+        pobToolsSignatureVerified: prepared.pobToolsSignatureVerified,
         ...(applyRes.probe !== null ? { probe: applyRes.probe } : {}),
       });
     });
   } catch (err) {
     if (err instanceof EngineLockError) {
       return makeSnapshotRecord(STATE_UP_TO_DATE, options.engDir, options.rtDir, options.env, {
-        localPobVersion: options.localVers.localPobVersion,
+        ...preserved,
         remotePobVersion: options.localVers.localPobVersion,
+        remoteReleaseTag: tag,
         source: "gitcode",
         updateAvailable: true,
         updateSkipped: err.message,

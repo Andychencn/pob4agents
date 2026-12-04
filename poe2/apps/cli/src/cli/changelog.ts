@@ -15,9 +15,16 @@ import {
   normalizeChangelogLang,
   parseChangelogLang,
   parseSemverTuple,
+  RELEASES_URL,
+  readOptionalString,
 } from "@pob4agents/core";
 import { isRunningAsSea, locatePoe2Assets, resolveRealExecPath } from "@pob4agents/lua-bridge";
-import { getActiveLang, resolveRuntimeDir } from "@pob4agents/updater";
+import {
+  getActiveLang,
+  loadUpdateState,
+  POB2_GITCODE_RELEASES_URL,
+  resolveRuntimeDir,
+} from "@pob4agents/updater";
 import { resolveEffectiveAssetsDir, resolvePackagedSsotRoot } from "../assets/ssot_assets.js";
 
 export const CHANGELOG_SEEN_FILENAME = "changelog_seen.txt";
@@ -48,6 +55,7 @@ export interface ChangelogEnvOptions {
   readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
   readonly runtimeDir?: string | undefined;
   readonly assetsDir?: string | undefined;
+  readonly source?: "github" | "gitcode" | undefined;
 }
 
 export interface StartupChangelogOptions extends ChangelogEnvOptions {
@@ -58,10 +66,31 @@ export interface StartupChangelogOptions extends ChangelogEnvOptions {
 export interface ParsedChangelogArgs {
   readonly since?: string | undefined;
   readonly lang?: ChangelogLang | undefined;
+  readonly source?: "github" | "gitcode" | undefined;
   readonly limit?: number | undefined;
   readonly announcedOnly: boolean;
   readonly markSeen: boolean;
   readonly json: boolean;
+}
+
+function resolveChangelogReleasesUrl(options: {
+  readonly source?: "github" | "gitcode" | undefined;
+  readonly env: Readonly<NodeJS.ProcessEnv>;
+  readonly runtimeDir?: string | undefined;
+}): string {
+  if (options.source !== undefined) {
+    return options.source === "gitcode" ? POB2_GITCODE_RELEASES_URL : RELEASES_URL;
+  }
+  const envSource = (options.env.POB2_SOURCE ?? "").trim().toLowerCase();
+  if (envSource === "gitcode") {
+    return POB2_GITCODE_RELEASES_URL;
+  }
+  if (envSource === "github") {
+    return RELEASES_URL;
+  }
+  const saved = loadUpdateState(options.runtimeDir, options.env);
+  const persistedSource = readOptionalString(saved, "source")?.trim().toLowerCase();
+  return persistedSource === "gitcode" ? POB2_GITCODE_RELEASES_URL : RELEASES_URL;
 }
 
 export function resolveSeenFilePath(runtimeDir: string): string {
@@ -182,6 +211,7 @@ function requireOptionValue(flag: string, value: string | undefined): string {
 export function parseChangelogArgs(args: readonly string[]): ParsedChangelogArgs {
   let since: string | undefined;
   let lang: ChangelogLang | undefined;
+  let source: "github" | "gitcode" | undefined;
   let limit: number | undefined;
   let announcedOnly = false;
   let markSeen = false;
@@ -229,6 +259,23 @@ export function parseChangelogArgs(args: readonly string[]): ParsedChangelogArgs
       lang = parsed;
       continue;
     }
+    if (token === "--source" || token.startsWith("--source=")) {
+      const rawSource =
+        token === "--source"
+          ? requireOptionValue("--source", args[++i])
+          : token.slice("--source=".length);
+      const cleaned = requireOptionValue("--source", rawSource).trim().toLowerCase();
+      if (cleaned !== "github" && cleaned !== "gitcode") {
+        throw new AppError(
+          "POE2-INVALID-ARGS",
+          "InvalidArgs",
+          `Unsupported --source '${echoArg(rawSource)}'. Expected one of: github, gitcode.`,
+          { exitCode: EXIT_CODES.INVALID_ARGS },
+        );
+      }
+      source = cleaned;
+      continue;
+    }
     if (token === "--limit" || token.startsWith("--limit=")) {
       const rawLimit =
         token === "--limit"
@@ -252,12 +299,12 @@ export function parseChangelogArgs(args: readonly string[]): ParsedChangelogArgs
       `Unknown changelog option: ${echoArg(token)}`,
       {
         exitCode: EXIT_CODES.INVALID_ARGS,
-        hint: "Supported flags: --since <ver>, --lang <zh-CN|zh-TW|en>, --limit <n>, --announced-only, --mark-seen, --json",
+        hint: "Supported flags: --since <ver>, --lang <zh-CN|zh-TW|en>, --source <github|gitcode>, --limit <n>, --announced-only, --mark-seen, --json",
       },
     );
   }
 
-  return { since, lang, limit, announcedOnly, markSeen, json };
+  return { since, lang, source, limit, announcedOnly, markSeen, json };
 }
 
 export function executeChangelogCommand(
@@ -268,6 +315,11 @@ export function executeChangelogCommand(
   const env = options.env ?? process.env;
   const parsed = parseChangelogArgs(args);
   const markdown = loadBundledChangelogMarkdown(options);
+  const releasesUrl = resolveChangelogReleasesUrl({
+    source: parsed.source ?? options.source,
+    env,
+    runtimeDir: options.runtimeDir,
+  });
   const payload = buildChangelogPayload({
     installed: currentVersion,
     markdown,
@@ -275,6 +327,7 @@ export function executeChangelogCommand(
     lang: parsed.lang ?? resolveDefaultChangelogLang(env, options.runtimeDir),
     limit: parsed.limit,
     announcedOnly: parsed.announcedOnly,
+    releasesUrl,
   });
 
   if (parsed.markSeen) {
@@ -366,6 +419,11 @@ export function consumeStartupChangelogNotice(options: StartupChangelogOptions):
     return null;
   }
 
+  const releasesUrl = resolveChangelogReleasesUrl({
+    source: options.source,
+    env,
+    runtimeDir,
+  });
   const payload = buildChangelogPayload({
     installed: currentVersion,
     markdown,
@@ -373,6 +431,7 @@ export function consumeStartupChangelogNotice(options: StartupChangelogOptions):
     upTo: currentVersion,
     lang: options.lang ?? resolveDefaultChangelogLang(env, runtimeDir),
     announcedOnly: true,
+    releasesUrl,
   });
   const notice =
     payload.notes.length > 0 && payload.text.trim().length > 0

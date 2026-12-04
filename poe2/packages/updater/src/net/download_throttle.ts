@@ -166,7 +166,7 @@ export class AdaptiveConcurrencyLimiter {
   private activeCount = 0;
   private generation = 0;
   private pauseUntilMs = 0;
-  private readonly waiters: Array<() => void> = [];
+  private readonly waiters: Array<() => boolean> = [];
   private readonly sleep: SleepFn;
   private readonly now: () => number;
 
@@ -196,34 +196,45 @@ export class AdaptiveConcurrencyLimiter {
 
   async acquire(signal?: AbortSignal): Promise<ConcurrencyPermit> {
     let observedPauseTarget = 0;
-    while (true) {
-      throwIfAborted(signal);
-      const target = this.pauseUntilMs;
-      if (target > observedPauseTarget) {
-        observedPauseTarget = target;
-        const waitPause = target - this.now();
-        if (waitPause > 0) {
-          await sleepWithAbort(this.sleep, waitPause, signal);
-          continue;
+    let waitedForSlot = false;
+    try {
+      while (true) {
+        throwIfAborted(signal);
+        const target = this.pauseUntilMs;
+        if (target > observedPauseTarget) {
+          observedPauseTarget = target;
+          const waitPause = target - this.now();
+          if (waitPause > 0) {
+            await sleepWithAbort(this.sleep, waitPause, signal);
+            continue;
+          }
         }
+        if (this.activeCount < this.currentLimit) {
+          this.activeCount += 1;
+          waitedForSlot = false;
+          const permitGen = this.generation;
+          let released = false;
+          return {
+            generation: permitGen,
+            release: () => {
+              if (released) {
+                return;
+              }
+              released = true;
+              this.activeCount = Math.max(0, this.activeCount - 1);
+              this.drainWaiters();
+            },
+          };
+        }
+        waitedForSlot = true;
+        await this.waitForSlot(signal);
       }
-      if (this.activeCount < this.currentLimit) {
-        this.activeCount += 1;
-        const permitGen = this.generation;
-        let released = false;
-        return {
-          generation: permitGen,
-          release: () => {
-            if (released) {
-              return;
-            }
-            released = true;
-            this.activeCount = Math.max(0, this.activeCount - 1);
-            this.drainWaiters();
-          },
-        };
+    } catch (err) {
+      if (waitedForSlot) {
+        // Woken or aborted before occupying a slot: relay the permit to the next live waiter.
+        this.drainWaiters();
       }
-      await this.waitForSlot(signal);
+      throw err;
     }
   }
 
@@ -246,14 +257,30 @@ export class AdaptiveConcurrencyLimiter {
       return Promise.reject(abortErrorOf(signal));
     }
     return new Promise<void>((resolve, reject) => {
-      const wake = (): void => {
+      let settled = false;
+      const wake = (): boolean => {
+        if (settled) {
+          return false;
+        }
+        settled = true;
         signal?.removeEventListener("abort", onAbort);
+        if (signal?.aborted) {
+          reject(abortErrorOf(signal));
+          return false;
+        }
         resolve();
+        return true;
       };
       const onAbort = (): void => {
+        if (settled) {
+          return;
+        }
+        settled = true;
         const idx = this.waiters.indexOf(wake);
         if (idx >= 0) {
           this.waiters.splice(idx, 1);
+        } else {
+          this.drainWaiters();
         }
         reject(
           signal !== undefined ? abortErrorOf(signal) : new DOMException("Aborted", "AbortError"),
@@ -266,9 +293,12 @@ export class AdaptiveConcurrencyLimiter {
 
   private drainWaiters(): void {
     const slots = Math.max(0, this.currentLimit - this.activeCount);
-    for (let i = 0; i < slots && this.waiters.length > 0; i += 1) {
+    let woken = 0;
+    while (woken < slots && this.waiters.length > 0) {
       const wake = this.waiters.shift();
-      wake?.();
+      if (wake?.()) {
+        woken += 1;
+      }
     }
   }
 }
@@ -280,6 +310,10 @@ export interface FetchWithRetryOptions {
   readonly acceptStatuses?: ReadonlySet<number> | undefined;
   /** Treat HTTP 200 with a 0-byte body as a retryable transient network/CDN error. */
   readonly rejectEmptyBody?: boolean | undefined;
+  /** Retry thrown transport/network errors (default `true`). */
+  readonly retryOnTransportError?: boolean | undefined;
+  /** Retry transient HTTP 429/5xx statuses (default `true`). */
+  readonly retryOnHttpStatus?: boolean | undefined;
   readonly signal?: AbortSignal | undefined;
   readonly maxAttempts?: number | undefined;
   readonly baseBackoffMs?: number | undefined;
@@ -290,11 +324,27 @@ export interface FetchWithRetryOptions {
   readonly now?: (() => number) | undefined;
 }
 
+const NON_RETRYABLE_UPDATE_REASONS: ReadonlySet<string> = new Set([
+  "max_bytes_exceeded",
+  "invalid_url",
+  "invalid_redirect",
+]);
+
 function isNonRetryableError(err: unknown): boolean {
   if (isProgrammingError(err) || isSignatureVerificationError(err)) {
     return true;
   }
-  return err instanceof AppError && err.code === "POE2-INVALID-ARGS";
+  if (err instanceof AppError && err.code === "POE2-INVALID-ARGS") {
+    return true;
+  }
+  if (
+    err instanceof UpdateAppError &&
+    typeof err.details?.reason === "string" &&
+    NON_RETRYABLE_UPDATE_REASONS.has(err.details.reason)
+  ) {
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -309,6 +359,8 @@ export async function fetchWithRetry(
 ): Promise<HttpFetchResponse> {
   const maxAttempts = Math.max(1, options.maxAttempts ?? DEFAULT_MAX_DOWNLOAD_ATTEMPTS);
   const acceptStatuses = options.acceptStatuses ?? DEFAULT_ACCEPT_STATUSES;
+  const retryOnTransportError = options.retryOnTransportError !== false;
+  const retryOnHttpStatus = options.retryOnHttpStatus !== false;
   const sleep = options.sleep ?? defaultSleep;
   const now = options.now ?? (() => Date.now());
   const signal = options.signal ?? init.signal;
@@ -337,7 +389,7 @@ export async function fetchWithRetry(
         ...(init.idleTimeoutMs !== undefined ? { idleTimeoutMs: init.idleTimeoutMs } : {}),
       });
       lastErr = wrapped;
-      if (attempt + 1 >= maxAttempts) {
+      if (!retryOnTransportError || attempt + 1 >= maxAttempts) {
         throw wrapped;
       }
       const delayMs = computeBackoffMs(attempt, {
@@ -383,7 +435,7 @@ export async function fetchWithRetry(
       return resp;
     }
 
-    if (RATE_LIMIT_STATUSES.has(resp.status)) {
+    if (retryOnHttpStatus && RATE_LIMIT_STATUSES.has(resp.status)) {
       const retryAfterMs = parseRetryAfterMs(resp.headers["retry-after"], {
         nowMs: now(),
         maxMs: options.maxRetryAfterMs,
@@ -419,7 +471,7 @@ export async function fetchWithRetry(
       continue;
     }
 
-    if (TRANSIENT_SERVER_STATUSES.has(resp.status)) {
+    if (retryOnHttpStatus && TRANSIENT_SERVER_STATUSES.has(resp.status)) {
       const transientErr = new UpdateAppError(
         "POE2-UPDATE-ERROR",
         `Failed to fetch ${options.label} (HTTP ${resp.status}).`,

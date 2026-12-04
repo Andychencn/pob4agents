@@ -69,6 +69,8 @@ export interface UpdateStateSnapshot {
   readonly signatureVerified?: boolean | undefined;
   readonly manifestSignatureVerified?: boolean | undefined;
   readonly pobToolsSignatureVerified?: boolean | undefined;
+  readonly engineBundleSha256?: string | null | undefined;
+  readonly zhPackBundleSha256?: string | null | undefined;
   readonly probe?: Readonly<Record<string, unknown>> | undefined;
 }
 
@@ -191,9 +193,15 @@ export function buildUserHint(
     );
   }
   if (stateName === STATE_BOOTSTRAP_MISSING) {
+    if (options.source === "gitcode") {
+      return (
+        `No runnable PoB2 slim engine found${errTail}. ` +
+        "Run `pob2 bootstrap --source gitcode` (or set POB2_SOURCE=gitcode / POB2_PROXY / --from-dir / POB2_ENGINE_DIR)."
+      );
+    }
     return (
       `No runnable PoB2 slim engine found${errTail}. ` +
-      "Run `pob2 bootstrap` (with POB2_PROXY, POB2_SOURCE=gitcode, POB2_GITHUB_MIRROR, or --from-dir) or set POB2_ENGINE_DIR."
+      "Run `pob2 bootstrap` (add `--source gitcode` or set POB2_SOURCE=gitcode in China/domestic networks; also supports POB2_PROXY, POB2_GITHUB_MIRROR, --from-dir, or POB2_ENGINE_DIR)."
     );
   }
   if (stateName === STATE_DEGRADED_ROLLBACK) {

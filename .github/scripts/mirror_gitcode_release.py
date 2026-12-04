@@ -3,15 +3,14 @@
 
 Dual-track guardrails:
   1. PoE2 (`poe2-v*`): verify SHA256SUMS.txt matches the GitHub Release asset set 1:1,
-     contains `pob2-engine.zip` and `pob2-zh-pack.zip`, meets the 18-asset closed set,
-     and every required asset is present in `mirrored_names` (uploaded or safely skipped).
-     PoE1 (`v*`) verification remains untouched.
+     enforces the 18-asset closed set with `pob2-engine.zip` and `pob2-zh-pack.zip` for
+     `poe2-v0.1.3+` (historical `poe2-v0.1.2` exempted at 16 assets), and ensures every
+     required asset is present in `mirrored_names`. PoE1 (`v*`) remains untouched.
   2. Fail-closed same-name same-size skip (both tracks): never skip checksums, signatures,
      or small metadata files (`SHA256SUMS.txt`, `SHA256SUMS.txt.sig`, `*.sig`, `*.sha256`,
-     `*.txt`, `*.json`). Skip delete+reupload only when GitCode's `attach_files` size is
-     an explicit positive int strictly equal to the GitHub asset size; skipped assets still
-     count in `mirrored_names`.
-  3. `FORCE_REUPLOAD=true` disables skip logic and forces delete+reupload of all assets.
+     `*.txt`, `*.json`). Emit a `::warning::` annotation on skip; download & verify new
+     assets to `tmp_file` BEFORE deleting existing GitCode attachments.
+  3. `FORCE_REUPLOAD=true` (or `--force-reupload`) disables skip logic and forces reupload.
 """
 
 from __future__ import annotations
@@ -25,12 +24,14 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 NEVER_SKIP_EXACT = frozenset({"SHA256SUMS.txt", "SHA256SUMS.txt.sig"})
 NEVER_SKIP_SUFFIXES = (".sig", ".sha256", ".txt", ".json")
 POE2_REQUIRED_BUNDLES = frozenset({"pob2-engine.zip", "pob2-zh-pack.zip"})
+POE2_LEGACY_16_ASSET_TAGS = frozenset({"poe2-v0.1.2"})
+POE2_LEGACY_ASSET_COUNT = 16
 POE2_MIN_ASSET_COUNT = 18
 
 
@@ -111,6 +112,50 @@ def parse_sha256sums_filenames(sha256sums_text: str, tag: str) -> set[str]:
     return parsed
 
 
+def format_skip_warning(name: str, gh_size: int) -> str:
+    return (
+        f"::warning::Skipped unchanged asset {name} ({gh_size} bytes; same-name same-size on GitCode). "
+        "Set FORCE_REUPLOAD=true or pass --force-reupload if content changed with identical size."
+    )
+
+
+def verify_downloaded_asset(tmp_file: Path, name: str, gh_size: object, tag: str) -> tuple[int, str | None]:
+    size = tmp_file.stat().st_size
+    if size <= 0:
+        raise SystemExit(f"Downloaded GitHub asset {name} for {tag} is empty (0 bytes).")
+    if is_valid_positive_size(gh_size) and size != gh_size:
+        raise SystemExit(
+            f"Downloaded GitHub asset {name} for {tag} size mismatch: expected {gh_size}, got {size}."
+        )
+    sums_text: str | None = None
+    if name == "SHA256SUMS.txt":
+        sums_text = tmp_file.read_text(encoding="utf-8")
+        parse_sha256sums_filenames(sums_text, tag)
+    return size, sums_text
+
+
+def sync_asset_download_first(
+    name: str,
+    gh_size: object,
+    tag: str,
+    tmp_file: Path,
+    exists_remotely: bool,
+    download_fn: Callable[[Path], None],
+    delete_fn: Callable[[], None],
+    upload_fn: Callable[[Path], None],
+) -> tuple[int, str | None]:
+    """Download and verify into `tmp_file` BEFORE deleting/uploading on GitCode."""
+    try:
+        download_fn(tmp_file)
+        size, sums_text = verify_downloaded_asset(tmp_file, name, gh_size, tag)
+        if exists_remotely:
+            delete_fn()
+        upload_fn(tmp_file)
+        return size, sums_text
+    finally:
+        tmp_file.unlink(missing_ok=True)
+
+
 def verify_mirrored_release(
     tag: str,
     github_asset_names: set[str],
@@ -142,16 +187,19 @@ def verify_mirrored_release(
             f"PoE2 release {tag} SHA256SUMS.txt does not match GitHub Release assets ({'; '.join(details)})."
         )
 
-    missing_bundles = sorted(POE2_REQUIRED_BUNDLES - parsed_sum_filenames)
-    if missing_bundles:
-        raise SystemExit(
-            f"PoE2 release {tag} SHA256SUMS.txt is missing required dual bundle(s): {', '.join(missing_bundles)}"
-        )
+    is_legacy_16 = tag in POE2_LEGACY_16_ASSET_TAGS
+    if not is_legacy_16:
+        missing_bundles = sorted(POE2_REQUIRED_BUNDLES - parsed_sum_filenames)
+        if missing_bundles:
+            raise SystemExit(
+                f"PoE2 release {tag} SHA256SUMS.txt is missing required dual bundle(s): {', '.join(missing_bundles)}"
+            )
 
     required_poe2 = set(NEVER_SKIP_EXACT) | parsed_sum_filenames
-    if len(required_poe2) < POE2_MIN_ASSET_COUNT:
+    min_assets = POE2_LEGACY_ASSET_COUNT if is_legacy_16 else POE2_MIN_ASSET_COUNT
+    if len(required_poe2) < min_assets:
         raise SystemExit(
-            f"PoE2 release {tag} resolved only {len(required_poe2)} assets (expected >= {POE2_MIN_ASSET_COUNT})."
+            f"PoE2 release {tag} resolved only {len(required_poe2)} assets (expected >= {min_assets})."
         )
 
     missing_mirrored = sorted(required_poe2 - mirrored_names)
@@ -186,14 +234,14 @@ def req_json(
         return exc.code, raw_err
 
 
-def sync_release_from_env() -> None:
+def sync_release_from_env(force_reupload_cli: bool = False) -> None:
     gh_repo = os.environ["GITHUB_REPOSITORY"]
     gh_token = os.environ["GITHUB_TOKEN"]
     gc_owner = os.environ["GITCODE_OWNER"]
     gc_repo = os.environ["GITCODE_REPO"]
     gc_token = os.environ["GITCODE_TOKEN"]
     tag = os.environ["SYNC_TAG"].strip()
-    force_reupload = parse_bool_env(os.environ.get("FORCE_REUPLOAD"))
+    force_reupload = force_reupload_cli or parse_bool_env(os.environ.get("FORCE_REUPLOAD"))
     if not tag:
         raise SystemExit("SYNC_TAG is empty.")
 
@@ -305,11 +353,9 @@ def sync_release_from_env() -> None:
             if should_skip_reupload(name, gh_size, remote_attachments, force_reupload):
                 mirrored_names.add(name)
                 skipped_count += 1
-                print(f"Skipped unchanged asset: {name} ({gh_size} bytes)")
+                print(format_skip_warning(name, int(gh_size)))
                 continue
-            if name in remote_attachments:
-                name_q = urllib.parse.quote(name, safe="")
-                req_json("DELETE", f"{gc_base}/releases/{tag_q}/attach_files/{name_q}", gc_headers)
+
             dl_req = urllib.request.Request(
                 dl_url,
                 headers={
@@ -318,14 +364,31 @@ def sync_release_from_env() -> None:
                 },
             )
             tmp_file = Path(tmp) / name
-            with urllib.request.urlopen(dl_req, timeout=300) as resp, tmp_file.open("wb") as dst:
-                shutil.copyfileobj(resp, dst, length=1024 * 1024)
-            size = tmp_file.stat().st_size
-            if name == "SHA256SUMS.txt":
-                sha256sums_text = tmp_file.read_text(encoding="utf-8")
-            if not upload_via_presigned(name, tmp_file):
-                upload_via_multipart(name, tmp_file)
-            tmp_file.unlink(missing_ok=True)
+
+            def _download(dest: Path, req: urllib.request.Request = dl_req) -> None:
+                with urllib.request.urlopen(req, timeout=300) as resp, dest.open("wb") as dst:
+                    shutil.copyfileobj(resp, dst, length=1024 * 1024)
+
+            def _delete(asset_name: str = name) -> None:
+                name_q = urllib.parse.quote(asset_name, safe="")
+                req_json("DELETE", f"{gc_base}/releases/{tag_q}/attach_files/{name_q}", gc_headers)
+
+            def _upload(src: Path, asset_name: str = name) -> None:
+                if not upload_via_presigned(asset_name, src):
+                    upload_via_multipart(asset_name, src)
+
+            size, sums_text = sync_asset_download_first(
+                name,
+                gh_size,
+                tag,
+                tmp_file,
+                name in remote_attachments,
+                _download,
+                _delete,
+                _upload,
+            )
+            if sums_text is not None:
+                sha256sums_text = sums_text
             mirrored_names.add(name)
             print(f"Synced asset: {name} ({size} bytes)")
 
@@ -392,23 +455,15 @@ def run_self_test() -> None:
     ]:
         assert should_skip_reupload(protected, sz, remote, False) is False
 
-    # Guardrail 1: PoE2 exact 18-asset closed-set verification; PoE1 untouched
+    # Guardrail 1: PoE2 18-asset (v0.1.3+), legacy v0.1.2 (16-asset), PoE1 untouched
     digest = "a" * 64
+    posix = ("macos-arm64", "macos-x64", "linux-x64", "linux-arm64")
     poe2_hashed = [
         "pob4agents2-0.2.0-windows-x64.zip",
         "pob4agents2-windows-x64.zip",
-        "pob4agents2-0.2.0-macos-arm64.tar.gz",
-        "pob4agents2-macos-arm64.tar.gz",
-        "pob4agents2-runtime-0.2.0-macos-arm64.tar.gz",
-        "pob4agents2-0.2.0-macos-x64.tar.gz",
-        "pob4agents2-macos-x64.tar.gz",
-        "pob4agents2-runtime-0.2.0-macos-x64.tar.gz",
-        "pob4agents2-0.2.0-linux-x64.tar.gz",
-        "pob4agents2-linux-x64.tar.gz",
-        "pob4agents2-runtime-0.2.0-linux-x64.tar.gz",
-        "pob4agents2-0.2.0-linux-arm64.tar.gz",
-        "pob4agents2-linux-arm64.tar.gz",
-        "pob4agents2-runtime-0.2.0-linux-arm64.tar.gz",
+        *[f"pob4agents2-0.2.0-{p}.tar.gz" for p in posix],
+        *[f"pob4agents2-{p}.tar.gz" for p in posix],
+        *[f"pob4agents2-runtime-0.2.0-{p}.tar.gz" for p in posix],
         "pob2-engine.zip",
         "pob2-zh-pack.zip",
     ]
@@ -416,35 +471,59 @@ def run_self_test() -> None:
     sums_18 = "\n".join(f"{digest}  {name}" for name in poe2_hashed) + "\n"
     msg = verify_mirrored_release("poe2-v0.2.0", all_18, set(all_18), sums_18)
     assert msg is not None and "18" in msg
-
-    # Mismatch with GitHub assets (extra asset on GitHub not in SHA256SUMS.txt)
     _assert_exits(
-        lambda: verify_mirrored_release(
-            "poe2-v0.2.0", all_18 | {"stray.zip"}, set(all_18), sums_18
-        ),
+        lambda: verify_mirrored_release("poe2-v0.2.0", all_18 | {"stray.zip"}, set(all_18), sums_18),
         "missing from SHA256SUMS.txt: stray.zip",
     )
-    # Missing dual bundle (old 16-file set)
     old_14 = [n for n in poe2_hashed if n not in POE2_REQUIRED_BUNDLES]
     old_16 = set(old_14) | {"SHA256SUMS.txt", "SHA256SUMS.txt.sig"}
     sums_14 = "\n".join(f"{digest}  {name}" for name in old_14) + "\n"
+    for strict_tag in ("poe2-v0.1.3", "poe2-v0.2.0"):
+        _assert_exits(
+            lambda t=strict_tag: verify_mirrored_release(t, old_16, set(old_16), sums_14),
+            "missing required dual bundle",
+        )
+    legacy_msg = verify_mirrored_release("poe2-v0.1.2", old_16, set(old_16), sums_14)
+    assert legacy_msg is not None and "16" in legacy_msg
     _assert_exits(
-        lambda: verify_mirrored_release("poe2-v0.2.0", old_16, set(old_16), sums_14),
-        "missing required dual bundle",
+        lambda: verify_mirrored_release("poe2-v0.1.2", old_16, old_16 - {old_14[0]}, sums_14),
+        old_14[0],
     )
-    # Missing mirrored asset
     _assert_exits(
-        lambda: verify_mirrored_release(
-            "poe2-v0.2.0", all_18, all_18 - {"pob2-engine.zip"}, sums_18
-        ),
+        lambda: verify_mirrored_release("poe2-v0.2.0", all_18, all_18 - {"pob2-engine.zip"}, sums_18),
         "pob2-engine.zip",
     )
-    # PoE1 tag untouched (no PoE2 SHA256SUMS.txt check)
     assert verify_mirrored_release("v0.11.0", {"pob-win.zip"}, {"pob-win.zip"}, None) is None
+
+    # Warning annotation & download-before-delete order
+    warn_line = format_skip_warning("pob2-engine.zip", 12_000_000)
+    assert warn_line.startswith("::warning::") and "FORCE_REUPLOAD" in warn_line
+    with tempfile.TemporaryDirectory(prefix="gc-mirror-selftest-") as td:
+        events: list[str] = []
+        f1 = Path(td) / "pob2-engine.zip"
+        sz, _ = sync_asset_download_first(
+            "pob2-engine.zip", 5, "poe2-v0.2.0", f1, True,
+            lambda p: (events.append("download"), p.write_bytes(b"hello")),
+            lambda: events.append("delete"),
+            lambda p: events.append(f"upload:{p.stat().st_size}"),
+        )
+        assert sz == 5 and events == ["download", "delete", "upload:5"] and not f1.exists()
+        bad_events: list[str] = []
+        f2 = Path(td) / "pob2-zh-pack.zip"
+        _assert_exits(
+            lambda: sync_asset_download_first(
+                "pob2-zh-pack.zip", 10, "poe2-v0.2.0", f2, True,
+                lambda p: (bad_events.append("download"), p.write_bytes(b"short")),
+                lambda: bad_events.append("delete"),
+                lambda _p: bad_events.append("upload"),
+            ),
+            "size mismatch",
+        )
+        assert bad_events == ["download"] and not f2.exists()
 
     print(
         "mirror_gitcode_release self-test passed "
-        "(PoE2 18-asset exact match, PoE1 untouched, fail-closed skip, force_reupload)."
+        "(PoE2 18-asset + v0.1.2 16-asset, PoE1 untouched, download-before-delete, ::warning:: skip)."
     )
 
 
@@ -452,7 +531,13 @@ def main(argv: Sequence[str]) -> int:
     if len(argv) > 0 and argv[0] in ("--self-test", "self-test"):
         run_self_test()
         return 0
-    sync_release_from_env()
+    force_cli = False
+    for arg in argv:
+        if arg == "--force-reupload":
+            force_cli = True
+        else:
+            raise SystemExit(f"Unknown argument: {arg}")
+    sync_release_from_env(force_reupload_cli=force_cli)
     return 0
 
 

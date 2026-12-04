@@ -56,6 +56,7 @@ export interface BuildChangelogPayloadOptions {
   readonly lang?: ChangelogLang | undefined;
   readonly limit?: number | undefined;
   readonly announcedOnly?: boolean | undefined;
+  readonly releasesUrl?: string | undefined;
 }
 
 interface ParsedSemver {
@@ -319,13 +320,17 @@ export function buildChangelogPayload(options: BuildChangelogPayloadOptions): Ch
     text: selectEntryText(entry, lang),
   }));
 
+  const releasesUrl =
+    options.releasesUrl !== undefined && options.releasesUrl.trim().length > 0
+      ? options.releasesUrl.trim()
+      : RELEASES_URL;
   const bodyParts = notes.map((item) => item.text).filter((text) => text.length > 0);
   let combined = bodyParts.join("\n\n");
   if (truncated && combined.length > 0) {
     const moreLine =
       lang === "en"
-        ? `Full release history: ${RELEASES_URL}`
-        : `更多历史更新说明请见：${RELEASES_URL}`;
+        ? `Full release history: ${releasesUrl}`
+        : `更多历史更新说明请见：${releasesUrl}`;
     combined = `${combined}\n\n${moreLine}`;
   }
 
@@ -338,7 +343,7 @@ export function buildChangelogPayload(options: BuildChangelogPayloadOptions): Ch
     notes,
     text: combined,
     truncated,
-    releasesUrl: RELEASES_URL,
+    releasesUrl,
   };
 }
 

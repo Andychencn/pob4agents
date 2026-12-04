@@ -99,11 +99,45 @@ function makeTimeoutUpdateError(
     details: {
       networkError: true,
       timeout: true,
+      aborted: false,
       reason: kind,
       url: safeUrl,
       ...(kind === "idle_timeout" ? { idleTimeoutMs: ms } : { timeoutMs: ms }),
     },
   });
+}
+
+function makeMaxBytesUpdateError(bytes: number, maxBytes: number, rawUrl: string): UpdateAppError {
+  const safeUrl = safeDisplayUrl(rawUrl);
+  return new UpdateAppError(
+    "POE2-UPDATE-ERROR",
+    `Response from ${safeUrl} exceeded maximum allowed size (${bytes} > ${maxBytes} bytes).`,
+    {
+      exitCode: EXIT_CODES.INVALID_ARGS,
+      details: {
+        networkError: false,
+        timeout: false,
+        aborted: false,
+        reason: "max_bytes_exceeded",
+        url: safeUrl,
+        bytes,
+        maxBytes,
+      },
+    },
+  );
+}
+
+function parseContentLength(header: string | string[] | undefined): number | null {
+  const raw = Array.isArray(header) ? header[0] : header;
+  if (typeof raw !== "string") {
+    return null;
+  }
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) {
+    return null;
+  }
+  const parsed = Number.parseInt(trimmed, 10);
+  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
 }
 
 function composeSignals(
@@ -128,6 +162,7 @@ interface RequestOnceTimeouts {
   readonly externalSignal: AbortSignal | null;
   readonly totalSignal: AbortSignal | null;
   readonly idleTimeoutMs: number | null;
+  readonly maxBytes: number | null;
 }
 
 function requestOnce(
@@ -208,11 +243,17 @@ function requestOnce(
     const onAbort = (): void => {
       req.destroy();
       activeRes?.destroy();
-      const reason =
-        idleTimedOut && idleMs !== null
-          ? makeTimeoutUpdateError("idle_timeout", idleMs, url.href)
-          : signal?.reason;
-      finishReject(reason);
+      if (idleTimedOut && idleMs !== null) {
+        finishReject(makeTimeoutUpdateError("idle_timeout", idleMs, url.href));
+        return;
+      }
+      if (timeouts.externalSignal?.aborted) {
+        finishReject(
+          timeouts.externalSignal.reason ?? new DOMException("Request aborted", "AbortError"),
+        );
+        return;
+      }
+      finishReject(signal?.reason);
     };
 
     const options = {
@@ -231,12 +272,34 @@ function requestOnce(
       activeRes = res;
       // Response headers arrived: reset the idle-read window for body streaming.
       armIdleTimer();
+      const maxBytes = timeouts.maxBytes;
+      if (maxBytes !== null) {
+        const declaredLength = parseContentLength(res.headers["content-length"]);
+        if (declaredLength !== null && declaredLength > maxBytes) {
+          req.destroy();
+          res.destroy();
+          finishReject(makeMaxBytesUpdateError(declaredLength, maxBytes, url.href));
+          return;
+        }
+      }
       const chunks: Buffer[] = [];
+      let totalBytes = 0;
       res.on("data", (chunk: Buffer) => {
+        if (settled) {
+          return;
+        }
         if (chunk.length > 0) {
           armIdleTimer();
+          totalBytes += chunk.length;
+          if (maxBytes !== null && totalBytes > maxBytes) {
+            chunks.length = 0;
+            req.destroy();
+            res.destroy();
+            finishReject(makeMaxBytesUpdateError(totalBytes, maxBytes, url.href));
+            return;
+          }
+          chunks.push(chunk);
         }
-        chunks.push(chunk);
       });
       res.on("error", finishReject);
       res.on("end", () => {
@@ -296,6 +359,10 @@ export function createHttpFetcher(
         { url: rawUrl, reason: "aborted" },
       );
     }
+    const maxBytes =
+      init.maxBytes !== undefined && Number.isFinite(init.maxBytes)
+        ? Math.max(0, Math.floor(init.maxBytes))
+        : null;
     const idleTimeoutMs =
       init.idleTimeoutMs !== undefined ? Math.max(1, Math.floor(init.idleTimeoutMs)) : null;
     const totalTimeoutMs =
@@ -345,6 +412,7 @@ export function createHttpFetcher(
             externalSignal,
             totalSignal: totalController?.signal ?? null,
             idleTimeoutMs,
+            maxBytes,
           });
         } catch (err) {
           if (isProgrammingError(err)) {
@@ -356,9 +424,17 @@ export function createHttpFetcher(
           if (totalTimedOut && totalTimeoutMs !== null) {
             throw makeTimeoutUpdateError("timeout", totalTimeoutMs, url.href, err);
           }
+          if (externalSignal?.aborted) {
+            const abortReason =
+              externalSignal.reason ??
+              (err instanceof Error ? err : new DOMException("Request aborted", "AbortError"));
+            throw toNetworkUpdateError(abortReason, {
+              url: url.href,
+              reason: "aborted",
+            });
+          }
           throw toNetworkUpdateError(err, {
             url: url.href,
-            ...(externalSignal?.aborted ? { reason: "aborted" } : {}),
             ...(totalTimeoutMs !== null ? { timeoutMs: totalTimeoutMs } : {}),
             ...(idleTimeoutMs !== null ? { idleTimeoutMs } : {}),
           });

@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { CHANGELOG_BEGIN_MARKER, CHANGELOG_END_MARKER } from "@pob4agents/core";
+import { CHANGELOG_BEGIN_MARKER, CHANGELOG_END_MARKER, RELEASES_URL } from "@pob4agents/core";
 import {
   CHANGELOG_SEEN_FILENAME,
   consumeStartupChangelogNotice,
@@ -14,7 +14,7 @@ import {
   writeSeenVersion,
 } from "@pob4agents/pob2-cli";
 import { createCliSuccessEnvelopeSchema } from "@pob4agents/schema";
-import { resolveRuntimeDir, setActiveLang } from "@pob4agents/updater";
+import { POB2_GITCODE_RELEASES_URL, resolveRuntimeDir, setActiveLang } from "@pob4agents/updater";
 import { z } from "zod";
 
 const FIXTURE_CHANGELOG = `# PoE2 Changelog
@@ -394,6 +394,62 @@ describe("@pob4agents/pob2-cli changelog and startup watermark", () => {
       const envelope = ChangelogCliEnvelopeSchema.parse(JSON.parse(res.stdout));
       assert.deepEqual(envelope.versions, []);
       assert.equal(envelope.text, "");
+    } finally {
+      sandbox.cleanup();
+    }
+  });
+
+  it("resolves releasesUrl to GitCode via --source gitcode, POB2_SOURCE=gitcode, or persisted update_state.json", async () => {
+    const sandbox = createSandbox(FIXTURE_CHANGELOG);
+    try {
+      // 1. Explicit --source gitcode sets GitCode releasesUrl in both JSON and truncated text.
+      const flagRes = await captureCli(
+        ["changelog", "--source", "gitcode", "--limit", "1", "--json"],
+        sandbox.env,
+        "0.1.3",
+      );
+      assert.equal(flagRes.code, 0, flagRes.stdout + flagRes.stderr);
+      const flagEnv = ChangelogCliEnvelopeSchema.parse(JSON.parse(flagRes.stdout));
+      assert.equal(flagEnv.releasesUrl, POB2_GITCODE_RELEASES_URL);
+      assert.equal(flagEnv.truncated, true);
+      assert.ok(flagEnv.text.includes(POB2_GITCODE_RELEASES_URL));
+
+      // 2. Persisted update_state.json with source="gitcode" routes default changelog & startup notice to GitCode.
+      fs.mkdirSync(sandbox.runtimeDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(sandbox.runtimeDir, "update_state.json"),
+        `${JSON.stringify({ game: "poe2", state: "updated", source: "gitcode" })}\n`,
+        "utf8",
+      );
+      const persistedRes = await captureCli(
+        ["changelog", "--limit", "1", "--json"],
+        sandbox.env,
+        "0.1.3",
+      );
+      assert.equal(persistedRes.code, 0, persistedRes.stdout + persistedRes.stderr);
+      const persistedEnv = ChangelogCliEnvelopeSchema.parse(JSON.parse(persistedRes.stdout));
+      assert.equal(persistedEnv.releasesUrl, POB2_GITCODE_RELEASES_URL);
+      assert.ok(persistedEnv.text.includes(POB2_GITCODE_RELEASES_URL));
+
+      // 3. Explicit --source github overrides persisted gitcode source back to GitHub.
+      const overrideRes = await captureCli(
+        ["changelog", "--source", "github", "--limit", "1", "--json"],
+        sandbox.env,
+        "0.1.3",
+      );
+      assert.equal(overrideRes.code, 0, overrideRes.stdout + overrideRes.stderr);
+      const overrideEnv = ChangelogCliEnvelopeSchema.parse(JSON.parse(overrideRes.stdout));
+      assert.equal(overrideEnv.releasesUrl, RELEASES_URL);
+      assert.ok(overrideEnv.text.includes(RELEASES_URL));
+
+      // 4. Invalid --source is rejected with exit 1.
+      const badSource = await captureCli(
+        ["changelog", "--source", "bogus", "--json"],
+        sandbox.env,
+        "0.1.3",
+      );
+      assert.equal(badSource.code, 1);
+      assert.match(badSource.stdout, /POE2-INVALID-ARGS/);
     } finally {
       sandbox.cleanup();
     }

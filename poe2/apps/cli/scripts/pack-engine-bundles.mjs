@@ -49,6 +49,9 @@ export const ZH_PACK_REQUIRED_ENTRIES = ["Data/bridge/bridge.lua", POBTOOLS_META
 
 export function bundleProblems(assetDir, maxBytes = DEFAULT_MAX_BUNDLE_BYTES) {
   const problems = [];
+  if (!fs.existsSync(assetDir) || !fs.statSync(assetDir).isDirectory()) {
+    return [`missing bundle directory: ${assetDir}`];
+  }
   const checks = [
     [ENGINE_BUNDLE_NAME, ENGINE_REQUIRED_ENTRIES],
     [ZH_PACK_BUNDLE_NAME, ZH_PACK_REQUIRED_ENTRIES],
@@ -56,6 +59,11 @@ export function bundleProblems(assetDir, maxBytes = DEFAULT_MAX_BUNDLE_BYTES) {
   for (const [name, reqs] of checks) {
     const full = path.join(assetDir, name);
     if (!fs.existsSync(full)) {
+      problems.push(`missing required bundle: ${name}`);
+      continue;
+    }
+    if (!fs.statSync(full).isFile()) {
+      problems.push(`bundle path is not a file: ${name}`);
       continue;
     }
     problems.push(...zipProblems(full, reqs));
@@ -78,6 +86,9 @@ function finalizeBundleZip(stageDir, outZipPath, requiredEntries, bundleName, ma
 }
 
 export async function packEngineFromDir(engineSrcDir, outZipPath, maxBytes) {
+  if (!fs.existsSync(engineSrcDir) || !fs.statSync(engineSrcDir).isDirectory()) {
+    throw new Error(`Missing engine source directory: ${engineSrcDir}`);
+  }
   const poe2Src = fs.existsSync(path.join(engineSrcDir, "PoE2", "manifest.xml"))
     ? path.join(engineSrcDir, "PoE2")
     : engineSrcDir;
@@ -187,6 +198,9 @@ export async function packEngineFromUpstream(outZipPath, maxBytes, concurrency =
 }
 
 export async function packZhPackFromDir(zhSrcDir, outZipPath, maxBytes) {
+  if (!fs.existsSync(zhSrcDir) || !fs.statSync(zhSrcDir).isDirectory()) {
+    throw new Error(`Missing zh-pack source directory: ${zhSrcDir}`);
+  }
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-pack-zh-"));
   try {
     for (const item of collectFilesRecursive(zhSrcDir)) {
@@ -485,35 +499,45 @@ async function runSelfTest() {
     if (probs.length > 0) {
       throw new Error(`Self-test: bundleProblems failed: ${probs.join("; ")}`);
     }
+    const expectReject = async (fn, substr, label) => {
+      try {
+        await fn();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (msg.includes(substr)) {
+          return;
+        }
+        throw new Error(`Self-test (${label}): unexpected error: ${msg}`);
+      }
+      throw new Error(`Self-test (${label}): expected rejection containing '${substr}'`);
+    };
 
-    let capRejected = false;
+    const emptyOut = path.join(tmp, "empty-out");
+    fs.mkdirSync(emptyOut, { recursive: true });
+    if (bundleProblems(emptyOut).length !== 2) {
+      throw new Error("Self-test: bundleProblems silently skipped missing bundles");
+    }
+    await expectReject(
+      () =>
+        packZhPackFromDir(
+          path.join(tmp, "no-zh"),
+          path.join(tmp, "z.zip"),
+          DEFAULT_MAX_BUNDLE_BYTES,
+        ),
+      "Missing zh-pack source",
+      "missing source dir",
+    );
     const tinyZip = path.join(tmp, "tiny.zip");
-    try {
-      await packEngineFromDir(engSrc, tinyZip, 64);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (msg.includes("exceeds size cap") && msg.includes("Top-") && !fs.existsSync(tinyZip)) {
-        capRejected = true;
-      }
+    await expectReject(() => packEngineFromDir(engSrc, tinyZip, 64), "Top-", "50 MiB cap");
+    if (fs.existsSync(tinyZip)) {
+      throw new Error("Self-test: oversized zip was not cleaned up");
     }
-    if (!capRejected) {
-      throw new Error(
-        "Self-test: 50 MiB hard cap overflow did not fail closed with Top-N diagnostics",
-      );
-    }
-
     fs.writeFileSync(path.join(engSrc, "Launch.lua"), "-- tampered\n", "utf8");
-    let shaRejected = false;
-    try {
-      await packEngineFromDir(engSrc, path.join(tmp, "bad.zip"), DEFAULT_MAX_BUNDLE_BYTES);
-    } catch (err) {
-      if (err instanceof Error && err.message.includes("SHA-1 mismatch")) {
-        shaRejected = true;
-      }
-    }
-    if (!shaRejected) {
-      throw new Error("Self-test: corrupted engine file passed SHA-1 check");
-    }
+    await expectReject(
+      () => packEngineFromDir(engSrc, path.join(tmp, "bad.zip"), DEFAULT_MAX_BUNDLE_BYTES),
+      "SHA-1 mismatch",
+      "SHA-1 check",
+    );
     await runUpstreamHttpSelfTest(tmp, pubHex, privateKey);
     process.stdout.write(
       "pack-engine-bundles self-test passed (engine+zh pack, P-256 sig, SHA-1 guard, 50 MiB cap, 404/encoding/dataTag).\n",
@@ -528,13 +552,19 @@ async function main(argv) {
     await runSelfTest();
     return 0;
   }
+  const KNOWN_FLAGS = new Set(["--out", "--max-bytes", "--from-engine-dir", "--from-zh-dir"]);
   const flags = new Map();
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
-    if (a?.startsWith("--") && argv[i + 1] && !argv[i + 1].startsWith("--")) {
-      flags.set(a, argv[i + 1]);
-      i += 1;
+    if (!a || !KNOWN_FLAGS.has(a)) {
+      throw new Error(`Unknown option: '${a ?? ""}'`);
     }
+    const val = argv[i + 1];
+    if (!val || val.startsWith("--")) {
+      throw new Error(`Option '${a}' requires a value`);
+    }
+    flags.set(a, val);
+    i += 1;
   }
   const outDir = flags.get("--out");
   if (!outDir) {
@@ -558,6 +588,10 @@ async function main(argv) {
   const zhRes = fromZh
     ? await packZhPackFromDir(fromZh, zhZip, maxBytes)
     : await packZhPackFromUpstream(zhZip, maxBytes);
+  const finalProbs = bundleProblems(outDir, maxBytes);
+  if (finalProbs.length > 0) {
+    throw new Error(`Bundle verification failed: ${finalProbs.join("; ")}`);
+  }
   process.stdout.write(
     `Packed ${ENGINE_BUNDLE_NAME} (${engRes.bytes} bytes, sha256=${sha256Hex(fs.readFileSync(engZip))})\n` +
       `Packed ${ZH_PACK_BUNDLE_NAME} (${zhRes.bytes} bytes, sha256=${sha256Hex(fs.readFileSync(zhZip))})\n`,

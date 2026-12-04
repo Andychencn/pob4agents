@@ -8,6 +8,7 @@ import {
   resolveMirror,
   resolveProxy,
   resolveReleaseSource,
+  STATE_BOOTSTRAP_MISSING,
 } from "@pob4agents/updater";
 import { assertPackagedAssetsHealth } from "../../assets/ssot_assets.js";
 import {
@@ -168,11 +169,18 @@ async function handleUpdateCommand(ctx: CliCommandContext): Promise<number> {
         })),
       };
 
-  const md = [
+  const summaryLine = [
     `PoB2 update: state=${String(snap.state)}`,
     `local=${String(snap.localPobVersion ?? "none")} remote=${String(snap.remotePobVersion ?? "unknown")}`,
     `engineDir=${String(snap.engineDir)}`,
   ].join(" | ");
+  const userHint =
+    typeof snap.userHint === "string" && snap.userHint.trim().length > 0
+      ? snap.userHint.trim()
+      : snap.state === STATE_BOOTSTRAP_MISSING
+        ? "No runnable PoB2 slim engine found. Run `pob2 bootstrap` (add `--source gitcode` in China/domestic networks)."
+        : null;
+  const md = userHint !== null ? `${summaryLine}\nHint: ${userHint}` : summaryLine;
   return emitCommandOutput(ctx, { ...snap }, md);
 }
 

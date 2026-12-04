@@ -19,6 +19,7 @@ export {
   resolveReleaseSource,
   resolveRuntimeDir,
   rewriteGithubUrl,
+  STATE_BOOTSTRAP_MISSING,
   STATE_DEGRADED_ROLLBACK,
   STATE_UP_TO_DATE,
   STATE_UPDATED,
@@ -42,7 +43,7 @@ export {
   runtimePin,
 } from "./engine/posix_runtime.js";
 
-export { detectLocalVersions } from "./engine/state.js";
+export { detectLocalVersions, loadUpdateState } from "./engine/state.js";
 export {
   BOOTSTRAP_NO_CUSTOM_SCRIPT_WARNING,
   EngineBusyError,
