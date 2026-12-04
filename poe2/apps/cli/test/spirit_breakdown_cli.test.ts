@@ -104,7 +104,7 @@ function respondMockRpc(
   params: Readonly<Record<string, unknown>>,
   getLastCode: () => string,
   setLastCode: (code: string) => void,
-  breakdownMode: "normal" | "empty" | "fail" = "normal",
+  breakdownMode: "normal" | "empty" | "fail" | "tree_only" = "normal",
 ): Record<string, unknown> {
   switch (method) {
     case "version":
@@ -171,6 +171,13 @@ function respondMockRpc(
           breakdownReservations: [],
         };
       }
+      if (breakdownMode === "tree_only") {
+        return {
+          ...SAMPLE_SPIRIT_BREAKDOWN,
+          ws2Populated: false,
+          ws2TreeConfigured: true,
+        };
+      }
       return { ...SAMPLE_SPIRIT_BREAKDOWN };
     case "list_items":
       return { slots: [], items: [] };
@@ -185,7 +192,7 @@ function respondMockRpc(
 
 function createSpiritBreakdownMockFactory(
   runtimeDir: string,
-  breakdownMode: "normal" | "empty" | "fail" = "normal",
+  breakdownMode: "normal" | "empty" | "fail" | "tree_only" = "normal",
 ): BridgeClientFactory {
   return (slotName) => {
     const spawner: BridgeChildSpawner = () => {
@@ -427,6 +434,57 @@ describe("live spirit CLI formatting with engine SpiritReserved breakdown", () =
         await running.stop().catch(() => {});
         fs.rmSync(tmp, { recursive: true, force: true });
       }
+    }
+  });
+
+  it("renders non-downgrading WS2 passive tree note when ws2TreeConfigured=true and ws2Populated=false", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-spirit-ws2tree-"));
+    const xmlPath = path.join(tmp, "amz01.xml");
+    fs.writeFileSync(
+      xmlPath,
+      '<PathOfBuilding2><Build level="96" className="Huntress" ascendClassName="Amazon"/></PathOfBuilding2>',
+      "utf8",
+    );
+    const env: NodeJS.ProcessEnv = { POB2_RUNTIME_DIR: tmp, POB2_NO_CHANGELOG_NOTICE: "1" };
+    const running = await startDaemonServer({
+      runtimeDir: tmp,
+      disableGlobalIdle: true,
+      offline: true,
+      env,
+      bridgeClientFactory: createSpiritBreakdownMockFactory(tmp, "tree_only"),
+    });
+
+    try {
+      const loadRun = await captureCli(["load", xmlPath, "--target", "amz01", "--json"], {
+        runtimeDir: tmp,
+        env,
+      });
+      assert.equal(loadRun.code, 0, loadRun.stdout);
+
+      const jsonRun = await captureCli(["spirit", "--target", "amz01", "--json"], {
+        runtimeDir: tmp,
+        env,
+      });
+      assert.equal(jsonRun.code, 0);
+      const doc: unknown = JSON.parse(jsonRun.stdout);
+      assert.ok(isRecord(doc));
+      assert.equal(doc.ws2Populated, false);
+      assert.equal(doc.ws2TreeConfigured, true);
+
+      const mdRun = await captureCli(["spirit", "--target", "amz01"], {
+        runtimeDir: tmp,
+        env,
+      });
+      assert.equal(mdRun.code, 0);
+      assert.match(
+        mdRun.stdout,
+        /WS2 passive tree note \(ws2TreeConfigured=true, ws2Populated=false\)/,
+      );
+      assert.match(mdRun.stdout, /NOT downgraded.*true overload/);
+      assert.doesNotMatch(mdRun.stdout, /Dual weapon set note \(ws2Populated=true\)/);
+    } finally {
+      await running.stop().catch(() => {});
+      fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
 });

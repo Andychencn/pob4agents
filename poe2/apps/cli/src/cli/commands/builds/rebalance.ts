@@ -463,6 +463,10 @@ async function handleSpiritCommand(ctx: CliCommandContext): Promise<number> {
     lines.push(
       "- Dual weapon set note (ws2Populated=true): PoB2 does not yet toggle generic persistent Spirit skills separately for WS1 vs WS2, so imports often stack both sets' auras into a false-positive negative Spirit balance. Confirm active auras per weapon set with the user before treating this as a hard Spirit overload.",
     );
+  } else if (spUnres < 0 && res.ws2TreeConfigured === true) {
+    lines.push(
+      "- WS2 passive tree note (ws2TreeConfigured=true, ws2Populated=false): WS2 passive tree nodes are allocated, but no Swap weapon or WS2-exclusive skill is equipped; Spirit deficit is NOT downgraded as a dual-weapon-set false positive and remains a true overload.",
+    );
   }
   lines.push("#### Solver Recommendations (求解器推荐方案)");
   const recLines: string[] = [];
