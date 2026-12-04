@@ -1,5 +1,22 @@
 # Changelog (`pob4agents2` / `pob2`)
 
+## v0.1.4
+
+### 中文
+
+- 修复 GitCode 冷缓存自投毒：`raw.gitcode.com` 一律不再发 `HEAD`（改 `GET` / 1 字节 `Range` 预检），「HTTP 200 但 0 字节」按瞬态网络错误做三次有界退避重试，冷节点首跑 `pob2 bootstrap --source gitcode` 不再报 `not valid JSON`；空目录 `pob2 update --check --source gitcode` 直接返回 `bootstrap_missing` 不再触发整包下载，`--cli --source gitcode` 的 `releasesUrl` 改指国内 GitCode Releases。
+- 引擎真值纠偏与降误报：精魂明细去重、双武器组共用/重复精魂不再虚报超支；`Reverie` 常驻生命药水时豁免 `Herbalism` 并给联动提示；非萨满构筑无 `Fox Idol` 时 `Bonded:` 彻底静默，常规防御护符红字默认静默；`skill/SKILL.md` 增加「不按 PoE1 机制脑补」红线。
+- 只读与更新链加固：`deep_audit_probe.lua` 防御空 `mod_db`，`tree_topology_kernel.lua` 跨版本只读并如实暴露半径还原失败，`cow_derived_cache` 拆分与 `direct_calc` 护盾；`pob2 items` 默认保留副手 `valid`，修好 Giant's Blood 双持双手武器副手提示；`pob2 regex waystone --target` 校验相邻参数；`updater` 收敛 GitCode 双归档状态与流式下载上限（防 OOM），并发限流中继与源提示加固，镜像脚本改为先下后删。
+- 中文用户默认全中文输出：`zh-CN` / `zh-TW` 下 Markdown 优先渲染已有的 `*Zh` 中文名（`inspect_slim`、`tree_topology`、`items`、`skills`、红字来源等），缺省安全回退英文；`skill/SKILL.md` 要求纯中文汇报。
+- CI 提速：收紧 `release-poe2.yml` 的 PR 触发路径，常规 PR 走拆分后的 `ci-ts` 快速门禁，不再跑 SEA/macOS 矩阵。
+
+### English
+
+- Fixed the GitCode cold-cache self-poisoning: `raw.gitcode.com` never gets a `HEAD` request any more (plain `GET` or 1-byte `Range` probe instead), and "HTTP 200 with 0 bytes" is retried as a transient network error with three bounded backoff attempts, so a cold-node first run of `pob2 bootstrap --source gitcode` no longer fails with `not valid JSON`; `pob2 update --check --source gitcode` in an empty directory now returns `bootstrap_missing` instead of downloading the whole engine, and `--cli --source gitcode` points `releasesUrl` at the domestic GitCode Releases page.
+- Engine truth fixes and fewer false positives: Spirit breakdowns are de-duplicated and shared or duplicated Spirit across dual weapon sets no longer reports a bogus over-spend; a constant `Reverie` Life Flask exempts `Herbalism` with a linked hint; non-Shaman builds without `Fox Idol` keep `Bonded:` completely silent and ordinary defensive Charms go quiet by default; `skill/SKILL.md` gains a "do not guess PoE1 mechanics" red line.
+- Read-only and update-chain hardening: `deep_audit_probe.lua` guards an empty `mod_db`, `tree_topology_kernel.lua` stays read-only across versions and surfaces radius-restore failures, `cow_derived_cache` is split out with a `direct_calc` shield; `pob2 items` keeps the offhand `valid` flag by default, fixing the Giant's Blood two-handed offhand hint; `pob2 regex waystone --target` validates adjacent flags; `updater` tightens GitCode dual-archive state, streaming download limits (OOM guard), limiter relay and source hints, and the release mirror script downloads before it deletes.
+- Fully Chinese output for Chinese users: under `zh-CN` / `zh-TW` Markdown renders existing `*Zh` names first (`inspect_slim`, `tree_topology`, `items`, `skills`, red-text sources and more) with a safe English fallback; `skill/SKILL.md` now requires reporting in Chinese.
+
 ## v0.1.3
 
 ### 中文
