@@ -9,15 +9,17 @@ export { inspectAugmentSideEffects } from "./rebalance/rune_effects.js";
 export {
   buildDeficitOptionsFromReservations,
   buildOfflineSpiritPackOptions,
-  type CurrentSpiritReservation,
-  type DuplicateSpiritGroupHint,
-  detectDuplicateFreeSpiritGroups,
   filterCompatibleSpiritOptions,
-  parseEngineSpiritReservations,
   solveDeficitKnapsack,
   solveForwardSpiritKnapsack,
   solveSpiritPlan,
 } from "./rebalance/spirit.js";
+export {
+  type CurrentSpiritReservation,
+  type DuplicateSpiritGroupHint,
+  detectDuplicateFreeSpiritGroups,
+  parseEngineSpiritReservations,
+} from "./rebalance/spirit_breakdown.js";
 export { buildStage5Fallback, POE2_CATALYSTS } from "./rebalance/step_attributes_catalysts.js";
 
 export {

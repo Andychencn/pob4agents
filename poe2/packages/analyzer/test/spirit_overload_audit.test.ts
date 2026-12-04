@@ -141,6 +141,50 @@ describe("spirit_overloaded classification across single WS, duplicate free skil
     assert.match(finding.message, /\+5 \(legal\)/);
   });
 
+  it("counts linked support Spirit in duplicate manual group recovery and downgrades to warning when whole-group dedup resolves deficit", async () => {
+    const diag = await diagnoseBuild(
+      makeSpiritDiagnoseTransport({
+        spiritTotal: 150,
+        spiritUnreserved: -120,
+        ws2Populated: false,
+        reservations: [
+          {
+            groupIndex: 3,
+            label: "Eternal Rage",
+            name: "Eternal Rage",
+            reservedFlat: 100,
+            totalGroupReservedFlat: 125,
+            noReservation: false,
+            fromItem: false,
+            supports: [
+              { name: "Precision I", baseFlat: 10, reservedFlat: 10 },
+              { name: "Herbalism I", baseFlat: 15, reservedFlat: 15 },
+            ],
+          },
+          {
+            groupIndex: 14,
+            label: "Eternal Rage",
+            name: "Eternal Rage",
+            reservedFlat: 0,
+            totalGroupReservedFlat: 0,
+            noReservation: true,
+            fromItem: true,
+            sourceSlot: "Amulet",
+            supports: [],
+          },
+        ],
+      }),
+    );
+    const finding = diag.findings.find((f) => f.category === "spirit_overloaded");
+    assert.ok(finding !== undefined);
+    assert.equal(finding.severity, "warning");
+    assert.equal(finding.details?.classification, "duplicate_free_resolves");
+    assert.equal(finding.details?.totalRecoverableSpirit, 125);
+    assert.equal(finding.details?.unreservedAfterDedup, 5);
+    assert.match(finding.message, /recovers 125 Spirit/);
+    assert.match(finding.message, /\+5 \(legal\)/);
+  });
+
   it("downgrades dual-weapon-set (ws2Populated=true) negative Spirit to warning with PoB2 WS1/WS2 stacking caveat", async () => {
     const diag = await diagnoseBuild(
       makeSpiritDiagnoseTransport({

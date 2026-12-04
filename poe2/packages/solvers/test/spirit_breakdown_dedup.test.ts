@@ -120,6 +120,95 @@ describe("engine spirit breakdown parsing and duplicate free-group detection", (
     assert.ok(plan.selected[0]?.label.includes("Delete duplicate manual Eternal Rage"));
   });
 
+  it("aggregates active + linked support Spirit for duplicate manual groups and suppresses separate support_disable options", () => {
+    const rawEntries = [
+      {
+        groupIndex: 3,
+        label: "Eternal Rage",
+        name: "Eternal Rage",
+        skillId: "EternalRagePlayer",
+        reservedFlat: 100,
+        totalGroupReservedFlat: 125,
+        reservedPercent: 0,
+        noReservation: false,
+        fromItem: false,
+        supports: [
+          {
+            name: "Precision I",
+            skillId: "SupportPrecisionPlayer",
+            baseFlat: 10,
+            reservedFlat: 10,
+          },
+          {
+            name: "Herbalism I",
+            skillId: "SupportHerbalismPlayer",
+            baseFlat: 15,
+            reservedFlat: 15,
+          },
+        ],
+      },
+      {
+        groupIndex: 7,
+        label: "Herald of Ash",
+        name: "Herald of Ash",
+        skillId: "HeraldOfAshPlayer",
+        reservedFlat: 30,
+        totalGroupReservedFlat: 45,
+        reservedPercent: 0,
+        noReservation: false,
+        fromItem: false,
+        supports: [
+          {
+            name: "Cannibalism",
+            skillId: "SupportCannibalismPlayer",
+            baseFlat: 15,
+            reservedFlat: 15,
+          },
+        ],
+      },
+      {
+        groupIndex: 14,
+        label: "Eternal Rage",
+        name: "Eternal Rage",
+        skillId: "EternalRagePlayer",
+        reservedFlat: 0,
+        totalGroupReservedFlat: 0,
+        reservedPercent: 0,
+        noReservation: true,
+        fromItem: true,
+        sourceSlot: "Amulet",
+        sourceItemName: "Absent Amulet",
+        supports: [],
+      },
+    ];
+
+    const parsed = parseEngineSpiritReservations(rawEntries);
+    const dups = detectDuplicateFreeSpiritGroups(parsed, -120);
+    assert.equal(dups.length, 1);
+    assert.equal(dups[0]?.recoverableSpirit, 125);
+    assert.equal(dups[0]?.unreservedAfterDedup, 5);
+
+    const deficitOpts = buildDeficitOptionsFromReservations(parsed, dups);
+    const dupOpt = deficitOpts.find((o) => o.optionId === "cut_g3_eternal_rage");
+    assert.ok(dupOpt !== undefined);
+    assert.equal(dupOpt.spiritDelta, 125);
+    assert.match(dupOpt.label, /frees 125 Spirit incl\. supports/);
+    assert.equal(
+      deficitOpts.some((o) => o.optionId.startsWith("cut_g3_") && o.kind === "support_disable"),
+      false,
+    );
+    assert.equal(
+      deficitOpts.some((o) => o.optionId === "cut_g7_cannibalism" && o.kind === "support_disable"),
+      true,
+    );
+
+    const plan = solveSpiritPlan({ mode: "deficit", targetSpirit: 120, options: deficitOpts });
+    assert.equal(plan.achievedSpirit, 125);
+    assert.equal(plan.remainingDeficit, 0);
+    assert.equal(plan.selected.length, 1);
+    assert.equal(plan.selected[0]?.optionId, "cut_g3_eternal_rage");
+  });
+
   it("ignores non-array or malformed entries without falling back to guessed costs", () => {
     assert.deepEqual(parseEngineSpiritReservations(null), []);
     assert.deepEqual(parseEngineSpiritReservations([{ name: "" }]), []);

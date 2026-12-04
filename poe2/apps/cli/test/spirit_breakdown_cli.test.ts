@@ -104,6 +104,7 @@ function respondMockRpc(
   params: Readonly<Record<string, unknown>>,
   getLastCode: () => string,
   setLastCode: (code: string) => void,
+  breakdownMode: "normal" | "empty" | "fail" = "normal",
 ): Record<string, unknown> {
   switch (method) {
     case "version":
@@ -159,6 +160,17 @@ function respondMockRpc(
         ],
       };
     case "get_spirit_breakdown":
+      if (breakdownMode === "empty") {
+        return {
+          game: "poe2",
+          spiritTotal: 150,
+          spiritReserved: 150,
+          spiritDemanded: 245,
+          spiritUnreserved: -95,
+          entries: [],
+          breakdownReservations: [],
+        };
+      }
       return { ...SAMPLE_SPIRIT_BREAKDOWN };
     case "list_items":
       return { slots: [], items: [] };
@@ -171,7 +183,10 @@ function respondMockRpc(
   }
 }
 
-function createSpiritBreakdownMockFactory(runtimeDir: string): BridgeClientFactory {
+function createSpiritBreakdownMockFactory(
+  runtimeDir: string,
+  breakdownMode: "normal" | "empty" | "fail" = "normal",
+): BridgeClientFactory {
   return (slotName) => {
     const spawner: BridgeChildSpawner = () => {
       const emitter = new EventEmitter();
@@ -198,15 +213,25 @@ function createSpiritBreakdownMockFactory(runtimeDir: string): BridgeClientFacto
               typeof parsed.method === "string"
             ) {
               const p = isRecord(parsed.params) ? parsed.params : {};
-              const result = respondMockRpc(
-                parsed.method,
-                p,
-                () => lastCode,
-                (c) => {
-                  lastCode = c;
-                },
-              );
-              stdout.write(`${JSON.stringify({ id: parsed.id, ok: true, result })}\n`);
+              if (parsed.method === "get_spirit_breakdown" && breakdownMode === "fail") {
+                stdout.write(
+                  `${JSON.stringify({
+                    id: parsed.id,
+                    error: { code: "lua_error", message: "probe unavailable" },
+                  })}\n`,
+                );
+              } else {
+                const result = respondMockRpc(
+                  parsed.method,
+                  p,
+                  () => lastCode,
+                  (c) => {
+                    lastCode = c;
+                  },
+                  breakdownMode,
+                );
+                stdout.write(`${JSON.stringify({ id: parsed.id, ok: true, result })}\n`);
+              }
             }
           }
           idx = buf.indexOf("\n");
@@ -316,7 +341,7 @@ describe("live spirit CLI formatting with engine SpiritReserved breakdown", () =
         env,
       });
       assert.equal(mdRun.code, 0);
-      assert.match(mdRun.stdout, /pool=245\/150 \(-95 unreserved\)/);
+      assert.match(mdRun.stdout, /reserved=245\/150 \(-95 unreserved\)/);
       assert.match(mdRun.stdout, /sum=245 Spirit/);
       assert.match(mdRun.stdout, /#3 Eternal Rage \(100 Spirit\)/);
       assert.match(mdRun.stdout, /#7 Berserk \(30 Spirit\)/);
@@ -336,6 +361,64 @@ describe("live spirit CLI formatting with engine SpiritReserved breakdown", () =
     } finally {
       await running.stop().catch(() => {});
       fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("marks spiritBreakdownSource=degraded with warnings and refuses pack fallback in deficit mode when probe fails or returns empty", async () => {
+    for (const mode of ["fail", "empty"] as const) {
+      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `pob2-spirit-deg-${mode}-`));
+      const xmlPath = path.join(tmp, "amz01.xml");
+      fs.writeFileSync(
+        xmlPath,
+        '<PathOfBuilding2><Build level="96" className="Huntress" ascendClassName="Amazon"/></PathOfBuilding2>',
+        "utf8",
+      );
+      const env: NodeJS.ProcessEnv = { POB2_RUNTIME_DIR: tmp, POB2_NO_CHANGELOG_NOTICE: "1" };
+      const running = await startDaemonServer({
+        runtimeDir: tmp,
+        disableGlobalIdle: true,
+        offline: true,
+        env,
+        bridgeClientFactory: createSpiritBreakdownMockFactory(tmp, mode),
+      });
+
+      try {
+        const loadRun = await captureCli(["load", xmlPath, "--target", "amz01", "--json"], {
+          runtimeDir: tmp,
+          env,
+        });
+        assert.equal(loadRun.code, 0, loadRun.stdout);
+
+        const jsonRun = await captureCli(["spirit", "--target", "amz01", "--json"], {
+          runtimeDir: tmp,
+          env,
+        });
+        assert.equal(jsonRun.code, 0);
+        const doc: unknown = JSON.parse(jsonRun.stdout);
+        assert.ok(isRecord(doc));
+        assert.equal(doc.mode, "deficit");
+        assert.equal(doc.spiritBreakdownSource, "degraded");
+        assert.ok(isUnknownArray(doc.selected) && doc.selected.length === 0);
+        assert.ok(isUnknownArray(doc.allEvaluated) && doc.allEvaluated.length === 0);
+        assert.ok(
+          isUnknownArray(doc.warnings) &&
+            doc.warnings.some(
+              (w) => typeof w === "string" && w.includes("spirit-breakdown-degraded"),
+            ),
+        );
+
+        const mdRun = await captureCli(["spirit", "--target", "amz01"], {
+          runtimeDir: tmp,
+          env,
+        });
+        assert.equal(mdRun.code, 0);
+        assert.match(mdRun.stdout, /engine Spirit breakdown probe degraded/);
+        assert.match(mdRun.stdout, /no removable reservations detected in deficit mode/);
+        assert.doesNotMatch(mdRun.stdout, /Archmage|Grim Feast|Clarity/);
+      } finally {
+        await running.stop().catch(() => {});
+        fs.rmSync(tmp, { recursive: true, force: true });
+      }
     }
   });
 });

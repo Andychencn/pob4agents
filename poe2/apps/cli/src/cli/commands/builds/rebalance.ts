@@ -397,7 +397,7 @@ async function handleSpiritCommand(ctx: CliCommandContext): Promise<number> {
   const spRes = typeof res.spiritReserved === "number" ? res.spiritReserved : 0;
   const spUnres = typeof res.spiritUnreserved === "number" ? res.spiritUnreserved : 0;
   const lines = [
-    `### PoE2 Spirit Knapsack (slot=\`${target}\`, mode=${mode}) | pool=${spRes}/${spTot} (${spUnres} unreserved) | target=${targetSp} | achieved=${achievedSp}`,
+    `### PoE2 Spirit Knapsack (slot=\`${target}\`, mode=${mode}) | reserved=${spRes}/${spTot} (${spUnres} unreserved) | target=${targetSp} | achieved=${achievedSp}`,
   ];
   const activeReservations: string[] = [];
   let activeSum = 0;
@@ -419,13 +419,25 @@ async function handleSpiritCommand(ctx: CliCommandContext): Promise<number> {
       }
     }
   }
+  const breakdownDegraded = res.spiritBreakdownSource === "degraded";
   lines.push("#### Current Active Reservations (当前已保留现状)");
   if (activeReservations.length > 0) {
     lines.push(
       `- Active (${activeReservations.length}, sum=${activeSum} Spirit): ${activeReservations.join(", ")}`,
     );
+  } else if (breakdownDegraded) {
+    lines.push(
+      "- Active: (unavailable — engine Spirit breakdown probe degraded; inspect skills manually)",
+    );
   } else {
     lines.push("- Active: (none detected)");
+  }
+  if (isUnknownArray(res.warnings)) {
+    for (const w of res.warnings) {
+      if (typeof w === "string" && w.trim().length > 0) {
+        lines.push(`- Warning: ${w.trim()}`);
+      }
+    }
   }
   if (isUnknownArray(res.duplicateFreeGroups) && res.duplicateFreeGroups.length > 0) {
     for (const dup of res.duplicateFreeGroups) {
@@ -463,6 +475,8 @@ async function handleSpiritCommand(ctx: CliCommandContext): Promise<number> {
   }
   if (recLines.length > 0) {
     lines.push(...recLines);
+  } else if (mode === "deficit") {
+    lines.push("- Recommended: (none — no removable reservations detected in deficit mode)");
   } else {
     lines.push("- Recommended: (none)");
   }

@@ -101,9 +101,18 @@ async function handleLiveSpiritRpc(
     const statsRes = await worker.call("get_stats", {});
     const rawStats = isRecord(statsRes.stats) ? statsRes.stats : {};
     const skills = await inspectSkillGroups(worker).catch(() => null);
-    const breakdownRes: Record<string, unknown> = await worker
-      .call("get_spirit_breakdown", {})
-      .catch(() => ({}));
+    let breakdownProbeOk = true;
+    let breakdownRes: Record<string, unknown> = {};
+    try {
+      const rawBd = await worker.call("get_spirit_breakdown", {});
+      if (isRecord(rawBd) && isUnknownArray(rawBd.entries)) {
+        breakdownRes = rawBd;
+      } else {
+        breakdownProbeOk = false;
+      }
+    } catch {
+      breakdownProbeOk = false;
+    }
     const snap = statSnapshotFromPobStats(rawStats, {
       level: readOptionalNumber(info, "level") ?? 90,
       ascendancy: readNonBlankString(info, "ascendClassName") ?? "",
@@ -115,8 +124,15 @@ async function handleLiveSpiritRpc(
     const isCI = life <= 1 && energyShield > 0;
     const hasBloodMagic = mana <= 0;
 
-    const currentReservations = parseEngineSpiritReservations(breakdownRes.entries);
+    const currentReservations = breakdownProbeOk
+      ? parseEngineSpiritReservations(breakdownRes.entries)
+      : [];
     const reservationsSum = currentReservations.reduce((acc, r) => acc + r.spiritCost, 0);
+    const expectedDemanded = Math.max(0, snap.spiritTotal - snap.spiritUnreserved);
+    const emptyWithReserved =
+      currentReservations.length === 0 && (snap.spiritReserved > 0 || expectedDemanded > 0);
+    const breakdownDegraded = !breakdownProbeOk || emptyWithReserved;
+    const spiritBreakdownSource = breakdownDegraded ? "degraded" : "engine";
     const breakdownReservations = isUnknownArray(breakdownRes.breakdownReservations)
       ? breakdownRes.breakdownReservations
       : [];
@@ -183,15 +199,31 @@ async function handleLiveSpiritRpc(
     const plan = solveSpiritPlan({
       mode: isDeficit ? "deficit" : "pack",
       targetSpirit: isDeficit ? deficit : budgetForPack,
-      options: isDeficit ? (deficitOptions.length > 0 ? deficitOptions : compatible) : compatible,
+      options: isDeficit ? deficitOptions : compatible,
     });
+    const warnings = [...plan.warnings];
+    if (!breakdownProbeOk) {
+      warnings.push(
+        "[spirit-breakdown-degraded] Engine get_spirit_breakdown probe failed or returned an invalid payload; active Spirit reservations could not be verified.",
+      );
+    } else if (emptyWithReserved) {
+      warnings.push(
+        `[spirit-breakdown-degraded] Engine reported reserved Spirit (${snap.spiritReserved}/${snap.spiritTotal}) but get_spirit_breakdown returned 0 active reservations (sum=${reservationsSum}); inspect enabled auras manually.`,
+      );
+    }
+    if (isDeficit && deficitOptions.length === 0) {
+      warnings.push(
+        `[spirit-deficit-no-removable] Spirit is in deficit (${snap.spiritUnreserved} unreserved) with no removable reservation entries detected; not recommending additional Spirit reservations.`,
+      );
+    }
 
     return {
       ...plan,
+      warnings,
       ok: true,
       game: GAME_ID,
       evalMode: "live_daemon_slot",
-      spiritBreakdownSource: "engine",
+      spiritBreakdownSource,
       spiritTotal: snap.spiritTotal,
       spiritReserved: snap.spiritReserved,
       spiritUnreserved: snap.spiritUnreserved,
