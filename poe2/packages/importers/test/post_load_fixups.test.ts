@@ -248,8 +248,8 @@ describe("@pob4agents/importers P1-3 full post-load fixup warnings (tree-disconn
 
     // Non-Shaman WITH Fox Idol Body Armour keeps Fox Idol local warning AND other-slot [bonded-non-shaman].
     const foxXml = MULTI_CAVEAT_WEGAME_XML.replace(
-      '<ItemSet id="1">',
-      `<Item id="4">Rarity: RARE\nFox Plate\nExpert Plate\nRune: Fox Idol\nBonded: +5% to Quality of all Skills\n</Item>\n    <ItemSet id="1">\n      <Slot name="Body Armour" itemId="4"/>`,
+      '<ItemSet id="1" title="Default">',
+      `<Item id="4">Rarity: RARE\nFox Plate\nExpert Plate\nRune: Fox Idol\nBonded: +5% to Quality of all Skills\n</Item>\n    <ItemSet id="1" title="Default">\n      <Slot name="Body Armour" itemId="4"/>`,
     );
     const foxScan = scanNonShamanBondedInXml(foxXml);
     assert.ok(foxScan.warnings.some((w) => w.includes("[fox-idol-bonded-unsimulated]")));
