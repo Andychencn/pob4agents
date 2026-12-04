@@ -398,6 +398,7 @@ describe("Config XML inputs, quest rewards alignment, mainSocketGroup mana, boun
           bondedRunes: {
             affectedItemCount: 2,
             canUseBonded: false,
+            hasFoxIdol: true,
             ascendClassName: "Gemling Legionnaire",
             affectedItems: [{ slot: "Gloves" }, { slot: "Boots" }],
           },

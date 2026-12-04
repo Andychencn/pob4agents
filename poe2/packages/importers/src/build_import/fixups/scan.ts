@@ -215,6 +215,7 @@ export function scanNonShamanBondedInXml(
   const affected: BondedAffectedItem[] = [];
   const fixups: Record<string, unknown>[] = [];
   const warnings: string[] = [];
+  let hasFoxIdol = false;
   for (const item of equipped) {
     if (
       !item.rawText.includes("Bonded:") &&
@@ -226,6 +227,7 @@ export function scanNonShamanBondedInXml(
     }
     const part = partitionItemBondedLines(item.slotName, item.rawText);
     if (part.hasFoxIdolOnBodyArmour) {
+      hasFoxIdol = true;
       fixups.push({
         issue: "fox_idol_bonded_unsimulated",
         kind: "pob2_unsimulated_fox_idol_bonded",
@@ -251,7 +253,7 @@ export function scanNonShamanBondedInXml(
       gatedByEngine: part.hasRuneHeader,
     });
   }
-  if (affected.length > 0) {
+  if (hasFoxIdol && affected.length > 0) {
     fixups.push({
       issue: "non_shaman_bonded_runes",
       kind: "inactive_bonded_rune_lines",
@@ -261,7 +263,7 @@ export function scanNonShamanBondedInXml(
     });
     warnings.push(formatBondedNonShamanWarning(asc, affected.length, []));
   }
-  return { fixups, warnings, affectedItems: affected };
+  return { fixups, warnings, affectedItems: hasFoxIdol ? affected : [] };
 }
 
 /**

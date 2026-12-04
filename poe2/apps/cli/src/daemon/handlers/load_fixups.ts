@@ -127,6 +127,7 @@ export async function detectNonShamanBondedFromXml(
   const strippedSlots: string[] = [];
   const extraWarnings: string[] = [];
   const extraFixups: Readonly<Record<string, unknown>>[] = [];
+  let hasFoxIdol = false;
 
   ITEM_BLOCK_RE.lastIndex = 0;
   let itemMatch = ITEM_BLOCK_RE.exec(itemsBlock);
@@ -149,6 +150,7 @@ export async function detectNonShamanBondedFromXml(
     }
     const part = partitionItemBondedLines(slotName, body);
     if (part.hasFoxIdolOnBodyArmour) {
+      hasFoxIdol = true;
       extraWarnings.push(
         formatFoxIdolUnsimulatedWarning(asc, part.localIdolBondedLines.length, part.idolRunes),
       );
@@ -183,6 +185,10 @@ export async function detectNonShamanBondedFromXml(
       stripped: sanitized,
       gatedByEngine: part.hasRuneHeader && !sanitized,
     });
+  }
+
+  if (!hasFoxIdol) {
+    return null;
   }
 
   if (affected.length === 0) {

@@ -149,6 +149,7 @@ export function appendCoreProbeFindings(
   findings: DiagnoseFinding[],
   currentPrimaryDps = 0,
   evadeChance = 0,
+  hasFoxIdolFromRedText = false,
 ): void {
   const conv = readRecord(probe, "conversion");
   for (const dm of readRecordArray(conv, "deadMods")) {
@@ -271,8 +272,9 @@ export function appendCoreProbeFindings(
   const bonded = readRecord(probe, "bondedRunes");
   const affCnt = readInteger(bonded, "affectedItemCount", 0);
   const canUseBonded = readBooleanOr(bonded, "canUseBonded", false);
+  const hasFoxIdol = readBooleanOr(bonded, "hasFoxIdol", false) || hasFoxIdolFromRedText;
   const bondedAsc = readStringOr(bonded, "ascendClassName") || "None";
-  if (affCnt > 0 && !canUseBonded) {
+  if (affCnt > 0 && !canUseBonded && hasFoxIdol) {
     const slots = readRecordArray(bonded, "affectedItems")
       .map((it) => readStringOr(it, "slot"))
       .filter((s) => s.length > 0);

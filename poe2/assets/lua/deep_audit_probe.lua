@@ -157,7 +157,7 @@ local function scan_bonded_runes(build, mod_db)
 	local spec = build and build.spec
 	local asc_name = tostring((spec and spec.curAscendClassName) or "")
 	local can_use = (mod_db and mod_db:Flag(nil, "Condition:CanUseBondedModifiers")) and true or false
-	local affected, seen_ids, all_ba_idol = {}, {}, {}
+	local affected, seen_ids, all_ba_idol, has_fox_idol = {}, {}, {}, false
 	local itab = build and build.itemsTab
 	local rune_db = data and data.itemMods and data.itemMods.Runes or {}
 	for _, re in pairs(rune_db) do
@@ -181,6 +181,7 @@ local function scan_bonded_runes(build, mod_db)
 					for line in (it.raw:gsub("\r", "") .. "\n"):gmatch("([^\n]*)\n") do if line:find("Bonded:", 1, true) then blines[#blines + 1] = line end end
 				end
 				local fox_ba = has_fox_ba(slot_name, it)
+				if fox_ba then has_fox_idol = true end
 				for _, rname in ipairs(it.runes or {}) do
 					local re = rune_db[rname]
 					local idol = is_idol(re, rname)
@@ -213,7 +214,7 @@ local function scan_bonded_runes(build, mod_db)
 		end
 	end
 	table.sort(affected, function(a, b) return tostring(a.slot) < tostring(b.slot) end)
-	return { ascendClassName = asc_name, isShaman = asc_name:lower() == "shaman", canUseBonded = can_use, affectedItemCount = #affected, affectedItems = affected }
+	return { ascendClassName = asc_name, isShaman = asc_name:lower() == "shaman", canUseBonded = can_use, hasFoxIdol = has_fox_idol, affectedItemCount = #affected, affectedItems = affected }
 end
 
 local function check_weapon_set_swap_gaps(build)

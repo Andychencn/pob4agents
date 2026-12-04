@@ -1,6 +1,94 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { readOptionalBoolean, readStringOr } from "@pob4agents/core";
-import { readInteger } from "../worker_adapter.js";
+import { readBooleanOr, readOptionalBoolean, readStringOr } from "@pob4agents/core";
+import { readInteger, readRecordArray, readStringArray } from "../worker_adapter.js";
+
+const CHARM_SLOT_RE = /^charm\s+[1-3]$/i;
+
+/** Real PoE2 0.5.5 Charm-focused passive notable names (plus `For Utopia`). */
+const CHARM_CORE_PASSIVE_NAMES: ReadonlySet<string> = new Set([
+  "for utopia",
+  "intricate sigils",
+  "mind phylacteries",
+  "vale shelter",
+  "primal protection",
+  "hunter's talisman",
+  "magnum opus",
+  "efficient alchemy",
+  "thicket warding",
+  "lucky rabbit foot",
+  "woodland aspect",
+]);
+
+/**
+ * Charm lines that represent Charge generation, resource/special effects, or core
+ * unique mechanics and should NOT be silenced even on non-Charm builds.
+ */
+const CHARM_KEEP_MECHANIC_RE =
+  /\b(?:(?:power|frenzy|endurance)\s+charges?|grants?\s+(?:a|an|\d+)\s+(?:power|frenzy|endurance)\s+charge|gain(?:s)?\s+(?:a|an|\d+)\s+(?:power|frenzy|endurance)\s+charge|maximum\s+rage|onslaught|possessed\s+by\s+spirit|consecrated\s+ground|recouped\s+as\s+life|energy\s+shield\s+recharge\s+starts|defend\s+with\s+\d+%\s+of\s+armour|arcane\s+surge|unholy\s+might|rampage)\b/i;
+
+export interface CharmTriageContext {
+  readonly ascendClassName?: string | undefined;
+  readonly hasCharmCorePassive?: boolean | undefined;
+}
+
+export function isCharmSlot(slot: string): boolean {
+  return CHARM_SLOT_RE.test(slot.trim());
+}
+
+export function isCharmBuildFocused(
+  probe: Readonly<Record<string, unknown>>,
+  context: CharmTriageContext = {},
+): boolean {
+  const asc = (readStringOr(probe, "ascendClassName") || context.ascendClassName || "")
+    .trim()
+    .toLowerCase();
+  if (asc === "ritualist") {
+    return true;
+  }
+  if (
+    context.hasCharmCorePassive === true ||
+    readBooleanOr(probe, "hasForUtopia", false) ||
+    readStringArray(probe, "charmCorePassives").length > 0
+  ) {
+    return true;
+  }
+  for (const node of readRecordArray(probe, "passives")) {
+    const nodeAsc = readStringOr(node, "ascendancyName").trim().toLowerCase();
+    if (nodeAsc === "ritualist") {
+      return true;
+    }
+    const dn = readStringOr(node, "dn").trim().toLowerCase();
+    if (CHARM_CORE_PASSIVE_NAMES.has(dn)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Default-silence ordinary defense/cleansing/Guard red-text lines on `Charm 1..3`.
+ * Passes through:
+ * 1) Unique charms (`rarity === "UNIQUE"`, e.g. Rite of Passage / The Fall of the Axe / For Utopia)
+ *    or lines explicitly involving Charge generation / core special effects;
+ * 2) Charm-focused builds (Ritualist ascendancy or Charm-core passives such as For Utopia).
+ */
+export function shouldKeepCharmRedTextLine(
+  item: Readonly<Record<string, unknown>>,
+  line: string,
+  charmBuildFocused: boolean,
+): boolean {
+  const slot = readStringOr(item, "slot");
+  if (!isCharmSlot(slot)) {
+    return true;
+  }
+  if (charmBuildFocused) {
+    return true;
+  }
+  if (readStringOr(item, "rarity").trim().toUpperCase() === "UNIQUE") {
+    return true;
+  }
+  return CHARM_KEEP_MECHANIC_RE.test(stripTags(line));
+}
 
 const REVERIE_CONSTANT_FLASK_RE =
   /non-unique\s+life\s+flasks\s+apply\s+their\s+effects\s+constantly/i;

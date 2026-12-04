@@ -384,7 +384,7 @@ describe("Stage 3 P1-1 Unloaded Slot Fail-Fast, P1-3 Load Fixups & P3 CoW rev Pr
       const slotsBefore = isRecord(statusBefore.slots) ? statusBefore.slots : {};
       assert.equal(slotsBefore.nosuchslot, undefined, "must not create phantom slot entry");
 
-      // 2. P1-3: Load emits BOTH [tree-disconnected] (droppedNodeIds) AND [bonded-non-shaman]
+      // 2. P1-3: Load emits [tree-disconnected] (droppedNodeIds) and silences [bonded-non-shaman] when no Fox Idol is worn
       const loadRes = await captureCli(["load", xmlPath, "--json"], { runtimeDir, env });
       assert.equal(loadRes.code, 0, loadRes.stdout);
       const loadObj = parseJsonObj(loadRes.stdout);
@@ -395,7 +395,7 @@ describe("Stage 3 P1-1 Unloaded Slot Fail-Fast, P1-3 Load Fixups & P3 CoW rev Pr
       assert.deepEqual(loadObj.droppedNodeIds, [901, 902, 903]);
       const warnings = Array.isArray(loadObj.warnings) ? loadObj.warnings.map(String) : [];
       assert.equal(warnings.filter((w) => w.includes("[tree-disconnected]")).length, 1);
-      assert.equal(warnings.filter((w) => w.includes("[bonded-non-shaman]")).length, 1);
+      assert.equal(warnings.filter((w) => w.includes("[bonded-non-shaman]")).length, 0);
 
       // 3. P3: Non---apply what-if preview preserves exact slot rev AND config --json raw.rev
       const cfgBefore = (await captureCli(["config", "--json"], { runtimeDir, env })).stdout;

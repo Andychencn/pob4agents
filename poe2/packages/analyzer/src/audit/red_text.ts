@@ -37,12 +37,18 @@ import {
   RED_TEXT_CORE_CAP,
   RED_TEXT_GUARDRAIL_NOTICE,
 } from "./red_text_rules.js";
-import { buildItemSemanticComboIndex } from "./red_text_semantics.js";
+import {
+  buildItemSemanticComboIndex,
+  isCharmBuildFocused,
+  shouldKeepCharmRedTextLine,
+} from "./red_text_semantics.js";
 
 export interface RedTextTriageOptions {
   readonly allRed?: boolean | undefined;
   readonly skillGroups?: readonly Readonly<Record<string, unknown>>[] | undefined;
   readonly mainSocketGroup?: number | undefined;
+  readonly ascendClassName?: string | undefined;
+  readonly hasCharmCorePassive?: boolean | undefined;
 }
 
 interface CandidateEntry {
@@ -190,9 +196,15 @@ function ingestFoxIdol(
 function ingestItems(
   probe: Readonly<Record<string, unknown>>,
   foxIndex: FoxIdolDedupIndex,
+  options: RedTextTriageOptions,
   buckets: TriageBuckets,
 ): void {
   const canUseBonded = readOptionalBoolean(probe, "canUseBonded");
+  const hasFoxIdol = foxIndex.foxSlots.size > 0;
+  const charmBuildFocused = isCharmBuildFocused(probe, {
+    ascendClassName: options.ascendClassName,
+    hasCharmCorePassive: options.hasCharmCorePassive,
+  });
   const cjkBuckets = new Map<string, CjkItemBucket>();
   const rawItems = readRecordArray(probe, "items");
   const comboIndex = buildItemSemanticComboIndex(rawItems);
@@ -254,12 +266,21 @@ function ingestItems(
       buckets.qol += 1;
       continue;
     }
+    const isBondedLine = isBondedPrefixedLine(line);
+    if (canUseBonded === false && !hasFoxIdol && isBondedLine) {
+      buckets.qol += 1;
+      continue;
+    }
+    if (!shouldKeepCharmRedTextLine(item, line, charmBuildFocused)) {
+      buckets.qol += 1;
+      continue;
+    }
     const rawFailure = readStringOr(item, "parseFailure");
     const parseFailure: RedTextParseFailure =
       rawFailure === "radius_inner_dropped" ? "radius_inner_dropped" : "extra";
     const extraFragment = readStringOr(item, "extraFragment").trim();
     const isUnique = readStringOr(item, "rarity").toUpperCase() === "UNIQUE";
-    const isInactiveNonShamanBonded = canUseBonded === false && isBondedPrefixedLine(line);
+    const isInactiveNonShamanBonded = canUseBonded === false && isBondedLine;
     const isCore =
       inWeaponSetActive &&
       !isInactiveNonShamanBonded &&
@@ -492,7 +513,7 @@ export function triageRedTextProbe(
   };
 
   const foxIndex = ingestFoxIdol(probe, buckets);
-  ingestItems(probe, foxIndex, buckets);
+  ingestItems(probe, foxIndex, options, buckets);
   ingestPassives(probe, buckets);
   ingestCustomModsAndSkills(probe, buckets);
   ingestExtraUnsimulatedSkillRules(options, buckets);
@@ -565,6 +586,7 @@ export function triageRedTextProbe(
 export interface RedTextProbeRunResult {
   readonly audit: UnsupportedModsAudit;
   readonly probeOk: boolean;
+  readonly hasFoxIdol: boolean;
 }
 
 export async function probeAndTriageRedText(
@@ -574,8 +596,12 @@ export async function probeAndTriageRedText(
   const worker = ensureAnalyzerWorker(workerOrTransport);
   try {
     const probe = await worker.call("red_text_probe", {}, 45_000);
-    return { audit: triageRedTextProbe(probe, options), probeOk: true };
+    return {
+      audit: triageRedTextProbe(probe, options),
+      probeOk: true,
+      hasFoxIdol: readRecordArray(probe, "foxIdolUnsimulated").length > 0,
+    };
   } catch {
-    return { audit: triageRedTextProbe({}, options), probeOk: false };
+    return { audit: triageRedTextProbe({}, options), probeOk: false, hasFoxIdol: false };
   }
 }

@@ -388,6 +388,7 @@ async function detectAndSanitizeNonShamanBonded(
   const equipped = await collectWorkerEquippedItems(worker, savedXml);
   const affected: Record<string, unknown>[] = [];
   const strippedSlots: string[] = [];
+  let hasFoxIdol = false;
   for (const item of equipped) {
     if (
       !item.rawText.includes("Bonded:") &&
@@ -399,6 +400,7 @@ async function detectAndSanitizeNonShamanBonded(
     }
     const part = partitionItemBondedLines(item.slotName, item.rawText);
     if (part.hasFoxIdolOnBodyArmour) {
+      hasFoxIdol = true;
       fixups.push({
         issue: "fox_idol_bonded_unsimulated",
         kind: "pob2_unsimulated_fox_idol_bonded",
@@ -438,7 +440,7 @@ async function detectAndSanitizeNonShamanBonded(
     });
   }
 
-  if (affected.length > 0) {
+  if (hasFoxIdol && affected.length > 0) {
     fixups.push({
       issue: "non_shaman_bonded_runes",
       kind: "inactive_bonded_rune_lines",

@@ -139,7 +139,7 @@ describe("@pob4agents/analyzer — redTextGate key order, prompt hygiene, Fox Id
     assert.equal(triaged.filteredByRule.duplicate, 2);
   });
 
-  it("classifies non-Shaman (canUseBonded: false) non-chest Bonded: lines as impactful (not core_suspect), while keeping Shaman Bonded: as core_suspect", () => {
+  it("silences non-Shaman (canUseBonded: false) Bonded: without Fox Idol, keeps Fox Idol + other-slot audit when Fox Idol is worn, and keeps Shaman Bonded: as core_suspect", () => {
     const gloveItem = {
       slot: "Gloves",
       itemId: 2,
@@ -154,19 +154,17 @@ describe("@pob4agents/analyzer — redTextGate key order, prompt hygiene, Fox Id
       parseFailure: "extra",
     };
 
-    const nonShaman = triageRedTextProbe({
+    const nonShamanNoFox = triageRedTextProbe({
       activeWeaponSet: 1,
       canUseBonded: false,
       items: [gloveItem],
     });
-    UnsupportedModsAuditSchema.parse(nonShaman);
-    assert.equal(nonShaman.coreSuspects.length, 0);
-    assert.equal(nonShaman.gate.required, false);
-    assert.equal(nonShaman.impactful.length, 1);
-    assert.equal(nonShaman.impactful[0]?.tier, "impactful");
-    assert.equal(nonShaman.impactful[0]?.demotedFromCore, undefined);
-    assert.equal(nonShaman.impactful[0]?.directionHint, "uncertain");
-    assert.equal(nonShaman.impactful[0]?.impactSummary, INACTIVE_NON_SHAMAN_BONDED_MSG);
+    UnsupportedModsAuditSchema.parse(nonShamanNoFox);
+    assert.equal(nonShamanNoFox.coreSuspects.length, 0);
+    assert.equal(nonShamanNoFox.gate.required, false);
+    assert.equal(nonShamanNoFox.impactful.length, 0);
+    assert.equal(nonShamanNoFox.lowRelevanceCount, 0);
+    assert.equal(nonShamanNoFox.filteredByRule.qol, 1);
 
     // Non-Idol Bonded: rune inside a Fox Idol UNIQUE chest is NOT activated by Fox Idol either.
     const nonIdolOnFoxChest = triageRedTextProbe({

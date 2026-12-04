@@ -198,10 +198,14 @@ export async function runDeepAudit(
   const dirtyConfig = auditDirtyConfigAttribution(configPayload);
   const paddingEhpSupports = auditPaddingEhpSupports(skillGroups, { constantLifeFlask });
   const herbalismSynergies = findHerbalismConstantFlaskSynergies(skillGroups, constantLifeFlask);
+  const bondedProbe = readRecord(probe, "bondedRunes");
+  const charmProbe = readRecord(probe, "charmBloat");
   const redTextRun = await probeAndTriageRedText(worker, {
     allRed: options.allRed,
     skillGroups,
     mainSocketGroup,
+    ascendClassName: readStringOr(bondedProbe, "ascendClassName"),
+    hasCharmCorePassive: readBooleanOr(charmProbe, "hasForUtopia", false),
   });
   const unsupportedMods = redTextRun.audit;
   const diagEngineDir =
@@ -234,7 +238,14 @@ export async function runDeepAudit(
     readFiniteNumber(statsPayload, "TotalDPS", 0);
   const evadeChance = readFiniteNumber(statsPayload, "EvadeChance", 0);
   const findings: DiagnoseFinding[] = [];
-  appendCoreProbeFindings(probe, dehydration, findings, currentPrimaryDps, evadeChance);
+  appendCoreProbeFindings(
+    probe,
+    dehydration,
+    findings,
+    currentPrimaryDps,
+    evadeChance,
+    redTextRun.hasFoxIdol,
+  );
   appendExtensionFindings(
     resAudit,
     resOverride,

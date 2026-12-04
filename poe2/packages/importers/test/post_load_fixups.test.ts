@@ -212,15 +212,10 @@ describe("@pob4agents/importers P1-3 full post-load fixup warnings (tree-disconn
       `Missing [#2536] warning: ${JSON.stringify(res.warnings)}`,
     );
     assert.ok(
-      res.warnings.some(
-        (w) =>
-          w.includes("[bonded-non-shaman]") &&
-          w.includes("Witchhunter") &&
-          w.includes("3 equipped item(s)"),
-      ),
-      `Missing [bonded-non-shaman] warning: ${JSON.stringify(res.warnings)}`,
+      !res.warnings.some((w) => w.includes("[bonded-non-shaman]")),
+      `Non-Shaman without Fox Idol must silence [bonded-non-shaman]: ${JSON.stringify(res.warnings)}`,
     );
-    assert.equal(res.fixups.length, 3);
+    assert.equal(res.fixups.length, 2);
   });
 
   it("analyzes raw PoE2 build XML offline using TreeData graph connectivity without a Lua worker", () => {
@@ -249,8 +244,17 @@ describe("@pob4agents/importers P1-3 full post-load fixup warnings (tree-disconn
     assert.equal(staticAnalysis.loadedNodeCount, 6);
     assert.deepEqual(staticAnalysis.droppedNodeIds, [4959, 19722, 55149, 63400]);
     assert.ok(staticAnalysis.warnings.some((w) => w.includes("[tree-disconnected]")));
+    assert.ok(!staticAnalysis.warnings.some((w) => w.includes("[bonded-non-shaman]")));
+
+    // Non-Shaman WITH Fox Idol Body Armour keeps Fox Idol local warning AND other-slot [bonded-non-shaman].
+    const foxXml = MULTI_CAVEAT_WEGAME_XML.replace(
+      '<ItemSet id="1">',
+      `<Item id="4">Rarity: RARE\nFox Plate\nExpert Plate\nRune: Fox Idol\nBonded: +5% to Quality of all Skills\n</Item>\n    <ItemSet id="1">\n      <Slot name="Body Armour" itemId="4"/>`,
+    );
+    const foxScan = scanNonShamanBondedInXml(foxXml);
+    assert.ok(foxScan.warnings.some((w) => w.includes("[fox-idol-bonded-unsimulated]")));
     assert.ok(
-      staticAnalysis.warnings.some(
+      foxScan.warnings.some(
         (w) => w.includes("[bonded-non-shaman]") && w.includes("3 equipped item(s)"),
       ),
     );
@@ -314,6 +318,6 @@ describe("@pob4agents/importers P1-3 full post-load fixup warnings (tree-disconn
     assert.deepEqual(strippedSlots, ["Gloves", "Boots", "Helmet"]);
     assert.ok(res.warnings.some((w) => w.includes("[tree-disconnected]")));
     assert.ok(res.warnings.some((w) => w.includes("[#2536]")));
-    assert.ok(res.warnings.some((w) => w.includes("[bonded-non-shaman]")));
+    assert.ok(!res.warnings.some((w) => w.includes("[bonded-non-shaman]")));
   });
 });

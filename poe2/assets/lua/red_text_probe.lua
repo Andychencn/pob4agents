@@ -233,6 +233,35 @@ local function scan_fox_idol_unsimulated(build, mod_db)
 	return { { slot = "Body Armour", itemId = iid, itemName = it.name or it.title or "Item", rarity = tostring(it.rarity or "RARE"), idolRunes = idols, bondedLines = loc, enablerDetected = true } }
 end
 
+local CHARM_CORE_PASSIVES = {
+	["for utopia"] = true,
+	["intricate sigils"] = true,
+	["mind phylacteries"] = true,
+	["vale shelter"] = true,
+	["primal protection"] = true,
+	["hunter's talisman"] = true,
+	["magnum opus"] = true,
+	["efficient alchemy"] = true,
+	["thicket warding"] = true,
+	["lucky rabbit foot"] = true,
+	["woodland aspect"] = true,
+}
+
+local function collect_charm_core_passives(build)
+	local out, seen = {}, {}
+	for _, nd in pairs((build.spec and build.spec.allocNodes) or {}) do
+		if type(nd) == "table" and type(nd.dn) == "string" and nd.dn ~= "" then
+			local low = nd.dn:lower()
+			if CHARM_CORE_PASSIVES[low] and not seen[low] then
+				seen[low] = true
+				out[#out + 1] = nd.dn
+			end
+		end
+	end
+	table.sort(out)
+	return out
+end
+
 local function handle_red_text_probe(_params)
 	local build, t0 = get_build(), now_ms()
 	local env = build.calcsTab and build.calcsTab.mainEnv
@@ -242,7 +271,8 @@ local function handle_red_text_probe(_params)
 	if type(mod_db) == "table" and type(mod_db.Flag) == "function" then
 		can_use_bonded = mod_db:Flag(nil, "Condition:CanUseBondedModifiers") and true or false
 	end
-	return { game = "poe2", activeWeaponSet = active_ws, canUseBonded = can_use_bonded, items = scan_items_and_jewels(build, mod_db, output, active_ws), passives = scan_allocated_passives(build, active_ws), customMods = scan_custom_mods(build), unsimulatedSkills = scan_unsimulated_skills(build), foxIdolUnsimulated = scan_fox_idol_unsimulated(build, mod_db), elapsedMs = now_ms() - t0 }
+	local asc_name = tostring((build.spec and build.spec.curAscendClassName) or "")
+	return { game = "poe2", activeWeaponSet = active_ws, ascendClassName = asc_name, charmCorePassives = collect_charm_core_passives(build), canUseBonded = can_use_bonded, items = scan_items_and_jewels(build, mod_db, output, active_ws), passives = scan_allocated_passives(build, active_ws), customMods = scan_custom_mods(build), unsimulatedSkills = scan_unsimulated_skills(build), foxIdolUnsimulated = scan_fox_idol_unsimulated(build, mod_db), elapsedMs = now_ms() - t0 }
 end
 M.rpc_handlers = { red_text_probe = handle_red_text_probe }
 return M
