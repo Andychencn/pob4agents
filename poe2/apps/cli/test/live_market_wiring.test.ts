@@ -114,7 +114,14 @@ function createMockEngineDir(rootDir: string, armourRatio = 10): string {
   fs.writeFileSync(path.join(engineDir, "PoE2", "Launch.lua"), "-- mock PoB2 launch\n", "utf8");
   fs.writeFileSync(
     path.join(engineDir, "PoE2", "Modules", "Data.lua"),
-    `data.misc = { ArmourRatio = ${armourRatio} }\n`,
+    [
+      "data.misc = {",
+      `  ArmourRatio = ${armourRatio},`,
+      "  AccuracyPerDexBase = 6,",
+      "  AccuracyFalloffStart = 20,",
+      "  AccuracyFalloffEnd = 90,",
+      "}",
+    ].join("\n"),
     "utf8",
   );
   fs.writeFileSync(
@@ -123,13 +130,25 @@ function createMockEngineDir(rootDir: string, armourRatio = 10): string {
       "data.misc = {",
       "  BasePercentDamageDeflected = 40,",
       "  base_critical_hit_damage_bonus = 100,",
+      '  ["object_inherent_base_maximum_block_%_from_ot"] = 50,',
+      "  can_evade_spells = 1,",
+      "  DefaultMaxEvadeChancePercent = 95,",
+      "  BaseShieldRegenCooldownTimeMs = 4000,",
+      "  BaseIgniteDuration = 4,",
+      "  BaseShockDuration = 8,",
+      "  PlayerAilmentThresholdLifeFactor = 0.5,",
+      "  CullingStrikeNormalThreshold = 35,",
+      "  CullingStrikeUniqueThreshold = 5,",
+      "  EffectiveMaxDamageForLeech = 40000,",
+      "  dodge_roll_sprint_minimum_time_ms = 100,",
+      "  AtlasPassiveRespecCost = 5000,",
       "}",
     ].join("\n"),
     "utf8",
   );
   fs.writeFileSync(
     path.join(engineDir, "PoE2", "TreeData", "0_5", "tree.lua"),
-    'return { classes = { [1] = { name = "Warrior" }, [2] = { name = "Monk" }, [3] = { name = "Ranger" }, [4] = { name = "Mercenary" }, [5] = { name = "Witch" }, [6] = { name = "Sorceress" }, [7] = { name = "Huntress" }, [8] = { name = "Druid" } } }\n',
+    'return { classes = { { name = "Witch", integerId = 1 }, { name = "Ranger", integerId = 2 }, { name = "Warrior", integerId = 6 }, { name = "Sorceress", integerId = 7 }, { name = "Huntress", integerId = 8 }, { name = "Mercenary", integerId = 9 }, { name = "Monk", integerId = 10 }, { name = "Druid", integerId = 11 } } }\n',
     "utf8",
   );
   return engineDir;
@@ -551,7 +570,7 @@ async function verifyDaemonTabletJewelAndGround(
     ["ground", "armour", "--verify", "--engine-dir", driftedEngineDir, "--json"],
     { runtimeDir, env: baseEnv },
   );
-  assert.equal(driftedVerify.code, 0, driftedVerify.stdout + driftedVerify.stderr);
+  assert.equal(driftedVerify.code, 1, driftedVerify.stdout + driftedVerify.stderr);
   assert.ok(Number(parseJsonObj(driftedVerify.stdout).needsReviewCount) >= 1);
 
   const driftRes = await captureCli(["ground", "armour", "--patch", "1.0", "--json"], {

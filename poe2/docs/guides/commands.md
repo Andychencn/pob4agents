@@ -77,7 +77,7 @@ pob2 relic plan [--pool <path>] [--bench-iterations N] [--realm intl|tw|cn] [--l
 pob2 trade link | search | price | recommend | shopping-list | appraise ...       # See trade.md
 
 # Offline grounding & encyclopedia (no daemon unless ground --verify probes a running one)
-pob2 ground [<query...>] [--verify] [--category <cat>] [--limit 5] [--patch <ver>] [--engine-dir <dir>] [--target <slot>]   # PoE2 mechanics cards, formulas, PoE1 traps, and --verify engine self-check
+pob2 ground [<query...>] [--verify [--strict]] [--category <cat>] [--limit 5] [--patch <ver>] [--engine-dir <dir>] [--target <slot>]   # PoE2 mechanics cards, formulas, PoE1 traps, and --verify engine self-check (default exits 0 when needs_review=0 even with unprobed cards; --strict also exits 1 on unprobed>0)
 pob2 data gem|unique|mod|base|rune|companion|translate|tree [<query...>] [--realm intl|tw|cn] [--limit 20]   # companion also takes --tameable, --max-spirit <N>, --engine-dir <dir>, --spectres-lua <file>
 
 # Core, locale & agent setup
