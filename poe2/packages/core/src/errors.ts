@@ -14,6 +14,7 @@ import { echoPath } from "./text.js";
 export const EXIT_CODES = {
   OK: 0,
   INVALID_ARGS: 1,
+  VERIFICATION_FAILED: 1,
   USAGE: 2,
   ENGINE_UNAVAILABLE: 5,
   INTERNAL: 10,

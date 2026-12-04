@@ -25,31 +25,89 @@ export type UpdaterContractCode =
 const PERM_ERR_CODES: ReadonlySet<string> = new Set(["EACCES", "EPERM", "EROFS"]);
 const PERM_MSG_RE =
   /(?:\bEACCES\b|\bEPERM\b|\bEROFS\b|WinError\s*5\b|Errno\s*13\b|access is denied|permission denied)/i;
-const TIMEOUT_ERR_NAMES: ReadonlySet<string> = new Set(["TimeoutError", "AbortError"]);
+const TIMEOUT_ERR_NAMES: ReadonlySet<string> = new Set(["TimeoutError"]);
 const TIMEOUT_ERR_CODES: ReadonlySet<string> = new Set([
-  "ABORT_ERR",
   "ETIMEDOUT",
+  "ESOCKETTIMEDOUT",
   "UND_ERR_CONNECT_TIMEOUT",
   "UND_ERR_HEADERS_TIMEOUT",
   "UND_ERR_BODY_TIMEOUT",
 ]);
-const TIMEOUT_MSG_RE = /\b(?:timed?\s*out|timeout|aborted|stalled)\b/i;
-const NETWORK_TYPE_ERROR_CODE_RE =
-  /^(?:ERR_INVALID_URL|UND_ERR_[A-Z0-9_]+|ERR_SOCKET_[A-Z0-9_]+|ERR_TLS_[A-Z0-9_]+|ERR_HTTP_[A-Z0-9_]+|E[A-Z0-9_]{2,})$/;
+const TIMEOUT_MSG_RE = /\b(?:timed out|time out|timeout|stalled)\b/i;
+
+const ABORT_ERR_NAMES: ReadonlySet<string> = new Set(["AbortError"]);
+const ABORT_ERR_CODES: ReadonlySet<string> = new Set(["ABORT_ERR"]);
+const ABORT_MSG_RE = /\b(?:aborted|cancelled|canceled)\b/i;
+
+const PROGRAMMING_ERR_CODE_RE =
+  /^(?:ERR_INVALID_ARG_[A-Z0-9_]+|ERR_INVALID_URL|ERR_MISSING_ARGS|ERR_OUT_OF_RANGE|ERR_INVALID_RETURN_VALUE|ERR_INVALID_THIS|ERR_INVALID_CALLBACK|ERR_INVALID_STATE|UND_ERR_INVALID_ARG)$/;
+
+const NETWORK_ERR_CODE_RE =
+  /^(?:UND_ERR_[A-Z0-9_]+|ERR_SOCKET_[A-Z0-9_]+|ERR_TLS_[A-Z0-9_]+|ERR_HTTP2?_[A-Z0-9_]+|ERR_SSL_[A-Z0-9_]+)$/;
+
+const NETWORK_ERRNO_CODES: ReadonlySet<string> = new Set([
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ECONNABORTED",
+  "ETIMEDOUT",
+  "ESOCKETTIMEDOUT",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "EAI_FAIL",
+  "EAI_NONAME",
+  "EHOSTUNREACH",
+  "EHOSTDOWN",
+  "ENETUNREACH",
+  "ENETDOWN",
+  "ENETRESET",
+  "EPIPE",
+  "EPROTO",
+]);
+
 const NETWORK_TYPE_ERROR_MSG_RE =
-  /\b(?:fetch failed|invalid url|network|socket|tls|dns|econn\w*|etimedout|enotfound|eai_again|epipe)\b/i;
+  /\b(?:fetch failed|network|socket|tls|dns|econn\w*|etimedout|enotfound|eai_again|epipe)\b/i;
+
+function readErrorCode(val: unknown): string | null {
+  if (isRecord(val) && typeof val.code === "string") {
+    return val.code;
+  }
+  return null;
+}
+
+function hasProgrammingErrorCode(err: unknown): boolean {
+  const seen = new Set<unknown>();
+  let cur: unknown = err;
+  while (cur !== undefined && cur !== null && !seen.has(cur)) {
+    seen.add(cur);
+    const code = readErrorCode(cur);
+    if (code !== null && PROGRAMMING_ERR_CODE_RE.test(code)) {
+      return true;
+    }
+    cur = cur instanceof Error ? cur.cause : isRecord(cur) ? cur.cause : undefined;
+  }
+  return false;
+}
+
+function isNetworkErrorCode(code: string): boolean {
+  if (PROGRAMMING_ERR_CODE_RE.test(code)) {
+    return false;
+  }
+  return NETWORK_ERRNO_CODES.has(code) || NETWORK_ERR_CODE_RE.test(code);
+}
 
 function hasNetworkTypeErrorHint(err: unknown): boolean {
   const seen = new Set<unknown>();
   let cur: unknown = err;
   while (cur !== undefined && cur !== null && !seen.has(cur)) {
     seen.add(cur);
-    if (
-      isRecord(cur) &&
-      typeof cur.code === "string" &&
-      NETWORK_TYPE_ERROR_CODE_RE.test(cur.code)
-    ) {
-      return true;
+    const code = readErrorCode(cur);
+    if (code !== null) {
+      if (PROGRAMMING_ERR_CODE_RE.test(code)) {
+        return false;
+      }
+      if (isNetworkErrorCode(code)) {
+        return true;
+      }
     }
     const msg = cur instanceof Error ? cur.message : typeof cur === "string" ? cur : "";
     if (msg.length > 0 && NETWORK_TYPE_ERROR_MSG_RE.test(msg)) {
@@ -61,10 +119,13 @@ function hasNetworkTypeErrorHint(err: unknown): boolean {
 }
 
 /**
- * Identify genuine JS programming bugs that must NEVER be masked as retryable
- * network errors (they propagate untouched so the CLI reports POE2-INTERNAL-ERROR).
+ * Identify genuine JS/Node programming bugs (including `ERR_INVALID_ARG_*` and
+ * `ERR_INVALID_URL`) that must NEVER be retried or masked as network errors.
  */
 export function isProgrammingError(err: unknown): boolean {
+  if (hasProgrammingErrorCode(err)) {
+    return true;
+  }
   if (
     err instanceof ReferenceError ||
     err instanceof SyntaxError ||
@@ -95,7 +156,7 @@ export function isPermissionError(err: unknown): boolean {
   return PERM_MSG_RE.test(msg);
 }
 
-export function isTimeoutOrAbortError(err: unknown): boolean {
+export function isTimeoutError(err: unknown): boolean {
   const seen = new Set<unknown>();
   let cur: unknown = err;
   while (cur !== undefined && cur !== null && !seen.has(cur)) {
@@ -113,6 +174,31 @@ export function isTimeoutOrAbortError(err: unknown): boolean {
     }
     const msg = cur instanceof Error ? cur.message : typeof cur === "string" ? cur : "";
     if (msg.length > 0 && TIMEOUT_MSG_RE.test(msg)) {
+      return true;
+    }
+    cur = cur instanceof Error ? cur.cause : isRecord(cur) ? cur.cause : undefined;
+  }
+  return false;
+}
+
+export function isAbortError(err: unknown): boolean {
+  const seen = new Set<unknown>();
+  let cur: unknown = err;
+  while (cur !== undefined && cur !== null && !seen.has(cur)) {
+    seen.add(cur);
+    if (cur instanceof Error && ABORT_ERR_NAMES.has(cur.name)) {
+      return true;
+    }
+    if (isRecord(cur)) {
+      if (typeof cur.name === "string" && ABORT_ERR_NAMES.has(cur.name)) {
+        return true;
+      }
+      if (typeof cur.code === "string" && ABORT_ERR_CODES.has(cur.code)) {
+        return true;
+      }
+    }
+    const msg = cur instanceof Error ? cur.message : typeof cur === "string" ? cur : "";
+    if (msg.length > 0 && ABORT_MSG_RE.test(msg)) {
       return true;
     }
     cur = cur instanceof Error ? cur.cause : isRecord(cur) ? cur.cause : undefined;
@@ -165,27 +251,35 @@ export function toNetworkUpdateError(
   if (err instanceof AppError) {
     return err;
   }
-  const timeout = isTimeoutOrAbortError(err);
+  const aborted = context.reason === "aborted" || (!isTimeoutError(err) && isAbortError(err));
+  const timeout = !aborted && isTimeoutError(err);
   const rawDetail = err instanceof Error ? err.message : String(err);
-  const safeDetail = boundLongTokens(redactSecrets(rawDetail || "network request failed"));
+  const safeDetail = boundLongTokens(
+    redactSecrets(rawDetail || (aborted ? "request aborted" : "network request failed")),
+  );
   const safeUrl = context.url ? echoUrl(redactUrlCredentials(context.url)) : undefined;
   const target = context.label
     ? `'${echoArg(context.label)}'`
     : safeUrl !== undefined
       ? safeUrl
       : "upstream";
-  const prefix = timeout
-    ? `Network timeout downloading ${target}`
-    : `Network error downloading ${target}`;
+  const prefix = aborted
+    ? `Request cancelled downloading ${target}`
+    : timeout
+      ? `Network timeout downloading ${target}`
+      : `Network error downloading ${target}`;
   const msg = safeDetail.length > 0 ? `${prefix}: ${safeDetail}` : `${prefix}.`;
   return new UpdateAppError("POE2-UPDATE-ERROR", msg, {
     exitCode: EXIT_CODES.INVALID_ARGS,
     cause: err,
-    hint: "Check connectivity, proxy (POB2_PROXY), mirror (POB2_GITHUB_MIRROR), or retry to resume from .staging.",
+    hint: aborted
+      ? "Download was cancelled by the caller or a sibling failure."
+      : "Check connectivity, proxy (POB2_PROXY), mirror (POB2_GITHUB_MIRROR), or retry to resume from .staging.",
     details: {
-      networkError: true,
+      networkError: !aborted,
       timeout,
-      reason: context.reason ?? (timeout ? "timeout" : "network_error"),
+      aborted,
+      reason: context.reason ?? (aborted ? "aborted" : timeout ? "timeout" : "network_error"),
       ...(safeUrl !== undefined ? { url: safeUrl } : {}),
       ...(context.timeoutMs !== undefined ? { timeoutMs: context.timeoutMs } : {}),
       ...(context.idleTimeoutMs !== undefined ? { idleTimeoutMs: context.idleTimeoutMs } : {}),

@@ -305,6 +305,25 @@ describe("pob2 update --check --cli", () => {
       assert.equal(envJson.updateAvailable, true);
       assert.equal(fetchCalls, 0);
       assert.equal(fs.existsSync(path.join(emptyRt, "engine")), false);
+
+      // Plain-text output surfaces userHint guiding the user to run pob2 bootstrap (--source gitcode).
+      const plainGitcode = await capture(["update", "--check", "--source", "gitcode"], {
+        fetcher: forbidFetcher,
+        env: { POB2_RUNTIME_DIR: emptyRt, POB2_NO_CHANGELOG_NOTICE: "1" },
+      });
+      assert.equal(plainGitcode.code, 0, plainGitcode.stdout + plainGitcode.stderr);
+      assert.match(plainGitcode.stdout, /state=bootstrap_missing/);
+      assert.match(plainGitcode.stdout, /Hint:.*pob2 bootstrap --source gitcode/);
+
+      const plainDefault = await capture(["update", "--check"], {
+        fetcher: forbidFetcher,
+        env: { POB2_RUNTIME_DIR: emptyRt, POB2_NO_CHANGELOG_NOTICE: "1" },
+      });
+      assert.equal(plainDefault.code, 0, plainDefault.stdout + plainDefault.stderr);
+      assert.match(plainDefault.stdout, /state=bootstrap_missing/);
+      assert.match(plainDefault.stdout, /Hint:.*pob2 bootstrap/);
+      assert.match(plainDefault.stdout, /--source gitcode/);
+      assert.equal(fetchCalls, 0);
     } finally {
       fs.rmSync(emptyRt, { recursive: true, force: true });
     }

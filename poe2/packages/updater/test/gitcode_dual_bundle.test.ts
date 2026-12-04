@@ -26,7 +26,10 @@ import {
   POB2_ZH_PACK_BUNDLE_NAME,
   POBTOOLS_META_FILENAME,
   STATE_DEGRADED_NETWORK,
+  STATE_DEGRADED_ROLLBACK,
 } from "../src/constants.js";
+import { loadUpdateState, saveUpdateState } from "../src/engine/state.js";
+import { EngineGateError } from "../src/errors.js";
 import { parseSha256Sums, SIG_NAME, SUMS_NAME } from "../src/net/signature.js";
 
 const FORBIDDEN_GITHUB_HOST_RE =
@@ -646,5 +649,181 @@ describe("@pob4agents/updater GitCode dual-archive bootstrap and update (zero Gi
       () => parseSha256Sums(`${d1}  pob2-engine.zip\nnot-a-valid-checksum-line\n`),
       (err: unknown) => isSignatureVerificationError(err),
     );
+  });
+
+  it("detects same-tag bundle SHA-256 re-uploads, backfills legacy snapshots, and preserves metadata on rollback/degraded network", async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-gitcode-sametag-"));
+    const kp = makeEd25519Keypair();
+    let activeFixture = makeSignedReleaseFixture("0.24.0", "1.9.0", kp);
+    const reuploadFixture = makeSignedReleaseFixture("0.24.0-hotfix", "1.9.0", kp);
+    const v2Fixture = makeSignedReleaseFixture("0.25.0", "2.0.0", kp);
+    let activeVersion = "0.2.0";
+    let failChannel = false;
+    let bundleDownloadCount = 0;
+
+    const server = await startLocalServer((req, res) => {
+      const reqUrl = req.url ?? "/";
+      if (reqUrl === "/raw/main/bucket/pob2.json") {
+        if (failChannel) {
+          res.writeHead(503);
+          res.end();
+          return;
+        }
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ version: activeVersion }));
+        return;
+      }
+      const cur = reqUrl.includes("/poe2-v0.2.1/") ? v2Fixture : activeFixture;
+      if (reqUrl.endsWith(`/${SUMS_NAME}`)) {
+        res.writeHead(200);
+        res.end(cur.sumsText);
+        return;
+      }
+      if (reqUrl.endsWith(`/${SIG_NAME}`)) {
+        res.writeHead(200);
+        res.end(cur.sigText);
+        return;
+      }
+      if (reqUrl.endsWith(`/${POB2_ENGINE_BUNDLE_NAME}`)) {
+        bundleDownloadCount += 1;
+        res.writeHead(200);
+        res.end(cur.engineZip);
+        return;
+      }
+      if (reqUrl.endsWith(`/${POB2_ZH_PACK_BUNDLE_NAME}`)) {
+        bundleDownloadCount += 1;
+        res.writeHead(200);
+        res.end(cur.zhZip);
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+
+    const fetcher = createHttpFetcher({ env: {} });
+    const common = {
+      source: "gitcode" as const,
+      gitcodeChannelUrl: `${server.url}/raw/main/bucket/pob2.json`,
+      gitcodeDownloadBase: `${server.url}/releases/download`,
+      fetcher,
+      publicKeys: [kp.pubB64],
+      platform: "win32" as const,
+      maxAttempts: 1,
+      sleep: async () => {},
+      env: {},
+    };
+
+    try {
+      // 1. Fresh bootstrap gate failure must NOT write candidate tag into releaseTag.
+      const rtFailFresh = path.join(tmpRoot, "rt-fail-fresh");
+      await assert.rejects(
+        () =>
+          bootstrapEngine({
+            ...common,
+            runtimeDir: rtFailFresh,
+            probeFn: () => ({ ok: false, error: "fresh gate fail" }),
+          }),
+        (err: unknown) => err instanceof EngineGateError,
+      );
+      const freshFailState = loadUpdateState(rtFailFresh, {});
+      assert.equal(freshFailState.state, STATE_DEGRADED_ROLLBACK);
+      assert.equal(freshFailState.releaseTag, null);
+      assert.equal(freshFailState.remoteReleaseTag, "poe2-v0.2.0");
+
+      // 2. Successful bootstrap records bundle SHA-256 digests and verification booleans.
+      const rt = path.join(tmpRoot, "rt-main");
+      const snap1 = await bootstrapEngine({ ...common, runtimeDir: rt });
+      assert.equal(snap1.state, STATE_UPDATED);
+      assert.equal(snap1.releaseTag, "poe2-v0.2.0");
+      assert.equal(snap1.engineBundleSha256, sha256Hex(activeFixture.engineZip));
+      assert.equal(snap1.zhPackBundleSha256, sha256Hex(activeFixture.zhZip));
+      assert.equal(snap1.signatureVerified, true);
+      assert.equal(snap1.manifestSignatureVerified, true);
+      assert.equal(snap1.pobToolsSignatureVerified, true);
+
+      // 3. Legacy snapshot without recorded bundle SHA-256 smoothly stays up_to_date (0 bundle downloads) and backfills hashes.
+      const legacyState = loadUpdateState(rt, {});
+      delete legacyState.engineBundleSha256;
+      delete legacyState.zhPackBundleSha256;
+      saveUpdateState(legacyState, rt, {});
+      bundleDownloadCount = 0;
+      const backfillSnap = await checkAndApplyUpdates({
+        ...common,
+        runtimeDir: rt,
+        engineDir: snap1.engineDir,
+      });
+      assert.equal(backfillSnap.state, STATE_UP_TO_DATE);
+      assert.equal(backfillSnap.updateAvailable, false);
+      assert.equal(
+        bundleDownloadCount,
+        0,
+        "legacy backfill must not re-download unchanged bundles",
+      );
+      assert.equal(backfillSnap.engineBundleSha256, sha256Hex(activeFixture.engineZip));
+      assert.equal(backfillSnap.zhPackBundleSha256, sha256Hex(activeFixture.zhZip));
+
+      // 4. Same-tag re-upload changes bundle SHA-256 under poe2-v0.2.0 -> checkOnly detects without clobbering, apply updates!
+      activeFixture = reuploadFixture;
+      const checkChanged = await checkAndApplyUpdates({
+        ...common,
+        runtimeDir: rt,
+        engineDir: snap1.engineDir,
+        checkOnly: true,
+      });
+      assert.equal(checkChanged.state, STATE_UP_TO_DATE);
+      assert.equal(checkChanged.updateAvailable, true);
+      assert.equal(checkChanged.releaseTag, "poe2-v0.2.0");
+      assert.equal(
+        checkChanged.engineBundleSha256,
+        backfillSnap.engineBundleSha256,
+        "checkOnly must not overwrite installed bundle SHA-256",
+      );
+
+      const appliedSameTag = await checkAndApplyUpdates({
+        ...common,
+        runtimeDir: rt,
+        engineDir: snap1.engineDir,
+      });
+      assert.equal(appliedSameTag.state, STATE_UPDATED);
+      assert.equal(appliedSameTag.releaseTag, "poe2-v0.2.0");
+      assert.equal(appliedSameTag.localPobVersion, "0.24.0-hotfix");
+      assert.equal(appliedSameTag.engineBundleSha256, sha256Hex(reuploadFixture.engineZip));
+      assert.equal(
+        fs.readFileSync(path.join(snap1.engineDir, "PoE2", "Launch.lua"), "utf8"),
+        "-- launch 0.24.0-hotfix\n",
+      );
+
+      // 5. Network failure (STATE_DEGRADED_NETWORK) preserves prevTag & installed metadata/hashes.
+      failChannel = true;
+      const degradedSnap = await checkAndApplyUpdates({
+        ...common,
+        runtimeDir: rt,
+        engineDir: snap1.engineDir,
+      });
+      assert.equal(degradedSnap.state, STATE_DEGRADED_NETWORK);
+      assert.equal(degradedSnap.releaseTag, "poe2-v0.2.0");
+      assert.equal(degradedSnap.pobToolsVersion, "1.9.0");
+      assert.equal(degradedSnap.dataVersion, "data-1.9.0");
+      assert.equal(degradedSnap.engineBundleSha256, sha256Hex(reuploadFixture.engineZip));
+      assert.equal(degradedSnap.zhPackBundleSha256, sha256Hex(reuploadFixture.zhZip));
+
+      // 6. Upgrade gate failure rollback preserves prevTag & hashes (never writes failed poe2-v0.2.1 into releaseTag).
+      failChannel = false;
+      activeVersion = "0.2.1";
+      const rollbackSnap = await checkAndApplyUpdates({
+        ...common,
+        runtimeDir: rt,
+        engineDir: snap1.engineDir,
+        probeFn: () => ({ ok: false, error: "v2 probe failed" }),
+      });
+      assert.equal(rollbackSnap.state, STATE_DEGRADED_ROLLBACK);
+      assert.equal(rollbackSnap.releaseTag, "poe2-v0.2.0");
+      assert.equal(rollbackSnap.remoteReleaseTag, "poe2-v0.2.1");
+      assert.equal(rollbackSnap.engineBundleSha256, sha256Hex(reuploadFixture.engineZip));
+      assert.equal(rollbackSnap.rolledBack, true);
+    } finally {
+      await server.close();
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
   });
 });

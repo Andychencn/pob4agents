@@ -754,7 +754,10 @@ describe("@pob4agents/updater weak-network download hardening", () => {
       const wrappedAbort = toNetworkUpdateError(domAbort, { label: "archive.zip" });
       assert.equal(wrappedAbort.code, "POE2-UPDATE-ERROR");
       assert.equal(wrappedAbort.exitCode, 1);
-      assert.equal(wrappedAbort.details?.timeout, true);
+      assert.equal(wrappedAbort.details?.timeout, false);
+      assert.equal(wrappedAbort.details?.aborted, true);
+      assert.equal(wrappedAbort.details?.reason, "aborted");
+      assert.doesNotMatch(wrappedAbort.message, /timeout/i);
     } finally {
       for (const t of activeTimers) {
         clearTimeout(t);

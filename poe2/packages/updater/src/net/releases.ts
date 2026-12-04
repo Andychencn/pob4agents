@@ -18,12 +18,8 @@ import {
   rewriteGithubUrl,
   trimTrailingSlashes,
 } from "../constants.js";
-import {
-  computeBackoffMs,
-  defaultSleep,
-  type SleepFn,
-  sleepWithAbort,
-} from "./download_throttle.js";
+import { isProgrammingError } from "../errors.js";
+import { fetchWithRetry, type SleepFn } from "./download_throttle.js";
 import { resolveHttpFetcher } from "./http_fetch.js";
 import {
   extractHeaderSignature,
@@ -44,6 +40,11 @@ export interface HttpFetchInit {
    * resets whenever response body bytes arrive so slow active downloads finish.
    */
   readonly idleTimeoutMs?: number | undefined;
+  /**
+   * Streaming response body size cap in bytes: aborts the HTTP stream immediately
+   * if `Content-Length` or received chunks exceed this limit.
+   */
+  readonly maxBytes?: number | undefined;
   /** Optional external cancellation signal (e.g. sibling worker failure abort). */
   readonly signal?: AbortSignal | undefined;
   readonly redirect?: "follow" | "manual" | undefined;
@@ -175,37 +176,6 @@ export function assetUrl(
   return rewriteGithubUrl(`${POB2_DOWNLOAD_BASE}/${tag}/${name}`, options.mirror, options.env);
 }
 
-async function fetchNonEmptyOk(
-  fetcher: HttpFetcher,
-  url: string,
-  options: ReleaseFetchOptions,
-): Promise<HttpFetchResponse | null> {
-  const timeoutMs = options.timeoutMs ?? METADATA_FETCH_TIMEOUT_MS;
-  const maxAttempts = Math.max(1, options.maxAttempts ?? METADATA_RETRY_ATTEMPTS);
-  const baseBackoffMs = options.baseBackoffMs ?? METADATA_BACKOFF_BASE_MS;
-  const sleep = options.sleep ?? defaultSleep;
-  const signal = options.signal;
-
-  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-    if (signal?.aborted) {
-      return null;
-    }
-    const resp = await fetcher(url, { timeoutMs, signal });
-    if (resp.status !== 200) {
-      return null;
-    }
-    if (resp.body.byteLength > 0) {
-      return resp;
-    }
-    if (attempt + 1 >= maxAttempts) {
-      return null;
-    }
-    const delayMs = computeBackoffMs(attempt, { baseMs: baseBackoffMs });
-    await sleepWithAbort(sleep, delayMs, signal);
-  }
-  return null;
-}
-
 /**
  * Resolve latest stable `poe2-vX.Y.Z` tag via static `bucket/pob2.json`
  * (GitHub or GitCode; never `/releases/latest` so PoE1 releases remain isolated).
@@ -218,11 +188,27 @@ export async function latestReleaseTag(options: ReleaseFetchOptions = {}): Promi
     env: options.env,
   });
   try {
-    const resp = await fetchNonEmptyOk(fetcher, url, options);
-    if (resp === null) {
+    const resp = await fetchWithRetry(
+      url,
+      { timeoutMs: options.timeoutMs ?? METADATA_FETCH_TIMEOUT_MS, signal: options.signal },
+      {
+        fetcher,
+        label: "bucket/pob2.json",
+        rejectEmptyBody: true,
+        retryOnTransportError: false,
+        retryOnHttpStatus: false,
+        signal: options.signal,
+        maxAttempts: options.maxAttempts ?? METADATA_RETRY_ATTEMPTS,
+        baseBackoffMs: options.baseBackoffMs ?? METADATA_BACKOFF_BASE_MS,
+        sleep: options.sleep,
+      },
+    );
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(decodeResponseText(resp));
+    } catch {
       return null;
     }
-    const parsed: unknown = JSON.parse(decodeResponseText(resp));
     if (!isRecord(parsed)) {
       return null;
     }
@@ -231,7 +217,10 @@ export async function latestReleaseTag(options: ReleaseFetchOptions = {}): Promi
       return null;
     }
     return ver.startsWith("poe2-v") ? ver : `poe2-v${ver.replace(/^v/i, "")}`;
-  } catch {
+  } catch (err) {
+    if (isProgrammingError(err)) {
+      throw err;
+    }
     return null;
   }
 }
@@ -247,21 +236,35 @@ export async function fetchSignedSums(
   const fetcher = resolveHttpFetcher(options);
   const sumsUrl = assetUrl(tag, SUMS_NAME, options);
   const sigUrl = assetUrl(tag, SIG_NAME, options);
+  const init: HttpFetchInit = {
+    timeoutMs: options.timeoutMs ?? METADATA_FETCH_TIMEOUT_MS,
+    signal: options.signal,
+  };
+  const retryCommon = {
+    fetcher,
+    rejectEmptyBody: true,
+    retryOnTransportError: false,
+    retryOnHttpStatus: false,
+    signal: options.signal,
+    maxAttempts: options.maxAttempts ?? METADATA_RETRY_ATTEMPTS,
+    baseBackoffMs: options.baseBackoffMs ?? METADATA_BACKOFF_BASE_MS,
+    sleep: options.sleep,
+  };
 
   try {
     const [sumsResp, sigResp] = await Promise.all([
-      fetchNonEmptyOk(fetcher, sumsUrl, options),
-      fetchNonEmptyOk(fetcher, sigUrl, options),
+      fetchWithRetry(sumsUrl, init, { ...retryCommon, label: `${tag}/${SUMS_NAME}` }),
+      fetchWithRetry(sigUrl, init, { ...retryCommon, label: `${tag}/${SIG_NAME}` }),
     ]);
-    if (sumsResp === null || sigResp === null) {
-      return null;
-    }
     const sigText = decodeResponseText(sigResp);
     if (!verifySums(sumsResp.body, sigText, options.publicKeys)) {
       return null;
     }
     return parseSha256Sums(decodeResponseText(sumsResp));
-  } catch {
+  } catch (err) {
+    if (isProgrammingError(err)) {
+      throw err;
+    }
     return null;
   }
 }

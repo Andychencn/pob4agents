@@ -9,7 +9,7 @@ Every subcommand of the TypeScript `pob2` (`apps/cli`) with its flags, in one pl
 # Inline input guard (#TG-TS1): a bare argument longer than 4,096 characters exits 1 with POE2-INPUT-TOO-LARGE and is never echoed; pass --clipboard, @<file>, - (stdin), a URL or a file path.
 # Refused everywhere: --cookie / --poesessid / --cn-poesessid / --session-cookie (POE2-COOKIE-LEAK-BLOCK) and --status (Trade2 is locked to securable).
 # JSON envelope: {"ok": true, "game": "poe2", ...} or {"ok": false, "game": "poe2", "errorKind", "code": "POE2-...", "error", "hint"?, "remediation"?, "equivalentCommand"?, "ruleId"?, "details"?}; with --json an error goes to stdout too, otherwise stderr gets `[CODE] message` and `Hint:`.
-# Exit codes: 0 ok; 1 bad request (unknown command or option, invalid field or section, PoE1 input POE2-CROSS-GAME-BLOCK, empty slot POE2-NO-BUILD, a what-if that changes nothing POE2-NO-OP, a removed command POE2-CLI-MIGRATION, rate limit POE2-RATE-LIMITED); 5 daemon, engine or internal fault (`pob2 status`, `pob2 stop`, `pob2 bootstrap`). Every other code is folded into 1 or 5.
+# Exit codes: 0 ok; 1 bad request or verification failure (unknown command or option, invalid field or section, PoE1 input POE2-CROSS-GAME-BLOCK, empty slot POE2-NO-BUILD, a what-if that changes nothing POE2-NO-OP, a removed command POE2-CLI-MIGRATION, rate limit POE2-RATE-LIMITED, mechanics drift / strict unprobed POE2-DRIFT-CIRCUIT-BREAKER); 5 daemon, engine or internal fault (`pob2 status`, `pob2 stop`, `pob2 bootstrap`). Every other code is folded into 1 or 5 per CONTRACT.md.
 # Removed commands answer POE2-CLI-MIGRATION with the replacement: uniques -> item db; rank-instill -> instill rank; top-level what-if --tree-node/--slot -> what-if <domain>; craft --target -> craft --want.
 
 # Build I/O & daemon lifecycle (daemon on 127.0.0.1, X-PoB2-Token; started on first use)
@@ -77,13 +77,13 @@ pob2 relic plan [--pool <path>] [--bench-iterations N] [--realm intl|tw|cn] [--l
 pob2 trade link | search | price | recommend | shopping-list | appraise ...       # See trade.md
 
 # Offline grounding & encyclopedia (no daemon unless ground --verify probes a running one)
-pob2 ground [<query...>] [--verify [--strict]] [--category <cat>] [--limit 5] [--patch <ver>] [--engine-dir <dir>] [--target <slot>]   # PoE2 mechanics cards, formulas, PoE1 traps, and --verify engine self-check (default exits 0 when needs_review=0 even with unprobed cards; --strict also exits 1 on unprobed>0)
+pob2 ground [<query...>] [--verify [--strict]] [--category <cat>] [--limit 5] [--patch <ver>] [--engine-dir <dir>] [--target <slot>]   # PoE2 mechanics cards, formulas, PoE1 traps, and --verify engine self-check (default exits 0 when needs_review=0 even with unprobed cards; drift or --strict with unprobed>0 emits ok:false, code:"POE2-DRIFT-CIRCUIT-BREAKER", failureReason and exits 1 per CONTRACT.md {0,1,5} exit-code contract)
 pob2 data gem|unique|mod|base|rune|companion|translate|tree [<query...>] [--realm intl|tw|cn] [--limit 20]   # companion also takes --tameable, --max-spirit <N>, --engine-dir <dir>, --spectres-lua <file>
 
 # Core, locale & agent setup
 pob2 help [--brief|-b] [command [subcommand]]
 pob2 version | pob2 about | pob2 assets                                          # about adds the license, runtime profile and attribution; assets shows where lua/ and data/ were found
 pob2 lang [zh-CN|zh-TW|en]                                                       # Saves config.json and best-effort live-switches an already-running daemon (never starts one)
-pob2 changelog [--since <ver>] [--lang zh-CN|zh-TW|en] [--limit <n>] [--announced-only] [--mark-seen]
+pob2 changelog [--since <ver>] [--lang zh-CN|zh-TW|en] [--source github|gitcode] [--limit <n>] [--announced-only] [--mark-seen]   # releasesUrl points to GitCode when --source gitcode, POB2_SOURCE=gitcode, or persisted update_state.json source is gitcode
 pob2 setup [--workspace <dir>] [--workspace-only | --global | --global-only | --all]   # Deploy the bundled skill to .claude/, .agents/ and .dsh/skills/pob2 (workspace by default; a differing global file is kept as .bak)
 ```

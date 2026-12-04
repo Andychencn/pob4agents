@@ -122,13 +122,17 @@ describe("@pob4agents/pob2-cli ground --verify exit codes and --strict mode", ()
       assert.match(defaultMd.stdout, /verified=\d+ \| needs_review=0 \| unprobed=\d+/);
       assert.match(defaultMd.stdout, /Unprobed Notice.*not probed.*not counted as verified/i);
 
-      // 2. Same state with --strict -> exit 1 because unprobed > 0
+      // 2. Same state with --strict -> exit 1 with structured POE2-DRIFT-CIRCUIT-BREAKER & ok=false
       const strictJson = await captureCli(["ground", "--verify", "--strict", "--json"], {
         runtimeDir,
         env,
       });
       assert.equal(strictJson.code, 1, strictJson.stdout + strictJson.stderr);
       const strictObj = parseJsonRecord(strictJson.stdout);
+      assert.equal(strictObj.ok, false);
+      assert.equal(strictObj.code, "POE2-DRIFT-CIRCUIT-BREAKER");
+      assert.equal(strictObj.errorKind, "DriftCircuitBreaker");
+      assert.equal(strictObj.failureReason, "strict_unprobed");
       assert.equal(strictObj.strict, true);
       assert.equal(strictObj.needsReviewCount, 0);
       assert.ok(Number(strictObj.unprobedCount) > 0);
@@ -148,7 +152,11 @@ describe("@pob4agents/pob2-cli ground --verify exit codes and --strict mode", ()
         { runtimeDir, env },
       );
       assert.equal(offlineStrict.code, 1, offlineStrict.stdout + offlineStrict.stderr);
-      assert.ok(Number(parseJsonRecord(offlineStrict.stdout).unprobedCount) > 0);
+      const offlineStrictObj = parseJsonRecord(offlineStrict.stdout);
+      assert.equal(offlineStrictObj.ok, false);
+      assert.equal(offlineStrictObj.code, "POE2-DRIFT-CIRCUIT-BREAKER");
+      assert.equal(offlineStrictObj.failureReason, "strict_unprobed");
+      assert.ok(Number(offlineStrictObj.unprobedCount) > 0);
 
       // 4. Scoped query where all matched cards are verified (unprobed = 0, needs_review = 0) -> --strict exits 0
       const scopedStrict = await captureCli(
@@ -157,18 +165,24 @@ describe("@pob4agents/pob2-cli ground --verify exit codes and --strict mode", ()
       );
       assert.equal(scopedStrict.code, 0, scopedStrict.stdout + scopedStrict.stderr);
       const scopedObj = parseJsonRecord(scopedStrict.stdout);
+      assert.equal(scopedObj.ok, true);
+      assert.equal(scopedObj.code, undefined);
       assert.equal(scopedObj.needsReviewCount, 0);
       assert.equal(scopedObj.unprobedCount, 0);
       assert.equal(scopedObj.verifiedCount, 1);
 
-      // 5. Drifted constant (needs_review > 0) -> default mode STILL exits 1
+      // 5. Drifted constant (needs_review > 0) -> default mode STILL exits 1 with structured drift code
       const driftedEngine = createLocalEngineDir(path.join(tmpDir, "eng-drifted"), 12);
       const driftedDefault = await captureCli(
         ["ground", "armour", "--verify", "--engine-dir", driftedEngine, "--json"],
         { runtimeDir, env },
       );
       assert.equal(driftedDefault.code, 1, driftedDefault.stdout + driftedDefault.stderr);
-      assert.ok(Number(parseJsonRecord(driftedDefault.stdout).needsReviewCount) >= 1);
+      const driftedObj = parseJsonRecord(driftedDefault.stdout);
+      assert.equal(driftedObj.ok, false);
+      assert.equal(driftedObj.code, "POE2-DRIFT-CIRCUIT-BREAKER");
+      assert.equal(driftedObj.failureReason, "drift_detected");
+      assert.ok(Number(driftedObj.needsReviewCount) >= 1);
 
       // 6. --strict without --verify is rejected as POE2-INVALID-ARGS
       const badStrict = await captureCli(["ground", "armour", "--strict", "--json"], {

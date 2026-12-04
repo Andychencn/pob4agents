@@ -257,7 +257,7 @@ export function registerCoreCommands(registry: CliCommandRegistry): void {
     name: "changelog",
     summary: "Show bundled bilingual PoE2 release notes and manage seen watermark.",
     usage:
-      "[--since <ver>] [--lang <zh-CN|zh-TW|en>] [--limit <n>] [--announced-only] [--mark-seen]",
+      "[--since <ver>] [--lang <zh-CN|zh-TW|en>] [--source <github|gitcode>] [--limit <n>] [--announced-only] [--mark-seen]",
     handler: handleChangelogCommand,
   });
 

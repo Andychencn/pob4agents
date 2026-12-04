@@ -312,10 +312,29 @@ async function handleGroundCommand(ctx: CliCommandContext): Promise<number> {
         ? "engine_fs"
         : "offline_unprobed";
     const md = renderGroundVerifyMarkdown(report, probeMode, query, strict);
+    const hasDrift = report.needsReviewCount > 0;
+    const hasStrictUnprobed = strict && report.unprobedCount > 0;
+    const hasFailures = hasDrift || hasStrictUnprobed;
+    const failureReason =
+      hasDrift && hasStrictUnprobed
+        ? "drift_and_unprobed"
+        : hasDrift
+          ? "drift_detected"
+          : hasStrictUnprobed
+            ? "strict_unprobed"
+            : undefined;
     emitCommandOutput(
       ctx,
       {
         ...report,
+        ok: !hasFailures,
+        ...(hasFailures
+          ? {
+              code: "POE2-DRIFT-CIRCUIT-BREAKER",
+              errorKind: "DriftCircuitBreaker",
+              failureReason,
+            }
+          : {}),
         strict,
         probeMode,
         daemonProbed: probe.daemonProbed,
@@ -323,8 +342,7 @@ async function handleGroundCommand(ctx: CliCommandContext): Promise<number> {
       },
       md,
     );
-    const hasFailures = report.needsReviewCount > 0 || (strict && report.unprobedCount > 0);
-    return hasFailures ? EXIT_CODES.INVALID_ARGS : EXIT_CODES.OK;
+    return hasFailures ? EXIT_CODES.VERIFICATION_FAILED : EXIT_CODES.OK;
   }
 
   const detectedPatch = detectInstalledEnginePatch(engineDir);
