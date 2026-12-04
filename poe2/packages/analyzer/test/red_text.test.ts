@@ -295,7 +295,13 @@ describe("@pob4agents/analyzer — PoE2 red-text triage, single-source dedup & w
     });
 
     const parsed = UnsupportedModsAuditSchema.parse(res);
-    assert.deepEqual(parsed.filteredByRule, { qol: 2, comment: 2, zero: 1, duplicate: 1 });
+    assert.deepEqual(parsed.filteredByRule, {
+      qol: 2,
+      comment: 2,
+      zero: 1,
+      duplicate: 1,
+      comboConsumed: 0,
+    });
     assert.equal(parsed.filteredLowNoiseCount, 6);
     assert.equal(parsed.coreSuspects.length, 1);
     assert.equal(parsed.coreSuspects[0]?.sourceName, "Trigger Heart");

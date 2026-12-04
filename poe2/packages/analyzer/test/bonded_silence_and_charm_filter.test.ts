@@ -260,4 +260,119 @@ describe("3-state Bonded silence matrix and Charm 1..3 red-text noise filtering"
     assert.equal(withHuntersTalisman.impactful.length, 3);
     assert.equal(withHuntersTalisman.filteredByRule.qol, 0);
   });
+
+  it("silences CJK ordinary Charm 1..3 / 护符 1 and non-Shaman non-Fox CJK Bonded lines before cjkBuckets while keeping untranslated normal gear and CJK charge charms", () => {
+    const triaged = triageRedTextProbe({
+      ascendClassName: "Amazon",
+      canUseBonded: false,
+      items: [
+        {
+          slot: "Charm 1",
+          itemId: 40,
+          itemName: "解冻护符",
+          rarity: "MAGIC",
+          isFlaskOrCharm: true,
+          line: "当你被冰冻时使用",
+          extraFragment: "当你被冰冻时使用",
+          parseFailure: "extra",
+        },
+        {
+          slot: "护符 2",
+          itemId: 41,
+          itemName: "护卫护符",
+          rarity: "MAGIC",
+          isFlaskOrCharm: true,
+          line: "同时获得 140 护卫",
+          extraFragment: "同时获得 140 护卫",
+          parseFailure: "extra",
+        },
+        {
+          slot: "Gloves",
+          itemId: 42,
+          itemName: "毒牙护手",
+          rarity: "RARE",
+          line: "{rune}羁绊：+10% 火焰抗性",
+          extraFragment: "羁绊：+10% 火焰抗性",
+          parseFailure: "extra",
+        },
+        {
+          slot: "Boots",
+          itemId: 43,
+          itemName: "疾风长靴",
+          rarity: "RARE",
+          line: "{rune}Bonded: +10% 闪电抗性",
+          extraFragment: "Bonded: +10% 闪电抗性",
+          parseFailure: "extra",
+        },
+        {
+          slot: "Charm 3",
+          itemId: 44,
+          itemName: "充能护符",
+          rarity: "MAGIC",
+          isFlaskOrCharm: true,
+          line: "使用时获得 1 个狂怒球",
+          extraFragment: "使用时获得 1 个狂怒球",
+          parseFailure: "extra",
+        },
+        {
+          slot: "Helmet",
+          itemId: 45,
+          itemName: "未翻译头盔",
+          rarity: "RARE",
+          line: "击中时附加额外元素伤害",
+          extraFragment: "击中时附加额外元素伤害",
+          parseFailure: "extra",
+        },
+      ],
+    });
+
+    assert.equal(triaged.coreSuspects.length, 0);
+    assert.equal(triaged.filteredByRule.qol, 4);
+    assert.equal(triaged.impactful.length, 2);
+    const slots = triaged.impactful.map((e) => e.slot).sort();
+    assert.deepEqual(slots, ["Charm 3", "Helmet"]);
+    assert.ok(triaged.impactful.every((e) => e.kind === "untranslated_item"));
+  });
+
+  it("falls back to affectedItems.length when bondedRunes omits affectedItemCount on Fox Idol builds", async () => {
+    const base = createStatefulMockBridge();
+    const transport: BridgeTransport = {
+      start: base.transport.start,
+      health: base.transport.health,
+      close: base.transport.close,
+      async request(req) {
+        if (req.method === "deep_audit_probe") {
+          return ok({
+            id: req.id,
+            ok: true,
+            durationMs: 0,
+            result: {
+              pob2Version: "0.23.1",
+              treeVersion: "0_5",
+              resists: { Fire: { final: 75, cap: 75, total: 95 } },
+              bondedRunes: {
+                ascendClassName: "Amazon",
+                canUseBonded: false,
+                hasFoxIdol: true,
+                affectedItems: [{ slot: "Gloves", itemName: "Plague Grip" }],
+              },
+            },
+          });
+        }
+        if (req.method === "eval_honest_dehydration") {
+          return ok({
+            id: req.id,
+            ok: true,
+            durationMs: 0,
+            result: { dpsInflationRatio: 1.0, ehpInflationRatio: 1.0, scenarios: {} },
+          });
+        }
+        return base.transport.request(req);
+      },
+    };
+    const diag = await diagnoseBuild(transport);
+    const finding = diag.findings.find((f) => f.category === "inactive_bonded_runes");
+    assert.ok(finding !== undefined);
+    assert.match(finding.message, /1 item\(s\) \(Gloves\)/);
+  });
 });

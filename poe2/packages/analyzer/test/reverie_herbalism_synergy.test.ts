@@ -250,7 +250,8 @@ describe("Reverie constant non-unique Life Flask synergy with Herbalism and red-
     assert.match(combo.line, /Non-Unique Life Flasks apply their Effects constantly/);
     assert.match(combo.impactSummary, /组合联动机制/);
     assert.match(combo.impactSummary, /常驻生效/);
-    assert.equal(audit.filteredByRule.duplicate, 2);
+    assert.equal(audit.filteredByRule.comboConsumed, 2);
+    assert.equal(audit.filteredByRule.duplicate, 0);
 
     const standaloneDownside = triageRedTextProbe({
       items: [

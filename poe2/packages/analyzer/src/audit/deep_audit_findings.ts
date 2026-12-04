@@ -270,14 +270,13 @@ export function appendCoreProbeFindings(
   }
 
   const bonded = readRecord(probe, "bondedRunes");
-  const affCnt = readInteger(bonded, "affectedItemCount", 0);
+  const affectedItems = readRecordArray(bonded, "affectedItems");
+  const affCnt = readInteger(bonded, "affectedItemCount", affectedItems.length);
   const canUseBonded = readBooleanOr(bonded, "canUseBonded", false);
   const hasFoxIdol = readBooleanOr(bonded, "hasFoxIdol", false) || hasFoxIdolFromRedText;
   const bondedAsc = readStringOr(bonded, "ascendClassName") || "None";
   if (affCnt > 0 && !canUseBonded && hasFoxIdol) {
-    const slots = readRecordArray(bonded, "affectedItems")
-      .map((it) => readStringOr(it, "slot"))
-      .filter((s) => s.length > 0);
+    const slots = affectedItems.map((it) => readStringOr(it, "slot")).filter((s) => s.length > 0);
     findings.push({
       category: "inactive_bonded_runes",
       severity: "warning",

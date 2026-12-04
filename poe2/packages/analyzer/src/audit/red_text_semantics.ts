@@ -2,29 +2,14 @@
 import { readBooleanOr, readOptionalBoolean, readStringOr } from "@pob4agents/core";
 import { readInteger, readRecordArray, readStringArray } from "../worker_adapter.js";
 
-const CHARM_SLOT_RE = /^charm\s+[1-3]$/i;
-
-/** Real PoE2 0.5.5 Charm-focused passive notable names (plus `For Utopia`). */
-const CHARM_CORE_PASSIVE_NAMES: ReadonlySet<string> = new Set([
-  "for utopia",
-  "intricate sigils",
-  "mind phylacteries",
-  "vale shelter",
-  "primal protection",
-  "hunter's talisman",
-  "magnum opus",
-  "efficient alchemy",
-  "thicket warding",
-  "lucky rabbit foot",
-  "woodland aspect",
-]);
+const CHARM_SLOT_RE = /^(?:charm\s*[1-3]|护符\s*[1-3]|護符\s*[1-3])$/i;
 
 /**
  * Charm lines that represent Charge generation, resource/special effects, or core
  * unique mechanics and should NOT be silenced even on non-Charm builds.
  */
 const CHARM_KEEP_MECHANIC_RE =
-  /\b(?:(?:power|frenzy|endurance)\s+charges?|grants?\s+(?:a|an|\d+)\s+(?:power|frenzy|endurance)\s+charge|gain(?:s)?\s+(?:a|an|\d+)\s+(?:power|frenzy|endurance)\s+charge|maximum\s+rage|onslaught|possessed\s+by\s+spirit|consecrated\s+ground|recouped\s+as\s+life|energy\s+shield\s+recharge\s+starts|defend\s+with\s+\d+%\s+of\s+armour|arcane\s+surge|unholy\s+might|rampage)\b/i;
+  /(?:\b(?:(?:power|frenzy|endurance)\s+charges?|grants?\s+(?:a|an|\d+)\s+(?:power|frenzy|endurance)\s+charge|gain(?:s)?\s+(?:a|an|\d+)\s+(?:power|frenzy|endurance)\s+charge|maximum\s+rage|onslaught|possessed\s+by\s+spirit|consecrated\s+ground|recouped\s+as\s+life|energy\s+shield\s+recharge\s+starts|defend\s+with\s+\d+%\s+of\s+armour|arcane\s+surge|unholy\s+might|rampage)\b|暴击球|暴擊球|狂怒球|耐力球|猛攻|奉献地面|奉獻地面|最大盛怒|灵魂附身|靈魂附身|能量护盾充能|能量護盾充能)/i;
 
 export interface CharmTriageContext {
   readonly ascendClassName?: string | undefined;
@@ -35,6 +20,12 @@ export function isCharmSlot(slot: string): boolean {
   return CHARM_SLOT_RE.test(slot.trim());
 }
 
+/**
+ * Determine whether the build is Charm-focused.
+ * Single source of truth for allocated Charm-core passives is `red_text_probe.lua`'s
+ * `charmCorePassives` array; when that probe field is absent (e.g. offline/legacy fixtures),
+ * falls back to checking `hasForUtopia` and `Ritualist` / `utopia` passives.
+ */
 export function isCharmBuildFocused(
   probe: Readonly<Record<string, unknown>>,
   context: CharmTriageContext = {},
@@ -52,14 +43,22 @@ export function isCharmBuildFocused(
   ) {
     return true;
   }
+  const hasProbePassivesField = Object.hasOwn(probe, "charmCorePassives");
   for (const node of readRecordArray(probe, "passives")) {
     const nodeAsc = readStringOr(node, "ascendancyName").trim().toLowerCase();
     if (nodeAsc === "ritualist") {
       return true;
     }
-    const dn = readStringOr(node, "dn").trim().toLowerCase();
-    if (CHARM_CORE_PASSIVE_NAMES.has(dn)) {
-      return true;
+    if (!hasProbePassivesField) {
+      const dn = readStringOr(node, "dn").trim().toLowerCase();
+      if (dn.includes("utopia")) {
+        return true;
+      }
+      const nodeType = readStringOr(node, "nodeType");
+      const line = readStringOr(node, "line");
+      if ((nodeType === "Notable" || nodeType === "Keystone") && /\bcharms?\b/i.test(line)) {
+        return true;
+      }
     }
   }
   return false;

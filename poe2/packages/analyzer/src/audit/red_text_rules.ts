@@ -19,7 +19,7 @@ export const INACTIVE_NON_SHAMAN_BONDED_SUMMARY =
   "非萨满构筑仅该槽位 Bonded: 附加行未生效（非胸甲 Fox Idol），符文主词条仍正常生效。";
 
 const LEADING_MOD_TAGS_RE = /^(?:\{[^{}]*\}\s*)+/;
-const BONDED_PREFIX_RE = /^bonded\s*:/i;
+const BONDED_PREFIX_RE = /^(?:bonded|羁绊|羈絆|结合|結合)\s*[:：]/i;
 
 const QOL_NOISE_PATTERNS: readonly RegExp[] = [
   /^(?:mirrored|corrupted|split)$/i,

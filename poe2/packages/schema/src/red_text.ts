@@ -110,6 +110,7 @@ export interface RedTextFilteredByRule {
   readonly comment: number;
   readonly zero: number;
   readonly duplicate: number;
+  readonly comboConsumed: number;
 }
 
 export const RedTextFilteredByRuleSchema = z
@@ -118,6 +119,7 @@ export const RedTextFilteredByRuleSchema = z
     comment: z.number().int().nonnegative(),
     zero: z.number().int().nonnegative(),
     duplicate: z.number().int().nonnegative(),
+    comboConsumed: z.number().int().nonnegative(),
   })
   .strict();
 

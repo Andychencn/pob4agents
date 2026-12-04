@@ -77,6 +77,7 @@ interface TriageBuckets {
   comment: number;
   zero: number;
   duplicate: number;
+  comboConsumed: number;
   readonly seenEntries: Map<string, SeenEntryRecord>;
   readonly coreCandidates: CandidateEntry[];
   readonly impactful: RedTextModEntry[];
@@ -219,7 +220,7 @@ function ingestItems(
     }
     buckets.totalRawCount += 1;
     if (comboIndex.skipIndices.has(i)) {
-      buckets.duplicate += 1;
+      buckets.comboConsumed += 1;
       continue;
     }
     const comboMatch = comboIndex.primaryByIndex.get(i);
@@ -233,6 +234,15 @@ function ingestItems(
         (foxIndex.bondedLinesBySlot.get(slotLow)?.has(normalizeBondedLine(line)) ?? false))
     ) {
       buckets.duplicate += 1;
+      continue;
+    }
+    const isBondedLine = isBondedPrefixedLine(line);
+    if (canUseBonded === false && !hasFoxIdol && isBondedLine) {
+      buckets.qol += 1;
+      continue;
+    }
+    if (!shouldKeepCharmRedTextLine(item, line, charmBuildFocused)) {
+      buckets.qol += 1;
       continue;
     }
     const sourceKind = resolveItemSourceKind(item);
@@ -263,15 +273,6 @@ function ingestItems(
       continue;
     }
     if (isQolNoiseLine(line)) {
-      buckets.qol += 1;
-      continue;
-    }
-    const isBondedLine = isBondedPrefixedLine(line);
-    if (canUseBonded === false && !hasFoxIdol && isBondedLine) {
-      buckets.qol += 1;
-      continue;
-    }
-    if (!shouldKeepCharmRedTextLine(item, line, charmBuildFocused)) {
       buckets.qol += 1;
       continue;
     }
@@ -506,6 +507,7 @@ export function triageRedTextProbe(
     comment: 0,
     zero: 0,
     duplicate: 0,
+    comboConsumed: 0,
     seenEntries: new Map<string, SeenEntryRecord>(),
     coreCandidates: [],
     impactful: [],
@@ -566,12 +568,14 @@ export function triageRedTextProbe(
 
   return {
     totalRawCount: buckets.totalRawCount,
-    filteredLowNoiseCount: buckets.qol + buckets.comment + buckets.zero + buckets.duplicate,
+    filteredLowNoiseCount:
+      buckets.qol + buckets.comment + buckets.zero + buckets.duplicate + buckets.comboConsumed,
     filteredByRule: {
       qol: buckets.qol,
       comment: buckets.comment,
       zero: buckets.zero,
       duplicate: buckets.duplicate,
+      comboConsumed: buckets.comboConsumed,
     },
     lowRelevanceCount: buckets.lowRelevance.length,
     coreSuspects,
