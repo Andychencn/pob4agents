@@ -12,6 +12,7 @@ export {
   POSIX_LUAJIT_COMMIT,
   POSIX_LUAUTF8_TAG,
   resolveCacheDir,
+  resolveDownloadConcurrency,
   resolveEngineRoot,
   resolveMirror,
   resolveProxy,
@@ -24,14 +25,20 @@ export {
   USER_AGENT,
   validateProxyUrl,
 } from "./constants.js";
-export { bootstrapEngine, checkAndApplyUpdates, runBootstrapPrecheck } from "./engine/bootstrap.js";
+export {
+  bootstrapEngine,
+  checkAndApplyUpdates,
+  downloadManifestEntriesToStaging,
+  runBootstrapPrecheck,
+} from "./engine/bootstrap.js";
 export {
   BACKUP_DIRNAME,
   LOCK_FILENAME,
   recoverIdleEngine,
+  STAGING_DIRNAME,
   withEngineUpdateLock,
 } from "./engine/engine_lock.js";
-export { verifyPobSha1 } from "./engine/manifest.js";
+export { parsePobManifest, verifyPobSha1 } from "./engine/manifest.js";
 export {
   checkPosixRuntimeHealth,
   POSIX_RUNTIME_STAMP,
@@ -46,11 +53,16 @@ export {
   BOOTSTRAP_NO_CUSTOM_SCRIPT_WARNING,
   EngineBusyError,
   isPermissionError,
+  toNetworkUpdateError,
   UpdateAppError,
 } from "./errors.js";
 export { releaseFileLock, tryAcquireFileLock } from "./file_lock.js";
 export { atomicWriteFile, atomicWriteJson, ensureWritableDir, readJsonRecord } from "./json_io.js";
 export { currentLang, getActiveLang, SUPPORTED_LANGS, setActiveLang } from "./locale_cfg.js";
+export {
+  AdaptiveConcurrencyLimiter,
+  parseRetryAfterMs,
+} from "./net/download_throttle.js";
 export {
   createHttpFetcher,
   isLoopbackUrl,
@@ -58,6 +70,7 @@ export {
   shouldBypassProxy,
 } from "./net/http_fetch.js";
 export { createProxyAgents, PROXY_TUNNEL_SIGNAL, type ProxyAgents } from "./net/proxy_agents.js";
+export { probeRawDirectReachability } from "./net/raw_direct.js";
 export {
   assetUrl,
   fetchSignedSums,
@@ -80,4 +93,8 @@ export {
 } from "./net/signature.js";
 
 export { verifyPobToolsManifest, verifyPobToolsSignature } from "./zh_pack/trust.js";
-export { extractZipSafely, fetchPobToolsLatestInfo } from "./zh_pack/zip.js";
+export {
+  extractZipSafely,
+  fetchPobToolsLatestInfo,
+  stagePobToolsAssets,
+} from "./zh_pack/zip.js";

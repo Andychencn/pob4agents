@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { boundLongTokens, redactSecrets } from "@pob4agents/core";
 import { isValidEngineDir } from "@pob4agents/lua-bridge";
 import {
   BOOTSTRAP_PRECHECK_TIMEOUT_MS,
+  isRawDirectDisabled,
   POB2_MANIFEST_URL,
   resolveMirror,
   resolveProxy,
@@ -25,13 +25,13 @@ import {
   restoreInterruptedApply,
   STAGING_DIRNAME,
 } from "./engine_lock.js";
-import {
-  buildManifestFileUrl,
-  type ManifestFileEntry,
-  type PobManifest,
-  verifyPobSha1,
-} from "./manifest.js";
 import { buildUserHint, saveUpdateState, type UpdateStateSnapshot } from "./state.js";
+
+export {
+  type DownloadStagingOptions,
+  downloadManifestEntriesToStaging,
+  prepareResumableStagingDir,
+} from "./staging_download.js";
 
 export interface EngineProbeResult {
   readonly ok: boolean;
@@ -135,13 +135,41 @@ export async function runBootstrapPrecheck(
   const started = Date.now();
 
   try {
-    let resp = await fetcher(probeUrl, { method: "HEAD", timeoutMs: effTimeout });
+    let effectiveProbeUrl = probeUrl;
+    let resp = await fetcher(effectiveProbeUrl, { method: "HEAD", timeoutMs: effTimeout });
     if (resp.status === 405 || resp.status === 501) {
-      resp = await fetcher(probeUrl, { method: "GET", timeoutMs: effTimeout });
+      resp = await fetcher(effectiveProbeUrl, { method: "GET", timeoutMs: effTimeout });
+    }
+    if (
+      resp.status === 429 &&
+      effMirror !== null &&
+      effSource !== "gitcode" &&
+      options.probeUrl === undefined &&
+      !isRawDirectDisabled(env)
+    ) {
+      try {
+        let directResp = await fetcher(POB2_MANIFEST_URL, {
+          method: "HEAD",
+          timeoutMs: effTimeout,
+        });
+        if (directResp.status === 405 || directResp.status === 501) {
+          directResp = await fetcher(POB2_MANIFEST_URL, {
+            method: "GET",
+            headers: { Range: "bytes=0-0" },
+            timeoutMs: effTimeout,
+          });
+        }
+        if (directResp.status >= 200 && directResp.status < 400) {
+          resp = directResp;
+          effectiveProbeUrl = POB2_MANIFEST_URL;
+        }
+      } catch {
+        // Keep the mirror 429 error below when direct fallback is unreachable.
+      }
     }
     if (resp.status < 200 || resp.status >= 400) {
       throw createBootstrapPrecheckError(`HTTP ${resp.status} from upstream`, {
-        url: probeUrl,
+        url: effectiveProbeUrl,
         proxy: effProxy ?? undefined,
         source: effSource,
         mirror: effMirror ?? undefined,
@@ -150,7 +178,7 @@ export async function runBootstrapPrecheck(
     }
     return {
       ok: true,
-      url: probeUrl,
+      url: effectiveProbeUrl,
       status: resp.status,
       durationMs: Math.max(0, Date.now() - started),
       source: effSource,
@@ -299,84 +327,6 @@ export function defaultEngineGateProbe(
     };
   }
   return { ok: true };
-}
-
-export async function downloadManifestEntriesToStaging(
-  manifest: PobManifest,
-  entries: readonly ManifestFileEntry[],
-  stagingDir: string,
-  options: {
-    readonly fetcher: HttpFetcher;
-    readonly mirror?: string | null | undefined;
-    readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
-    readonly concurrency?: number | undefined;
-  },
-): Promise<Map<string, string>> {
-  const staged = new Map<string, string>();
-  if (entries.length === 0) {
-    return staged;
-  }
-  const maxWorkers = Math.max(1, Math.min(options.concurrency ?? 12, entries.length));
-  let nextIdx = 0;
-
-  const downloadOne = async (entry: ManifestFileEntry): Promise<readonly [string, string]> => {
-    const url = buildManifestFileUrl(manifest, entry, {
-      mirror: options.mirror,
-      env: options.env,
-    });
-    let lastErr: unknown;
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      try {
-        const resp = await options.fetcher(url, { timeoutMs: 20_000 });
-        if (resp.status !== 200) {
-          throw new UpdateAppError(
-            "POE2-UPDATE-ERROR",
-            `Failed to download '${entry.localRel}' (HTTP ${resp.status}).`,
-          );
-        }
-        if (!verifyPobSha1(resp.body, entry.sha1)) {
-          const got = crypto.createHash("sha1").update(resp.body).digest("hex");
-          throw new UpdateAppError(
-            "POE2-UPDATE-ERROR",
-            `SHA1 mismatch for '${entry.localRel}': expected ${entry.sha1}, got ${got}`,
-          );
-        }
-        const rel = path.posix.join("PoE2", entry.localRel.replaceAll("\\", "/"));
-        const outPath = path.join(stagingDir, rel);
-        fs.mkdirSync(path.dirname(outPath), { recursive: true });
-        fs.writeFileSync(outPath, resp.body);
-        return [rel, outPath];
-      } catch (err) {
-        lastErr = err;
-        if (err instanceof UpdateAppError && err.message.startsWith("SHA1 mismatch")) {
-          throw err;
-        }
-      }
-    }
-    throw lastErr instanceof Error
-      ? lastErr
-      : new UpdateAppError("POE2-UPDATE-ERROR", `Failed to download '${entry.localRel}'.`);
-  };
-
-  const workers: Array<Promise<void>> = [];
-  for (let w = 0; w < maxWorkers; w += 1) {
-    workers.push(
-      (async () => {
-        while (true) {
-          const idx = nextIdx;
-          nextIdx += 1;
-          const entry = entries[idx];
-          if (entry === undefined) {
-            return;
-          }
-          const [rel, outPath] = await downloadOne(entry);
-          staged.set(rel, outPath);
-        }
-      })(),
-    );
-  }
-  await Promise.all(workers);
-  return staged;
 }
 
 export function makeSnapshotRecord(
