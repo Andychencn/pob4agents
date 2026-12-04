@@ -179,6 +179,35 @@ local function handle_select_best_main_skill(params)
 	}
 end
 
+local function detect_ws2_populated(build)
+	local items_tab = build and build.itemsTab
+	local aset = items_tab and items_tab.activeItemSet
+	local function slot_item_id(sn)
+		local sl = items_tab and items_tab.slots and items_tab.slots[sn]
+		if sl and (tonumber(sl.selItemId) or 0) > 0 then return tonumber(sl.selItemId) end
+		if type(aset) == "table" and type(aset[sn]) == "table" and (tonumber(aset[sn].selItemId) or 0) > 0 then
+			return tonumber(aset[sn].selItemId)
+		end
+		return 0
+	end
+	if (slot_item_id("Weapon 1 Swap") > 0) or (slot_item_id("Weapon 2 Swap") > 0) then
+		return true
+	end
+	if build and build.spec and type(build.spec.CountAllocNodes) == "function" then
+		local _, _, _, _, _, u2 = build.spec:CountAllocNodes()
+		if (tonumber(u2) or 0) > 0 then return true end
+	end
+	for _, grp in ipairs((build and build.skillsTab and build.skillsTab.socketGroupList) or {}) do
+		if grp and grp.enabled ~= false then
+			local sn = tostring(grp.slot or "")
+			if sn:find("Swap", 1, true) or (grp.set2 == true and grp.set1 == false) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 local function collect_spirit_breakdown(build)
 	local ct = build and build.calcsTab
 	local env = (ct and ct.calcsEnv) or (ct and ct.mainEnv)
@@ -347,6 +376,7 @@ local function collect_spirit_breakdown(build)
 		spiritReserved = sp_res_clamped,
 		spiritDemanded = sp_demanded,
 		spiritUnreserved = sp_unres,
+		ws2Populated = detect_ws2_populated(build),
 		entries = entries,
 		breakdownReservations = breakdown_rows,
 	}

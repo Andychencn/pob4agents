@@ -124,6 +124,11 @@ async function handleLiveSpiritRpc(
       currentReservations,
       snap.spiritUnreserved,
     );
+    const skillWs2Exclusive = (skills?.skillWeaponSets ?? []).some(
+      (s) => s.enabled !== false && s.set2 === true && s.set1 === false,
+    );
+    const ws2Populated =
+      readOptionalBoolean(breakdownRes, "ws2Populated") === true || skillWs2Exclusive;
 
     let mainSkillIsAttack = false;
     let mainSkillIsSpell = false;
@@ -198,6 +203,7 @@ async function handleLiveSpiritRpc(
       isCI,
       currentReservations,
       duplicateFreeGroups,
+      ws2Populated,
       breakdownReservations,
       excludedIncompatible: excluded,
       skillGroupCount: groups.length,

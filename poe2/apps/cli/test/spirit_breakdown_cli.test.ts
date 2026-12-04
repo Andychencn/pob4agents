@@ -23,6 +23,7 @@ const SAMPLE_SPIRIT_BREAKDOWN: Readonly<Record<string, unknown>> = {
   spiritReserved: 150,
   spiritDemanded: 245,
   spiritUnreserved: -95,
+  ws2Populated: true,
   entries: [
     {
       groupIndex: 3,
@@ -304,6 +305,7 @@ describe("live spirit CLI formatting with engine SpiritReserved breakdown", () =
       assert.equal(doc.spiritUnreserved, -95);
       assert.equal(doc.reservationsSum, 245);
       assert.equal(doc.spiritBreakdownSource, "engine");
+      assert.equal(doc.ws2Populated, true);
       assert.ok(isUnknownArray(doc.currentReservations));
       assert.equal(doc.currentReservations.length, 7);
       assert.ok(isUnknownArray(doc.duplicateFreeGroups));
@@ -328,8 +330,9 @@ describe("live spirit CLI formatting with engine SpiritReserved breakdown", () =
       );
       assert.match(
         mdRun.stdout,
-        /deleting manual Group #3 recovers 100 Spirit \(unreserved: -95 -> \+5 Spirit\)/,
+        /deleting manual Group #3 recovers 100 Spirit \(unreserved: -95 -> \+5 Spirit — resolves deficit\)/,
       );
+      assert.match(mdRun.stdout, /Dual weapon set note \(ws2Populated=true\)/);
     } finally {
       await running.stop().catch(() => {});
       fs.rmSync(tmp, { recursive: true, force: true });

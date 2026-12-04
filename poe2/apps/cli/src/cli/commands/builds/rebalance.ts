@@ -441,10 +441,16 @@ async function handleSpiritCommand(ctx: CliCommandContext): Promise<number> {
       const recov = typeof dup.recoverableSpirit === "number" ? dup.recoverableSpirit : 0;
       const after = typeof dup.unreservedAfterDedup === "number" ? dup.unreservedAfterDedup : 0;
       const afterText = after >= 0 ? `+${after}` : `${after}`;
+      const legalSuffix = after >= 0 ? " — resolves deficit" : "";
       lines.push(
-        `- Dedup hint: Group #${mIdx} ${dup.skillName} duplicates item-granted Group #${fIdx} ${dup.skillName}${fSlot} (0 Spirit, no reservation); deleting manual Group #${mIdx} recovers ${recov} Spirit (unreserved: ${spUnres} -> ${afterText} Spirit).`,
+        `- Dedup hint: Group #${mIdx} ${dup.skillName} duplicates item-granted Group #${fIdx} ${dup.skillName}${fSlot} (0 Spirit, no reservation); deleting manual Group #${mIdx} recovers ${recov} Spirit (unreserved: ${spUnres} -> ${afterText} Spirit${legalSuffix}).`,
       );
     }
+  }
+  if (spUnres < 0 && res.ws2Populated === true) {
+    lines.push(
+      "- Dual weapon set note (ws2Populated=true): PoB2 does not yet toggle generic persistent Spirit skills separately for WS1 vs WS2, so imports often stack both sets' auras into a false-positive negative Spirit balance. Confirm active auras per weapon set with the user before treating this as a hard Spirit overload.",
+    );
   }
   lines.push("#### Solver Recommendations (求解器推荐方案)");
   const recLines: string[] = [];
