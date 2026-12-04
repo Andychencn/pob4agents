@@ -9,6 +9,7 @@ function makeSpiritDiagnoseTransport(opts: {
   readonly spiritTotal: number;
   readonly spiritUnreserved: number;
   readonly ws2Populated: boolean;
+  readonly ws2TreeConfigured?: boolean;
   readonly reservations: readonly Record<string, unknown>[];
 }): BridgeTransport {
   const base = createStatefulMockBridge();
@@ -56,6 +57,7 @@ function makeSpiritDiagnoseTransport(opts: {
               ws1Populated: true,
               ws2Populated: opts.ws2Populated,
               ws2Empty: !opts.ws2Populated,
+              ws2TreeConfigured: opts.ws2TreeConfigured ?? false,
               ws1: { spiritUnreserved: opts.spiritUnreserved, hasAttrDeficit: false },
               ws2: { spiritUnreserved: opts.spiritUnreserved, hasAttrDeficit: false },
               hasSwapSpiritDrop: false,
@@ -119,7 +121,34 @@ describe("spirit_overloaded classification across single WS, duplicate free skil
     assert.ok(finding !== undefined);
     assert.equal(finding.severity, "critical");
     assert.equal(finding.details?.classification, "overloaded");
+    assert.equal(finding.details?.ws2Populated, false);
+    assert.equal(finding.details?.ws2TreeConfigured, undefined);
     assert.match(finding.message, /Spirit is overloaded \(-60 unreserved \/ 100 total\)/);
+    assert.doesNotMatch(finding.message, /dual-weapon-set|WS2 passive tree/i);
+  });
+
+  it("keeps critical severity when only residual WS2 passive tree nodes exist (no Swap weapon and no WS2-exclusive skill)", async () => {
+    const diag = await diagnoseBuild(
+      makeSpiritDiagnoseTransport({
+        spiritTotal: 100,
+        spiritUnreserved: -60,
+        ws2Populated: false,
+        ws2TreeConfigured: true,
+        reservations: [
+          { groupIndex: 1, name: "Archmage", reservedFlat: 100, supports: [] },
+          { groupIndex: 2, name: "Mirage Archer", reservedFlat: 60, supports: [] },
+        ],
+      }),
+    );
+    const finding = diag.findings.find((f) => f.category === "spirit_overloaded");
+    assert.ok(finding !== undefined);
+    assert.equal(finding.severity, "critical");
+    assert.equal(finding.details?.classification, "overloaded");
+    assert.equal(finding.details?.ws2Populated, false);
+    assert.equal(finding.details?.ws2TreeConfigured, true);
+    assert.match(finding.message, /Spirit is overloaded \(-60 unreserved \/ 100 total\)/);
+    assert.match(finding.message, /WS2 passive tree nodes are allocated.*not downgraded/i);
+    assert.doesNotMatch(finding.message, /dual-weapon-set|ws2Populated=true/);
   });
 
   it("downgrades to warning and reports recovery when duplicate manual + item-granted free skill resolves negative Spirit", async () => {

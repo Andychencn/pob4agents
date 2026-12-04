@@ -145,6 +145,7 @@ async function handleLiveSpiritRpc(
     );
     const ws2Populated =
       readOptionalBoolean(breakdownRes, "ws2Populated") === true || skillWs2Exclusive;
+    const ws2TreeConfigured = readOptionalBoolean(breakdownRes, "ws2TreeConfigured") === true;
 
     let mainSkillIsAttack = false;
     let mainSkillIsSpell = false;
@@ -236,6 +237,7 @@ async function handleLiveSpiritRpc(
       currentReservations,
       duplicateFreeGroups,
       ws2Populated,
+      ws2TreeConfigured,
       breakdownReservations,
       excludedIncompatible: excluded,
       skillGroupCount: groups.length,

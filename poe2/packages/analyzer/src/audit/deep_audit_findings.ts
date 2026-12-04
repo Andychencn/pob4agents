@@ -59,6 +59,7 @@ function buildSpiritOverloadedFinding(
   const unreserved = readFiniteNumber(sp, "unreserved", 0);
   const total = readFiniteNumber(sp, "total", 0);
   const ws2Populated = readBooleanOr(wsSwap, "ws2Populated", false);
+  const ws2TreeConfigured = readBooleanOr(wsSwap, "ws2TreeConfigured", false);
   const reservations = parseEngineSpiritReservations(sp.reservations);
   const duplicateFreeGroups = detectDuplicateFreeSpiritGroups(reservations, unreserved);
   const totalRecoverableSpirit = duplicateFreeGroups.reduce(
@@ -130,13 +131,17 @@ function buildSpiritOverloadedFinding(
     };
   }
 
+  const ws2TreeNote = ws2TreeConfigured
+    ? " (WS2 passive tree nodes are allocated, but no Swap weapon or WS2-exclusive skill is equipped, so overload severity is not downgraded.)"
+    : "";
   return {
     category: "spirit_overloaded",
     severity: "critical",
-    message: `Spirit is overloaded (${unreserved.toFixed(0)} unreserved / ${total.toFixed(0)} total).`,
+    message: `Spirit is overloaded (${unreserved.toFixed(0)} unreserved / ${total.toFixed(0)} total).${ws2TreeNote}`,
     details: {
       ...sp,
       ws2Populated: false,
+      ...(ws2TreeConfigured ? { ws2TreeConfigured: true } : {}),
       duplicateFreeGroups: [],
       classification: "overloaded",
     },

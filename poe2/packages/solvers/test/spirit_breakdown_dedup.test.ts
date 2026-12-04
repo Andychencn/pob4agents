@@ -270,6 +270,36 @@ describe("engine spirit breakdown parsing and duplicate free-group detection", (
     assert.ok(zeroHintOpts.every((o) => o.kind === "support_disable"));
   });
 
+  it("preserves percent-reserving active skill flat equivalent separately from linked Spirit supports", () => {
+    const rawEntries = [
+      {
+        groupIndex: 4,
+        label: "Companion: Quadrilla",
+        name: "Companion: Quadrilla",
+        reservedFlat: 60,
+        totalGroupReservedFlat: 85,
+        reservedPercent: 30,
+        noReservation: false,
+        fromItem: false,
+        supports: [
+          { name: "Precision I", baseFlat: 10, reservedFlat: 10 },
+          { name: "Herbalism I", baseFlat: 15, reservedFlat: 15 },
+        ],
+      },
+    ];
+    const parsed = parseEngineSpiritReservations(rawEntries);
+    assert.equal(parsed.length, 3);
+    assert.equal(parsed[0]?.spiritCost, 60);
+    assert.equal(parsed[0]?.reservedPercent, 30);
+    assert.equal(parsed[0]?.totalGroupSpiritCost, 85);
+    assert.equal(parsed[1]?.spiritCost, 10);
+    assert.equal(parsed[2]?.spiritCost, 15);
+    assert.equal(
+      parsed.reduce((acc, r) => acc + r.spiritCost, 0),
+      85,
+    );
+  });
+
   it("ignores non-array or malformed entries without falling back to guessed costs", () => {
     assert.deepEqual(parseEngineSpiritReservations(null), []);
     assert.deepEqual(parseEngineSpiritReservations([{ name: "" }]), []);

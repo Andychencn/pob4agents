@@ -244,6 +244,106 @@ io.stdout:flush()
   assert.equal(ownValue(dcRollback, "restoredNodeA"), true);
   assert.equal(ownValue(dcRollback, "restoredNodeB"), true);
   assert.equal(ownValue(dcRollback, "wipeCount"), 2);
+
+  verifySpiritBreakdownAndWs2EdgeCases(engineDir, runtimeDir, luaDir);
+}
+
+function verifySpiritBreakdownAndWs2EdgeCases(
+  engineDir: string,
+  runtimeDir: string,
+  luaDir: string,
+): void {
+  // dehydration_and_fixup.lua: separate percent Spirit from supports & tighten ws2Populated.
+  const spiritLuaBody = `
+local ws_mode = os.getenv("POB2_TEST_WS_MODE") or "empty"
+local sg1 = { enabled = true, label = "Companion: Quadrilla", slot = "" }
+local sg2 = { enabled = true, label = "Companion: Scaled", slot = "" }
+local sg3 = { enabled = true, label = "WS2 Skill", slot = "", set1 = false, set2 = true }
+local sg_list = { sg1, sg2 }
+if ws_mode == "ws2_skill" then sg_list[#sg_list + 1] = sg3 end
+local slots = {}
+if ws_mode == "swap_item" then slots["Weapon 1 Swap"] = { selItemId = 9 } end
+local u2_nodes = (ws_mode == "tree_only") and 6 or 0
+local fake_build = {
+  itemsTab = { slots = slots, activeItemSet = {} },
+  spec = { CountAllocNodes = function() return 0, 0, 0, 0, 0, u2_nodes end },
+  skillsTab = { socketGroupList = sg_list },
+  calcsTab = {
+    calcsEnv = {
+      player = {
+        output = { Spirit = 200, SpiritReserved = 165, SpiritUnreserved = 35 },
+        breakdown = { SpiritReserved = { reservations = {} } },
+        activeSkillList = {
+          {
+            socketGroup = sg1,
+            activeEffect = { grantedEffect = { name = "Companion: Quadrilla", id = "Companion" }, level = 20, srcInstance = {} },
+            skillData = { SpiritReservedBase = 85, SpiritReservedPercent = 30 },
+            effectList = {
+              { grantedEffect = { support = true, name = "Precision I", id = "SupPrec", levels = { [1] = { spiritReservationFlat = 10 } } }, level = 1 },
+              { grantedEffect = { support = true, name = "Herbalism I", id = "SupHerb", levels = { [1] = { spiritReservationFlat = 15 } } }, level = 1 },
+            },
+          },
+          {
+            socketGroup = sg2,
+            activeEffect = { grantedEffect = { name = "Companion: Scaled", id = "CompanionScaled" }, level = 20, srcInstance = {} },
+            skillData = { SpiritReservedBase = 80, SpiritReservedPercent = 30 },
+            effectList = {
+              { grantedEffect = { support = true, name = "Precision I", id = "SupPrec", levels = { [1] = { spiritReservationFlat = 10 } } }, level = 1 },
+              { grantedEffect = { support = true, name = "Herbalism I", id = "SupHerb", levels = { [1] = { spiritReservationFlat = 15 } } }, level = 1 },
+            },
+          },
+        },
+      },
+    },
+  },
+}
+package.loaded["Modules.Calcs"] = { buildOutput = function() return nil end }
+package.loaded.pob_host = {
+  now_ms = function() return 0 end,
+  json_obj = function(t) return t or {} end,
+  get_build = function() return fake_build end,
+}
+local mod = dofile(${JSON.stringify(`${luaDir}/dehydration_and_fixup.lua`)})
+io.stdout:write(dkjson.encode(mod.rpc_handlers.get_spirit_breakdown({})), "\\n")
+io.stdout:flush()
+`;
+  const emptyWs = runLuajitHarness(engineDir, runtimeDir, "sp-empty", spiritLuaBody, {
+    POB2_TEST_WS_MODE: "empty",
+  });
+  assert.equal(ownValue(emptyWs, "ws2Populated"), false);
+  assert.equal(ownValue(emptyWs, "ws2TreeConfigured"), false);
+  const entries = ownValue(emptyWs, "entries");
+  assert.ok(isUnknownArray(entries) && entries.length === 2);
+  const e0 = entries[0];
+  const e1 = entries[1];
+  assert.ok(isRecord(e0) && isRecord(e1));
+  assert.equal(e0.reservedFlat, 60);
+  assert.equal(e0.totalGroupReservedFlat, 85);
+  assert.ok(isUnknownArray(e0.supports) && e0.supports.length === 2);
+  assert.equal(isRecord(e0.supports[0]) ? e0.supports[0].reservedFlat : -1, 10);
+  assert.equal(isRecord(e0.supports[1]) ? e0.supports[1].reservedFlat : -1, 15);
+  assert.equal(e1.reservedFlat, 60);
+  assert.equal(e1.totalGroupReservedFlat, 80);
+  assert.ok(isUnknownArray(e1.supports) && e1.supports.length === 2);
+  assert.equal(isRecord(e1.supports[0]) ? e1.supports[0].reservedFlat : -1, 8);
+  assert.equal(isRecord(e1.supports[1]) ? e1.supports[1].reservedFlat : -1, 12);
+
+  const treeOnlyWs = runLuajitHarness(engineDir, runtimeDir, "sp-tree", spiritLuaBody, {
+    POB2_TEST_WS_MODE: "tree_only",
+  });
+  assert.equal(ownValue(treeOnlyWs, "ws2Populated"), false);
+  assert.equal(ownValue(treeOnlyWs, "ws2TreeConfigured"), true);
+
+  const swapItemWs = runLuajitHarness(engineDir, runtimeDir, "sp-swap", spiritLuaBody, {
+    POB2_TEST_WS_MODE: "swap_item",
+  });
+  assert.equal(ownValue(swapItemWs, "ws2Populated"), true);
+  assert.equal(ownValue(swapItemWs, "ws2TreeConfigured"), false);
+
+  const ws2SkillWs = runLuajitHarness(engineDir, runtimeDir, "sp-skill", spiritLuaBody, {
+    POB2_TEST_WS_MODE: "ws2_skill",
+  });
+  assert.equal(ownValue(ws2SkillWs, "ws2Populated"), true);
 }
 
 async function verifyCowDerivedIsolation(

@@ -248,7 +248,8 @@ local function check_weapon_set_swap_gaps(build)
 		end
 	end
 	local ws1_pop = ws1_has_item or (ws1_nodes > 0)
-	local ws2_pop = ws2_has_item or (ws2_nodes > 0) or ws2_excl_skill
+	local ws2_pop = ws2_has_item or ws2_excl_skill
+	local ws2_tree_configured = ws2_nodes > 0
 
 	local function measure(use_second)
 		aset.useSecondWeaponSet = use_second
@@ -313,6 +314,7 @@ local function check_weapon_set_swap_gaps(build)
 	return {
 		checked = true, activeWeaponSet = orig_sw and 2 or 1,
 		ws1Populated = ws1_pop, ws2Populated = ws2_pop, ws2Empty = not ws2_pop,
+		ws2TreeConfigured = ws2_tree_configured,
 		ws1 = ws1, ws2 = ws2,
 		hasSwapSpiritDrop = ws1.spiritNegative or ws2.spiritNegative,
 		hasSwapAttrRedText = ws1.hasAttrDeficit or ws2.hasAttrDeficit,

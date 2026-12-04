@@ -179,7 +179,7 @@ local function handle_select_best_main_skill(params)
 	}
 end
 
-local function detect_ws2_populated(build)
+local function detect_ws2_state(build)
 	local items_tab = build and build.itemsTab
 	local aset = items_tab and items_tab.activeItemSet
 	local function slot_item_id(sn)
@@ -190,22 +190,23 @@ local function detect_ws2_populated(build)
 		end
 		return 0
 	end
-	if (slot_item_id("Weapon 1 Swap") > 0) or (slot_item_id("Weapon 2 Swap") > 0) then
-		return true
-	end
+	local ws2_has_item = (slot_item_id("Weapon 1 Swap") > 0) or (slot_item_id("Weapon 2 Swap") > 0)
+	local ws2_tree_configured = false
 	if build and build.spec and type(build.spec.CountAllocNodes) == "function" then
 		local _, _, _, _, _, u2 = build.spec:CountAllocNodes()
-		if (tonumber(u2) or 0) > 0 then return true end
+		ws2_tree_configured = (tonumber(u2) or 0) > 0
 	end
+	local ws2_excl_skill = false
 	for _, grp in ipairs((build and build.skillsTab and build.skillsTab.socketGroupList) or {}) do
 		if grp and grp.enabled ~= false then
 			local sn = tostring(grp.slot or "")
 			if sn:find("Swap", 1, true) or (grp.set2 == true and grp.set1 == false) then
-				return true
+				ws2_excl_skill = true
+				break
 			end
 		end
 	end
-	return false
+	return (ws2_has_item or ws2_excl_skill), ws2_tree_configured
 end
 
 local function collect_spirit_breakdown(build)
@@ -298,6 +299,11 @@ local function collect_spirit_breakdown(build)
 				end
 			end
 
+			local pct_flat = 0
+			if total_pct > 0 and sp_tot > 0 then
+				pct_flat = math.min(total_flat, math.ceil(sp_tot * total_pct / 100))
+			end
+			local flat_pool = math.max(0, total_flat - pct_flat)
 			local active_base_flat = no_res and 0
 				or (tonumber(sd.spiritReservationFlat)
 					or (ae and ae.grantedEffectLevel and tonumber(ae.grantedEffectLevel.spiritReservationFlat))
@@ -306,8 +312,8 @@ local function collect_spirit_breakdown(build)
 			local active_reserved_flat = total_flat
 
 			if #raw_supports > 0 then
-				if active_base_flat + sup_base_sum == total_flat then
-					active_reserved_flat = active_base_flat
+				if active_base_flat + sup_base_sum == flat_pool then
+					active_reserved_flat = active_base_flat + pct_flat
 					for _, s in ipairs(raw_supports) do
 						supports_out[#supports_out + 1] = {
 							name = s.name,
@@ -317,14 +323,14 @@ local function collect_spirit_breakdown(build)
 						}
 					end
 				elseif active_base_flat == 0 then
-					active_reserved_flat = 0
-					local remaining = total_flat
+					active_reserved_flat = pct_flat
+					local remaining = flat_pool
 					for si, s in ipairs(raw_supports) do
 						local alloc
 						if si == #raw_supports then
 							alloc = math.max(0, remaining)
 						else
-							alloc = math.min(remaining, math.floor(s.baseFlat * total_flat / math.max(1, sup_base_sum) + 0.5))
+							alloc = math.min(remaining, math.floor(s.baseFlat * flat_pool / math.max(1, sup_base_sum) + 0.5))
 						end
 						remaining = math.max(0, remaining - alloc)
 						supports_out[#supports_out + 1] = {
@@ -338,7 +344,7 @@ local function collect_spirit_breakdown(build)
 					local denom = math.max(1, active_base_flat + sup_base_sum)
 					local sup_alloc_sum = 0
 					for _, s in ipairs(raw_supports) do
-						local alloc = math.min(math.max(0, total_flat - sup_alloc_sum), math.floor(s.baseFlat * total_flat / denom + 0.5))
+						local alloc = math.min(math.max(0, flat_pool - sup_alloc_sum), math.floor(s.baseFlat * flat_pool / denom + 0.5))
 						sup_alloc_sum = sup_alloc_sum + alloc
 						supports_out[#supports_out + 1] = {
 							name = s.name,
@@ -347,7 +353,7 @@ local function collect_spirit_breakdown(build)
 							reservedFlat = alloc,
 						}
 					end
-					active_reserved_flat = math.max(0, total_flat - sup_alloc_sum)
+					active_reserved_flat = pct_flat + math.max(0, flat_pool - sup_alloc_sum)
 				end
 			elseif no_res and total_flat == 0 then
 				active_reserved_flat = 0
@@ -370,13 +376,15 @@ local function collect_spirit_breakdown(build)
 		end
 	end
 
+	local ws2_pop, ws2_tree_configured = detect_ws2_state(build)
 	return {
 		game = "poe2",
 		spiritTotal = sp_tot,
 		spiritReserved = sp_res_clamped,
 		spiritDemanded = sp_demanded,
 		spiritUnreserved = sp_unres,
-		ws2Populated = detect_ws2_populated(build),
+		ws2Populated = ws2_pop,
+		ws2TreeConfigured = ws2_tree_configured,
 		entries = entries,
 		breakdownReservations = breakdown_rows,
 	}
