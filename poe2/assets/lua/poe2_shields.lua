@@ -106,8 +106,9 @@ local function ensure_safe_env_output(calcs_tab, reason)
 	state.mainOutputShield.triggered = true
 	state.mainOutputShield.triggerCount = state.mainOutputShield.triggerCount + 1
 	state.mainOutputShield.lastError = tostring(reason or "mainOutput was nil after BuildOutput")
-	state.mainOutputShield.lastTimestampMs = H.now_ms()
+	state.mainOutputShield.lastTimestampMs = type(H.now_ms) == "function" and H.now_ms() or 0
 	state.mainOutputShield.recovered = true
+	if type(calcs_tab) ~= "table" then return end
 	if type(calcs_tab.mainEnv) ~= "table" then
 		calcs_tab.mainEnv = { player = { output = {} } }
 	elseif type(calcs_tab.mainEnv.player) ~= "table" then
@@ -121,6 +122,16 @@ local function ensure_safe_env_output(calcs_tab, reason)
 	if type(calcs_tab.calcsOutput) ~= "table" then
 		calcs_tab.calcsOutput = calcs_tab.mainOutput
 	end
+end
+
+function M.reset_main_output_shield()
+	state.mainOutputShield.triggered = false
+	state.mainOutputShield.recovered = false
+	state.mainOutputShield.lastError = nil
+end
+
+function M.record_main_output_fault(calcs_tab, reason)
+	ensure_safe_env_output(calcs_tab, reason)
 end
 
 local function wrap_calcs_tab_class()
@@ -138,9 +149,7 @@ local function wrap_calcs_tab_class()
 	end
 	local orig_build_output = cls.BuildOutput
 	cls.BuildOutput = function(self, ...)
-		state.mainOutputShield.triggered = false
-		state.mainOutputShield.recovered = false
-		state.mainOutputShield.lastError = nil
+		M.reset_main_output_shield()
 		local ok, err = xpcall(function() return orig_build_output(self) end, debug.traceback)
 		if not ok then
 			ensure_safe_env_output(self, err)
@@ -299,7 +308,7 @@ end
 
 function M.attach_diagnostics(method, result)
 	if type(result) ~= "table" then return result end
-	if method == "import_code" or method == "load_xml" or method == "list_items" or method == "get_build_info" or method == "get_stats" or method == "get_calcs" then
+	if method == "import_code" or method == "load_xml" or method == "list_items" or method == "get_build_info" or method == "get_stats" or method == "get_calcs" or method == "direct_calc" then
 		if #state.droppedItems > 0 then
 			result.droppedItems = state.droppedItems
 		end

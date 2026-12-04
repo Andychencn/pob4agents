@@ -60,6 +60,7 @@ class MockCowLevelWorker implements SnapshotWorker {
    *   import_code fallback with honest GT-33 restoreFallback string!
    */
   driftMode: "clean" | "tribute_cleared_on_flush" | "tribute_persistent_drift" = "clean";
+  clearMatchesBaseline: boolean | undefined = undefined;
   readonly calls: string[] = [];
   /** Makes export_code fail, as the engine does for a build it cannot serialise. */
   failExport = false;
@@ -126,7 +127,9 @@ class MockCowLevelWorker implements SnapshotWorker {
           this.state.tribute = baseline.Tribute;
         }
       }
-      return { ok: true };
+      return this.clearMatchesBaseline !== undefined
+        ? { ok: true, matchesBaseline: this.clearMatchesBaseline }
+        : { ok: true };
     }
     if (method === "cow_drop" || method === "pump") {
       return { ok: true };
@@ -213,6 +216,25 @@ describe("@pob4agents/lua-bridge CoW Snapshot Transactions (#34-B4)", () => {
     assert.equal(worker.state.tribute, 18);
     assert.equal(worker.calls.includes("clear_derived_cache"), true);
     assert.equal(worker.calls.includes("import_code"), false);
+    assert.equal(worker.calls.includes("pump"), true);
+
+    // When clear_derived_cache confirms matchesBaseline=true, flush exits early without redundant pump.
+    const fastWorker = new MockCowLevelWorker({ cowSnapshot: true, clearDerivedCache: true });
+    fastWorker.driftMode = "tribute_cleared_on_flush";
+    fastWorker.clearMatchesBaseline = true;
+    const fastRes = await withCowSnapshot(
+      fastWorker,
+      async (w) => {
+        await w.call("set_build_field", { field: "level", value: 95 });
+        return { op: "level", value: 95 };
+      },
+      { apply: false },
+    );
+    assert.equal(fastRes.verified, true);
+    assert.equal(fastRes.restoreFallback, undefined);
+    assert.equal(fastWorker.calls.includes("clear_derived_cache"), true);
+    assert.equal(fastWorker.calls.includes("pump"), false);
+    assert.equal(fastWorker.calls.filter((c) => c === "set_build_field").length, 1);
   });
 
   it("re-imports cleanly and surfaces honest GT-33 restoreFallback when Tribute drift persists", async () => {

@@ -7,23 +7,43 @@ local M = {}
 
 local topology_cache = {}
 
+local function restore_jewel_radii(ver)
+	if type(ver) == "string" and ver ~= "" and type(data) == "table" and type(data.setJewelRadiiGlobally) == "function" then
+		pcall(data.setJewelRadiiGlobally, ver)
+	end
+end
+
 local function resolve_tree_and_version(params)
 	local b = H.get_build({ rebuild = false, optional = true })
 	local spec = b and b.spec or nil
+	local cur_ver = (type(spec) == "table" and type(spec.treeVersion) == "string" and spec.treeVersion ~= "")
+		and spec.treeVersion or nil
 	local req_ver = type(params) == "table" and type(params.version) == "string" and params.version ~= "" and params.version or nil
-	if not req_ver and type(spec) == "table" and type(spec.tree) == "table" and type(spec.tree.nodes) == "table" then
-		return spec.tree, tostring(spec.treeVersion or latestTreeVersion or "runtime")
+	if (not req_ver or req_ver == cur_ver) and type(spec) == "table" and type(spec.tree) == "table" and type(spec.tree.nodes) == "table" then
+		return spec.tree, tostring(cur_ver or latestTreeVersion or "runtime")
 	end
-	local ver = req_ver or (type(spec) == "table" and spec.treeVersion) or latestTreeVersion or "runtime"
+	local ver = req_ver or cur_ver or latestTreeVersion or "runtime"
 	local m = type(launch) == "table" and launch.main or nil
+	if type(m) == "table" and type(m.tree) == "table" then
+		local cached_tree = m.tree[ver]
+		if type(cached_tree) == "table" and type(cached_tree.nodes) == "table" then
+			return cached_tree, tostring(ver)
+		end
+	end
 	if type(m) == "table" and type(m.LoadTree) == "function" then
-		local loaded = m:LoadTree(ver)
+		local ok, loaded = pcall(m.LoadTree, m, ver)
+		if cur_ver ~= nil and cur_ver ~= ver then
+			restore_jewel_radii(cur_ver)
+		end
+		if not ok then
+			error(loaded, 0)
+		end
 		if type(loaded) == "table" and type(loaded.nodes) == "table" then
 			return loaded, tostring(ver)
 		end
 	end
 	if not req_ver and type(spec) == "table" and type(spec.tree) == "table" and type(spec.tree.nodes) == "table" then
-		return spec.tree, tostring(spec.treeVersion or ver)
+		return spec.tree, tostring(cur_ver or ver)
 	end
 	error("PoB2 passive tree unavailable for version " .. tostring(ver), 0)
 end

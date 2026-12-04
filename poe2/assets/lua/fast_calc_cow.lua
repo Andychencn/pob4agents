@@ -6,16 +6,22 @@
 --     plus gem-level enableGlobal1 / enableGlobal2
 --   * PoE2 items, Flask 1..2, Charm 1..3, Weapon 1/2 & Swap, activeItemSet.useSecondWeaponSet
 local H = require("pob_host")
-local ok_sp, SP = pcall(require, "cow_spec_snapshot")
-if not ok_sp or type(SP) ~= "table" then
+local function load_sibling(mod_name)
+	local ok, mod = pcall(require, mod_name)
+	if ok and type(mod) == "table" then return mod end
 	local src = (debug.getinfo(1, "S") or {}).source or ""
 	local dir = (_G.__POB_LUA_DIR or src:gsub("\\", "/"):match("^@?(.*)/[^/]+$") or "."):gsub("\\", "/")
-	SP = dofile(dir .. "/cow_spec_snapshot.lua")
+	return dofile(dir .. "/" .. mod_name .. ".lua")
 end
+local SP = load_sibling("cow_spec_snapshot")
+local DC = load_sibling("cow_derived_cache")
 local M = {}
 local t_insert, t_remove = table.insert, table.remove
 local shallow_copy, copy_array = SP.shallow_copy, SP.copy_array
 local replace_arr, replace_tbl, tables_eq = SP.replace_arr, SP.replace_tbl, SP.tables_eq
+local normalize_stat_keys, merge_stat_keys = DC.normalize_stat_keys, DC.merge_stat_keys
+local capture_derived_values, derived_values_differ = DC.capture_derived_values, DC.derived_values_differ
+local wipe_derived_stat_caches = DC.wipe_derived_stat_caches
 
 local MAX_SNAPS = 16
 local snapshots, snap_order, next_seq = {}, {}, 0
@@ -236,98 +242,6 @@ local function remember(sid, snap)
 	while #snap_order > MAX_SNAPS do snapshots[t_remove(snap_order, 1)] = nil end
 end
 
-local DEFAULT_DERIVED_STATS = { "Tribute", "Devotion" }
-
-local function normalize_stat_keys(list, fallback)
-	local out, seen = {}, {}
-	if type(list) == "table" then
-		for i = 1, #list do
-			local k = list[i]
-			if type(k) == "string" and k ~= "" and not seen[k] then
-				seen[k] = true
-				out[#out + 1] = k
-			end
-		end
-	end
-	if #out == 0 and type(fallback) == "table" then
-		for i = 1, #fallback do
-			local k = fallback[i]
-			if type(k) == "string" and k ~= "" and not seen[k] then
-				seen[k] = true
-				out[#out + 1] = k
-			end
-		end
-	end
-	return out
-end
-
-local function merge_stat_keys(a, b)
-	local out, seen = {}, {}
-	for _, list in ipairs({ a, b }) do
-		if type(list) == "table" then
-			for i = 1, #list do
-				local k = list[i]
-				if type(k) == "string" and k ~= "" and not seen[k] then
-					seen[k] = true
-					out[#out + 1] = k
-				end
-			end
-		end
-	end
-	return out
-end
-
-local function capture_derived_values(b, keys)
-	local vals, present = {}, {}
-	local out = b and b.calcsTab and b.calcsTab.mainOutput
-	if type(out) ~= "table" then return vals, present end
-	for i = 1, #keys do
-		local k = keys[i]
-		if out[k] ~= nil then
-			vals[k] = out[k]
-			present[k] = true
-		end
-	end
-	return vals, present
-end
-
-local function derived_values_differ(b, keys, baseline, present)
-	local out = b and b.calcsTab and b.calcsTab.mainOutput
-	if type(out) ~= "table" then return #keys > 0 end
-	for i = 1, #keys do
-		local k = keys[i]
-		local cur = out[k]
-		if (cur ~= nil) ~= (present[k] == true) then return true end
-		if cur ~= nil and cur ~= baseline[k] then
-			if not (type(cur) == "number" and type(baseline[k]) == "number" and cur ~= cur and baseline[k] ~= baseline[k]) then
-				return true
-			end
-		end
-	end
-	return false
-end
-
-local function wipe_derived_stat_caches(b, keys)
-	local ct = b and b.calcsTab
-	if type(ct) == "table" then
-		local targets = {
-			ct.mainOutput,
-			ct.calcsOutput,
-			type(ct.mainEnv) == "table" and type(ct.mainEnv.player) == "table" and ct.mainEnv.player.output or nil,
-			type(ct.calcsEnv) == "table" and type(ct.calcsEnv.player) == "table" and ct.calcsEnv.player.output or nil,
-		}
-		for idx = 1, 4 do
-			local tbl = targets[idx]
-			if type(tbl) == "table" then
-				for i = 1, #keys do tbl[keys[i]] = nil end
-			end
-		end
-		if type(ct.mainEnv) == "table" then ct.mainEnv.weaponSetEnvs = nil end
-		if type(ct.calcsEnv) == "table" then ct.calcsEnv.weaponSetEnvs = nil end
-	end
-	if type(wipeGlobalCache) == "function" then wipeGlobalCache() end
-end
-
 local function rpc_cow_snapshot(params)
 	local b = get_build()
 	local sp, it, st, ct = b.spec, b.itemsTab, b.skillsTab, b.configTab
@@ -346,7 +260,8 @@ local function rpc_cow_snapshot(params)
 		i_rc[id] = (type(o) == "table" and type(o.runes) == "table") and #o.runes or 0
 	end
 	for gi, sg in ipairs(st.socketGroupList or {}) do grps[gi] = copy_sg(sg) end
-	local iso_keys = normalize_stat_keys(type(params) == "table" and params.isolateDerivedStats or nil)
+	local raw_iso = type(params) == "table" and params.isolateDerivedStats or nil
+	local iso_keys = normalize_stat_keys(raw_iso, raw_iso == nil and DC.DEFAULT_DERIVED_STATS or nil)
 	local iso_vals, iso_pres = capture_derived_values(b, iso_keys)
 	next_seq = next_seq + 1
 	local sid = "cow_" .. next_seq
@@ -434,38 +349,7 @@ local function rpc_cow_drop(params)
 end
 
 local function rpc_clear_derived_cache(params)
-	params = type(params) == "table" and params or {}
-	local b = get_build()
-	local keys = normalize_stat_keys(params.stats, DEFAULT_DERIVED_STATS)
-	wipe_derived_stat_caches(b, keys)
-	if b.spec and type(b.spec.BuildAllDependsAndPaths) == "function" then
-		b.spec:BuildAllDependsAndPaths()
-	end
-	if b.configTab and type(b.configTab.BuildModList) == "function" then
-		b.configTab:BuildModList()
-	end
-	b.buildFlag = true
-	if params.rebuild ~= false then H.frame() end
-	local out = (b.calcsTab and b.calcsTab.mainOutput) or {}
-	local values, matches_baseline = H.json_obj({}), true
-	local baseline = type(params.baseline) == "table" and params.baseline or nil
-	for i = 1, #keys do
-		local k = keys[i]
-		if out[k] ~= nil then values[k] = out[k] end
-		if baseline ~= nil and baseline[k] ~= nil then
-			local cur, exp = out[k], baseline[k]
-			if type(cur) == "number" and type(exp) == "number" then
-				if cur ~= cur and exp ~= exp then
-					-- both NaN
-				elseif math.abs(cur - exp) > 1e-6 * math.max(1.0, math.abs(exp)) then
-					matches_baseline = false
-				end
-			elseif cur ~= exp then
-				matches_baseline = false
-			end
-		end
-	end
-	return { ok = true, cleared = keys, values = values, matchesBaseline = matches_baseline }
+	return DC.clear_derived_cache(get_build(), params)
 end
 
 local function norm_lf(s)

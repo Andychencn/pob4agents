@@ -235,74 +235,80 @@ export async function discoverRuntimeTreeTopology(
     return options.topologyOverride;
   }
 
-  try {
-    const res = await worker.call("get_tree_topology", {});
-    const rawNodes = readRecordArray(res, "nodes");
-    if (rawNodes.length > 0) {
-      const nodes = new Map<number, TopologyNode>();
-      const jewelSockets: TopologyNode[] = [];
-      const keystones: TopologyNode[] = [];
-      const classStartNodeIds: number[] = [];
-      for (const rn of rawNodes) {
-        const nodeId = readInteger(rn, "id", readInteger(rn, "nodeId", 0));
-        if (nodeId <= 0) continue;
-        const name = readStringOr(rn, "name") || readStringOr(rn, "dn");
-        const isAsc = readBooleanOr(rn, "isAscendancy", false);
-        const isJewelSocket =
-          !isAsc &&
-          name.toLowerCase() !== "charm socket" &&
-          (readBooleanOr(rn, "isJewelSocket", false) ||
-            readStringOr(rn, "type").toLowerCase() === "socket");
-        const isKeystone =
-          readBooleanOr(rn, "isKeystone", false) ||
-          readStringOr(rn, "type").toLowerCase() === "keystone";
-        const isNotable =
-          readBooleanOr(rn, "isNotable", false) ||
-          readStringOr(rn, "type").toLowerCase() === "notable";
-        const isClassStart = readBooleanOr(rn, "isClassStart", false);
-        const isAscendancyStart = readBooleanOr(rn, "isAscendancyStart", false);
-        const rawStats = Array.isArray(rn.stats)
-          ? rn.stats.filter((s): s is string => typeof s === "string")
-          : Array.isArray(rn.sd)
-            ? rn.sd.filter((s): s is string => typeof s === "string")
-            : [];
-        const node: TopologyNode = {
-          nodeId,
-          name,
-          x: readFiniteNumber(rn, "x", 0),
-          y: readFiniteNumber(rn, "y", 0),
-          isJewelSocket,
-          isKeystone,
-          isNotable,
-          isSmall:
-            !isJewelSocket && !isKeystone && !isNotable && !isClassStart && !isAscendancyStart,
-          isClassStart,
-          isAscendancyStart,
-          isAscendancy: isAsc,
-          groupId: readInteger(rn, "group", readInteger(rn, "groupId", -1)),
-          ...(readStringOr(rn, "hash").length > 0 ? { hash: readStringOr(rn, "hash") } : {}),
-          stats: rawStats,
-          neighbors: readNumberArray(rn, "neighbors").map((n) => Math.trunc(n)),
+  if (worker.getCaps().treeTopology === true) {
+    try {
+      const reqVersion = options.treeVersion?.trim();
+      const res = await worker.call(
+        "get_tree_topology",
+        reqVersion !== undefined && reqVersion.length > 0 ? { version: reqVersion } : {},
+      );
+      const rawNodes = readRecordArray(res, "nodes");
+      if (rawNodes.length > 0) {
+        const nodes = new Map<number, TopologyNode>();
+        const jewelSockets: TopologyNode[] = [];
+        const keystones: TopologyNode[] = [];
+        const classStartNodeIds: number[] = [];
+        for (const rn of rawNodes) {
+          const nodeId = readInteger(rn, "id", readInteger(rn, "nodeId", 0));
+          if (nodeId <= 0) continue;
+          const name = readStringOr(rn, "name") || readStringOr(rn, "dn");
+          const isAsc = readBooleanOr(rn, "isAscendancy", false);
+          const isJewelSocket =
+            !isAsc &&
+            name.toLowerCase() !== "charm socket" &&
+            (readBooleanOr(rn, "isJewelSocket", false) ||
+              readStringOr(rn, "type").toLowerCase() === "socket");
+          const isKeystone =
+            readBooleanOr(rn, "isKeystone", false) ||
+            readStringOr(rn, "type").toLowerCase() === "keystone";
+          const isNotable =
+            readBooleanOr(rn, "isNotable", false) ||
+            readStringOr(rn, "type").toLowerCase() === "notable";
+          const isClassStart = readBooleanOr(rn, "isClassStart", false);
+          const isAscendancyStart = readBooleanOr(rn, "isAscendancyStart", false);
+          const rawStats = Array.isArray(rn.stats)
+            ? rn.stats.filter((s): s is string => typeof s === "string")
+            : Array.isArray(rn.sd)
+              ? rn.sd.filter((s): s is string => typeof s === "string")
+              : [];
+          const node: TopologyNode = {
+            nodeId,
+            name,
+            x: readFiniteNumber(rn, "x", 0),
+            y: readFiniteNumber(rn, "y", 0),
+            isJewelSocket,
+            isKeystone,
+            isNotable,
+            isSmall:
+              !isJewelSocket && !isKeystone && !isNotable && !isClassStart && !isAscendancyStart,
+            isClassStart,
+            isAscendancyStart,
+            isAscendancy: isAsc,
+            groupId: readInteger(rn, "group", readInteger(rn, "groupId", -1)),
+            ...(readStringOr(rn, "hash").length > 0 ? { hash: readStringOr(rn, "hash") } : {}),
+            stats: rawStats,
+            neighbors: readNumberArray(rn, "neighbors").map((n) => Math.trunc(n)),
+          };
+          nodes.set(nodeId, node);
+          if (isJewelSocket) jewelSockets.push(node);
+          if (isKeystone) keystones.push(node);
+          if (isClassStart) classStartNodeIds.push(nodeId);
+        }
+        jewelSockets.sort((a, b) => a.nodeId - b.nodeId);
+        keystones.sort((a, b) => a.nodeId - b.nodeId);
+        classStartNodeIds.sort((a, b) => a - b);
+        return {
+          source: "bridge_runtime",
+          treeVersion: readStringOr(res, "treeVersion") || options.treeVersion || "runtime",
+          nodes,
+          jewelSockets,
+          keystones,
+          classStartNodeIds,
         };
-        nodes.set(nodeId, node);
-        if (isJewelSocket) jewelSockets.push(node);
-        if (isKeystone) keystones.push(node);
-        if (isClassStart) classStartNodeIds.push(nodeId);
       }
-      jewelSockets.sort((a, b) => a.nodeId - b.nodeId);
-      keystones.sort((a, b) => a.nodeId - b.nodeId);
-      classStartNodeIds.sort((a, b) => a - b);
-      return {
-        source: "bridge_runtime",
-        treeVersion: readStringOr(res, "treeVersion") || options.treeVersion || "runtime",
-        nodes,
-        jewelSockets,
-        keystones,
-        classStartNodeIds,
-      };
+    } catch {
+      // Fallback to TreeData/<ver>/tree.lua on disk.
     }
-  } catch {
-    // Fallback to TreeData/<ver>/tree.lua on disk.
   }
 
   const effEngine = options.engineDir ?? worker.engineDir;

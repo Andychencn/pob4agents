@@ -811,7 +811,10 @@ describe("@pob4agents/analyzer — PoE2 red-text triage, single-source dedup & w
     try {
       const started = await client.start();
       assert.equal(started.ok, true, started.ok ? undefined : started.error.message);
-      const worker = createTransportWorkerAdapter(client, { engineDir: envEngineDir });
+      const worker = createTransportWorkerAdapter(client, {
+        engineDir: envEngineDir,
+        caps: client.getCaps(),
+      });
       const topology = await discoverRuntimeTreeTopology(worker, { engineDir: envEngineDir });
       assert.ok(
         topology.jewelSockets.length >= 2,

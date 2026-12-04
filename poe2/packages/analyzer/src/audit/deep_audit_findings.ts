@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { readBooleanOr, readStringOr } from "@pob4agents/core";
+import { readBooleanOr, readOptionalBoolean, readStringOr } from "@pob4agents/core";
 import type { ResOverrideScanResult } from "@pob4agents/importers/pure";
 import type { DiagnoseFinding, ResistanceAudit, UnsupportedModsAudit } from "@pob4agents/schema";
 import {
@@ -277,12 +277,12 @@ export function appendCoreProbeFindings(
   const bonded = readRecord(probe, "bondedRunes");
   const affectedItems = readRecordArray(bonded, "affectedItems");
   const affCnt = readInteger(bonded, "affectedItemCount", affectedItems.length);
-  const canUseBonded = readBooleanOr(bonded, "canUseBonded", false);
+  const canUseBonded = readOptionalBoolean(bonded, "canUseBonded");
   const hasFoxIdol = readBooleanOr(bonded, "hasFoxIdol", false) || hasFoxIdolFromRedText;
   const bondedAsc = readStringOr(bonded, "ascendClassName") || "None";
   const isShaman =
     readBooleanOr(bonded, "isShaman", false) || bondedAsc.trim().toLowerCase() === "shaman";
-  if (affCnt > 0 && !canUseBonded && (isShaman || hasFoxIdol)) {
+  if (affCnt > 0 && canUseBonded === false && (isShaman || hasFoxIdol)) {
     const slots = affectedItems.map((it) => readStringOr(it, "slot")).filter((s) => s.length > 0);
     findings.push({
       category: "inactive_bonded_runes",

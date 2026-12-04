@@ -6,6 +6,14 @@
 local H = require("pob_host")
 local M = {}
 
+local function get_shields()
+	local loaded = package.loaded.poe2_shields
+	if type(loaded) == "table" then return loaded end
+	local ok, mod = pcall(require, "poe2_shields")
+	if ok and type(mod) == "table" then return mod end
+	return nil
+end
+
 local function is_scalar(v)
 	local t = type(v)
 	return t == "number" or t == "string" or t == "boolean"
@@ -53,6 +61,11 @@ local function rpc_direct_calc(_params)
 			end
 		end
 	end
+	local shields = get_shields()
+	if shields and type(shields.ensure_hooks) == "function" then shields.ensure_hooks() end
+	if shields and type(shields.reset_main_output_shield) == "function" then
+		shields.reset_main_output_shield()
+	end
 	local ok, env_or_err = xpcall(function()
 		return calcs_mod.buildOutput(b, "MAIN")
 	end, debug.traceback)
@@ -61,11 +74,17 @@ local function rpc_direct_calc(_params)
 			saved_nodes[i].finalModList = saved_prev[i]
 		end
 		if type(wipeGlobalCache) == "function" then wipeGlobalCache() end
+		if shields and type(shields.record_main_output_fault) == "function" then
+			shields.record_main_output_fault(ct, "direct_calc buildOutput failed: " .. tostring(env_or_err))
+		end
 		error("direct_calc buildOutput failed: " .. tostring(env_or_err), 0)
 	end
 	local env = env_or_err
-	local main_out = (type(env) == "table" and type(env.player) == "table" and type(env.player.output) == "table")
-		and env.player.output or {}
+	local has_output = type(env) == "table" and type(env.player) == "table" and type(env.player.output) == "table"
+	if not has_output and shields and type(shields.record_main_output_fault) == "function" then
+		shields.record_main_output_fault(ct, "direct_calc completed with mainOutput == nil (#2529)")
+	end
+	local main_out = has_output and env.player.output or {}
 	local stats, n = H.json_obj({}), 0
 	for k, v in pairs(main_out) do
 		if type(k) == "string" then
