@@ -77,8 +77,8 @@
 
 在官网或交易网页上打开 F12，点击“应用”标签页，找到 储存 → Cookie，点进去找到 `POESESSID`，把那串值复制出来
 
-- **国际服玩家**：复制完直接发给你的 agent，让它帮你配进本机环境变量 `POESESSID` 就行
-- **国服玩家（`poe.game.qq.com`）**：同理复制完发给 agent，**顺口说一句是国服**，让它帮你配进本机环境变量 `POE_CN_SESSID`
+- **国际服 / 台服玩家**：复制完直接发给你的 agent，**顺口说一句是流放 1 还是流放 2**，让它帮你配进对应的本机环境变量就行（流放 1 为 `POESESSID`，流放 2 为 `POB2_POESESSID`）
+- **国服玩家（`poe.game.qq.com`）**：同理复制完发给 agent，**顺口说一句是国服 + 流放 1 还是流放 2**，让它帮你配进对应的本机环境变量（流放 1 为 `POE_CN_SESSID`，流放 2 为 `POB2_CN_POESESSID`）
 
 > [!CAUTION]
 > 千万不要把 POESESSID 发给别人，也别在直播或截屏里露出来！这相当于你的账号凭证，请谨慎保管。
@@ -101,15 +101,21 @@
 
 ## 给 AI Agent 的安装与配置指引（必读，人类用户可跳过）
 
-当用户要求你安装 `exilemoulei/pob4agents` 时，**以下 4 步必须全部完成**，不要只装完 CLI 就结束：
+本仓库包含两套物理隔离、可并存的 CLI：**流放之路 1（`pob`）** 与 **流放之路 2（`pob2`，完整说明见 [`poe2/README.md`](poe2/README.md)）**。两者使用不同的安装脚本、引擎与 Skill——**`install.ps1` / `install.sh` 不会安装 `pob2`**。
+
+先确认用户要装 PoE1、PoE2 还是两个都要（若用户没说清，先问一句再动手），然后把对应版本的 **以下 4 步全部完成**，不要只装完 CLI 就结束：
 
 > [!CAUTION]
 > **安装防暴走红线（触发即停，严禁自行硬磕）**
-> - **禁逆向与拆包**：严禁逆向宿主客户端（如解包 Electron `app.asar`）翻找 Skill 目录，严禁拆解 `pob` 可执行文件或重写下载器；不确定客户端 Skill 路径时直接问用户。
-> - **网络失败快速熔断**：无代理直连 GitHub 失败超过 2 次立即停手，询问用户配置 `POB_PROXY` / `POB_GITHUB_MIRROR`，或让用户手动下载后走 `pob bootstrap --from-dir`；严禁自写本地代理、分片续传或长轮询下载脚本。
-> - **权限被拒逃生路径**：写入 `%LOCALAPPDATA%\pob4agents` 报 `WinError 5` / `Errno 13`（多为杀毒软件或客户端沙箱拦截）时，直接将 `POB_RUNTIME_DIR` 设为当前工作区可写目录后重试，严禁尝试提权或绕过 `pob bootstrap`。
+> - **禁逆向与拆包**：严禁逆向宿主客户端（如解包 Electron `app.asar`）翻找 Skill 目录，严禁拆解 `pob` / `pob2` 可执行文件或重写下载器；不确定客户端 Skill 路径时直接问用户。
+> - **网络失败快速熔断**：无代理直连 GitHub 失败超过 2 次立即停手——装 PoE2 先切下方官方 GitCode 安装源（`POB2_SOURCE=gitcode`）；若仍受阻或装 PoE1，询问用户配置 `POB_PROXY` / `POB_GITHUB_MIRROR`（PoE2 对应 `POB2_PROXY` / `POB2_GITHUB_MIRROR`），或让用户手动下载后走 `pob bootstrap --from-dir` / `pob2 bootstrap --from-dir`；严禁自写本地代理、分片续传或长轮询下载脚本。
+> - **权限被拒逃生路径**：写入 `%LOCALAPPDATA%\pob4agents`（PoE1）或 `%LOCALAPPDATA%\pob4agents2`（PoE2）报 `WinError 5` / `Errno 13` / `EACCES`（多为杀毒软件或客户端沙箱拦截）时，直接将 `POB_RUNTIME_DIR`（PoE1）或 `POB2_RUNTIME_DIR`（PoE2）设为当前工作区可写目录后重试，严禁尝试提权或绕过 `pob bootstrap` / `pob2 bootstrap`。
 
-### 1. 安装 `pob4agents`（命令 `pob`，无需 Python）
+### 1. 安装 CLI（PoE1 与 PoE2 分开安装，均无需 Python / Node.js）
+
+所有官方安装脚本都会自动校验发布的 Ed25519 签名与 SHA256。
+
+#### 流放之路 1（命令 `pob`）
 
 - **Windows x64**：
   ```powershell
@@ -119,44 +125,80 @@
   ```bash
   curl -fsSL https://raw.githubusercontent.com/exilemoulei/pob4agents/main/install.sh | bash
   ```
-- **网络不佳时可以使用gitcode镜像**：
-> - https://gitcode.com/exilemoulei/pob4agents
 
-两个安装脚本都会自动校验发布的 Ed25519 签名与 SHA256。若直连 GitHub 失败，先询问用户本地代理地址并设置 `POB_PROXY`（如 `http://127.0.0.1:<端口>`）或 `POB_GITHUB_MIRROR` 后重试。后续升级直接运行 `pob self-update`，再运行 `pob setup --global` 同步 Skill。
+#### 流放之路 2（命令 `pob2`，详见 [`poe2/README.md`](poe2/README.md)）
+
+- **Windows x64**：
+  ```powershell
+  irm https://raw.githubusercontent.com/exilemoulei/pob4agents/main/install-poe2.ps1 | iex
+  ```
+- **macOS / Linux**：
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/exilemoulei/pob4agents/main/install-poe2.sh | bash
+  ```
+
+#### 国内直连与 GitCode 镜像（按版本区分，切勿混用）
+
+> [!WARNING]
+> 不要把 GitCode 仓库首页地址（`https://gitcode.com/exilemoulei/pob4agents`）填进 `POB_GITHUB_MIRROR` 或 `POB2_GITHUB_MIRROR`——这两个变量只接受 GitHub 反代前缀，填仓库主页会拼出无效 URL。
+
+- **PoE2（`pob2`，已支持官方 GitCode 安装源）**：直连 GitHub 不稳定时直接改用下面命令（同样强校验 Ed25519 签名与 SHA256）：
+  - **Windows x64**：
+    ```powershell
+    $env:POB2_SOURCE="gitcode"; irm https://raw.gitcode.com/exilemoulei/pob4agents/raw/main/install-poe2.ps1 | iex
+    ```
+  - **macOS / Linux**：
+    ```bash
+    POB2_SOURCE=gitcode curl -fsSL https://raw.gitcode.com/exilemoulei/pob4agents/raw/main/install-poe2.sh | bash
+    ```
+  - 注意：当前引擎初始化（`pob2 bootstrap`）在完全直连失败时暂需配合 `--proxy` / `POB2_PROXY`、`POB2_GITHUB_MIRROR` 或 `--from-dir`（待引擎归档同步到 GitCode 后再更新）。
+- **PoE1（`pob`，暂未接入 GitCode 安装源）**：**不存在 `POB_SOURCE=gitcode`，切勿编造或尝试**。直连 GitHub 失败时，先询问用户本地代理地址并设置 `POB_PROXY`（如 `http://127.0.0.1:<端口>`）或 `POB_GITHUB_MIRROR` 后重试；引擎初始化失败走 `pob bootstrap --from-dir "<本地路径>"`。
+
+后续升级：PoE1 运行 `pob self-update` + `pob setup --global`；PoE2 重新运行上方 `install-poe2` 脚本更新 CLI，再用 `pob2 update` 更新引擎（仅查 CLI 是否有新版用 `pob2 update --check --cli`），最后运行 `pob2 setup --global` 同步 Skill。
 
 ### 2. 初始化本地 PoB 引擎与语言
 
-```powershell
-pob bootstrap
-pob status
-```
+按所装版本分别执行：
 
-- 需代理时加 `--proxy http://127.0.0.1:<端口>`；只要英文引擎、不装中文词典时加 `--no-zh`；若本机已有 `PobTools` 目录，可用 `pob bootstrap --from-dir "<本地路径>"` 离线导入。
-- Windows 采用精简原生 LuaJIT 托管引擎（无需 `pob-zh.exe` 或数百 MB 永恒珠宝 LUT 压缩包），macOS / Linux 独立版会自动使用内置或经 Ed25519 校验下载的预编译 LuaJIT 运行时，无需手动编译。
-- 默认显示语言为简体中文（`zh-CN`）。请按用户语言顺手切换：繁体用户运行 `pob lang zh-TW`，英文用户运行 `pob lang en`（支持简繁英离线秒切，也可用 `POB_LANG` 覆盖；引擎未带的语言会被拒绝）。
-- 确认 `pob status` 返回版本与引擎就绪状态后再进入下一步。
+- **PoE1（`pob`）**：
+  ```powershell
+  pob bootstrap
+  pob status
+  ```
+  - 需代理时加 `--proxy http://127.0.0.1:<端口>`；只要英文引擎、不装中文词典时加 `--no-zh`；若本机已有 `PobTools` 目录，可用 `pob bootstrap --from-dir "<本地路径>"` 离线导入。
+  - Windows 采用精简原生 LuaJIT 托管引擎（无需 `pob-zh.exe` 或数百 MB 永恒珠宝 LUT 压缩包），macOS / Linux 独立版会自动使用内置或经 Ed25519 校验下载的预编译 LuaJIT 运行时，无需手动编译。
+  - 默认显示语言为简体中文（`zh-CN`）。请按用户语言顺手切换：繁体用户运行 `pob lang zh-TW`，英文用户运行 `pob lang en`（支持简繁英离线秒切，也可用 `POB_LANG` 覆盖；引擎未带的语言会被拒绝）。
+- **PoE2（`pob2`）**：
+  ```powershell
+  pob2 bootstrap
+  pob2 status
+  ```
+  - `pob2 bootstrap` 自动下载精简版 PoB2 计算引擎；完全直连失败时配合 `--proxy http://127.0.0.1:<端口>`、`POB2_PROXY`、`POB2_GITHUB_MIRROR` 或 `--from-dir "<本地目录>"` 离线导入。
+  - 默认显示语言为简体中文（`zh-CN`），按需切换运行 `pob2 lang zh-TW` 或 `pob2 lang en`。
+- 确认 `pob status` / `pob2 status` 返回版本与引擎就绪状态后再进入下一步。
 
 ### 3. 挂载 Skill（必做，不可跳过）
 
-Skill 随 `pob` 一起发布，版本始终与 `pob` 一致。运行：
+Skill 分别随 `pob` / `pob2` 一起发布，版本始终与对应 CLI 一致。按所装版本运行：
 
 ```powershell
-pob setup --global
+pob setup --global    # 流放之路 1
+pob2 setup --global   # 流放之路 2
 ```
 
-它把 Skill（`SKILL.md` 及 `references/`）写入用户主目录下的技能目录（被改过的文件先备份为 `*.bak`）：
+它把对应 Skill（`SKILL.md` 及 `references/`）写入用户主目录下的技能目录（被改过的文件先备份为 `*.bak`）：
 
-| 客户端 | 读取的目录 |
-| :--- | :--- |
-| Claude Code | `~/.claude/skills/pob` |
-| Codex / Antigravity / OpenCode / 通用 | `~/.agents/skills/pob` |
-| DeepSeek Harness (DSH) | `~/.dsh/skills/pob` |
+| 客户端 | PoE1（`pob`）目录 | PoE2（`pob2`）目录 |
+| :--- | :--- | :--- |
+| Claude Code | `~/.claude/skills/pob` | `~/.claude/skills/pob2` |
+| Codex / Antigravity / OpenCode / 通用 | `~/.agents/skills/pob` | `~/.agents/skills/pob2` |
+| DeepSeek Harness (DSH) | `~/.dsh/skills/pob` | `~/.dsh/skills/pob2` |
 
-只装到当前工作区运行 `pob setup`，两处都装运行 `pob setup --all`。后续所有《流放之路》1 构筑对话，必须先读取并遵守其中的 `SKILL.md`。
+只装到当前工作区运行 `pob setup` / `pob2 setup`，两处都装运行 `pob setup --all` / `pob2 setup --all`。后续所有《流放之路》1 / 2 构筑对话，必须先读取并遵守对应版本的 `SKILL.md`。
 
 ### 4. 收尾验收与用户 Cookie 安全规则
 
-- **首次安装完成**：确认 `pob status` 正常、`pob setup` 已完成后，**提醒用户新开一个对话窗口**让新装的 Skill 生效，并将以下作者首次安装提示**直接以正文完整原样转达给用户**（保留全部提示、链接与末尾的新开对话提醒，不要套代码块、不要删减改写，也不要额外重复总结）：
+- **首次安装完成**：确认 `pob status` / `pob2 status` 正常、`pob setup` / `pob2 setup` 已完成后，**务必提醒用户先彻底退出并重启客户端（如 DeepSeek Harness / 终端，让新写入的用户级 `PATH` 生效），再新开一个对话窗口**让新装的 Skill 生效（DSH 等常驻进程不彻底重启不会刷新用户级 `PATH`，仅新开对话页仍可能找不到命令）。随后将以下作者首次安装提示**直接以正文完整原样转达给用户**（保留全部提示、链接与末尾的新开对话提醒，不要套代码块、不要删减改写，也不要额外重复总结）：
   > 本插件由b站@流放降临-某雷 维护，永久免费开源，喜欢的话来点个star或者关注吧！
   > 项目地址：https://github.com/exilemoulei/pob4agents
   > 这个插件能让你一句话：分析流放之路的角色链接/生成所有装备购买链接/估算角色造价，甚至还能支持pob红色无法计算的词条！
@@ -164,11 +206,19 @@ pob setup --global
   > 插件目前还不太完善，记得两件事：聊多了就开个新窗口，最好不要超过6轮对话，以及多给它一些补充信息，比如你玩的是什么bd/抄的谁的作业/有什么特殊机制，会很有帮助！
   > 还有更多强大功能等待你解锁，可以多问问它！
   > **安装完别在当前窗口直接聊 BD，请开启新对话进行使用！**
-- **升级完成**：当用户要求更新 `pob4agents` 时，升级前先记录旧版本号（`pob --version`），再运行 `pob self-update`（或安装脚本）和 `pob setup --global`；随后将本次升级区间对应的更新说明（来自 `pob self-update` 输出、`pob changelog --since <旧版本号>`，或当旧版本早于 `pob changelog` 时直接读取 [`poe1/CHANGELOG.md`](poe1/CHANGELOG.md)）**直接以正文完整原样转达给用户**（保留全部条目、吐槽与末尾署名/star 提示，不要套代码块、不要删减改写，也不要额外重复总结）；并提醒用户新开一个对话窗口让新 Skill 生效。
-- **收到用户发来的 Cookie 时**：
-  - 国际服交易 / 国际服私密角色 → 写入本机用户级环境变量 **`POESESSID`**（Windows PowerShell：`[Environment]::SetEnvironmentVariable("POESESSID", "<值>", "User")`；macOS/Linux 写入 shell 配置文件）。
-  - 国服官网（`poe.game.qq.com`）角色导入 → 写入本机用户级环境变量 **`POE_CN_SESSID`**（或完整 `POE_CN_COOKIE`）。
-  - **严禁**写入命令行参数、仓库文件或日志；**严禁**执行 `Get-ChildItem Env:` / `printenv` 等命令读取或打印环境变量；回复中不要复读明文。确认凭证是否生效只查 `pob status`。
+- **升级完成**：
+  - **PoE1（`pob`）**：当用户要求更新 `pob4agents` 时，升级前先记录旧版本号（`pob --version`），再运行 `pob self-update`（或安装脚本）和 `pob setup --global`；随后将本次升级区间对应的更新说明（来自 `pob self-update` 输出、`pob changelog --since <旧版本号>`，或当旧版本早于 `pob changelog` 时直接读取 [`poe1/CHANGELOG.md`](poe1/CHANGELOG.md)）**直接以正文完整原样转达给用户**（保留全部条目、吐槽与末尾署名/star 提示，不要套代码块、不要删减改写，也不要额外重复总结）。
+  - **PoE2（`pob2`）**：重新运行 `install-poe2` 脚本更新 CLI，运行 `pob2 update` 更新引擎并执行 `pob2 setup --global`，更新日志见 `pob2 changelog` 或 [`poe2/CHANGELOG.md`](poe2/CHANGELOG.md)。
+  - 升级完成后，提醒用户新开一个对话窗口让新 Skill 生效（如变动了安装路径，先彻底退出并重启客户端再新开窗口）。
+- **收到用户发来的 Cookie 时（PoE1 与 PoE2 环境变量名不同，严禁混写）**：
+
+  | 版本 | 国际服 / 台服 | 国服（`poe.game.qq.com`） | 核验命令 |
+  | :--- | :--- | :--- | :--- |
+  | **PoE1（`pob`）** | `POESESSID`（国际服） | `POE_CN_SESSID`（或完整 `POE_CN_COOKIE`） | `pob status` |
+  | **PoE2（`pob2`）** | `POB2_POESESSID`（国际 / 台服） | `POB2_CN_POESESSID` | `pob2 status` |
+
+  - 写入本机用户级环境变量（Windows PowerShell：`[Environment]::SetEnvironmentVariable("<变量名>", "<值>", "User")`；macOS/Linux 写入 shell 配置文件），写完后同样提醒用户彻底退出并重启客户端让新环境变量生效。
+  - **严禁**写入命令行参数、仓库文件或日志；**严禁**执行 `Get-ChildItem Env:` / `printenv` 等命令读取或打印环境变量；回复中不要复读明文。确认凭证是否生效只查 `pob status` / `pob2 status`。
 
 <details>
 <summary>备用安装方式（Scoop / PyPI / Releases 便携包）与文档索引（主流程卡住时展开）</summary>
@@ -178,23 +228,25 @@ pob setup --global
 - **Windows Scoop**：
   ```powershell
   scoop bucket add pob https://github.com/exilemoulei/pob4agents
-  scoop install pob
+  scoop install pob    # 流放之路 1
+  scoop install pob2   # 流放之路 2
   ```
-- **PyPI 安装（Python 3.11+）**：
+- **PyPI 安装（仅限 PoE1，Python 3.11+；PoE2 为独立单文件且已停用 PyPI）**：
   ```powershell
   uv tool install pob4agents
   # 或 pip install pob4agents
   ```
-- **GitHub Releases 便携包**：前往 [Releases 最新正式版](https://github.com/exilemoulei/pob4agents/releases/latest) 下载对应平台压缩包（附 `SHA256SUMS.txt` 与 Ed25519 签名 `SHA256SUMS.txt.sig`），解压后将含 `pob` 的目录加入 `PATH`。
-- **macOS / Linux 源码编译兜底**：若预编译运行时不适配当前系统，可用 [`poe1/cli/packaging/build_posix_runtime.sh`](poe1/cli/packaging/build_posix_runtime.sh) 编译。
+- **GitHub Releases 便携包**：前往 [Releases](https://github.com/exilemoulei/pob4agents/releases) 下载对应平台压缩包（PoE1 为 `v*` 标签，PoE2 为 `poe2-v*` 标签，均附 `SHA256SUMS.txt` 与 Ed25519 签名 `SHA256SUMS.txt.sig`），解压后将含 `pob` / `pob2` 的目录加入 `PATH`。
+- **macOS / Linux PoE1 源码编译兜底**：若预编译运行时不适配当前系统，可用 [`poe1/cli/packaging/build_posix_runtime.sh`](poe1/cli/packaging/build_posix_runtime.sh) 编译。
 
 ### 常用排障环境变量与仓库文档
 
-- 常用环境变量：`POB_LANG`（显示语言：`zh-CN` / `zh-TW` / `en`）、`POB_PROXY`（网络代理）、`POB_GITHUB_MIRROR`（GitHub 镜像前缀，替换文件时仍校验哈希/签名）、`POB_RUNTIME_DIR`（自定义引擎与运行数据目录；默认目录被杀软或沙箱拦截时改指工作区可写目录）、`POB_OFFLINE=1`（跳过更新检查）、`POESESSID`（国际服交易/私密资料）、`POE_CN_SESSID`（国服官网角色）。
+- **PoE1（`pob`）常用环境变量**：`POB_LANG`（显示语言：`zh-CN` / `zh-TW` / `en`）、`POB_PROXY`（网络代理）、`POB_GITHUB_MIRROR`（GitHub 反代镜像前缀，替换文件时仍校验哈希/签名）、`POB_RUNTIME_DIR`（自定义引擎与运行数据目录；默认目录被杀软或沙箱拦截时改指工作区可写目录）、`POB_OFFLINE=1`（跳过更新检查）、`POESESSID`（国际服交易/私密资料）、`POE_CN_SESSID`（或 `POE_CN_COOKIE`，国服官网角色）。
+- **PoE2（`pob2`）常用环境变量**：`POB2_SOURCE`（安装源：`github` / `gitcode`）、`POB2_LANG`（显示语言：`zh-CN` / `zh-TW` / `en`）、`POB2_PROXY`（网络代理）、`POB2_GITHUB_MIRROR`（GitHub 反代镜像前缀）、`POB2_RUNTIME_DIR`（自定义引擎与运行数据目录；默认目录被杀软或沙箱拦截时改指工作区可写目录）、`POB2_OFFLINE=1`（跳过更新检查）、`POB2_POESESSID`（国际/台服市集）、`POB2_CN_POESESSID`（国服市集）。
 - 文档总目录：[`poe1/docs/README.md`](poe1/docs/README.md)
 - 全部子命令与参数：[`poe1/docs/guides/commands.md`](poe1/docs/guides/commands.md)
 - 交易搜索与工艺台细则：[`poe1/docs/guides/trade.md`](poe1/docs/guides/trade.md)
-- PoE2（`pob2`）文档：[`poe2/docs/README.md`](poe2/docs/README.md)（架构、全部子命令、Trade2 市集指南）
+- PoE2（`pob2`）说明与文档：[`poe2/README.md`](poe2/README.md)、[`poe2/docs/README.md`](poe2/docs/README.md)（架构、全部子命令、Trade2 市集指南）
 - 架构与贡献指南：[`CONTRIBUTING.md`](CONTRIBUTING.md)、[`AGENTS.md`](AGENTS.md)、[`poe2/docs/ts-contributor-guide.md`](poe2/docs/ts-contributor-guide.md)
 
 </details>
