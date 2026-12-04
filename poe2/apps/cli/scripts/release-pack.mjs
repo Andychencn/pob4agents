@@ -159,17 +159,12 @@ export function writeReproducibleZip(outPath, rootDir) {
   fs.writeFileSync(outPath, Buffer.concat([...localParts, centralBuf, eocd]));
 }
 
-export function zipProblems(zipPath, requiredNames) {
-  const base = path.basename(zipPath);
-  let buf;
-  try {
-    buf = fs.readFileSync(zipPath);
-  } catch (err) {
-    return [`${base} is not readable: ${err instanceof Error ? err.message : String(err)}`];
-  }
+export function inspectZipEntries(bufOrPath) {
+  const buf = typeof bufOrPath === "string" ? fs.readFileSync(bufOrPath) : bufOrPath;
+  const label = typeof bufOrPath === "string" ? path.basename(bufOrPath) : "archive.zip";
   const minEocd = 22;
   if (buf.length < minEocd) {
-    return [`${base} is too small to be a valid .zip`];
+    throw new Error(`${label} is too small to be a valid .zip`);
   }
   const searchStart = Math.max(0, buf.length - 65557);
   let eocdPos = -1;
@@ -180,34 +175,58 @@ export function zipProblems(zipPath, requiredNames) {
     }
   }
   if (eocdPos < 0) {
-    return [`${base} has no zip End-of-Central-Directory record`];
+    throw new Error(`${label} has no zip End-of-Central-Directory record`);
   }
   const entryCount = buf.readUInt16LE(eocdPos + 10);
   const cdSize = buf.readUInt32LE(eocdPos + 12);
   const cdOffset = buf.readUInt32LE(eocdPos + 16);
   if (cdOffset + cdSize > eocdPos) {
-    return [`${base} has a corrupt central directory offset/size`];
+    throw new Error(`${label} has a corrupt central directory offset/size`);
   }
-
-  const names = new Set();
-  const problems = [];
+  const entries = [];
   let pos = cdOffset;
   for (let i = 0; i < entryCount; i += 1) {
     if (pos + 46 > cdOffset + cdSize || buf.readUInt32LE(pos) !== 0x02014b50) {
-      return [`${base} has a corrupt central directory entry at index ${i}`];
+      throw new Error(`${label} has a corrupt central directory entry at index ${i}`);
     }
+    const method = buf.readUInt16LE(pos + 10);
+    const compressedSize = buf.readUInt32LE(pos + 20);
+    const uncompressedSize = buf.readUInt32LE(pos + 24);
     const nameLen = buf.readUInt16LE(pos + 28);
     const extraLen = buf.readUInt16LE(pos + 30);
     const commentLen = buf.readUInt16LE(pos + 32);
     const externalAttr = buf.readUInt32LE(pos + 38);
+    const localHeaderOffset = buf.readUInt32LE(pos + 42);
     const name = buf.subarray(pos + 46, pos + 46 + nameLen).toString("utf8");
-    if (((externalAttr >>> 16) & 0o170000) === 0o120000) {
-      problems.push(`${base} contains symlink entry: ${name}`);
-    }
-    names.add(name);
+    entries.push({
+      name,
+      method,
+      compressedSize,
+      uncompressedSize,
+      externalAttr,
+      localHeaderOffset,
+    });
     pos += 46 + nameLen + extraLen + commentLen;
   }
+  return entries;
+}
 
+export function zipProblems(zipPath, requiredNames) {
+  const base = path.basename(zipPath);
+  let entries;
+  try {
+    entries = inspectZipEntries(zipPath);
+  } catch (err) {
+    return [err instanceof Error ? err.message : `${base}: ${String(err)}`];
+  }
+  const names = new Set();
+  const problems = [];
+  for (const e of entries) {
+    if (((e.externalAttr >>> 16) & 0o170000) === 0o120000) {
+      problems.push(`${base} contains symlink entry: ${e.name}`);
+    }
+    names.add(e.name);
+  }
   for (const req of requiredNames) {
     if (!names.has(req)) {
       problems.push(`${base} is missing required entry ${req}`);
@@ -219,6 +238,135 @@ export function zipProblems(zipPath, requiredNames) {
     }
   }
   return problems;
+}
+
+export function assertZipSizeCap(zipPath, maxBytes, options = {}) {
+  const base = path.basename(zipPath);
+  const actualBytes = fs.statSync(zipPath).size;
+  if (actualBytes <= maxBytes) {
+    return actualBytes;
+  }
+  const topN = options.topN ?? 10;
+  let topLines = "";
+  try {
+    const entries = inspectZipEntries(zipPath)
+      .sort(
+        (a, b) => b.compressedSize - a.compressedSize || b.uncompressedSize - a.uncompressedSize,
+      )
+      .slice(0, topN);
+    topLines = entries
+      .map(
+        (e, idx) =>
+          `  #${idx + 1} ${e.name} (compressed=${e.compressedSize}B, uncompressed=${e.uncompressedSize}B)`,
+      )
+      .join("\n");
+  } catch (err) {
+    topLines = `  (failed to inspect entries: ${err instanceof Error ? err.message : String(err)})`;
+  }
+  if (options.removeOnFail !== false) {
+    fs.rmSync(zipPath, { force: true });
+  }
+  throw new Error(
+    `${base} exceeds size cap: actual=${actualBytes} bytes > max=${maxBytes} bytes.\nTop-${topN} largest entries:\n${topLines}`,
+  );
+}
+
+const UNWRAPPED_ZIP_TOPS = new Set([
+  "data",
+  "engine",
+  "fonts",
+  "poe1",
+  "poe2",
+  "ui",
+  "pobtools",
+  "filters",
+]);
+
+function matchesZipPrefix(relLow, prefix) {
+  const p = prefix
+    .replaceAll("\\", "/")
+    .replace(/^\/+|\/+$/g, "")
+    .toLowerCase();
+  return p.length > 0 && (relLow === p || relLow.startsWith(`${p}/`));
+}
+
+export function extractZipEntriesSafe(zipBuf, destDir, options = {}) {
+  const onlyPrefixes = options.onlyPrefixes ?? [];
+  const maxTotalBytes = options.maxTotalBytes ?? 256 * 1024 * 1024;
+  const maxEntryBytes = options.maxEntryBytes ?? 64 * 1024 * 1024;
+  const rawEntries = inspectZipEntries(zipBuf);
+  const parsed = [];
+  for (const e of rawEntries) {
+    if (((e.externalAttr >>> 16) & 0o170000) === 0o120000) {
+      throw new Error(`Refusing ZIP symlink entry: ${e.name}`);
+    }
+    if (e.name.endsWith("/") || e.name.endsWith("\\")) {
+      continue;
+    }
+    if (pathEscapes(e.name)) {
+      throw new Error(`Zip Slip detected: ${e.name}`);
+    }
+    const parts = e.name
+      .replaceAll("\\", "/")
+      .split("/")
+      .filter((s) => s.length > 0);
+    if (parts.some((s) => s === ".." || s === ".")) {
+      throw new Error(`Zip Slip detected: ${e.name}`);
+    }
+    if (parts.length > 0) {
+      parsed.push({ ...e, parts });
+    }
+  }
+  const tops = new Set(parsed.map((e) => e.parts[0]));
+  const singleTop = tops.size === 1 ? [...tops][0] : undefined;
+  const stripTop = singleTop !== undefined && !UNWRAPPED_ZIP_TOPS.has(singleTop.toLowerCase());
+  const destResolved = path.resolve(destDir);
+  fs.mkdirSync(destResolved, { recursive: true });
+  const extracted = new Map();
+  let totalBytes = 0;
+
+  for (const e of parsed) {
+    const parts = stripTop && e.parts.length > 1 ? e.parts.slice(1) : e.parts;
+    const rel = parts.join("/");
+    const low = rel.toLowerCase();
+    if (onlyPrefixes.length > 0 && !onlyPrefixes.some((p) => matchesZipPrefix(low, p))) {
+      continue;
+    }
+    const outPath = path.resolve(destResolved, ...parts);
+    const relFromDest = path.relative(destResolved, outPath);
+    if (relFromDest.startsWith("..") || path.isAbsolute(relFromDest)) {
+      throw new Error(`Zip Slip detected: ${e.name}`);
+    }
+    const lfh = e.localHeaderOffset;
+    if (lfh + 30 > zipBuf.length || zipBuf.readUInt32LE(lfh) !== 0x04034b50) {
+      throw new Error(`Invalid ZIP local header for '${e.name}'`);
+    }
+    const dataStart = lfh + 30 + zipBuf.readUInt16LE(lfh + 26) + zipBuf.readUInt16LE(lfh + 28);
+    const dataEnd = dataStart + e.compressedSize;
+    if (dataEnd > zipBuf.length) {
+      throw new Error(`Truncated ZIP data for '${e.name}'`);
+    }
+    const comp = zipBuf.subarray(dataStart, dataEnd);
+    let data;
+    if (e.method === 0) {
+      if (comp.length > maxEntryBytes) {
+        throw new Error(`ZIP entry '${e.name}' exceeds max entry size`);
+      }
+      data = comp;
+    } else if (e.method === 8) {
+      data = zlib.inflateRawSync(comp, { maxOutputLength: maxEntryBytes });
+    } else {
+      throw new Error(`Unsupported ZIP method ${e.method} for '${e.name}'`);
+    }
+    totalBytes += data.length;
+    if (totalBytes > maxTotalBytes) {
+      throw new Error(`ZIP extraction exceeded total cap (${maxTotalBytes} bytes)`);
+    }
+    fs.mkdirSync(path.dirname(outPath), { recursive: true });
+    fs.writeFileSync(outPath, data);
+    extracted.set(rel, outPath);
+  }
+  return extracted;
 }
 
 function writeOctal(buf, offset, length, value) {

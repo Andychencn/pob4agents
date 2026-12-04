@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Zero-dependency Pure-SEA release tooling for pob4agents2 (PoE2):
-// poe2-v* tags, 5-platform SEA archives, POSIX LuaJIT runtime tarballs,
-// SHA256SUMS.txt + Ed25519 SHA256SUMS.txt.sig, bucket/pob2.json, and release notes.
+// Zero-dependency PoE2 release tooling: 5-platform SEA, POSIX runtimes, dual engine/zh bundles, Ed25519 sums.
 
 import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
@@ -9,6 +7,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  bundleProblems,
+  ENGINE_BUNDLE_NAME,
+  ENGINE_REQUIRED_ENTRIES,
+  ZH_PACK_BUNDLE_NAME,
+  ZH_PACK_REQUIRED_ENTRIES,
+} from "./pack-engine-bundles.mjs";
 import {
   collectTreeEntries,
   tarProblems,
@@ -87,7 +92,7 @@ function runtimeName(version, platform) {
 
 function expectedAssets(version, platforms) {
   const ver = checkVersion(version);
-  const names = new Set([SUMS_NAME, SIG_NAME]);
+  const names = new Set([SUMS_NAME, SIG_NAME, ENGINE_BUNDLE_NAME, ZH_PACK_BUNDLE_NAME]);
   for (const plat of platforms) {
     for (const n of platformAssetNames(ver, plat)) {
       names.add(n);
@@ -346,6 +351,7 @@ function verifyReleaseDir(assetDir, version, platforms, publicKeys) {
       problems.push(...tarProblems(rtTar, RUNTIME_FILES));
     }
   }
+  problems.push(...bundleProblems(assetDir));
   return problems;
 }
 
@@ -448,32 +454,33 @@ function runSelfTest() {
   }
 
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-release-selftest-"));
+  const writeStubs = (dir, rels) => {
+    for (const rel of rels) {
+      const f = path.join(dir, ...rel.split("/"));
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(f, `stub:${rel}\n`, "utf8");
+    }
+  };
   try {
     const winDist = path.join(tmp, "win-dist");
     const posixDist = path.join(tmp, "posix-dist");
     const rtDist = path.join(tmp, "rt-dist");
+    const engDist = path.join(tmp, "eng-dist");
+    const zhDist = path.join(tmp, "zh-dist");
     const assetsDir = path.join(tmp, "assets");
-    for (const rel of WIN_REQUIRED_ENTRIES) {
-      const f = path.join(winDist, ...rel.split("/"));
-      fs.mkdirSync(path.dirname(f), { recursive: true });
-      fs.writeFileSync(f, `stub:${rel}\n`, "utf8");
-    }
-    for (const rel of [...POSIX_REQUIRED_EXECS, ...POSIX_REQUIRED_FILES]) {
-      const f = path.join(posixDist, ...rel.split("/"));
-      fs.mkdirSync(path.dirname(f), { recursive: true });
-      fs.writeFileSync(f, `stub:${rel}\n`, "utf8");
-    }
-    for (const rel of [...RUNTIME_FILES, RUNTIME_STAMP]) {
-      const f = path.join(rtDist, ...rel.split("/"));
-      fs.mkdirSync(path.dirname(f), { recursive: true });
-      fs.writeFileSync(f, `stub:${rel}\n`, "utf8");
-    }
+    writeStubs(winDist, WIN_REQUIRED_ENTRIES);
+    writeStubs(posixDist, [...POSIX_REQUIRED_EXECS, ...POSIX_REQUIRED_FILES]);
+    writeStubs(rtDist, [...RUNTIME_FILES, RUNTIME_STAMP]);
+    writeStubs(engDist, ENGINE_REQUIRED_ENTRIES);
+    writeStubs(zhDist, ZH_PACK_REQUIRED_ENTRIES);
 
     const ver = "0.1.0";
     const winPacked = packWindows(winDist, assetsDir, ver);
     for (const plat of POSIX_PLATFORMS) {
       packPosix(posixDist, rtDist, assetsDir, ver, plat);
     }
+    writeReproducibleZip(path.join(assetsDir, ENGINE_BUNDLE_NAME), engDist);
+    writeReproducibleZip(path.join(assetsDir, ZH_PACK_BUNDLE_NAME), zhDist);
     writeSums(assetsDir);
     const keyPath = path.join(tmp, "key.pem");
     const pubB64 = keygen(keyPath);
@@ -483,8 +490,8 @@ function runSelfTest() {
     if (probs.length > 0) {
       throw new Error(`Self-test verify failed: ${probs.join("; ")}`);
     }
-    if (expectedAssets(ver, PLATFORMS).size !== 16) {
-      throw new Error("Self-test: expected exact 16-file Pure-SEA release asset set");
+    if (expectedAssets(ver, PLATFORMS).size !== 18) {
+      throw new Error("Self-test: expected exact 18-file PoE2 release asset set");
     }
 
     const sumsPath = path.join(assetsDir, SUMS_NAME);
@@ -506,7 +513,7 @@ function runSelfTest() {
       throw new Error("Self-test: release notes must not contain Python/PyPI install instructions");
     }
     process.stdout.write(
-      `release-tools self-test passed (16 SEA assets, Ed25519 RFC 8032 + tamper check, scoop dry-run).\n`,
+      "release-tools self-test passed (18 assets incl. engine/zh bundles, Ed25519 + tamper check, scoop dry-run).\n",
     );
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
@@ -551,7 +558,7 @@ function main(argv) {
     );
     return 0;
   }
-  if (cmd === "--self-test") {
+  if (cmd === "--self-test" || cmd === "self-test") {
     runSelfTest();
     return 0;
   }
