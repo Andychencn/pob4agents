@@ -198,6 +198,58 @@ describe("Stage-1 CLI command contracts (tablet, regex, relic, craft, fix-gaps, 
     assert.equal(parsedWsRe.numericFilters?.minQuant, 80);
     assert.equal(parsedWsRe.numericFilters?.minPack, 30);
 
+    // Silently accepts and ignores --target <slug> and --target=<slug> on regex waystone
+    const wsListPlain = await captureCli(["regex", "waystone", "--list", "--json"]);
+    const wsListTarget = await captureCli([
+      "regex",
+      "waystone",
+      "--list",
+      "--target",
+      "oj12_amz05",
+      "--json",
+    ]);
+    const wsListTargetEq = await captureCli([
+      "regex",
+      "waystone",
+      "--list",
+      "--target=oj12_amz05",
+      "--json",
+    ]);
+    assert.equal(wsListPlain.code, 0, wsListPlain.stdout);
+    assert.equal(wsListTarget.code, 0, wsListTarget.stdout + wsListTarget.stderr);
+    assert.equal(wsListTargetEq.code, 0, wsListTargetEq.stdout + wsListTargetEq.stderr);
+    assert.equal(wsListTarget.stdout, wsListPlain.stdout);
+    assert.equal(wsListTargetEq.stdout, wsListPlain.stdout);
+
+    const wsReTarget = await captureCli([
+      "regex",
+      "waystone",
+      "--avoid",
+      "no_regen,ele_weakness,minus_max_res",
+      "--min-quant",
+      "80",
+      "--min-pack",
+      "30",
+      "--realm",
+      "intl",
+      "--target",
+      "oj12_amz05",
+      "--offline",
+      "--json",
+    ]);
+    assert.equal(wsReTarget.code, 0, wsReTarget.stdout + wsReTarget.stderr);
+    assert.equal(wsReTarget.stdout, wsRe.stdout);
+
+    const wsTargetMissingVal = await captureCli([
+      "regex",
+      "waystone",
+      "--list",
+      "--target",
+      "--json",
+    ]);
+    assert.equal(wsTargetMissingVal.code, 1);
+    assert.match(wsTargetMissingVal.stdout, /POE2-INVALID-ARGS/);
+
     const starterRe = await captureCli([
       "regex",
       "starter",
