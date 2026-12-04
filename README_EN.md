@@ -162,10 +162,11 @@ All official installers verify the release's Ed25519 signature and SHA-256 check
     ```bash
     POB2_SOURCE=gitcode curl -fsSL https://raw.gitcode.com/exilemoulei/pob4agents/raw/main/install-poe2.sh | bash
     ```
-  - Note: if `pob2 bootstrap` still fails on direct engine downloads, pass `--proxy` / `POB2_PROXY`, `POB2_GITHUB_MIRROR`, or `--from-dir` (until full engine archives are mirrored on GitCode).
+  - **Zero-GitHub engine bootstrap & updates (`poe2-v0.1.3+`)**: starting with `poe2-v0.1.3`, every `poe2-v*` release publishes two slim archives — `pob2-engine.zip` (~5.0 MB, headless PoB2 engine) and `pob2-zh-pack.zip` (~4.3 MB, PobTools-zh bridge and localization) — signed in `SHA256SUMS.txt` + Ed25519 `.sig` and mirrored to GitCode Releases. Run `pob2 bootstrap --source gitcode` (or `POB2_SOURCE=gitcode pob2 bootstrap`), `pob2 update --source gitcode`, and `pob2 update --check --source gitcode` without hitting GitHub; optionally pin a release via `POB2_RELEASE_TAG=poe2-vX.Y.Z`.
+  - **Release boundary**: `poe2-v0.1.2` does **not** include those two archives yet. On `0.1.2`, if direct GitHub engine downloads fail, pass `--proxy` / `POB2_PROXY`, `--mirror` / `POB2_GITHUB_MIRROR`, or `--from-dir`.
 - **PoE1 (`pob`, GitCode source NOT supported yet)**: **there is no `POB_SOURCE=gitcode` — do NOT invent or run it**. If direct GitHub access fails, ask the user for their proxy URL and set `POB_PROXY` (e.g. `http://127.0.0.1:<port>`) or `POB_GITHUB_MIRROR` before retrying, or use `pob bootstrap --from-dir "<local-path>"`.
 
-For future updates: PoE1 runs `pob self-update` + `pob setup --global`; PoE2 re-runs the `install-poe2` script for the CLI, `pob2 update` for the engine (check CLI version only with `pob2 update --check --cli`), and `pob2 setup --global` to refresh the Skill.
+For future updates: PoE1 runs `pob self-update` + `pob setup --global`; PoE2 re-runs the `install-poe2` script for the CLI, `pob2 update` for the engine (on `poe2-v0.1.3+`, add `--source gitcode` for zero-GitHub updates; check CLI version only with `pob2 update --check --cli`), and `pob2 setup --global` to refresh the Skill.
 
 ### 2. Bootstrap the Local PoB Engine & Language
 
@@ -186,7 +187,8 @@ Run for the installed track(s):
   pob2 lang en
   pob2 status
   ```
-  - `pob2 bootstrap` downloads the slim PoB2 engine (pass `--proxy`, `POB2_PROXY`, `POB2_GITHUB_MIRROR`, or `--from-dir "<local-path>"` if direct downloads fail).
+  - `pob2 bootstrap` downloads the slim PoB2 engine. On `poe2-v0.1.3+`, use `pob2 bootstrap --source gitcode` (or `POB2_SOURCE=gitcode pob2 bootstrap`) for zero-GitHub dual-archive installs; on `0.1.2` or restricted networks, pass `--proxy`, `POB2_PROXY`, `--mirror <url>` / `POB2_GITHUB_MIRROR`, or `--from-dir "<local-path>"`.
+  - When `--mirror` is set, `pob2` automatically probes direct `raw.githubusercontent.com` reachability so raw engine files skip public mirrors when direct access works (preventing HTTP 429), and `.staging` resumes interrupted downloads by SHA-1. See the troubleshooting env vars below for tuning flags.
   - Switch display language with `pob2 lang en` / `pob2 lang zh-TW` / `pob2 lang zh-CN`.
 - Verify that `pob status` / `pob2 status` reports the version and a ready engine before continuing.
 
@@ -221,7 +223,7 @@ It writes the Skill (`SKILL.md` and `references/`) into the skills folders of th
   > **Don't start analyzing your build in this install thread (carrying setup logs wastes tokens) — please start a new chat window before using it!**
 - **Upgrade completion**:
   - **PoE1 (`pob`)**: when the user asks to update `pob4agents`, record the old version (`pob --version`) first, run `pob self-update` (or the install script) and `pob setup --global`; then include the release notes for the upgraded version range (from `pob self-update` output, `pob changelog --since <old_ver>`, or [`poe1/CHANGELOG.md`](poe1/CHANGELOG.md) when upgrading from a build predating `pob changelog`) **verbatim as normal reply text** (preserving all items, remarks, and closing credit/Star link — do not wrap in a code block, summarize, rewrite, omit, or add a duplicate summary).
-  - **PoE2 (`pob2`)**: re-run the `install-poe2` script to update the CLI, run `pob2 update` for engine updates, and run `pob2 setup --global`; see `pob2 changelog` or [`poe2/CHANGELOG.md`](poe2/CHANGELOG.md) for release notes.
+  - **PoE2 (`pob2`)**: re-run the `install-poe2` script to update the CLI, run `pob2 update` for engine updates (add `--source gitcode` on `poe2-v0.1.3+` for zero-GitHub updates), and run `pob2 setup --global`; see `pob2 changelog` or [`poe2/CHANGELOG.md`](poe2/CHANGELOG.md) for release notes.
   - Remind the user to open a new chat window so the refreshed Skill takes effect (and to fully restart the client if the install path changed).
 - **When the user sends a Cookie (PoE1 & PoE2 use different env vars — never mix them)**:
 
@@ -255,7 +257,8 @@ It writes the Skill (`SKILL.md` and `references/`) into the skills folders of th
 ### Troubleshooting Env Vars & Repository Docs
 
 - **PoE1 (`pob`) env vars**: `POB_LANG` (display language: `en` / `zh-CN` / `zh-TW`), `POB_PROXY` (network proxy), `POB_GITHUB_MIRROR` (GitHub reverse-proxy mirror prefix; file replacements still verify hashes/signatures), `POB_RUNTIME_DIR` (custom engine and runtime data directory; point to a writable workspace folder if default path access is blocked), `POB_OFFLINE=1` (skip update checks), `POESESSID` (trade / private profile), `POE_CN_SESSID` (or `POE_CN_COOKIE`, CN profile).
-- **PoE2 (`pob2`) env vars**: `POB2_SOURCE` (`github` / `gitcode`), `POB2_LANG` (`en` / `zh-CN` / `zh-TW`), `POB2_PROXY` (network proxy), `POB2_GITHUB_MIRROR` (GitHub reverse-proxy mirror prefix), `POB2_RUNTIME_DIR` (custom engine and runtime data directory; point to a writable workspace folder if default path access is blocked), `POB2_OFFLINE=1` (skip update checks), `POB2_POESESSID` (INTL/TW trade), `POB2_CN_POESESSID` (CN trade).
+- **PoE2 (`pob2`) env vars**: `POB2_SOURCE` (`github` / `gitcode`; on `poe2-v0.1.3+`, `bootstrap`, `update`, and `update --check` also pull Ed25519-verified `pob2-engine.zip` + `pob2-zh-pack.zip` from GitCode), `POB2_RELEASE_TAG` (optional release tag override, e.g. `poe2-vX.Y.Z`), `POB2_LANG` (`en` / `zh-CN` / `zh-TW`), `POB2_PROXY` (network proxy), `POB2_GITHUB_MIRROR` (GitHub reverse-proxy mirror prefix; `--mirror` auto-probes direct `raw.githubusercontent.com` split-routing to avoid 429), `POB2_RAW_DIRECT=0` (disable the `raw` direct probe), `POB2_DOWNLOAD_CONCURRENCY` (`1..16`, default `12`; auto-parses `Retry-After` / exponential backoff and throttles down on HTTP 429, `.staging` resumes by SHA-1, large archives use a 25s idle read timeout), `POB2_RUNTIME_DIR` (custom engine and runtime data directory; point to a writable workspace folder if default path access is blocked), `POB2_OFFLINE=1` (skip update checks), `POB2_POESESSID` (INTL/TW trade), `POB2_CN_POESESSID` (CN trade).
+- **PoE2 offline fact-card verification**: `pob2 ground --verify` exits `0` when no build is loaded and no conflicts are found (`needs_review=0`); pass `pob2 ground --verify --strict` to exit `1` whenever unprobed entries or conflicts remain.
 - Documentation index: [`poe1/docs/README.md`](poe1/docs/README.md)
 - Full CLI command reference: [`poe1/docs/guides/commands.md`](poe1/docs/guides/commands.md)
 - Trade search & crafting bench guide: [`poe1/docs/guides/trade.md`](poe1/docs/guides/trade.md)

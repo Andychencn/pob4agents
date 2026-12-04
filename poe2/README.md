@@ -28,11 +28,13 @@
 
 > [!TIP]
 > **国内直连加速（官方 GitCode 镜像：`https://gitcode.com/exilemoulei/pob4agents`）**
-> 访问 GitHub 不稳定时，无需配代理也能直接切到官方镜像（同样强校验 Ed25519 签名与 SHA256）：
+> 访问 GitHub 不稳定时，无需配代理也能直接切到官方镜像（同样强校验 Ed25519 `.sig` 签名与 `SHA256SUMS.txt`）：
 > - Windows：`$env:POB2_SOURCE="gitcode"; irm https://raw.gitcode.com/exilemoulei/pob4agents/raw/main/install-poe2.ps1 | iex`
 > - macOS / Linux：`POB2_SOURCE=gitcode curl -fsSL https://raw.gitcode.com/exilemoulei/pob4agents/raw/main/install-poe2.sh | bash`
 >
-> 若使用本地代理或镜像前缀，运行前设置 `POB2_PROXY`（如 `http://127.0.0.1:7890`）或 `POB2_GITHUB_MIRROR`。
+> 自 **`poe2-v0.1.3+`** 起，每次 `poe2-v*` 发版都会同步两个瘦身归档到 GitCode Release——`pob2-engine.zip`（约 5.0 MB，无头 PoB2 引擎）与 `pob2-zh-pack.zip`（约 4.3 MB，PobTools-zh 桥接与汉化）——引擎初始化与更新也可全程不请求 GitHub。**注意版本边界**：现网 `poe2-v0.1.2` 尚未包含这两个归档，在 `0.1.2` 上初始化引擎若直连 GitHub 受阻，仍需配合 `--proxy` / `POB2_PROXY`、`--mirror` / `POB2_GITHUB_MIRROR` 或 `--from-dir`。
+>
+> 若使用本地代理或 GitHub 反代前缀，运行前设置 `POB2_PROXY`（如 `http://127.0.0.1:7890`）或 `POB2_GITHUB_MIRROR`（切勿填入 GitCode 仓库首页地址）。
 
 ## 2. 初始化引擎并挂载 Agent Skill
 
@@ -44,9 +46,21 @@ pob2 setup --global
 pob2 status
 ```
 
-- `pob2 bootstrap` 自动下载精简版 PoB2 计算引擎（支持 `--proxy`、`POB2_SOURCE=gitcode`、`POB2_GITHUB_MIRROR` 或 `--from-dir "<本地目录>"` 离线导入）；如默认数据目录被杀软或沙箱拦截，设置 `POB2_RUNTIME_DIR` 指向当前工作区可写目录即可。
-- `pob2 update` 增量更新引擎；只想确认 CLI 自己有没有新版就跑 `pob2 update --check --cli`（读 `bucket/pob2.json` 的发布版本，不碰引擎、不启动守护进程；`--json` 输出 `cli: {current, latest, upToDate, releasesUrl}`，离线或读不到渠道时 `latest`/`upToDate` 为 `null`）。
-- `pob2 setup --global` 直接把内置的 [`skill/`](skill)（`SKILL.md` 及 `references/`）部署到各客户端技能目录（已修改过的旧文件会先备份为 `.bak`），然后**新开一个对话窗口**即可生效：
+国内零 GitHub 直连命令（**`poe2-v0.1.3+` 正式生效**）：
+
+```bash
+pob2 bootstrap --source gitcode       # 等价于 POB2_SOURCE=gitcode pob2 bootstrap
+pob2 update --source gitcode          # 从 GitCode 拉取双归档更新引擎
+pob2 update --check --source gitcode  # 仅检查更新
+```
+
+需要指定发版标签时，可设置 `POB2_RELEASE_TAG=poe2-vX.Y.Z`。
+
+- **引擎与更新**：`pob2 bootstrap` 自动下载精简版 PoB2 计算引擎（支持 `--source gitcode`、`--proxy`、`--mirror <url>` 或 `--from-dir "<本地目录>"` 离线导入）；如默认数据目录被杀软或沙箱拦截，将 `POB2_RUNTIME_DIR` 指向当前工作区可写目录即可。`pob2 update` 增量更新引擎；只想确认 CLI 自己有没有新版跑 `pob2 update --check --cli`（读 `bucket/pob2.json` 的发布版本，不碰引擎、不启动守护进程；`--json` 输出 `cli: {current, latest, upToDate, releasesUrl}`，离线或读不到渠道时 `latest`/`upToDate` 为 `null`）。
+- **弱网与公益镜像调优**：
+  - `pob2 bootstrap --mirror <mirror_url>`（或 `POB2_GITHUB_MIRROR`）默认会自动探测 `raw.githubusercontent.com` 能否直连——直连通时引擎原始文件直接走 `raw`，不把高并发小文件打给公益镜像，避免触发 HTTP 429；如需强制关闭直连探测，设置 `POB2_RAW_DIRECT=0`。
+  - `POB2_DOWNLOAD_CONCURRENCY=<1..16>` 控制下载并发（默认 `12`）。遇 HTTP 429 时会自动解析 `Retry-After` / 指数退避并降档；中断重跑时 `.staging` 会按 SHA-1 自动断点续传，大包采用 25 秒空闲读超时。
+- **挂载 Skill**：`pob2 setup --global` 直接把内置的 [`skill/`](skill)（`SKILL.md` 及 `references/`）部署到各客户端技能目录（已修改过的旧文件会先备份为 `.bak`）。首次安装或变动 `PATH` 后，**请先彻底退出并重启客户端（如 DeepSeek Harness / 终端），再新开一个对话窗口**让命令与 Skill 同时生效：
 
 | 客户端 | 部署目录 |
 | :--- | :--- |
@@ -63,7 +77,9 @@ pob2 load <pobb.in / poe.ninja / WeGame 链接，或 @文件 / --clipboard>
 pob2 diagnose
 pob2 summary
 pob2 craft plan --base "Gemini Bow" --ilvl 82 --want "T1 Physical Damage"
-pob2 lang zh-CN   # 可选 zh-CN / zh-TW / en
+pob2 ground --verify             # 核验离线机制知识卡（未载入构筑且 needs_review=0 返回 exit 0）
+pob2 ground --verify --strict    # 严格模式：存在未探查条目或冲突时返回 exit 1
+pob2 lang zh-CN                  # 可选 zh-CN / zh-TW / en
 pob2 --help
 ```
 

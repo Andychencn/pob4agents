@@ -151,10 +151,11 @@
     ```bash
     POB2_SOURCE=gitcode curl -fsSL https://raw.gitcode.com/exilemoulei/pob4agents/raw/main/install-poe2.sh | bash
     ```
-  - 注意：当前引擎初始化（`pob2 bootstrap`）在完全直连失败时暂需配合 `--proxy` / `POB2_PROXY`、`POB2_GITHUB_MIRROR` 或 `--from-dir`（待引擎归档同步到 GitCode 后再更新）。
+  - **零 GitHub 引擎初始化与更新（`poe2-v0.1.3+` 正式生效）**：自 `poe2-v0.1.3` 起，每次 `poe2-v*` 发版都会将瘦身无头引擎 `pob2-engine.zip`（约 5.0 MB）与 PobTools-zh 桥接汉化包 `pob2-zh-pack.zip`（约 4.3 MB）写入 `SHA256SUMS.txt`、经 Ed25519 `.sig` 强校验并同步到 GitCode Release。国内环境可直接运行 `pob2 bootstrap --source gitcode`（或 `POB2_SOURCE=gitcode pob2 bootstrap`）、`pob2 update --source gitcode`、`pob2 update --check --source gitcode`，全程不请求 GitHub；需要固定版本时可加 `POB2_RELEASE_TAG=poe2-vX.Y.Z`。
+  - **版本边界**：现网 `poe2-v0.1.2` 尚未包含上述两个归档；在 `0.1.2` 上初始化引擎若直连 GitHub 失败，仍需配合 `--proxy` / `POB2_PROXY`、`--mirror` / `POB2_GITHUB_MIRROR` 或 `--from-dir`。
 - **PoE1（`pob`，暂未接入 GitCode 安装源）**：**不存在 `POB_SOURCE=gitcode`，切勿编造或尝试**。直连 GitHub 失败时，先询问用户本地代理地址并设置 `POB_PROXY`（如 `http://127.0.0.1:<端口>`）或 `POB_GITHUB_MIRROR` 后重试；引擎初始化失败走 `pob bootstrap --from-dir "<本地路径>"`。
 
-后续升级：PoE1 运行 `pob self-update` + `pob setup --global`；PoE2 重新运行上方 `install-poe2` 脚本更新 CLI，再用 `pob2 update` 更新引擎（仅查 CLI 是否有新版用 `pob2 update --check --cli`），最后运行 `pob2 setup --global` 同步 Skill。
+后续升级：PoE1 运行 `pob self-update` + `pob setup --global`；PoE2 重新运行上方 `install-poe2` 脚本更新 CLI，再用 `pob2 update` 更新引擎（`poe2-v0.1.3+` 国内直连可加 `--source gitcode`；仅查 CLI 是否有新版用 `pob2 update --check --cli`），最后运行 `pob2 setup --global` 同步 Skill。
 
 ### 2. 初始化本地 PoB 引擎与语言
 
@@ -173,7 +174,8 @@
   pob2 bootstrap
   pob2 status
   ```
-  - `pob2 bootstrap` 自动下载精简版 PoB2 计算引擎；完全直连失败时配合 `--proxy http://127.0.0.1:<端口>`、`POB2_PROXY`、`POB2_GITHUB_MIRROR` 或 `--from-dir "<本地目录>"` 离线导入。
+  - `pob2 bootstrap` 自动下载精简版 PoB2 计算引擎。国内直连在 `poe2-v0.1.3+` 上可直接运行 `pob2 bootstrap --source gitcode`（或 `POB2_SOURCE=gitcode pob2 bootstrap`）从 GitCode 拉取双归档；现网 `0.1.2` 或其他弱网环境配合 `--proxy http://127.0.0.1:<端口>`、`POB2_PROXY`、`--mirror <url>` / `POB2_GITHUB_MIRROR` 或 `--from-dir "<本地目录>"` 离线导入。
+  - 使用 `--mirror` 时默认自动探测 `raw.githubusercontent.com` 直连分流（直连通时不把大量 `raw` 请求打给公益镜像，防止 429），中断后 `.staging` 会按 SHA-1 自动断点续传；详见下方排障环境变量。
   - 默认显示语言为简体中文（`zh-CN`），按需切换运行 `pob2 lang zh-TW` 或 `pob2 lang en`。
 - 确认 `pob status` / `pob2 status` 返回版本与引擎就绪状态后再进入下一步。
 
@@ -208,7 +210,7 @@ pob2 setup --global   # 流放之路 2
   > **安装完别在当前窗口直接聊 BD，请开启新对话进行使用！**
 - **升级完成**：
   - **PoE1（`pob`）**：当用户要求更新 `pob4agents` 时，升级前先记录旧版本号（`pob --version`），再运行 `pob self-update`（或安装脚本）和 `pob setup --global`；随后将本次升级区间对应的更新说明（来自 `pob self-update` 输出、`pob changelog --since <旧版本号>`，或当旧版本早于 `pob changelog` 时直接读取 [`poe1/CHANGELOG.md`](poe1/CHANGELOG.md)）**直接以正文完整原样转达给用户**（保留全部条目、吐槽与末尾署名/star 提示，不要套代码块、不要删减改写，也不要额外重复总结）。
-  - **PoE2（`pob2`）**：重新运行 `install-poe2` 脚本更新 CLI，运行 `pob2 update` 更新引擎并执行 `pob2 setup --global`，更新日志见 `pob2 changelog` 或 [`poe2/CHANGELOG.md`](poe2/CHANGELOG.md)。
+  - **PoE2（`pob2`）**：重新运行 `install-poe2` 脚本更新 CLI，运行 `pob2 update` 更新引擎（`poe2-v0.1.3+` 国内直连可用 `pob2 update --source gitcode`）并执行 `pob2 setup --global`，更新日志见 `pob2 changelog` 或 [`poe2/CHANGELOG.md`](poe2/CHANGELOG.md)。
   - 升级完成后，提醒用户新开一个对话窗口让新 Skill 生效（如变动了安装路径，先彻底退出并重启客户端再新开窗口）。
 - **收到用户发来的 Cookie 时（PoE1 与 PoE2 环境变量名不同，严禁混写）**：
 
@@ -242,7 +244,8 @@ pob2 setup --global   # 流放之路 2
 ### 常用排障环境变量与仓库文档
 
 - **PoE1（`pob`）常用环境变量**：`POB_LANG`（显示语言：`zh-CN` / `zh-TW` / `en`）、`POB_PROXY`（网络代理）、`POB_GITHUB_MIRROR`（GitHub 反代镜像前缀，替换文件时仍校验哈希/签名）、`POB_RUNTIME_DIR`（自定义引擎与运行数据目录；默认目录被杀软或沙箱拦截时改指工作区可写目录）、`POB_OFFLINE=1`（跳过更新检查）、`POESESSID`（国际服交易/私密资料）、`POE_CN_SESSID`（或 `POE_CN_COOKIE`，国服官网角色）。
-- **PoE2（`pob2`）常用环境变量**：`POB2_SOURCE`（安装源：`github` / `gitcode`）、`POB2_LANG`（显示语言：`zh-CN` / `zh-TW` / `en`）、`POB2_PROXY`（网络代理）、`POB2_GITHUB_MIRROR`（GitHub 反代镜像前缀）、`POB2_RUNTIME_DIR`（自定义引擎与运行数据目录；默认目录被杀软或沙箱拦截时改指工作区可写目录）、`POB2_OFFLINE=1`（跳过更新检查）、`POB2_POESESSID`（国际/台服市集）、`POB2_CN_POESESSID`（国服市集）。
+- **PoE2（`pob2`）常用环境变量**：`POB2_SOURCE`（安装与引擎源：`github` / `gitcode`；`poe2-v0.1.3+` 起 `bootstrap`、`update`、`update --check` 均支持从 GitCode 拉取经 Ed25519 校验的 `pob2-engine.zip` + `pob2-zh-pack.zip`）、`POB2_RELEASE_TAG`（可选，指定发版 tag 如 `poe2-vX.Y.Z`）、`POB2_LANG`（显示语言：`zh-CN` / `zh-TW` / `en`）、`POB2_PROXY`（网络代理）、`POB2_GITHUB_MIRROR`（GitHub 反代镜像前缀；配合 `--mirror` 时默认自动探测 `raw.githubusercontent.com` 直连分流防 429）、`POB2_RAW_DIRECT=0`（关闭上述 `raw` 直连探测）、`POB2_DOWNLOAD_CONCURRENCY`（下载并发 `1..16`，默认 `12`；遇 429 自动按 `Retry-After` / 指数退避降档，`.staging` 按 SHA-1 断点续传，大包 25 秒空闲读超时）、`POB2_RUNTIME_DIR`（自定义引擎与运行数据目录；默认目录被杀软或沙箱拦截时改指工作区可写目录）、`POB2_OFFLINE=1`（跳过更新检查）、`POB2_POESESSID`（国际/台服市集）、`POB2_CN_POESESSID`（国服市集）。
+- **PoE2 离线知识卡核验**：`pob2 ground --verify` 在未载入构筑且无冲突（`needs_review=0`）时返回 `exit 0`；需要拦截未探查条目或冲突时加 `--strict`（有未探查项或冲突时返回 `exit 1`）。
 - 文档总目录：[`poe1/docs/README.md`](poe1/docs/README.md)
 - 全部子命令与参数：[`poe1/docs/guides/commands.md`](poe1/docs/guides/commands.md)
 - 交易搜索与工艺台细则：[`poe1/docs/guides/trade.md`](poe1/docs/guides/trade.md)

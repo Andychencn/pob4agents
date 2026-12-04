@@ -28,11 +28,13 @@ Every official install path verifies `SHA256SUMS.txt` and its Ed25519 signature 
 
 > [!TIP]
 > **Official GitCode Mirror (`https://gitcode.com/exilemoulei/pob4agents`)**
-> If GitHub downloads are slow or blocked, switch to the official GitCode mirror (same Ed25519 + SHA-256 verification):
+> If GitHub downloads are slow or blocked, switch to the official GitCode mirror (same Ed25519 `.sig` + `SHA256SUMS.txt` verification):
 > - Windows: `$env:POB2_SOURCE="gitcode"; irm https://raw.gitcode.com/exilemoulei/pob4agents/raw/main/install-poe2.ps1 | iex`
 > - macOS / Linux: `POB2_SOURCE=gitcode curl -fsSL https://raw.gitcode.com/exilemoulei/pob4agents/raw/main/install-poe2.sh | bash`
 >
-> For proxies or mirror prefixes, set `POB2_PROXY` (e.g. `http://127.0.0.1:7890`) or `POB2_GITHUB_MIRROR` before running the installer.
+> Starting with **`poe2-v0.1.3+`**, every `poe2-v*` release mirrors two slim archives to GitCode Releases — `pob2-engine.zip` (~5.0 MB, headless PoB2 engine) and `pob2-zh-pack.zip` (~4.3 MB, PobTools-zh bridge & localization) — enabling zero-GitHub engine bootstrap and updates. **Release boundary**: `poe2-v0.1.2` does **not** include those two archives yet; on `0.1.2`, if direct GitHub engine downloads fail, use `--proxy` / `POB2_PROXY`, `--mirror` / `POB2_GITHUB_MIRROR`, or `--from-dir`.
+>
+> For proxies or GitHub reverse-proxy prefixes, set `POB2_PROXY` (e.g. `http://127.0.0.1:7890`) or `POB2_GITHUB_MIRROR` (never put the GitCode repository homepage URL into `POB2_GITHUB_MIRROR`).
 
 ## 2. Bootstrap the Engine & Install the Skill
 
@@ -44,9 +46,21 @@ pob2 setup --global
 pob2 status
 ```
 
-- `pob2 bootstrap` fetches the slim headless PoB2 calculation engine (honors `--proxy`, `POB2_SOURCE=gitcode`, `POB2_GITHUB_MIRROR`, and offline `--from-dir "<local-path>"`). If your default app-data folder is blocked by a sandbox or antivirus, point `POB2_RUNTIME_DIR` to a writable workspace directory.
-- `pob2 update` applies incremental engine updates; `pob2 update --check --cli` only asks whether the `pob2` CLI itself has a newer release (reads the `bucket/pob2.json` channel version, never the engine, and starts no daemon; with `--json` it answers `cli: {current, latest, upToDate, releasesUrl}`, where `latest`/`upToDate` are `null` offline or when the channel cannot be read).
-- `pob2 setup --global` deploys the bundled [`skill/`](skill) (`SKILL.md` and `references/`) into your agent's global skills directories (existing edited copies are backed up as `.bak`). Open a **new chat window** afterward so the skill loads:
+Zero-GitHub direct GitCode commands (available from **`poe2-v0.1.3+`**):
+
+```bash
+pob2 bootstrap --source gitcode       # or POB2_SOURCE=gitcode pob2 bootstrap
+pob2 update --source gitcode          # update engine from GitCode dual archives
+pob2 update --check --source gitcode  # check for updates only
+```
+
+Optionally pin a specific release tag with `POB2_RELEASE_TAG=poe2-vX.Y.Z`.
+
+- **Engine & updates**: `pob2 bootstrap` fetches the slim headless PoB2 calculation engine (honors `--source gitcode`, `--proxy`, `--mirror <url>` / `POB2_GITHUB_MIRROR`, and offline `--from-dir "<local-path>"`). If your default app-data folder is blocked by a sandbox or antivirus, point `POB2_RUNTIME_DIR` to a writable workspace directory. `pob2 update` applies incremental engine updates; `pob2 update --check --cli` only checks whether the `pob2` CLI itself has a newer release (reads `bucket/pob2.json`, never touches the engine or starts a daemon; with `--json` it returns `cli: {current, latest, upToDate, releasesUrl}`, with `latest`/`upToDate` set to `null` offline or on read failure).
+- **Weak-network & mirror tuning**:
+  - `pob2 bootstrap --mirror <mirror_url>` (or `POB2_GITHUB_MIRROR`) automatically probes direct `raw.githubusercontent.com` reachability by default: when direct access works, raw engine files bypass the public mirror to prevent HTTP 429 rate limits. Set `POB2_RAW_DIRECT=0` to disable this probe.
+  - `POB2_DOWNLOAD_CONCURRENCY=<1..16>` sets download worker concurrency (default `12`). On HTTP 429 it honors `Retry-After` / exponential backoff and throttles concurrency down automatically; interrupted downloads resume by SHA-1 from `.staging`, and large archives use a 25s idle read timeout.
+- **Install Skill**: `pob2 setup --global` deploys the bundled [`skill/`](skill) (`SKILL.md` and `references/`) into your agent's global skills directories (existing edited copies are backed up as `.bak`). After first install or `PATH` changes, **fully quit and restart your client (such as DeepSeek Harness or your terminal), then open a new chat window** so both the CLI and Skill take effect:
 
 | Client | Target Directory |
 | :--- | :--- |
@@ -62,7 +76,9 @@ Run `pob2 setup` for the current workspace only, or `pob2 setup --all` for both 
 pob2 load <pobb.in / poe.ninja / WeGame link, or @file / --clipboard>
 pob2 diagnose
 pob2 summary
-pob2 lang en      # en / zh-CN / zh-TW
+pob2 ground --verify             # verify offline mechanics cards (exits 0 with no build loaded when needs_review=0)
+pob2 ground --verify --strict    # strict mode: exits 1 when unprobed entries or conflicts remain
+pob2 lang en                     # en / zh-CN / zh-TW
 pob2 --help
 ```
 
