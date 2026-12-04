@@ -9,6 +9,7 @@ import {
   POB2_GITCODE_DOWNLOAD_BASE,
   resolveReleaseSource,
   rewriteGithubUrl,
+  trimTrailingSlashes,
 } from "../constants.js";
 import { resolveHttpFetcher } from "./http_fetch.js";
 import {
@@ -133,8 +134,11 @@ export function assetUrl(
 ): string {
   const effSource = resolveReleaseSource(options.source, options.env);
   if (effSource === "gitcode") {
-    const custom = options.gitcodeDownloadBase?.trim().replace(/\/+$/, "");
-    const base = custom && custom.length > 0 ? custom : POB2_GITCODE_DOWNLOAD_BASE;
+    const custom =
+      options.gitcodeDownloadBase !== undefined
+        ? trimTrailingSlashes(options.gitcodeDownloadBase.trim())
+        : "";
+    const base = custom.length > 0 ? custom : POB2_GITCODE_DOWNLOAD_BASE;
     return `${base}/${tag}/${name}`;
   }
   return rewriteGithubUrl(`${POB2_DOWNLOAD_BASE}/${tag}/${name}`, options.mirror, options.env);

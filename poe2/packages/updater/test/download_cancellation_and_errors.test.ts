@@ -165,16 +165,16 @@ describe("@pob4agents/updater cancellation, programming-error propagation, and c
   it("cancels sibling workers and waits for full settling before rejecting on fatal 404, leaving zero trailing HTTP or staging writes", async () => {
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-cancel-workers-"));
     const files: Record<string, string> = {};
-    for (let i = 0; i < 12; i += 1) {
+    for (let i = 0; i < 20; i += 1) {
       files[`Modules/Item${i}.lua`] = `-- item ${i}\n`;
     }
 
     const timers: NodeJS.Timeout[] = [];
-    let totalRequests = 0;
+    let totalServerRequests = 0;
     let abortedResponses = 0;
 
     const server = await startLocalServer((req, res) => {
-      totalRequests += 1;
+      totalServerRequests += 1;
       const reqUrl = req.url ?? "/";
       if (reqUrl === "/src/Modules/Item0.lua") {
         res.writeHead(404);
@@ -205,12 +205,31 @@ describe("@pob4agents/updater cancellation, programming-error propagation, and c
       });
       const entries = Object.values(manifest.files);
       const stagingDir = path.join(tmpRoot, ".staging");
-      const fetcher = createHttpFetcher({ env: {} });
+      const baseFetcher = createHttpFetcher({ env: {} });
+      let batchRejected = false;
+      let clientCallsTotal = 0;
+      let clientCallsAfterReject = 0;
+      let clientAbortedCalls = 0;
+
+      const countingFetcher: HttpFetcher = async (url, init) => {
+        clientCallsTotal += 1;
+        if (batchRejected) {
+          clientCallsAfterReject += 1;
+        }
+        try {
+          return await baseFetcher(url, init);
+        } catch (err) {
+          if (init?.signal?.aborted) {
+            clientAbortedCalls += 1;
+          }
+          throw err;
+        }
+      };
 
       await assert.rejects(
         () =>
           downloadManifestEntriesToStaging(manifest, entries, stagingDir, {
-            fetcher,
+            fetcher: countingFetcher,
             concurrency: 4,
             env: {},
           }),
@@ -219,8 +238,8 @@ describe("@pob4agents/updater cancellation, programming-error propagation, and c
           err.code === "POE2-UPDATE-ERROR" &&
           err.message.includes("HTTP 404"),
       );
+      batchRejected = true;
 
-      const reqsAtReject = totalRequests;
       const poe2StageDir = path.join(stagingDir, "PoE2", "Modules");
       const filesAtReject = fs.existsSync(poe2StageDir) ? fs.readdirSync(poe2StageDir).sort() : [];
 
@@ -228,9 +247,17 @@ describe("@pob4agents/updater cancellation, programming-error propagation, and c
       await new Promise((resolve) => setTimeout(resolve, 260));
 
       assert.equal(
-        totalRequests,
-        reqsAtReject,
-        "no new HTTP requests may start after batch rejects",
+        clientCallsAfterReject,
+        0,
+        "no new client HTTP requests may start after batch rejects",
+      );
+      assert.ok(
+        clientCallsTotal <= 4,
+        `expected <=4 initial client requests out of 20 pending, got ${clientCallsTotal}`,
+      );
+      assert.ok(
+        totalServerRequests <= 4,
+        `expected <=4 server requests out of 20 pending (remaining 16 untouched), got ${totalServerRequests}`,
       );
       const filesAfterWait = fs.existsSync(poe2StageDir) ? fs.readdirSync(poe2StageDir).sort() : [];
       assert.deepEqual(
@@ -238,8 +265,15 @@ describe("@pob4agents/updater cancellation, programming-error propagation, and c
         filesAtReject,
         "no .staging writes may occur after batch rejects",
       );
-      assert.ok(reqsAtReject <= 4, `expected <=4 initial concurrent requests, got ${reqsAtReject}`);
-      assert.ok(abortedResponses >= 1, "in-flight sibling requests should be aborted promptly");
+      assert.equal(
+        filesAfterWait.length,
+        0,
+        "aborted sibling responses must not write into .staging",
+      );
+      assert.ok(
+        clientAbortedCalls >= 1 || abortedResponses >= 1,
+        "in-flight sibling requests should be aborted promptly",
+      );
     } finally {
       for (const t of timers) {
         clearTimeout(t);

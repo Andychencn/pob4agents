@@ -19,6 +19,7 @@ import {
   POBTOOLS_LATEST_URL,
   POBTOOLS_META_FILENAME,
   rewriteGithubUrl,
+  trimTrailingSlashes,
 } from "../constants.js";
 import { UpdateAppError } from "../errors.js";
 import { fetchWithRetry, type SleepFn } from "../net/download_throttle.js";
@@ -91,11 +92,7 @@ function validateSafeZipAssetName(rawName: unknown): string {
 function extractTagFromLocation(location: string): string {
   const markerIdx = location.lastIndexOf("/tag/");
   if (markerIdx >= 0) {
-    const raw =
-      location
-        .slice(markerIdx + 5)
-        .split("?")[0]
-        ?.replace(/\/+$/g, "") ?? "";
+    const raw = trimTrailingSlashes(location.slice(markerIdx + 5).split("?")[0] ?? "");
     const decoded = decodeURIComponent(raw);
     return validateSafeTag(decoded);
   }

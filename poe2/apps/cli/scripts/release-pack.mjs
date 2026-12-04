@@ -282,11 +282,22 @@ const UNWRAPPED_ZIP_TOPS = new Set([
   "filters",
 ]);
 
+function trimSlashes(value, trimLeading) {
+  let start = 0;
+  let end = value.length;
+  if (trimLeading) {
+    while (start < end && value.charCodeAt(start) === 47) {
+      start += 1;
+    }
+  }
+  while (end > start && value.charCodeAt(end - 1) === 47) {
+    end -= 1;
+  }
+  return start === 0 && end === value.length ? value : value.slice(start, end);
+}
+
 function matchesZipPrefix(relLow, prefix) {
-  const p = prefix
-    .replaceAll("\\", "/")
-    .replace(/^\/+|\/+$/g, "")
-    .toLowerCase();
+  const p = trimSlashes(prefix.replaceAll("\\", "/"), true).toLowerCase();
   return p.length > 0 && (relLow === p || relLow.startsWith(`${p}/`));
 }
 
@@ -424,7 +435,7 @@ export function writeReproducibleTarGz(outPath, entries, forcedExec = []) {
   const blocks = [];
 
   for (const item of entries) {
-    const relName = item.kind === "dir" ? `${item.rel.replace(/\/+$/, "")}/` : item.rel;
+    const relName = item.kind === "dir" ? `${trimSlashes(item.rel, false)}/` : item.rel;
     const relBytes = Buffer.byteLength(relName, "utf8");
     if (relBytes > 99) {
       const paxPayload = buildPaxPathRecord(relName);

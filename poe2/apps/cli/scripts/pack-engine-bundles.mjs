@@ -255,15 +255,12 @@ export async function packZhPackFromUpstream(outZipPath, maxBytes, options = {})
   if (idx < 0) {
     throw new Error(`Could not resolve PobTools-zh latest tag from '${loc}'`);
   }
-  const tag = validateSafeName(
-    decodeURIComponent(
-      loc
-        .slice(idx + 5)
-        .split("?")[0]
-        .replace(/\/+$/g, ""),
-    ),
-    true,
-  );
+  const rawTagPart = loc.slice(idx + 5).split("?")[0] ?? "";
+  let tagEnd = rawTagPart.length;
+  while (tagEnd > 0 && rawTagPart.charCodeAt(tagEnd - 1) === 47) {
+    tagEnd -= 1;
+  }
+  const tag = validateSafeName(decodeURIComponent(rawTagPart.slice(0, tagEnd)), true);
   const appManifest = await fetchVerifiedPobToolsManifest(tag, "app", publicKeys, { downloadBase });
   const version = String(appManifest.version ?? tag.replace(/^v/i, "")).trim();
   const appAsset = pickZipAsset(appManifest, "app");

@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
+import { trimBoundarySlashes } from "../constants.js";
 import { UpdateAppError } from "../errors.js";
 
 const EOCD_SIG = 0x06054b50;
@@ -40,10 +41,7 @@ interface ParsedCdEntry {
 }
 
 function relMatchesPrefix(relPosixLower: string, prefix: string): boolean {
-  const p = prefix
-    .replaceAll("\\", "/")
-    .replace(/^\/+|\/+$/g, "")
-    .toLowerCase();
+  const p = trimBoundarySlashes(prefix.replaceAll("\\", "/")).toLowerCase();
   return p.length > 0 && (relPosixLower === p || relPosixLower.startsWith(`${p}/`));
 }
 
