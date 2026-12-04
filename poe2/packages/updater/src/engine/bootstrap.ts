@@ -21,7 +21,7 @@ import {
 } from "../constants.js";
 import { EngineGateError, EngineLockError, UpdateAppError } from "../errors.js";
 import { ensureWritableDir, type WritableDirFsOps } from "../json_io.js";
-import { fetchWithRetry, type SleepFn } from "../net/download_throttle.js";
+import type { SleepFn } from "../net/download_throttle.js";
 import { resolveHttpFetcher } from "../net/http_fetch.js";
 import { probeRawDirectReachability } from "../net/raw_direct.js";
 import {
@@ -30,14 +30,14 @@ import {
   verifyFetchedPayloadSignature,
 } from "../net/releases.js";
 import { isSignatureVerificationError, verifyLocalDirSignature } from "../net/signature.js";
-import { fetchPobToolsLatestInfo, stagePobToolsAssets } from "../zh_pack/zip.js";
 import { recoverIdleEngine, STAGING_DIRNAME, withEngineUpdateLock } from "./engine_lock.js";
+import { bootstrapEngineFromGitCode, checkAndApplyGitCodeUpdates } from "./gitcode_bundle.js";
+import { bootstrapEngineFromGitHub } from "./github_bootstrap.js";
 import { diffPobManifest, type PobManifest, parsePobManifest } from "./manifest.js";
 import { ensurePosixPermissions } from "./posix_runtime.js";
 import {
   applyStagedFilesWithGate,
   collectFilesMap,
-  defaultEngineGateProbe,
   type EngineProbeFn,
   makeSnapshotRecord,
   runBootstrapPrecheck,
@@ -63,50 +63,15 @@ export {
   runBootstrapPrecheck,
 } from "./staging.js";
 
-/**
- * Run two async branches concurrently under a shared `AbortController`: if
- * either rejects, abort the sibling immediately and wait for BOTH to settle
- * before rethrowing the first failure so no background I/O outlives the lock.
- */
-async function runParallelAbortable<A, B>(
-  first: (signal: AbortSignal) => Promise<A>,
-  second: (signal: AbortSignal) => Promise<B>,
-): Promise<readonly [A, B]> {
-  const controller = new AbortController();
-  let hasError = false;
-  let firstError: unknown = null;
-  const recordFail = (err: unknown): never => {
-    if (!hasError) {
-      hasError = true;
-      firstError = err;
-    }
-    if (!controller.signal.aborted) {
-      controller.abort(err);
-    }
-    throw err;
-  };
-  const [resA, resB] = await Promise.allSettled([
-    first(controller.signal).catch(recordFail),
-    second(controller.signal).catch(recordFail),
-  ]);
-  if (hasError) {
-    throw firstError;
-  }
-  if (resA.status === "rejected") {
-    throw resA.reason;
-  }
-  if (resB.status === "rejected") {
-    throw resB.reason;
-  }
-  return [resA.value, resB.value] as const;
-}
-
 export interface BootstrapEngineOptions {
   readonly targetDir?: string | undefined;
   readonly runtimeDir?: string | undefined;
   readonly proxy?: string | null | undefined;
   readonly mirror?: string | null | undefined;
   readonly source?: string | null | undefined;
+  readonly releaseTag?: string | undefined;
+  readonly gitcodeChannelUrl?: string | undefined;
+  readonly gitcodeDownloadBase?: string | undefined;
   readonly fromDir?: string | undefined;
   readonly includeZh?: boolean | undefined;
   readonly force?: boolean | undefined;
@@ -137,6 +102,9 @@ export interface IncrementalUpdateOptions {
   readonly proxy?: string | null | undefined;
   readonly mirror?: string | null | undefined;
   readonly source?: string | null | undefined;
+  readonly releaseTag?: string | undefined;
+  readonly gitcodeChannelUrl?: string | undefined;
+  readonly gitcodeDownloadBase?: string | undefined;
   readonly offline?: boolean | undefined;
   readonly checkOnly?: boolean | undefined;
   readonly force?: boolean | undefined;
@@ -219,137 +187,54 @@ export async function bootstrapEngine(
       proxy: options.proxy,
       mirror: options.mirror,
       source: options.source,
+      gitcodeChannelUrl: options.gitcodeChannelUrl,
       env,
       timeoutMs: options.precheckTimeoutMs ?? BOOTSTRAP_PRECHECK_TIMEOUT_MS,
     });
     const fetcher = resolveHttpFetcher({ fetcher: options.fetcher, proxy: options.proxy, env });
+    const effSource = resolveReleaseSource(options.source, env);
+    if (effSource === "gitcode") {
+      return bootstrapEngineFromGitCode({
+        engDir,
+        rtDir,
+        env,
+        platform: plat,
+        fetcher,
+        includeZh: options.includeZh,
+        releaseTag: options.releaseTag,
+        gitcodeChannelUrl: options.gitcodeChannelUrl,
+        gitcodeDownloadBase: options.gitcodeDownloadBase,
+        publicKeys: options.publicKeys,
+        probeFn: options.probeFn,
+        idleTimeoutMs: options.idleTimeoutMs,
+        maxAttempts: options.maxAttempts,
+        baseBackoffMs: options.baseBackoffMs,
+        maxRetryAfterMs: options.maxRetryAfterMs,
+        sleep: options.sleep,
+      });
+    }
 
-    const effMirror = resolveMirror(options.mirror, env);
-    const skipRawMirror = await probeRawDirectReachability({
-      fetcher,
-      mirror: effMirror,
+    return bootstrapEngineFromGitHub({
+      engDir,
+      rtDir,
       env,
-      probeUrl: options.rawDirectProbeUrl,
-      timeoutMs: options.rawDirectProbeTimeoutMs,
-      enabled: options.rawDirectProbe,
-    });
-    const manifestUrl = rewriteGithubUrl(POB2_MANIFEST_URL, effMirror, env, { skipRawMirror });
-    const [toolsInfo, mResp] = await runParallelAbortable(
-      (signal) =>
-        fetchPobToolsLatestInfo({
-          fetcher,
-          mirror: effMirror,
-          env,
-          timeoutMs: METADATA_FETCH_TIMEOUT_MS,
-          signal,
-          maxAttempts: options.maxAttempts,
-          baseBackoffMs: options.baseBackoffMs,
-          maxRetryAfterMs: options.maxRetryAfterMs,
-          sleep: options.sleep,
-          pobToolsPublicKeys: options.pobToolsPublicKeys,
-        }),
-      (signal) =>
-        fetchWithRetry(
-          manifestUrl,
-          { timeoutMs: METADATA_FETCH_TIMEOUT_MS, signal },
-          {
-            fetcher,
-            label: "PoB2 manifest.xml",
-            signal,
-            maxAttempts: options.maxAttempts ?? 3,
-            baseBackoffMs: options.baseBackoffMs ?? 200,
-            maxRetryAfterMs: options.maxRetryAfterMs,
-            sleep: options.sleep,
-          },
-        ),
-    );
-    const manifestSig = await verifyFetchedPayloadSignature(manifestUrl, mResp, fetcher, {
-      label: "PoE2 manifest.xml",
+      platform: plat,
+      fetcher,
+      mirror: options.mirror,
+      includeZh: options.includeZh,
+      rawDirectProbe: options.rawDirectProbe,
+      rawDirectProbeUrl: options.rawDirectProbeUrl,
+      rawDirectProbeTimeoutMs: options.rawDirectProbeTimeoutMs,
+      concurrency: options.concurrency,
+      idleTimeoutMs: options.idleTimeoutMs,
+      maxAttempts: options.maxAttempts,
+      baseBackoffMs: options.baseBackoffMs,
+      maxRetryAfterMs: options.maxRetryAfterMs,
+      sleep: options.sleep,
+      probeFn: options.probeFn,
       publicKeys: options.publicKeys,
       requireSignature: options.requireSignature,
-      timeoutMs: METADATA_FETCH_TIMEOUT_MS,
-    });
-    const manifest = parsePobManifest(decodeResponseText(mResp), {
-      includeWin32Runtime: plat === "win32",
-      slim: true,
-    });
-    const etag = mResp.headers.etag ?? null;
-    const stagingDir = path.join(engDir, STAGING_DIRNAME);
-    prepareResumableStagingDir(stagingDir);
-
-    const diff = diffPobManifest(path.join(engDir, "PoE2"), manifest, {
-      verifyLocalSha1: true,
-      slim: true,
-      includeWin32Runtime: plat === "win32",
-    });
-    const [pobToolsRes, staged] = await runParallelAbortable(
-      (signal) =>
-        stagePobToolsAssets(stagingDir, toolsInfo, {
-          fetcher,
-          includeZh: options.includeZh,
-          mirror: effMirror,
-          env,
-          signal,
-          idleTimeoutMs: options.idleTimeoutMs,
-          maxAttempts: options.maxAttempts,
-          baseBackoffMs: options.baseBackoffMs,
-          maxRetryAfterMs: options.maxRetryAfterMs,
-          sleep: options.sleep,
-        }),
-      (signal) =>
-        downloadManifestEntriesToStaging(manifest, diff.toDownload, stagingDir, {
-          fetcher,
-          mirror: effMirror,
-          skipRawMirror,
-          env,
-          platform: plat,
-          concurrency: options.concurrency,
-          signal,
-          idleTimeoutMs: options.idleTimeoutMs,
-          maxAttempts: options.maxAttempts,
-          baseBackoffMs: options.baseBackoffMs,
-          maxRetryAfterMs: options.maxRetryAfterMs,
-          sleep: options.sleep,
-        }),
-    );
-    for (const [rel, full] of pobToolsRes.stagedFiles.entries()) {
-      staged.set(rel, full);
-    }
-    const manifestOut = path.join(stagingDir, "PoE2", "manifest.xml");
-    fs.mkdirSync(path.dirname(manifestOut), { recursive: true });
-    fs.writeFileSync(manifestOut, manifest.rawXml, "utf8");
-    staged.set("PoE2/manifest.xml", manifestOut);
-
-    const gateProbe: EngineProbeFn =
-      options.probeFn ?? ((dir) => defaultEngineGateProbe(dir, { env, platform: plat }));
-    const applyRes = await applyStagedFilesWithGate(engDir, staged, {
-      probeFn: gateProbe,
-    });
-    if (!applyRes.ok) {
-      const errMsg = applyRes.error ?? "gate_result failed";
-      makeSnapshotRecord(STATE_DEGRADED_ROLLBACK, engDir, rtDir, env, {
-        remotePobVersion: manifest.version,
-        networkError: errMsg,
-        rolledBack: applyRes.rolledBack,
-      });
-      throw new EngineGateError(errMsg);
-    }
-
-    ensurePosixPermissions(engDir, plat);
-    const manifestSigVerified = manifestSig.verified;
-    const pobToolsSigVerified = pobToolsRes.signatureVerified === true;
-    return makeSnapshotRecord(STATE_UPDATED, engDir, rtDir, env, {
-      localPobVersion: manifest.version,
-      remotePobVersion: manifest.version,
-      pobToolsVersion: pobToolsRes.pobToolsVersion,
-      pobToolsTag: pobToolsRes.pobToolsTag,
-      dataVersion: pobToolsRes.dataVersion,
-      pobManifestEtag: etag,
-      updatedFilesCount: staged.size,
-      signatureVerified: manifestSigVerified && pobToolsSigVerified,
-      manifestSignatureVerified: manifestSigVerified,
-      pobToolsSignatureVerified: pobToolsSigVerified,
-      ...(applyRes.probe !== null ? { probe: applyRes.probe } : {}),
+      pobToolsPublicKeys: options.pobToolsPublicKeys,
     });
   });
 }
@@ -462,6 +347,9 @@ export async function checkAndApplyUpdates(
       proxy: options.proxy,
       mirror: options.mirror,
       source: options.source,
+      releaseTag: options.releaseTag,
+      gitcodeChannelUrl: options.gitcodeChannelUrl,
+      gitcodeDownloadBase: options.gitcodeDownloadBase,
       rawDirectProbe: options.rawDirectProbe,
       rawDirectProbeUrl: options.rawDirectProbeUrl,
       rawDirectProbeTimeoutMs: options.rawDirectProbeTimeoutMs,
@@ -493,8 +381,31 @@ export async function checkAndApplyUpdates(
   }
 
   const effMirror = resolveMirror(options.mirror, env);
-  resolveReleaseSource(options.source, env);
+  const effSource = resolveReleaseSource(options.source, env);
   const fetcher = resolveHttpFetcher({ fetcher: options.fetcher, proxy: options.proxy, env });
+  if (effSource === "gitcode") {
+    return checkAndApplyGitCodeUpdates({
+      engDir: activeDir,
+      rtDir,
+      env,
+      platform: plat,
+      fetcher,
+      localVers,
+      prevState: prev,
+      checkOnly: options.checkOnly,
+      force: options.force,
+      releaseTag: options.releaseTag,
+      gitcodeChannelUrl: options.gitcodeChannelUrl,
+      gitcodeDownloadBase: options.gitcodeDownloadBase,
+      publicKeys: options.publicKeys,
+      probeFn: options.probeFn,
+      idleTimeoutMs: options.idleTimeoutMs,
+      maxAttempts: options.maxAttempts,
+      baseBackoffMs: options.baseBackoffMs,
+      maxRetryAfterMs: options.maxRetryAfterMs,
+      sleep: options.sleep,
+    });
+  }
   const skipRawMirror = await probeRawDirectReachability({
     fetcher,
     mirror: effMirror,

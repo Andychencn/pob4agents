@@ -94,6 +94,7 @@ function parseZipCentralDirectory(buf: Buffer, maxEntries: number): ParsedCdEntr
     const nameLen = buf.readUInt16LE(cursor + 28);
     const extraLen = buf.readUInt16LE(cursor + 30);
     const commentLen = buf.readUInt16LE(cursor + 32);
+    const externalAttr = buf.readUInt32LE(cursor + 38);
     const localHeaderOffset = buf.readUInt32LE(cursor + 42);
     const nameEnd = cursor + 46 + nameLen;
     if (nameEnd + extraLen + commentLen > buf.length) {
@@ -101,6 +102,10 @@ function parseZipCentralDirectory(buf: Buffer, maxEntries: number): ParsedCdEntr
     }
     const rawName = buf.subarray(cursor + 46, nameEnd).toString("utf8");
     cursor = nameEnd + extraLen + commentLen;
+
+    if (((externalAttr >>> 16) & 0o170000) === 0o120000) {
+      throw new UpdateAppError("POE2-UPDATE-ERROR", `Refusing ZIP symlink entry: ${rawName}`);
+    }
 
     if (rawName.endsWith("/") || rawName.endsWith("\\")) {
       continue;

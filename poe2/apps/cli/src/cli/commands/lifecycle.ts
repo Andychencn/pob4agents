@@ -162,6 +162,7 @@ async function handleUpdateCommand(ctx: CliCommandContext): Promise<number> {
           proxy: parsed.strings.get("--proxy"),
           mirror: parsed.strings.get("--mirror"),
           source: parsed.strings.get("--source"),
+          fetcher: ctx.options.fetcher,
           platform: ctx.options.platform,
           env: ctx.env,
         })),

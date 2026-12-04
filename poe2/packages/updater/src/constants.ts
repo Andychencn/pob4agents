@@ -30,6 +30,9 @@ export const POB2_GITCODE_CHANNEL_JSON_URL =
   "https://raw.gitcode.com/exilemoulei/pob4agents/raw/main/bucket/pob2.json";
 export const POB2_GITCODE_DOWNLOAD_BASE =
   "https://gitcode.com/exilemoulei/pob4agents/releases/download";
+export const POB2_ENGINE_BUNDLE_NAME = "pob2-engine.zip" as const;
+export const POB2_ZH_PACK_BUNDLE_NAME = "pob2-zh-pack.zip" as const;
+export const POB2_BUNDLE_MAX_BYTES = 50 * 1024 * 1024;
 
 export const RELEASE_SOURCES = ["github", "gitcode"] as const;
 export type ReleaseSource = (typeof RELEASE_SOURCES)[number];
@@ -245,6 +248,31 @@ export function validateProxyUrl(proxy: string): string {
     }
   }
   return cleaned;
+}
+
+const RELEASE_SEMVER_RE = /^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$/;
+
+export function resolveReleaseTagOverride(
+  tag?: string | null | undefined,
+  env: Readonly<NodeJS.ProcessEnv> = process.env,
+): string | null {
+  const raw = tag !== undefined && tag !== null ? tag : (env.POB2_RELEASE_TAG ?? "");
+  const cleaned = raw.trim();
+  if (cleaned.length === 0) {
+    return null;
+  }
+  const stripped = cleaned.startsWith("poe2-v")
+    ? cleaned.slice("poe2-v".length)
+    : cleaned.replace(/^v/i, "");
+  if (!RELEASE_SEMVER_RE.test(stripped)) {
+    throw new UpdateAppError(
+      "POE2-INVALID-ARGS",
+      `Invalid PoE2 release tag '${echoArg(cleaned)}': expected poe2-vX.Y.Z.`,
+      { exitCode: EXIT_CODES.INVALID_ARGS },
+      "POE2-INVALID-ARGS",
+    );
+  }
+  return `poe2-v${stripped}`;
 }
 
 export function resolveReleaseSource(

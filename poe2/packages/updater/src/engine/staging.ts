@@ -45,6 +45,7 @@ export interface BootstrapPrecheckOptions {
   readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
   readonly timeoutMs?: number | undefined;
   readonly probeUrl?: string | undefined;
+  readonly gitcodeChannelUrl?: string | undefined;
 }
 
 export interface BootstrapPrecheckResult {
@@ -120,7 +121,12 @@ export async function runBootstrapPrecheck(
   const probeUrl =
     options.probeUrl ??
     (effSource === "gitcode"
-      ? channelJsonUrl({ source: effSource, mirror: effMirror, env })
+      ? channelJsonUrl({
+          source: effSource,
+          mirror: effMirror,
+          env,
+          gitcodeChannelUrl: options.gitcodeChannelUrl,
+        })
       : rewriteGithubUrl(POB2_MANIFEST_URL, effMirror, env));
   const fetcher = resolveHttpFetcher({
     fetcher: options.fetcher,
@@ -342,6 +348,7 @@ export function makeSnapshotRecord(
       }),
     ...(fields.rolledBack !== undefined ? { rolledBack: fields.rolledBack } : {}),
     ...(fields.source !== undefined ? { source: fields.source } : {}),
+    ...(fields.releaseTag !== undefined ? { releaseTag: fields.releaseTag } : {}),
     ...(fields.offline !== undefined ? { offline: fields.offline } : {}),
     ...(fields.updateAvailable !== undefined ? { updateAvailable: fields.updateAvailable } : {}),
     ...(fields.updateSkipped !== undefined ? { updateSkipped: fields.updateSkipped } : {}),

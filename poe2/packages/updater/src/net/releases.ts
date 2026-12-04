@@ -110,12 +110,15 @@ export function channelJsonUrl(
     readonly source?: string | null | undefined;
     readonly mirror?: string | null | undefined;
     readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
+    readonly gitcodeChannelUrl?: string | undefined;
   } = {},
 ): string {
   const effSource = resolveReleaseSource(options.source, options.env);
-  const baseUrl = effSource === "gitcode" ? POB2_GITCODE_CHANNEL_JSON_URL : POB2_CHANNEL_JSON_URL;
-  // GitCode URLs are never rewritten by POB2_GITHUB_MIRROR (only github.com / raw.githubusercontent.com).
-  return rewriteGithubUrl(baseUrl, options.mirror, options.env);
+  if (effSource === "gitcode") {
+    const custom = options.gitcodeChannelUrl?.trim();
+    return custom && custom.length > 0 ? custom : POB2_GITCODE_CHANNEL_JSON_URL;
+  }
+  return rewriteGithubUrl(POB2_CHANNEL_JSON_URL, options.mirror, options.env);
 }
 
 export function assetUrl(
@@ -125,11 +128,16 @@ export function assetUrl(
     readonly source?: string | null | undefined;
     readonly mirror?: string | null | undefined;
     readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
+    readonly gitcodeDownloadBase?: string | undefined;
   } = {},
 ): string {
   const effSource = resolveReleaseSource(options.source, options.env);
-  const base = effSource === "gitcode" ? POB2_GITCODE_DOWNLOAD_BASE : POB2_DOWNLOAD_BASE;
-  return rewriteGithubUrl(`${base}/${tag}/${name}`, options.mirror, options.env);
+  if (effSource === "gitcode") {
+    const custom = options.gitcodeDownloadBase?.trim().replace(/\/+$/, "");
+    const base = custom && custom.length > 0 ? custom : POB2_GITCODE_DOWNLOAD_BASE;
+    return `${base}/${tag}/${name}`;
+  }
+  return rewriteGithubUrl(`${POB2_DOWNLOAD_BASE}/${tag}/${name}`, options.mirror, options.env);
 }
 
 /**

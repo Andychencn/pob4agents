@@ -53,6 +53,7 @@ export interface UpdateStateSnapshot {
   readonly userHint: string | null;
   readonly rolledBack?: boolean | undefined;
   readonly source?: string | undefined;
+  readonly releaseTag?: string | null | undefined;
   readonly offline?: boolean | undefined;
   readonly updateAvailable?: boolean | undefined;
   readonly updateSkipped?: string | undefined;
