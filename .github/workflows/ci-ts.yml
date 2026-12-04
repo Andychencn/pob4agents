@@ -64,9 +64,17 @@ jobs:
           if [ -n "$BASE_SHA" ] && [ -n "$HEAD_SHA" ] \
             && git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null \
             && git cat-file -e "${HEAD_SHA}^{commit}" 2>/dev/null; then
-            changed="$(git -c core.quotepath=false diff --no-renames --name-only "${BASE_SHA}...${HEAD_SHA}")"
+            if ! changed="$(git -c core.quotepath=false diff --no-renames --name-only "${BASE_SHA}...${HEAD_SHA}")"; then
+              echo "::warning::git diff ${BASE_SHA}...${HEAD_SHA} failed; defaulting run_sea=true."
+              echo "run_sea=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
           elif git rev-parse --verify -q HEAD^2 >/dev/null; then
-            changed="$(git -c core.quotepath=false diff --no-renames --name-only HEAD^1 HEAD)"
+            if ! changed="$(git -c core.quotepath=false diff --no-renames --name-only HEAD^1 HEAD)"; then
+              echo "::warning::git diff HEAD^1 HEAD failed; defaulting run_sea=true."
+              echo "run_sea=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
           else
             echo "::warning::Unable to diff PR base/head commits; defaulting run_sea=true."
             echo "run_sea=true" >> "$GITHUB_OUTPUT"
@@ -99,6 +107,7 @@ jobs:
               poe2/apps/cli/src/workers/cpu_pool.ts|\
               poe2/apps/cli/src/assets/ssot_required.ts|\
               poe2/apps/cli/src/assets/ssot_assets.ts|\
+              poe2/packages/lua-bridge/src/index.ts|\
               poe2/packages/lua-bridge/src/asset_locator.ts|\
               poe2/packages/lua-bridge/src/paths.ts|\
               poe2/packages/lua-bridge/src/win_lua_host_bin.ts|\
