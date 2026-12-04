@@ -20,11 +20,10 @@ import { normalizeSlotName } from "@pob4agents/lua-bridge";
 import {
   buildDeficitOptionsFromReservations,
   buildOfflineSpiritPackOptions,
-  type CurrentSpiritReservation,
+  detectDuplicateFreeSpiritGroups,
   filterCompatibleSpiritOptions,
-  isSpiritActiveGemName,
   isUnknownArray,
-  OFFLINE_SPIRIT_BUFF_PRESETS,
+  parseEngineSpiritReservations,
   solveSpiritPlan,
   spiritDeficit,
   statSnapshotFromPobStats,
@@ -102,6 +101,18 @@ async function handleLiveSpiritRpc(
     const statsRes = await worker.call("get_stats", {});
     const rawStats = isRecord(statsRes.stats) ? statsRes.stats : {};
     const skills = await inspectSkillGroups(worker).catch(() => null);
+    let breakdownProbeOk = true;
+    let breakdownRes: Record<string, unknown> = {};
+    try {
+      const rawBd = await worker.call("get_spirit_breakdown", {});
+      if (isRecord(rawBd) && isUnknownArray(rawBd.entries)) {
+        breakdownRes = rawBd;
+      } else {
+        breakdownProbeOk = false;
+      }
+    } catch {
+      breakdownProbeOk = false;
+    }
     const snap = statSnapshotFromPobStats(rawStats, {
       level: readOptionalNumber(info, "level") ?? 90,
       ascendancy: readNonBlankString(info, "ascendClassName") ?? "",
@@ -113,87 +124,54 @@ async function handleLiveSpiritRpc(
     const isCI = life <= 1 && energyShield > 0;
     const hasBloodMagic = mana <= 0;
 
-    const buffCostByName = new Map<string, number>(
-      OFFLINE_SPIRIT_BUFF_PRESETS.map(([name, , cost]) => [name.toLowerCase(), cost]),
+    const currentReservations = breakdownProbeOk
+      ? parseEngineSpiritReservations(breakdownRes.entries)
+      : [];
+    const reservationsSum = currentReservations.reduce((acc, r) => acc + r.spiritCost, 0);
+    const expectedDemanded = Math.max(0, snap.spiritTotal - snap.spiritUnreserved);
+    const emptyWithReserved =
+      currentReservations.length === 0 && (snap.spiritReserved > 0 || expectedDemanded > 0);
+    const breakdownDegraded = !breakdownProbeOk || emptyWithReserved;
+    const spiritBreakdownSource = breakdownDegraded ? "degraded" : "engine";
+    const breakdownReservations = isUnknownArray(breakdownRes.breakdownReservations)
+      ? breakdownRes.breakdownReservations
+      : [];
+    const duplicateFreeGroups = detectDuplicateFreeSpiritGroups(
+      currentReservations,
+      snap.spiritUnreserved,
     );
-    const supportCostByName = new Map<string, number>(
-      catalog.spiritSupports.map((s) => [s.name.toLowerCase(), s.spiritCost]),
+    const skillWs2Exclusive = (skills?.skillWeaponSets ?? []).some(
+      (s) => s.enabled !== false && s.set2 === true && s.set1 === false,
     );
+    const ws2Populated =
+      readOptionalBoolean(breakdownRes, "ws2Populated") === true || skillWs2Exclusive;
+    const ws2TreeConfigured = readOptionalBoolean(breakdownRes, "ws2TreeConfigured") === true;
 
-    const currentReservations: CurrentSpiritReservation[] = [];
     let mainSkillIsAttack = false;
     let mainSkillIsSpell = false;
     const groups = skills?.groups ?? [];
     const mainIdx = skills?.mainSocketGroup ?? 1;
-
-    for (let i = 0; i < groups.length; i += 1) {
-      const grp = groups[i];
-      if (grp === undefined || grp.enabled === false) {
-        continue;
-      }
-      const grpLabel = readNonBlankString(grp, "label") ?? `Group #${i + 1}`;
-      const rawGems = isUnknownArray(grp.gems) ? grp.gems : [];
-      let groupHasSpiritActive = false;
-
-      for (const g of rawGems) {
-        if (!isRecord(g) || g.enabled === false) {
+    const mainGroup = groups[mainIdx - 1];
+    if (mainGroup !== undefined && mainGroup.enabled !== false && isUnknownArray(mainGroup.gems)) {
+      for (const g of mainGroup.gems) {
+        if (!isRecord(g) || g.enabled === false || g.isSupport === true) {
           continue;
         }
         const gName = readNonBlankString(g, "name") ?? readNonBlankString(g, "nameSpec") ?? "";
-        const gSkillId = readNonBlankString(g, "skillId") ?? "";
-        if (gName.length === 0) {
-          continue;
+        if (
+          /\b(?:slam|strike|shot|arrow|boneshatter|sunder|stampede|hammer|earthquake|whirling|flurry|shards|cleave|attack)\b/i.test(
+            gName,
+          )
+        ) {
+          mainSkillIsAttack = true;
         }
-        const isSupport = g.isSupport === true;
-        const lowName = gName.toLowerCase();
-
-        if (i + 1 === mainIdx && !isSupport) {
-          if (
-            /\b(?:slam|strike|shot|arrow|boneshatter|sunder|stampede|hammer|earthquake|whirling|flurry|shards|cleave|attack)\b/i.test(
-              gName,
-            )
-          ) {
-            mainSkillIsAttack = true;
-          }
-          if (
-            /\b(?:spark|arc|fireball|comet|frostbolt|ice nova|essence drain|contagion|detonate|hexblast|conduit|eye of winter|ball lightning|flame wall|ember|incinerate|cold snap|spell)\b/i.test(
-              gName,
-            )
-          ) {
-            mainSkillIsSpell = true;
-          }
+        if (
+          /\b(?:spark|arc|fireball|comet|frostbolt|ice nova|essence drain|contagion|detonate|hexblast|conduit|eye of winter|ball lightning|flame wall|ember|incinerate|cold snap|spell)\b/i.test(
+            gName,
+          )
+        ) {
+          mainSkillIsSpell = true;
         }
-
-        if (!isSupport && isSpiritActiveGemName(gName, gSkillId)) {
-          groupHasSpiritActive = true;
-          currentReservations.push({
-            groupIndex: i + 1,
-            label: grpLabel,
-            name: gName,
-            isSupport: false,
-            spiritCost: buffCostByName.get(lowName) ?? 30,
-          });
-        } else if (isSupport) {
-          const supCost = supportCostByName.get(lowName);
-          if (supCost !== undefined && supCost > 0) {
-            currentReservations.push({
-              groupIndex: i + 1,
-              label: grpLabel,
-              name: gName,
-              isSupport: true,
-              spiritCost: supCost,
-            });
-          }
-        }
-      }
-      if (groupHasSpiritActive && currentReservations.length === 0) {
-        currentReservations.push({
-          groupIndex: i + 1,
-          label: grpLabel,
-          name: grpLabel,
-          isSupport: false,
-          spiritCost: 30,
-        });
       }
     }
 
@@ -217,28 +195,51 @@ async function handleLiveSpiritRpc(
         : Math.max(0, Math.floor(snap.spiritTotal));
 
     const deficitOptions = isDeficit
-      ? buildDeficitOptionsFromReservations(currentReservations)
+      ? buildDeficitOptionsFromReservations(currentReservations, duplicateFreeGroups)
       : [];
+    const packOptions = breakdownDegraded ? [] : compatible;
     const plan = solveSpiritPlan({
       mode: isDeficit ? "deficit" : "pack",
       targetSpirit: isDeficit ? deficit : budgetForPack,
-      options: isDeficit ? (deficitOptions.length > 0 ? deficitOptions : compatible) : compatible,
+      options: isDeficit ? deficitOptions : packOptions,
     });
+    const warnings = [...plan.warnings];
+    if (!breakdownProbeOk) {
+      warnings.push(
+        "[spirit-breakdown-degraded] Engine get_spirit_breakdown probe failed or returned an invalid payload; active Spirit reservations could not be verified.",
+      );
+    } else if (emptyWithReserved) {
+      warnings.push(
+        `[spirit-breakdown-degraded] Engine reported reserved Spirit (${snap.spiritReserved}/${snap.spiritTotal}) but get_spirit_breakdown returned 0 active reservations (sum=${reservationsSum}); inspect enabled auras manually.`,
+      );
+    }
+    if (isDeficit && deficitOptions.length === 0 && !breakdownDegraded) {
+      warnings.push(
+        `[spirit-deficit-no-removable] Spirit is in deficit (${snap.spiritUnreserved} unreserved) with no removable reservation entries detected; not recommending additional Spirit reservations.`,
+      );
+    }
 
     return {
       ...plan,
+      warnings,
       ok: true,
       game: GAME_ID,
       evalMode: "live_daemon_slot",
+      spiritBreakdownSource,
       spiritTotal: snap.spiritTotal,
       spiritReserved: snap.spiritReserved,
       spiritUnreserved: snap.spiritUnreserved,
+      reservationsSum,
       mana,
       life,
       energyShield,
       hasBloodMagic,
       isCI,
       currentReservations,
+      duplicateFreeGroups,
+      ws2Populated,
+      ws2TreeConfigured,
+      breakdownReservations,
       excludedIncompatible: excluded,
       skillGroupCount: groups.length,
       applied: false,

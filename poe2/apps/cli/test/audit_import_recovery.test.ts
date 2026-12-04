@@ -27,6 +27,51 @@ function parseJsonRecord(text: string): Record<string, unknown> {
   return parsed;
 }
 
+const DEFAULT_MOCK_SPIRIT_BREAKDOWN: Readonly<Record<string, unknown>> = {
+  game: "poe2",
+  spiritTotal: 189,
+  spiritReserved: 185,
+  spiritDemanded: 185,
+  spiritUnreserved: 4,
+  entries: [
+    {
+      groupIndex: 2,
+      label: "Herald of Ash",
+      name: "Herald of Ash",
+      skillId: "HeraldOfAshPlayer",
+      reservedFlat: 30,
+      totalGroupReservedFlat: 45,
+      reservedPercent: 0,
+      noReservation: false,
+      fromItem: false,
+      supports: [
+        {
+          name: "Cannibalism",
+          skillId: "SupportCannibalismPlayer",
+          baseFlat: 15,
+          reservedFlat: 15,
+        },
+      ],
+    },
+    {
+      groupIndex: 3,
+      label: "Time of Need",
+      name: "Time of Need",
+      skillId: "TimeOfNeedPlayer",
+      reservedFlat: 30,
+      totalGroupReservedFlat: 30,
+      reservedPercent: 0,
+      noReservation: false,
+      fromItem: false,
+      supports: [],
+    },
+  ],
+  breakdownReservations: [
+    { skillName: "Herald of Ash", base: 45, total: 45 },
+    { skillName: "Time of Need", base: 30, total: 30 },
+  ],
+};
+
 function createMockFactory(
   runtimeDir: string,
   state: {
@@ -118,6 +163,8 @@ function createMockFactory(
                 },
               ],
             };
+          case "get_spirit_breakdown":
+            return { ...DEFAULT_MOCK_SPIRIT_BREAKDOWN };
           case "list_items":
             return { slots: [], items: [] };
           case "save_xml":

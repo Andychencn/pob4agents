@@ -2,6 +2,10 @@
 import { readBooleanOr, readStringOr } from "@pob4agents/core";
 import type { ResOverrideScanResult } from "@pob4agents/importers/pure";
 import type { DiagnoseFinding, ResistanceAudit, UnsupportedModsAudit } from "@pob4agents/schema";
+import {
+  detectDuplicateFreeSpiritGroups,
+  parseEngineSpiritReservations,
+} from "@pob4agents/solvers";
 import type { BuildSummaryResult } from "../inspect.js";
 import {
   readFiniteNumber,
@@ -10,9 +14,10 @@ import {
   readRecord,
   readRecordArray,
 } from "../worker_adapter.js";
+import type { HerbalismSynergyNote } from "./flask_synergy.js";
 import type { CampaignQuestRewardsAudit, LineageSupportAudit } from "./l2_quest_lineage.js";
 import type { IncursionLimbsAudit, ManaSustainabilityAudit } from "./mana_limbs.js";
-import { buildRedTextSummaryFinding } from "./red_text.js";
+import { buildRedTextSummaryFinding } from "./red_text_rules.js";
 import {
   classifyWeaponSetSwapFinding,
   type DirtyConfigAudit,
@@ -47,12 +52,109 @@ export function annotateWs2MetAttributeWarnings(
   return changed ? { ...summary, warnings: nextWarnings } : summary;
 }
 
+function buildSpiritOverloadedFinding(
+  sp: Readonly<Record<string, unknown>>,
+  wsSwap: Readonly<Record<string, unknown>>,
+): DiagnoseFinding {
+  const unreserved = readFiniteNumber(sp, "unreserved", 0);
+  const total = readFiniteNumber(sp, "total", 0);
+  const ws2Populated = readBooleanOr(wsSwap, "ws2Populated", false);
+  const ws2TreeConfigured = readBooleanOr(wsSwap, "ws2TreeConfigured", false);
+  const reservations = parseEngineSpiritReservations(sp.reservations);
+  const duplicateFreeGroups = detectDuplicateFreeSpiritGroups(reservations, unreserved);
+  const totalRecoverableSpirit = duplicateFreeGroups.reduce(
+    (acc, dup) => acc + dup.recoverableSpirit,
+    0,
+  );
+  const unreservedAfterDedup = unreserved + totalRecoverableSpirit;
+  const dupSummary = duplicateFreeGroups
+    .map((dup) => {
+      const slotTag = dup.freeSourceSlot !== undefined ? ` [${dup.freeSourceSlot}]` : "";
+      return `delete manual Group #${dup.manualGroupIndex} ${dup.skillName} (duplicates item-granted Group #${dup.freeGroupIndex}${slotTag}, recovers ${dup.recoverableSpirit} Spirit)`;
+    })
+    .join("; ");
+  const afterText =
+    unreservedAfterDedup >= 0
+      ? `+${unreservedAfterDedup.toFixed(0)}`
+      : unreservedAfterDedup.toFixed(0);
+
+  if (duplicateFreeGroups.length > 0 && ws2Populated) {
+    const resolvedNote =
+      unreservedAfterDedup >= 0
+        ? `removing duplicate group(s) restores Spirit to ${afterText} (legal)`
+        : `removing duplicate group(s) leaves ${afterText} unreserved`;
+    return {
+      category: "spirit_overloaded",
+      severity: "warning",
+      message: `Spirit shows negative (${unreserved.toFixed(0)} unreserved / ${total.toFixed(0)} total). Duplicate free item-granted skill(s) detected: ${dupSummary} (${resolvedNote}). Also note Weapon Set 2 is populated: PoB2 does not yet toggle generic persistent Spirit skills separately per WS1/WS2, so imports often stack both sets' auras into a false-positive negative Spirit balance — confirm active auras per weapon set with the user before treating any remaining deficit as a hard overload.`,
+      details: {
+        ...sp,
+        ws2Populated: true,
+        duplicateFreeGroups,
+        totalRecoverableSpirit,
+        unreservedAfterDedup,
+        classification: "duplicate_and_dual_weapon_set",
+      },
+    };
+  }
+
+  if (duplicateFreeGroups.length > 0) {
+    const resolvedByDedup = unreservedAfterDedup >= 0;
+    return {
+      category: "spirit_overloaded",
+      severity: resolvedByDedup ? "warning" : "critical",
+      message: resolvedByDedup
+        ? `Spirit appears overloaded (${unreserved.toFixed(0)} unreserved / ${total.toFixed(0)} total), caused by duplicate manual + item-granted free skill(s): ${dupSummary}; deleting the manual duplicate(s) restores unreserved Spirit to ${afterText} (legal).`
+        : `Spirit is overloaded (${unreserved.toFixed(0)} unreserved / ${total.toFixed(0)} total). Duplicate manual + item-granted free skill(s) detected: ${dupSummary}; deleting them recovers ${totalRecoverableSpirit} Spirit (to ${afterText}), leaving a remaining deficit.`,
+      details: {
+        ...sp,
+        ws2Populated: false,
+        duplicateFreeGroups,
+        totalRecoverableSpirit,
+        unreservedAfterDedup,
+        classification: resolvedByDedup ? "duplicate_free_resolves" : "duplicate_free_partial",
+      },
+    };
+  }
+
+  if (ws2Populated) {
+    return {
+      category: "spirit_overloaded",
+      severity: "warning",
+      message: `Spirit shows negative (${unreserved.toFixed(0)} unreserved / ${total.toFixed(0)} total) on a dual-weapon-set build (ws2Populated=true). PoB2 does not yet support toggling generic persistent Spirit skills separately for WS1 vs WS2, so imported builds often stack both sets' auras into a false-positive negative Spirit balance — confirm with the user which auras are enabled on each weapon set before declaring Spirit truly overloaded.`,
+      details: {
+        ...sp,
+        ws2Populated: true,
+        duplicateFreeGroups: [],
+        classification: "dual_weapon_set_possible_false_positive",
+      },
+    };
+  }
+
+  const ws2TreeNote = ws2TreeConfigured
+    ? " (WS2 passive tree nodes are allocated, but no Swap weapon or WS2-exclusive skill is equipped, so overload severity is not downgraded.)"
+    : "";
+  return {
+    category: "spirit_overloaded",
+    severity: "critical",
+    message: `Spirit is overloaded (${unreserved.toFixed(0)} unreserved / ${total.toFixed(0)} total).${ws2TreeNote}`,
+    details: {
+      ...sp,
+      ws2Populated: false,
+      ...(ws2TreeConfigured ? { ws2TreeConfigured: true } : {}),
+      duplicateFreeGroups: [],
+      classification: "overloaded",
+    },
+  };
+}
+
 export function appendCoreProbeFindings(
   probe: Readonly<Record<string, unknown>>,
   dehydration: Readonly<Record<string, unknown>>,
   findings: DiagnoseFinding[],
   currentPrimaryDps = 0,
   evadeChance = 0,
+  hasFoxIdolFromRedText = false,
 ): void {
   const conv = readRecord(probe, "conversion");
   for (const dm of readRecordArray(conv, "deadMods")) {
@@ -157,16 +259,12 @@ export function appendCoreProbeFindings(
   }
 
   const sp = readRecord(probe, "spirit");
+  const wsSwap = readRecord(probe, "weaponSetSwapAudit");
   if (readBooleanOr(sp, "overloaded", false)) {
-    findings.push({
-      category: "spirit_overloaded",
-      severity: "critical",
-      message: `Spirit is overloaded (${readFiniteNumber(sp, "unreserved", 0).toFixed(0)} unreserved / ${readFiniteNumber(sp, "total", 0).toFixed(0)} total).`,
-      details: sp,
-    });
+    findings.push(buildSpiritOverloadedFinding(sp, wsSwap));
   }
 
-  const wsFinding = classifyWeaponSetSwapFinding(readRecord(probe, "weaponSetSwapAudit"));
+  const wsFinding = classifyWeaponSetSwapFinding(wsSwap);
   if (wsFinding !== null) {
     findings.push({
       category: wsFinding.category,
@@ -177,13 +275,15 @@ export function appendCoreProbeFindings(
   }
 
   const bonded = readRecord(probe, "bondedRunes");
-  const affCnt = readInteger(bonded, "affectedItemCount", 0);
+  const affectedItems = readRecordArray(bonded, "affectedItems");
+  const affCnt = readInteger(bonded, "affectedItemCount", affectedItems.length);
   const canUseBonded = readBooleanOr(bonded, "canUseBonded", false);
+  const hasFoxIdol = readBooleanOr(bonded, "hasFoxIdol", false) || hasFoxIdolFromRedText;
   const bondedAsc = readStringOr(bonded, "ascendClassName") || "None";
-  if (affCnt > 0 && !canUseBonded) {
-    const slots = readRecordArray(bonded, "affectedItems")
-      .map((it) => readStringOr(it, "slot"))
-      .filter((s) => s.length > 0);
+  const isShaman =
+    readBooleanOr(bonded, "isShaman", false) || bondedAsc.trim().toLowerCase() === "shaman";
+  if (affCnt > 0 && !canUseBonded && (isShaman || hasFoxIdol)) {
+    const slots = affectedItems.map((it) => readStringOr(it, "slot")).filter((s) => s.length > 0);
     findings.push({
       category: "inactive_bonded_runes",
       severity: "warning",
@@ -254,6 +354,7 @@ export function appendExtensionFindings(
   manaAudit: ManaSustainabilityAudit,
   limbsAudit: IncursionLimbsAudit,
   findings: DiagnoseFinding[],
+  herbalismSynergies: readonly HerbalismSynergyNote[] = [],
 ): void {
   for (const iss of resAudit.issues) {
     findings.push({
@@ -292,6 +393,25 @@ export function appendExtensionFindings(
       code: pad.supportId,
       message: `Support \`${pad.gemName}\` in group #${pad.groupIndex} (${pad.groupLabel}) pads conditional EHP: ${pad.caveat}`,
       details: { supportId: pad.supportId, mechanism: pad.mechanism },
+    });
+  }
+  for (const syn of herbalismSynergies) {
+    const lessNote =
+      syn.lessRecoveryPct !== undefined
+        ? `${syn.lessRecoveryPct}% less Life Flask Recovery`
+        : "% less Life Flask Recovery";
+    findings.push({
+      category: "constant_life_flask_synergy",
+      severity: "info",
+      code: "herbalism_constant_life_flask",
+      message: `Support \`${syn.gemName}\` in group #${syn.groupIndex} (${syn.groupLabel}) synergizes with \`${syn.sourceItemName}\`'s constant Non-Unique Life Flask effect (\`${syn.flaskName}\`) to provide sustained life recovery (exempted from padding_ehp_support); note that \`${syn.sourceItemName}\`'s \`${lessNote}\` is not modeled by PoB2.`,
+      details: {
+        gemName: syn.gemName,
+        groupIndex: syn.groupIndex,
+        sourceItemName: syn.sourceItemName,
+        flaskName: syn.flaskName,
+        ...(syn.lessRecoveryPct !== undefined ? { lessRecoveryPct: syn.lessRecoveryPct } : {}),
+      },
     });
   }
   const redTextFinding = buildRedTextSummaryFinding(unsupportedMods);

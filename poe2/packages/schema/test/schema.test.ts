@@ -660,7 +660,7 @@ describe("@pob4agents/schema", () => {
     const sampleAudit: UnsupportedModsAudit = {
       totalRawCount: 5,
       filteredLowNoiseCount: 2,
-      filteredByRule: { qol: 1, comment: 1, zero: 0, duplicate: 0 },
+      filteredByRule: { qol: 1, comment: 1, zero: 0, duplicate: 0, comboConsumed: 0 },
       lowRelevanceCount: 1,
       coreSuspects: [
         {

@@ -5,19 +5,12 @@ import {
   applyPostLoadFixups,
   type CleanBuildNotes,
   extractActiveSpecNodeIds,
+  extractEquippedItemsFromXml,
   formatFoxIdolUnsimulatedWarning,
   hasFoxIdolEnablerInRaw,
   partitionItemBondedLines,
 } from "@pob4agents/importers";
-import { decodeXmlEntities } from "@pob4agents/importers/pure";
 import type { EngineCaller, EngineCaps } from "@pob4agents/lua-bridge";
-
-const ITEMS_BLOCK_RE = /<\s*Items\b[^>]*>([\s\S]*?)<\s*\/\s*Items\s*>/i;
-const SLOT_TAG_RE = /<\s*Slot\b([^>]*)\/?>/gi;
-const ITEM_BLOCK_RE = /<\s*Item\b([^>]*)>([\s\S]*?)<\s*\/\s*Item\s*>/gi;
-const ATTR_NAME_RE = /\bname\s*=\s*["']([^"']*)["']/i;
-const ATTR_ITEM_ID_RE = /\bitemId\s*=\s*["'](\d+)["']/i;
-const ATTR_ID_RE = /\bid\s*=\s*["'](\d+)["']/i;
 
 export interface TreeDisconnectedFixup {
   readonly disconnectedNodesDropped: number;
@@ -104,23 +97,39 @@ export async function detectNonShamanBondedFromXml(
     return null;
   }
 
-  const itemsBlock = ITEMS_BLOCK_RE.exec(xmlText)?.[1];
-  if (itemsBlock === undefined || itemsBlock.length === 0) {
+  const equipped = extractEquippedItemsFromXml(xmlText);
+  if (equipped.length === 0) {
     return null;
   }
 
-  const equippedSlotById = new Map<number, string>();
-  SLOT_TAG_RE.lastIndex = 0;
-  let slotMatch = SLOT_TAG_RE.exec(itemsBlock);
-  while (slotMatch !== null) {
-    const attrs = slotMatch[1] ?? "";
-    const sname = ATTR_NAME_RE.exec(attrs)?.[1]?.trim() ?? "";
-    const rawItemId = ATTR_ITEM_ID_RE.exec(attrs)?.[1];
-    const itemId = rawItemId !== undefined ? Number.parseInt(rawItemId, 10) : 0;
-    if (sname.length > 0 && itemId > 0 && !equippedSlotById.has(itemId)) {
-      equippedSlotById.set(itemId, sname);
+  const candidates: Array<{
+    readonly slotName: string;
+    readonly itemId: number;
+    readonly part: ReturnType<typeof partitionItemBondedLines>;
+  }> = [];
+  let hasFoxIdol = false;
+
+  for (const item of equipped) {
+    const body = item.rawText;
+    if (
+      !body.includes("Bonded:") &&
+      !body.includes("Fox Idol") &&
+      !body.includes("狐狸魔偶") &&
+      !hasFoxIdolEnablerInRaw(body)
+    ) {
+      continue;
     }
-    slotMatch = SLOT_TAG_RE.exec(itemsBlock);
+    const part = partitionItemBondedLines(item.slotName, body);
+    if (part.hasFoxIdolOnBodyArmour) {
+      hasFoxIdol = true;
+    }
+    candidates.push({ slotName: item.slotName, itemId: item.itemId, part });
+  }
+
+  // PoB2 natively gates `^bonded: ` behind `Condition:CanUseBondedModifiers`.
+  // Without Fox Idol on Body Armour, stay strictly read-only (zero silent `add_item` writes).
+  if (!hasFoxIdol) {
+    return null;
   }
 
   const affected: Record<string, unknown>[] = [];
@@ -128,26 +137,7 @@ export async function detectNonShamanBondedFromXml(
   const extraWarnings: string[] = [];
   const extraFixups: Readonly<Record<string, unknown>>[] = [];
 
-  ITEM_BLOCK_RE.lastIndex = 0;
-  let itemMatch = ITEM_BLOCK_RE.exec(itemsBlock);
-  while (itemMatch !== null) {
-    const attrs = itemMatch[1] ?? "";
-    const rawId = ATTR_ID_RE.exec(attrs)?.[1];
-    const itemId = rawId !== undefined ? Number.parseInt(rawId, 10) : 0;
-    const slotName = equippedSlotById.get(itemId);
-    const body = decodeXmlEntities((itemMatch[2] ?? "").trim());
-    itemMatch = ITEM_BLOCK_RE.exec(itemsBlock);
-
-    if (
-      slotName === undefined ||
-      (!body.includes("Bonded:") &&
-        !body.includes("Fox Idol") &&
-        !body.includes("狐狸魔偶") &&
-        !hasFoxIdolEnablerInRaw(body))
-    ) {
-      continue;
-    }
-    const part = partitionItemBondedLines(slotName, body);
+  for (const { slotName, itemId, part } of candidates) {
     if (part.hasFoxIdolOnBodyArmour) {
       extraWarnings.push(
         formatFoxIdolUnsimulatedWarning(asc, part.localIdolBondedLines.length, part.idolRunes),

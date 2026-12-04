@@ -564,7 +564,7 @@ describe("CLI Markdown formatting, non-main target routing, bound-rune inspectio
 
       const spiritRes = await captureCli(["spirit", "--target", "ztw"], { runtimeDir, env });
       assert.equal(spiritRes.code, 0, spiritRes.stdout + spiritRes.stderr);
-      assert.ok(spiritRes.stdout.includes("pool=245/150 (-95 unreserved)"));
+      assert.ok(spiritRes.stdout.includes("reserved=245/150 (-95 unreserved)"));
       assert.ok(spiritRes.stdout.includes("Current Active Reservations"));
       assert.ok(spiritRes.stdout.includes("Solver Recommendations"));
 
@@ -612,6 +612,10 @@ describe("CLI Markdown formatting, non-main target routing, bound-rune inspectio
     assert.ok(skillText.includes("diagnose --node-power"));
     assert.ok(skillText.includes("fix-gaps"));
     assert.ok(skillText.includes("pob2 regex waystone --avoid"));
+    assert.ok(skillText.includes("Rapid Attacks II"));
+    assert.ok(skillText.includes("Lineage Support"));
+    assert.ok(skillText.includes("Mageblood"));
+    assert.ok(skillText.includes("Runeforged"));
     assert.equal(skillText.includes("跑 1 次真 `--json` 自省键名"), false);
 
     const refText = fs.readFileSync(

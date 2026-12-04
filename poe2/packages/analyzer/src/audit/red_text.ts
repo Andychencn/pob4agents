@@ -9,10 +9,7 @@ import {
   readStringOr,
 } from "@pob4agents/core";
 import type {
-  DiagnoseFinding,
-  RedTextDirectionHint,
   RedTextModEntry,
-  RedTextModKind,
   RedTextParseFailure,
   RedTextSourceKind,
   UnsupportedModsAudit,
@@ -26,9 +23,6 @@ import {
 } from "../worker_adapter.js";
 import {
   buildConfirmPrompts,
-  classifyAffectedDimensions,
-  classifyDirectionHint,
-  describeImpactSummary,
   EXTRA_UNSIMULATED_SKILL_RULES,
   INACTIVE_NON_SHAMAN_BONDED_SUMMARY,
   isBondedPrefixedLine,
@@ -37,16 +31,24 @@ import {
   isNonCoreAscendancyQolLine,
   isQolNoiseLine,
   isZeroValueRedLine,
+  makeRedTextEntry as makeEntry,
   normalizeBondedLine,
   normalizeRedTextLine,
   RED_TEXT_CORE_CAP,
   RED_TEXT_GUARDRAIL_NOTICE,
 } from "./red_text_rules.js";
+import {
+  buildItemSemanticComboIndex,
+  isCharmBuildFocused,
+  shouldKeepCharmRedTextLine,
+} from "./red_text_semantics.js";
 
 export interface RedTextTriageOptions {
   readonly allRed?: boolean | undefined;
   readonly skillGroups?: readonly Readonly<Record<string, unknown>>[] | undefined;
   readonly mainSocketGroup?: number | undefined;
+  readonly ascendClassName?: string | undefined;
+  readonly hasCharmCorePassive?: boolean | undefined;
 }
 
 interface CandidateEntry {
@@ -75,58 +77,11 @@ interface TriageBuckets {
   comment: number;
   zero: number;
   duplicate: number;
+  comboConsumed: number;
   readonly seenEntries: Map<string, SeenEntryRecord>;
   readonly coreCandidates: CandidateEntry[];
   readonly impactful: RedTextModEntry[];
   readonly lowRelevance: RedTextModEntry[];
-}
-
-function makeEntry(opts: {
-  readonly kind: RedTextModKind;
-  readonly tier: RedTextModEntry["tier"];
-  readonly sourceKind: RedTextSourceKind;
-  readonly sourceName: string;
-  readonly line: string;
-  readonly slot?: string;
-  readonly weaponSet?: 1 | 2 | null;
-  readonly inWeaponSetActive?: boolean;
-  readonly untranslatedLineCount?: number;
-  readonly parseFailure?: RedTextParseFailure;
-  readonly extraFragment?: string;
-  readonly demotedFromCore?: boolean;
-  readonly directionHintOverride?: RedTextDirectionHint;
-  readonly impactSummaryOverride?: string;
-}): RedTextModEntry {
-  const affectedDimensions = classifyAffectedDimensions(opts.line, opts.kind);
-  const directionHint = opts.directionHintOverride ?? classifyDirectionHint(opts.line, opts.kind);
-  const impactSummary =
-    opts.impactSummaryOverride ??
-    describeImpactSummary(
-      opts.kind,
-      opts.sourceKind,
-      affectedDimensions,
-      directionHint,
-      opts.untranslatedLineCount,
-    );
-  return {
-    kind: opts.kind,
-    tier: opts.tier,
-    sourceKind: opts.sourceKind,
-    ...(opts.slot ? { slot: opts.slot } : {}),
-    sourceName: opts.sourceName,
-    ...(opts.weaponSet !== undefined ? { weaponSet: opts.weaponSet } : {}),
-    ...(opts.inWeaponSetActive !== undefined ? { inWeaponSetActive: opts.inWeaponSetActive } : {}),
-    line: opts.line,
-    ...(opts.untranslatedLineCount !== undefined
-      ? { untranslatedLineCount: opts.untranslatedLineCount }
-      : {}),
-    ...(opts.parseFailure !== undefined ? { parseFailure: opts.parseFailure } : {}),
-    ...(opts.extraFragment ? { extraFragment: opts.extraFragment } : {}),
-    ...(opts.demotedFromCore === true ? { demotedFromCore: true } : {}),
-    affectedDimensions,
-    directionHint,
-    impactSummary,
-  };
 }
 
 function pushIntoTierBucket(
@@ -242,16 +197,38 @@ function ingestFoxIdol(
 function ingestItems(
   probe: Readonly<Record<string, unknown>>,
   foxIndex: FoxIdolDedupIndex,
+  options: RedTextTriageOptions,
   buckets: TriageBuckets,
 ): void {
   const canUseBonded = readOptionalBoolean(probe, "canUseBonded");
+  const hasFoxIdol = foxIndex.foxSlots.size > 0;
+  const isShaman =
+    (readStringOr(probe, "ascendClassName") || options.ascendClassName || "")
+      .trim()
+      .toLowerCase() === "shaman";
+  const charmBuildFocused = isCharmBuildFocused(probe, {
+    ascendClassName: options.ascendClassName,
+    hasCharmCorePassive: options.hasCharmCorePassive,
+  });
   const cjkBuckets = new Map<string, CjkItemBucket>();
-  for (const item of readRecordArray(probe, "items")) {
-    const line = readStringOr(item, "line").trim();
-    if (line.length === 0) {
+  const rawItems = readRecordArray(probe, "items");
+  const comboIndex = buildItemSemanticComboIndex(rawItems);
+  for (let i = 0; i < rawItems.length; i += 1) {
+    const item = rawItems[i];
+    if (item === undefined) {
+      continue;
+    }
+    const rawLine = readStringOr(item, "line").trim();
+    if (rawLine.length === 0) {
       continue;
     }
     buckets.totalRawCount += 1;
+    if (comboIndex.skipIndices.has(i)) {
+      buckets.comboConsumed += 1;
+      continue;
+    }
+    const comboMatch = comboIndex.primaryByIndex.get(i);
+    const line = comboMatch !== undefined ? comboMatch.combinedLine : rawLine;
     const slot = readStringOr(item, "slot");
     const slotLow = slot.toLowerCase();
     const isFoxSlot = foxIndex.foxSlots.has(slotLow);
@@ -261,6 +238,15 @@ function ingestItems(
         (foxIndex.bondedLinesBySlot.get(slotLow)?.has(normalizeBondedLine(line)) ?? false))
     ) {
       buckets.duplicate += 1;
+      continue;
+    }
+    const isBondedLine = isBondedPrefixedLine(line);
+    if (canUseBonded === false && !isShaman && !hasFoxIdol && isBondedLine) {
+      buckets.qol += 1;
+      continue;
+    }
+    if (!shouldKeepCharmRedTextLine(item, line, charmBuildFocused)) {
+      buckets.qol += 1;
       continue;
     }
     const sourceKind = resolveItemSourceKind(item);
@@ -299,7 +285,7 @@ function ingestItems(
       rawFailure === "radius_inner_dropped" ? "radius_inner_dropped" : "extra";
     const extraFragment = readStringOr(item, "extraFragment").trim();
     const isUnique = readStringOr(item, "rarity").toUpperCase() === "UNIQUE";
-    const isInactiveNonShamanBonded = canUseBonded === false && isBondedPrefixedLine(line);
+    const isInactiveNonShamanBonded = canUseBonded === false && isBondedLine;
     const isCore =
       inWeaponSetActive &&
       !isInactiveNonShamanBonded &&
@@ -320,13 +306,18 @@ function ingestItems(
       inWeaponSetActive,
       line,
       parseFailure,
-      ...(extraFragment ? { extraFragment } : {}),
-      ...(isInactiveNonShamanBonded
+      ...(extraFragment && comboMatch === undefined ? { extraFragment } : {}),
+      ...(comboMatch !== undefined
         ? {
-            directionHintOverride: "uncertain",
-            impactSummaryOverride: INACTIVE_NON_SHAMAN_BONDED_SUMMARY,
+            directionHintOverride: comboMatch.directionHint,
+            impactSummaryOverride: comboMatch.impactSummary,
           }
-        : {}),
+        : isInactiveNonShamanBonded
+          ? {
+              directionHintOverride: "uncertain",
+              impactSummaryOverride: INACTIVE_NON_SHAMAN_BONDED_SUMMARY,
+            }
+          : {}),
     });
     recordEntry(buckets, entry, 3);
   }
@@ -520,6 +511,7 @@ export function triageRedTextProbe(
     comment: 0,
     zero: 0,
     duplicate: 0,
+    comboConsumed: 0,
     seenEntries: new Map<string, SeenEntryRecord>(),
     coreCandidates: [],
     impactful: [],
@@ -527,7 +519,7 @@ export function triageRedTextProbe(
   };
 
   const foxIndex = ingestFoxIdol(probe, buckets);
-  ingestItems(probe, foxIndex, buckets);
+  ingestItems(probe, foxIndex, options, buckets);
   ingestPassives(probe, buckets);
   ingestCustomModsAndSkills(probe, buckets);
   ingestExtraUnsimulatedSkillRules(options, buckets);
@@ -580,12 +572,14 @@ export function triageRedTextProbe(
 
   return {
     totalRawCount: buckets.totalRawCount,
-    filteredLowNoiseCount: buckets.qol + buckets.comment + buckets.zero + buckets.duplicate,
+    filteredLowNoiseCount:
+      buckets.qol + buckets.comment + buckets.zero + buckets.duplicate + buckets.comboConsumed,
     filteredByRule: {
       qol: buckets.qol,
       comment: buckets.comment,
       zero: buckets.zero,
       duplicate: buckets.duplicate,
+      comboConsumed: buckets.comboConsumed,
     },
     lowRelevanceCount: buckets.lowRelevance.length,
     coreSuspects,
@@ -600,6 +594,7 @@ export function triageRedTextProbe(
 export interface RedTextProbeRunResult {
   readonly audit: UnsupportedModsAudit;
   readonly probeOk: boolean;
+  readonly hasFoxIdol: boolean;
 }
 
 export async function probeAndTriageRedText(
@@ -609,36 +604,12 @@ export async function probeAndTriageRedText(
   const worker = ensureAnalyzerWorker(workerOrTransport);
   try {
     const probe = await worker.call("red_text_probe", {}, 45_000);
-    return { audit: triageRedTextProbe(probe, options), probeOk: true };
+    return {
+      audit: triageRedTextProbe(probe, options),
+      probeOk: true,
+      hasFoxIdol: readRecordArray(probe, "foxIdolUnsimulated").length > 0,
+    };
   } catch {
-    return { audit: triageRedTextProbe({}, options), probeOk: false };
+    return { audit: triageRedTextProbe({}, options), probeOk: false, hasFoxIdol: false };
   }
-}
-
-export function buildRedTextSummaryFinding(
-  unsupportedMods: UnsupportedModsAudit,
-): DiagnoseFinding | null {
-  const coreCount = unsupportedMods.coreSuspects.length;
-  const impactfulCount = unsupportedMods.impactful.length;
-  if (coreCount === 0 && impactfulCount === 0) {
-    return null;
-  }
-  const hasUnsimulated =
-    unsupportedMods.coreSuspects.some((e) => e.kind === "unsimulated_mechanic") ||
-    unsupportedMods.impactful.some((e) => e.kind === "unsimulated_mechanic");
-  const gatePart =
-    unsupportedMods.gate.gateKey !== null ? `, gateKey=${unsupportedMods.gate.gateKey}` : "";
-  return {
-    category: "red_text_summary",
-    severity: coreCount > 0 ? "warning" : "advisory",
-    code: hasUnsimulated ? "POE2-UNSIMULATED-R06" : "POE2-RED-TEXT-SUMMARY",
-    message: `Detected ${coreCount} core suspect and ${impactfulCount} impactful PoB2 red-text / unsimulated modifier(s) (${unsupportedMods.lowRelevanceCount} low-relevance${gatePart}); inspect audit.unsupportedMods before optimizing.`,
-    details: {
-      coreCount,
-      impactfulCount,
-      lowRelevanceCount: unsupportedMods.lowRelevanceCount,
-      gateKey: unsupportedMods.gate.gateKey,
-      required: unsupportedMods.gate.required,
-    },
-  };
 }

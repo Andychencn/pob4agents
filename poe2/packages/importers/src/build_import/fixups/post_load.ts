@@ -386,8 +386,11 @@ async function detectAndSanitizeNonShamanBonded(
   }
 
   const equipped = await collectWorkerEquippedItems(worker, savedXml);
-  const affected: Record<string, unknown>[] = [];
-  const strippedSlots: string[] = [];
+  const candidates: Array<{
+    readonly item: (typeof equipped)[number];
+    readonly part: ReturnType<typeof partitionItemBondedLines>;
+  }> = [];
+  let hasFoxIdol = false;
   for (const item of equipped) {
     if (
       !item.rawText.includes("Bonded:") &&
@@ -398,6 +401,22 @@ async function detectAndSanitizeNonShamanBonded(
       continue;
     }
     const part = partitionItemBondedLines(item.slotName, item.rawText);
+    if (part.hasFoxIdolOnBodyArmour) {
+      hasFoxIdol = true;
+    }
+    candidates.push({ item, part });
+  }
+
+  // PoB2 natively gates every `^bonded: ` line behind `Condition:CanUseBondedModifiers`
+  // (Modules/ModParser.lua). On non-Shaman builds without Fox Idol, stay strictly read-only
+  // (zero silent `add_item` mutations, zero fixups, zero user-facing warnings).
+  if (!hasFoxIdol) {
+    return { fixups, warnings, ...(buildInfo !== undefined ? { buildInfo } : {}) };
+  }
+
+  const affected: Record<string, unknown>[] = [];
+  const strippedSlots: string[] = [];
+  for (const { item, part } of candidates) {
     if (part.hasFoxIdolOnBodyArmour) {
       fixups.push({
         issue: "fox_idol_bonded_unsimulated",

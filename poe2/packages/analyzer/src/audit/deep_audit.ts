@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { type BridgeTransport, GAME_ID, readBooleanOr, readStringOr } from "@pob4agents/core";
-import type { ResOverrideScanResult } from "@pob4agents/importers/pure";
+import {
+  type ResOverrideScanResult,
+  scanResOverrideLinesInItems,
+} from "@pob4agents/importers/pure";
 import type { QuestRewardKeys } from "@pob4agents/lua-bridge";
 import type {
   DiagnoseFinding,
@@ -26,6 +29,10 @@ import {
   appendExtensionFindings,
 } from "./deep_audit_findings.js";
 import {
+  detectConstantLifeFlaskSynergy,
+  findHerbalismConstantFlaskSynergies,
+} from "./flask_synergy.js";
+import {
   auditCampaignQuestRewards,
   auditLineageSupportConflicts,
   type CampaignQuestRewardsAudit,
@@ -42,7 +49,7 @@ import {
   type QualityBreakpointsAudit,
 } from "./mana_limbs.js";
 import { probeAndTriageRedText } from "./red_text.js";
-import { detectWorkerResOverrideLines } from "./res_override.js";
+import { collectEquippedItemRecords } from "./res_override.js";
 import {
   auditDirtyConfigAttribution,
   auditPaddingEhpSupports,
@@ -174,7 +181,13 @@ export async function runDeepAudit(
     statsPayload = {};
   }
 
-  const resOverride = await detectWorkerResOverrideLines(worker, itemsPayload);
+  const equippedItemDetails = await collectEquippedItemRecords(worker, itemsPayload);
+  const resOverride = scanResOverrideLinesInItems(
+    equippedItemDetails
+      .filter((d) => d.rawText.length > 0)
+      .map((d) => ({ slotName: d.slotName, itemName: d.itemName, rawText: d.rawText })),
+  );
+  const constantLifeFlask = detectConstantLifeFlaskSynergy(equippedItemDetails);
   const resAudit = evaluateResistancesCapOvercap(readRecord(probe, "resists"), {
     overcapTarget: options.overcapTarget ?? DEFAULT_OVERCAP_TARGET,
     chaosFloor: options.chaosFloor ?? 0,
@@ -183,11 +196,16 @@ export async function runDeepAudit(
   const skillGroups = readRecordArray(skillsPayload, "groups");
   const mainSocketGroup = readInteger(skillsPayload, "mainSocketGroup", 1);
   const dirtyConfig = auditDirtyConfigAttribution(configPayload);
-  const paddingEhpSupports = auditPaddingEhpSupports(skillGroups);
+  const paddingEhpSupports = auditPaddingEhpSupports(skillGroups, { constantLifeFlask });
+  const herbalismSynergies = findHerbalismConstantFlaskSynergies(skillGroups, constantLifeFlask);
+  const bondedProbe = readRecord(probe, "bondedRunes");
+  const charmProbe = readRecord(probe, "charmBloat");
   const redTextRun = await probeAndTriageRedText(worker, {
     allRed: options.allRed,
     skillGroups,
     mainSocketGroup,
+    ascendClassName: readStringOr(bondedProbe, "ascendClassName"),
+    hasCharmCorePassive: readBooleanOr(charmProbe, "hasForUtopia", false),
   });
   const unsupportedMods = redTextRun.audit;
   const diagEngineDir =
@@ -220,7 +238,14 @@ export async function runDeepAudit(
     readFiniteNumber(statsPayload, "TotalDPS", 0);
   const evadeChance = readFiniteNumber(statsPayload, "EvadeChance", 0);
   const findings: DiagnoseFinding[] = [];
-  appendCoreProbeFindings(probe, dehydration, findings, currentPrimaryDps, evadeChance);
+  appendCoreProbeFindings(
+    probe,
+    dehydration,
+    findings,
+    currentPrimaryDps,
+    evadeChance,
+    redTextRun.hasFoxIdol,
+  );
   appendExtensionFindings(
     resAudit,
     resOverride,
@@ -232,6 +257,7 @@ export async function runDeepAudit(
     manaSustainability,
     incursionLimbs,
     findings,
+    herbalismSynergies,
   );
 
   const warnings: string[] = [...resOverride.warnings];

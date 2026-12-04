@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import type { SpiritSupportEntry } from "../rune/catalog.js";
 import { compareAscii } from "../shared/guards.js";
+import type { CurrentSpiritReservation, DuplicateSpiritGroupHint } from "./spirit_breakdown.js";
 import type { MissingSpiritQuest, SpiritKnapsackPlan, SpiritOption } from "./types.js";
 
 export const CAMPAIGN_SPIRIT_QUESTS: ReadonlyArray<readonly [string, string, number]> = [
@@ -9,7 +10,7 @@ export const CAMPAIGN_SPIRIT_QUESTS: ReadonlyArray<readonly [string, string, num
   ["questInterlude 3Kriar VillageLythara", "Interlude 3 Kriar Village: Lythara", 40],
 ];
 
-export const OFFLINE_SPIRIT_BUFF_PRESETS: ReadonlyArray<
+const OFFLINE_SPIRIT_BUFF_PRESETS: ReadonlyArray<
   readonly [string, string, number, number, number]
 > = [
   ["Wind Dancer", "buff_wind_dancer", 30, 8.0, 26.0],
@@ -23,83 +24,6 @@ export const OFFLINE_SPIRIT_BUFF_PRESETS: ReadonlyArray<
   ["Grim Feast", "buff_grim_feast", 30, 0.0, 32.0],
   ["Charge Regulation", "buff_charge_reg", 30, 20.0, 12.0],
 ];
-
-export const SPIRIT_ACTIVE_NAMES: ReadonlySet<string> = new Set([
-  "alchemist's boon",
-  "archmage",
-  "arctic armour",
-  "attrition",
-  "barkskin",
-  "berserk",
-  "blasphemy",
-  "blink",
-  "briarpatch",
-  "charge regulation",
-  "combat frenzy",
-  "convalescence",
-  "defiance banner",
-  "dread banner",
-  "elemental conflux",
-  "eternal rage",
-  "explosive transmutation",
-  "ghost dance",
-  "grim feast",
-  "herald of ash",
-  "herald of blood",
-  "herald of ice",
-  "herald of plague",
-  "herald of thunder",
-  "iron ward",
-  "leylines",
-  "lingering illusion",
-  "magma barrier",
-  "mana remnants",
-  "barrier invocation",
-  "cast on critical",
-  "cast on dodge",
-  "cast on elemental ailment",
-  "cast on melee kill",
-  "cast on melee stun",
-  "cast on minion death",
-  "elemental invocation",
-  "feral invocation",
-  "mirage archer",
-  "reaper's invocation",
-  "remnants of kalguur",
-  "overwhelming presence",
-  "plague bearer",
-  "raging spirits",
-  "ravenous swarm",
-  "rhoa mount",
-  "sacrifice",
-  "savage fury",
-  "scavenged plating",
-  "shard scavenger",
-  "siphon elements",
-  "bind spectre",
-  "time of need",
-  "trail of caltrops",
-  "trinity",
-  "verisium manifestations",
-  "war banner",
-  "wind dancer",
-  "withering presence",
-  "wolf pack",
-]);
-
-export function isSpiritActiveGemName(name: string, skillId = ""): boolean {
-  const lowName = name.trim().toLowerCase();
-  const lowId = skillId.trim().toLowerCase();
-  if (lowId.endsWith("player") && SPIRIT_ACTIVE_NAMES.has(lowName)) {
-    return true;
-  }
-  return (
-    SPIRIT_ACTIVE_NAMES.has(lowName) ||
-    lowName.startsWith("spectre:") ||
-    lowName.startsWith("herald of ") ||
-    lowName.startsWith("skeletal ")
-  );
-}
 
 interface DeficitDpCell {
   readonly obj: number;
@@ -368,14 +292,6 @@ export interface ExcludedSpiritOption {
   readonly reason: string;
 }
 
-export interface CurrentSpiritReservation {
-  readonly groupIndex: number;
-  readonly label: string;
-  readonly name: string;
-  readonly isSupport: boolean;
-  readonly spiritCost: number;
-}
-
 function normalizeSpiritOptionBaseName(label: string): string {
   return label
     .replace(/\s*\(\d+\s*Spirit\)\s*$/i, "")
@@ -456,22 +372,98 @@ export function filterCompatibleSpiritOptions(
 
 export function buildDeficitOptionsFromReservations(
   reservations: readonly CurrentSpiritReservation[],
+  duplicateFreeGroups: readonly DuplicateSpiritGroupHint[] = [],
 ): readonly SpiritOption[] {
+  const dupByGroup = new Map<number, DuplicateSpiritGroupHint>();
+  const dupByKey = new Map<string, DuplicateSpiritGroupHint>();
+  for (const d of duplicateFreeGroups) {
+    if (d.recoverableSpirit <= 0) {
+      continue;
+    }
+    if (d.manualGroupIndex > 0) {
+      dupByGroup.set(d.manualGroupIndex, d);
+    }
+    dupByKey.set(`${d.manualGroupIndex}:${d.skillName.trim().toLowerCase()}`, d);
+  }
   const out: SpiritOption[] = [];
+  const emittedDupHints = new Set<DuplicateSpiritGroupHint>();
+  const emittedDupGroups = new Set<number>();
+
+  const pushDupGroupOption = (
+    groupIndex: number,
+    skillName: string,
+    activeSpiritCost: number,
+    dupHint: DuplicateSpiritGroupHint,
+  ): void => {
+    const freedSpirit = dupHint.recoverableSpirit;
+    const inclSupports = freedSpirit > activeSpiritCost ? " incl. supports" : "";
+    out.push({
+      optionId: `cut_g${groupIndex}_${skillName.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
+      choiceGroup: `cut_g${groupIndex}_${skillName.toLowerCase()}`,
+      kind: "aura_toggle",
+      label: `Delete duplicate manual ${skillName} (Group #${groupIndex}, frees ${freedSpirit} Spirit${inclSupports} — already granted free by item)`,
+      spiritDelta: freedSpirit,
+      deltaDps: 0,
+      deltaEhp: 0,
+      lossScore: 0.1,
+      valueScore: 0,
+    });
+    emittedDupHints.add(dupHint);
+    if (groupIndex > 0) {
+      emittedDupGroups.add(groupIndex);
+    }
+  };
+
   for (const res of reservations) {
+    if (res.isSupport) {
+      continue;
+    }
+    const dupHint =
+      dupByKey.get(`${res.groupIndex}:${res.name.trim().toLowerCase()}`) ??
+      (res.groupIndex > 0 ? dupByGroup.get(res.groupIndex) : undefined);
+    if (dupHint !== undefined && !emittedDupHints.has(dupHint)) {
+      pushDupGroupOption(res.groupIndex, res.name, res.spiritCost, dupHint);
+      continue;
+    }
     if (res.spiritCost <= 0) {
       continue;
     }
-    const kind = res.isSupport ? "support_disable" : "aura_toggle";
     out.push({
       optionId: `cut_g${res.groupIndex}_${res.name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
       choiceGroup: `cut_g${res.groupIndex}_${res.name.toLowerCase()}`,
-      kind,
+      kind: "aura_toggle",
       label: `Disable ${res.name} (Group #${res.groupIndex}, frees ${res.spiritCost} Spirit)`,
       spiritDelta: res.spiritCost,
       deltaDps: 0,
       deltaEhp: 0,
-      lossScore: res.isSupport ? 5.0 : 12.0,
+      lossScore: 12.0,
+      valueScore: 0,
+    });
+  }
+
+  for (const d of duplicateFreeGroups) {
+    if (d.recoverableSpirit > 0 && !emittedDupHints.has(d)) {
+      pushDupGroupOption(d.manualGroupIndex, d.skillName, 0, d);
+    }
+  }
+
+  for (const res of reservations) {
+    if (!res.isSupport || res.spiritCost <= 0) {
+      continue;
+    }
+    // Only suppress a support when its duplicate manual group actually emitted a whole-group option.
+    if (res.groupIndex > 0 && emittedDupGroups.has(res.groupIndex)) {
+      continue;
+    }
+    out.push({
+      optionId: `cut_g${res.groupIndex}_${res.name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
+      choiceGroup: `cut_g${res.groupIndex}_${res.name.toLowerCase()}`,
+      kind: "support_disable",
+      label: `Disable ${res.name} (Group #${res.groupIndex}, frees ${res.spiritCost} Spirit)`,
+      spiritDelta: res.spiritCost,
+      deltaDps: 0,
+      deltaEhp: 0,
+      lossScore: 5.0,
       valueScore: 0,
     });
   }

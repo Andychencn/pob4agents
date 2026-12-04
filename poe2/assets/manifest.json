@@ -36,13 +36,13 @@
     },
     {
       "file": "lua/deep_audit_probe.lua",
-      "bytes": 20842,
-      "sha256": "1f7188fa7aa214c3a0b24e7eda4d542aa00e56425727b12fe6c3d4acfb0b77b1"
+      "bytes": 21288,
+      "sha256": "b1b53dec5c8bb42f185a102a8ca90f9fe37edb03c8a501ca8ceba2302a6caab0"
     },
     {
       "file": "lua/dehydration_and_fixup.lua",
-      "bytes": 7451,
-      "sha256": "ca709edaedfb793abdd60503349b64d558bebdf3f6b9a8f0d5ce756938933bac"
+      "bytes": 15790,
+      "sha256": "bcb5222f056dd18629c1f08f2c9964b7e2205be555e2fce63c46040f29afddc8"
     },
     {
       "file": "lua/direct_calc_kernel.lua",
@@ -76,8 +76,8 @@
     },
     {
       "file": "lua/red_text_probe.lua",
-      "bytes": 15718,
-      "sha256": "941f201bf365b10169be8e0e2ccf70dd30398f32ae20298afee9a4d6a18eb16f"
+      "bytes": 16635,
+      "sha256": "9694adef64c7aa3629707d5cd87cf8e99be04f13f25d1fe14c61430469b55819"
     },
     {
       "file": "lua/trade_kernel.lua",

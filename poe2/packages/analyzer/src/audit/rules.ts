@@ -9,6 +9,7 @@ import {
   type ResistanceIssue,
 } from "@pob4agents/schema";
 import { readFiniteNumber, readInteger, readRecord, readRecordArray } from "../worker_adapter.js";
+import type { ConstantLifeFlaskContext } from "./flask_synergy.js";
 
 export const DEFAULT_OVERCAP_TARGET = 15;
 export const IDEAL_OVERCAP_UPPER = 30;
@@ -377,11 +378,17 @@ export interface PaddingEhpSupportWarning {
   readonly caveat: string;
 }
 
+export interface PaddingEhpSupportOptions {
+  readonly constantLifeFlask?: ConstantLifeFlaskContext | undefined;
+}
+
 export function auditPaddingEhpSupports(
   skillGroups: readonly Readonly<Record<string, unknown>>[],
+  options: PaddingEhpSupportOptions = {},
 ): readonly PaddingEhpSupportWarning[] {
   const warnings: PaddingEhpSupportWarning[] = [];
   const seen = new Set<string>();
+  const exemptHerbalism = options.constantLifeFlask?.active === true;
 
   for (let gi = 0; gi < skillGroups.length; gi += 1) {
     const grp = skillGroups[gi];
@@ -409,6 +416,9 @@ export function auditPaddingEhpSupports(
           (term) => low === term || low.startsWith(`${term} `) || low.includes(`${term} support`),
         );
         if (matched) {
+          if (spec.id === "herbalism" && exemptHerbalism) {
+            break;
+          }
           const key = `${spec.id}:${gi + 1}:${low}`;
           if (!seen.has(key)) {
             seen.add(key);
