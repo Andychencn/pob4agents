@@ -7,6 +7,29 @@ local M = {}
 
 local topology_cache = {}
 
+local function active_locale_key()
+	if type(PobToolsGetTranslate) == "function" and not PobToolsGetTranslate() then return "en" end
+	local loc = nil
+	if type(PobToolsGetLocale) == "function" then
+		loc = PobToolsGetLocale()
+	elseif type(package.loaded.zh_translate) == "table" and type(package.loaded.zh_translate.get_locale) == "function" then
+		loc = package.loaded.zh_translate.get_locale()
+	end
+	if type(loc) == "table" then
+		if loc.translate == false or loc.lang == "en" then return "en" end
+		if type(loc.lang) == "string" and loc.lang ~= "" then
+			return loc.lang .. ":" .. (loc.dictLoaded == true and "1" or "0")
+		end
+	end
+	return (type(PobToolsTranslateDisplay) == "function") and "zh" or "en"
+end
+
+local function tr_zh(s)
+	if type(s) ~= "string" or s == "" or type(PobToolsTranslateDisplay) ~= "function" then return nil end
+	local zh = PobToolsTranslateDisplay(s)
+	return (type(zh) == "string" and zh ~= "" and zh ~= s) and zh or nil
+end
+
 local function restore_jewel_radii(ver)
 	if type(ver) == "string" and ver ~= "" and type(data) == "table" and type(data.setJewelRadiiGlobally) == "function" then
 		return pcall(data.setJewelRadiiGlobally, ver)
@@ -146,6 +169,10 @@ local function build_topology_payload(tree, tree_ver)
 			stats = stats,
 			neighbors = neighbors,
 		}
+		local name_zh = tr_zh(name)
+		if name_zh ~= nil then
+			entry.nameZh = name_zh
+		end
 		if type(node.hash) == "string" and node.hash ~= "" then
 			entry.hash = node.hash
 		end
@@ -162,12 +189,13 @@ end
 
 local function rpc_get_tree_topology(params)
 	local tree, tree_ver = resolve_tree_and_version(params)
-	local cached = topology_cache[tree_ver]
+	local cache_key = tree_ver .. "@" .. active_locale_key()
+	local cached = topology_cache[cache_key]
 	if cached ~= nil and cached._treeRef == tree then
 		return cached.payload
 	end
 	local payload = build_topology_payload(tree, tree_ver)
-	topology_cache[tree_ver] = { _treeRef = tree, payload = payload }
+	topology_cache[tree_ver .. "@" .. active_locale_key()] = { _treeRef = tree, payload = payload }
 	return payload
 end
 
