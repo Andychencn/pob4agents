@@ -68,8 +68,8 @@ describe("@pob4agents/importers transient network retry on build load/import", (
     }
   });
 
-  it("never retries HTTP 4xx/5xx status responses (404, 400, 403, 429, 500)", async () => {
-    for (const status of [404, 400, 403, 429, 500]) {
+  it("never retries HTTP 4xx/5xx status responses (404, 400, 401, 403, 429, 500)", async () => {
+    for (const status of [404, 400, 401, 403, 429, 500]) {
       const server = await startLoopbackServer((_req, res) => {
         res.writeHead(status, { "Content-Type": "text/plain" });
         res.end(`status ${status}`);
@@ -164,6 +164,112 @@ describe("@pob4agents/importers transient network retry on build load/import", (
     );
     assert.equal(nonTransientCalls, 1);
     assert.deepEqual(nonTransientSleeps, []);
+  });
+
+  it("never retries non-idempotent POST requests even on loopback ECONNRESET socket drop", async () => {
+    const server = await startLoopbackServer((req, res, attempt) => {
+      if (attempt === 1) {
+        req.socket.destroy();
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end('{"ok":true}');
+    });
+    try {
+      const sleeps: number[] = [];
+      const client = createNetHttpClient({
+        retrySleep: async (ms) => {
+          sleeps.push(ms);
+        },
+      });
+      await assert.rejects(
+        client.request({
+          method: "POST",
+          url: server.url,
+          body: '{"query":{}}',
+          headers: { "Content-Type": "application/json" },
+        }),
+        (err: unknown) => err instanceof AppError && err.code === "POE2-IMPORT-ERROR",
+      );
+      assert.equal(server.getAttempts(), 1, "POST must never be retried on socket reset");
+      assert.deepEqual(sleeps, []);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("traverses AggregateError.errors[] (Node dual-stack) with cycle bounds and AbortError precedence", async () => {
+    for (const code of ["ECONNRESET", "ETIMEDOUT"]) {
+      let calls = 0;
+      const sleeps: number[] = [];
+      const client = createNetHttpClient({
+        retrySleep: async (ms) => {
+          sleeps.push(ms);
+        },
+        transport: async () => {
+          calls += 1;
+          if (calls === 1) {
+            const refused = Object.assign(new Error("connect ECONNREFUSED ::1"), {
+              code: "ECONNREFUSED",
+            });
+            const transient = Object.assign(new Error(`connect ${code} 127.0.0.1`), { code });
+            throw new AggregateError([refused, transient], "AggregateError");
+          }
+          return { status: 200, headers: {}, body: Buffer.from("ok", "utf8") };
+        },
+      });
+      const resp = await client.request({ method: "GET", url: "https://pobb.in/demo/raw" });
+      assert.equal(resp.status, 200);
+      assert.equal(calls, 2);
+      assert.deepEqual(sleeps, [600]);
+    }
+
+    // AggregateError containing an AbortError branch must NOT retry even if another branch is transient.
+    let abortAggCalls = 0;
+    const abortAggSleeps: number[] = [];
+    const abortAggClient = createNetHttpClient({
+      retrySleep: async (ms) => {
+        abortAggSleeps.push(ms);
+      },
+      transport: async () => {
+        abortAggCalls += 1;
+        const abortErr = Object.assign(new Error("aborted"), {
+          name: "AbortError",
+          code: "ABORT_ERR",
+        });
+        const transient = Object.assign(new Error("reset"), { code: "ECONNRESET" });
+        throw new AggregateError([abortErr, transient], "mixed abort");
+      },
+    });
+    await assert.rejects(
+      abortAggClient.request({ method: "GET", url: "https://pobb.in/demo/raw" }),
+      (err: unknown) => err instanceof AppError && err.code === "POE2-IMPORT-ERROR",
+    );
+    assert.equal(abortAggCalls, 1);
+    assert.deepEqual(abortAggSleeps, []);
+
+    // Cyclic AggregateError graph with only non-transient errors terminates without looping or retrying.
+    let cyclicAggCalls = 0;
+    const cyclicAggSleeps: number[] = [];
+    const cyclicAggClient = createNetHttpClient({
+      retrySleep: async (ms) => {
+        cyclicAggSleeps.push(ms);
+      },
+      transport: async () => {
+        cyclicAggCalls += 1;
+        const child = Object.assign(new Error("refused"), { code: "ECONNREFUSED" });
+        const agg = new AggregateError([child], "cyclic");
+        agg.errors.push(agg);
+        Object.defineProperty(child, "cause", { value: agg, configurable: true });
+        throw agg;
+      },
+    });
+    await assert.rejects(
+      cyclicAggClient.request({ method: "GET", url: "https://pobb.in/demo/raw" }),
+      (err: unknown) => err instanceof AppError && err.code === "POE2-IMPORT-ERROR",
+    );
+    assert.equal(cyclicAggCalls, 1);
+    assert.deepEqual(cyclicAggSleeps, []);
   });
 
   it("does not retry when AbortSignal is aborted before request, during backoff, or when timeout budget is spent", async () => {

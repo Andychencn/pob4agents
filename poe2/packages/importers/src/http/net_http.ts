@@ -23,7 +23,7 @@ import {
   USER_AGENT,
   validateProxyUrl,
 } from "@pob4agents/updater";
-import { isRecord } from "../shared/guards.js";
+import { isRecord, isUnknownArray } from "../shared/guards.js";
 
 export interface HttpRequestSpec {
   readonly method: "GET" | "POST";
@@ -112,7 +112,8 @@ function decompressBody(raw: Buffer, contentEncoding: string | undefined): Buffe
 }
 
 const DEFAULT_TRANSIENT_RETRY_DELAY_MS = 600;
-const MAX_ERROR_CAUSE_DEPTH = 8;
+const MAX_ERROR_GRAPH_DEPTH = 8;
+const MAX_ERROR_GRAPH_NODES = 64;
 const TRANSIENT_NETWORK_ERROR_CODES: ReadonlySet<string> = new Set([
   "ECONNRESET",
   "ETIMEDOUT",
@@ -120,21 +121,18 @@ const TRANSIENT_NETWORK_ERROR_CODES: ReadonlySet<string> = new Set([
 ]);
 
 function readOwnErrorCode(err: unknown): string | undefined {
-  if (!isRecord(err) || !Object.hasOwn(err, "code")) {
-    return undefined;
-  }
-  const code = err.code;
-  return typeof code === "string" ? code : undefined;
+  if (!isRecord(err) || !Object.hasOwn(err, "code")) return undefined;
+  return typeof err.code === "string" ? err.code : undefined;
 }
 
 function readErrorCause(err: unknown): unknown {
-  if (err instanceof Error) {
-    return err.cause;
-  }
-  if (isRecord(err) && Object.hasOwn(err, "cause")) {
-    return err.cause;
-  }
-  return undefined;
+  if (err instanceof Error) return err.cause;
+  return isRecord(err) && Object.hasOwn(err, "cause") ? err.cause : undefined;
+}
+
+function readAggregateErrors(err: unknown): readonly unknown[] {
+  if (!isRecord(err) || !Object.hasOwn(err, "errors")) return [];
+  return isUnknownArray(err.errors) ? err.errors : [];
 }
 
 function isSignalAborted(signal: AbortSignal | undefined): boolean {
@@ -142,86 +140,67 @@ function isSignalAborted(signal: AbortSignal | undefined): boolean {
 }
 
 function createAbortError(reason?: unknown): Error {
-  if (reason instanceof Error) {
-    return reason;
-  }
+  if (reason instanceof Error) return reason;
   const err = new Error(
     typeof reason === "string" && reason.length > 0 ? reason : "HTTP request aborted",
   );
   err.name = "AbortError";
-  Object.defineProperty(err, "code", {
-    value: "ABORT_ERR",
-    enumerable: false,
-    configurable: true,
-    writable: true,
-  });
+  Object.defineProperty(err, "code", { value: "ABORT_ERR", configurable: true, writable: true });
   return err;
 }
 
-function isAbortError(err: unknown): boolean {
+function matchesErrorGraph(root: unknown, predicate: (node: unknown) => boolean): boolean {
   const seen = new Set<unknown>();
-  let cur: unknown = err;
-  for (
-    let depth = 0;
-    depth < MAX_ERROR_CAUSE_DEPTH && cur !== null && cur !== undefined;
-    depth += 1
-  ) {
-    if (seen.has(cur)) break;
+  const queue: Array<readonly [unknown, number]> = [[root, 0]];
+  let visited = 0;
+  for (let head = 0; head < queue.length && visited < MAX_ERROR_GRAPH_NODES; head += 1) {
+    const entry = queue[head];
+    if (entry === undefined) continue;
+    const [cur, depth] = entry;
+    if (cur === null || cur === undefined || seen.has(cur)) continue;
     seen.add(cur);
-    if (cur instanceof Error && cur.name === "AbortError") {
-      return true;
+    visited += 1;
+    if (predicate(cur)) return true;
+    if (depth >= MAX_ERROR_GRAPH_DEPTH) continue;
+    const cause = readErrorCause(cur);
+    if (cause !== null && cause !== undefined) queue.push([cause, depth + 1]);
+    for (const child of readAggregateErrors(cur)) {
+      if (child !== null && child !== undefined) queue.push([child, depth + 1]);
     }
-    if (readOwnErrorCode(cur) === "ABORT_ERR") {
-      return true;
-    }
-    cur = readErrorCause(cur);
   }
   return false;
+}
+
+function isAbortError(err: unknown): boolean {
+  return matchesErrorGraph(
+    err,
+    (node) =>
+      (node instanceof Error && node.name === "AbortError") ||
+      readOwnErrorCode(node) === "ABORT_ERR",
+  );
 }
 
 function isTransientNetworkError(err: unknown): boolean {
-  if (err instanceof AppError || isAbortError(err)) {
-    return false;
-  }
-  const seen = new Set<unknown>();
-  let cur: unknown = err;
-  for (
-    let depth = 0;
-    depth < MAX_ERROR_CAUSE_DEPTH && cur !== null && cur !== undefined;
-    depth += 1
-  ) {
-    if (seen.has(cur)) break;
-    seen.add(cur);
-    const code = readOwnErrorCode(cur);
-    if (code !== undefined && TRANSIENT_NETWORK_ERROR_CODES.has(code)) {
-      return true;
-    }
-    cur = readErrorCause(cur);
-  }
-  return false;
+  if (err instanceof AppError || isAbortError(err)) return false;
+  return matchesErrorGraph(err, (node) => {
+    const code = readOwnErrorCode(node);
+    return code !== undefined && TRANSIENT_NETWORK_ERROR_CODES.has(code);
+  });
 }
 
 function sleepWithSignal(delayMs: number, signal?: AbortSignal): Promise<void> {
-  if (signal?.aborted === true) {
-    return Promise.reject(createAbortError(signal.reason));
-  }
-  if (delayMs <= 0) {
-    return Promise.resolve();
-  }
+  if (isSignalAborted(signal)) return Promise.reject(createAbortError(signal?.reason));
+  if (delayMs <= 0) return Promise.resolve();
   return new Promise((resolve, reject) => {
     const onAbort = (): void => {
       clearTimeout(timer);
       reject(createAbortError(signal?.reason));
     };
     const timer = setTimeout(() => {
-      if (signal !== undefined) {
-        signal.removeEventListener("abort", onAbort);
-      }
+      signal?.removeEventListener("abort", onAbort);
       resolve();
     }, delayMs);
-    if (signal !== undefined) {
-      signal.addEventListener("abort", onAbort, { once: true });
-    }
+    signal?.addEventListener("abort", onAbort, { once: true });
   });
 }
 
@@ -473,35 +452,44 @@ export class NetHttpClient {
     return redactSecrets(text, this.extraSecrets);
   }
 
+  private wrapRequestError(
+    req: Pick<HttpRequestSpec, "method" | "url">,
+    verb: "aborted" | "failed",
+    cause: unknown,
+  ): AppError {
+    const msg = this.redact(cause instanceof Error ? cause.message : String(cause));
+    return new AppError(
+      "POE2-IMPORT-ERROR",
+      "ImportError",
+      `HTTP ${req.method} ${this.redact(req.url)} ${verb}: ${msg}`,
+      { exitCode: EXIT_CODES.INVALID_ARGS, cause },
+    );
+  }
+
   async request(req: HttpRequestSpec): Promise<HttpResponsePayload> {
     assertNotOffline(this, req.url);
     const totalTimeoutMs = req.timeoutMs ?? this.defaultTimeoutMs;
     const startedAtMs = Date.now();
-    const maxAttempts = 2;
+    // Only idempotent GET requests may retry on transient transport socket errors.
+    const maxAttempts = req.method === "GET" ? 2 : 1;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       if (isSignalAborted(req.signal)) {
-        const abortErr = createAbortError(req.signal?.reason);
-        throw new AppError(
-          "POE2-IMPORT-ERROR",
-          "ImportError",
-          `HTTP ${req.method} ${this.redact(req.url)} aborted: ${this.redact(abortErr.message)}`,
-          { exitCode: EXIT_CODES.INVALID_ARGS, cause: abortErr },
-        );
+        throw this.wrapRequestError(req, "aborted", createAbortError(req.signal?.reason));
       }
       const attemptTimeoutMs =
         attempt === 1 ? totalTimeoutMs : Math.max(1, totalTimeoutMs - (Date.now() - startedAtMs));
       try {
-        return await this.transport({
-          ...req,
-          timeoutMs: attemptTimeoutMs,
-        });
+        return await this.transport({ ...req, timeoutMs: attemptTimeoutMs });
       } catch (err) {
         if (err instanceof AppError) {
           throw err;
         }
         const canRetry =
-          attempt < maxAttempts && !isSignalAborted(req.signal) && isTransientNetworkError(err);
+          req.method === "GET" &&
+          attempt < maxAttempts &&
+          !isSignalAborted(req.signal) &&
+          isTransientNetworkError(err);
         if (canRetry) {
           const remainingBeforeSleep = totalTimeoutMs - (Date.now() - startedAtMs);
           if (remainingBeforeSleep > 0) {
@@ -509,28 +497,14 @@ export class NetHttpClient {
             try {
               await this.retrySleep(delayMs, req.signal);
             } catch (sleepErr) {
-              const sleepMsg = this.redact(
-                sleepErr instanceof Error ? sleepErr.message : String(sleepErr),
-              );
-              throw new AppError(
-                "POE2-IMPORT-ERROR",
-                "ImportError",
-                `HTTP ${req.method} ${this.redact(req.url)} aborted: ${sleepMsg}`,
-                { exitCode: EXIT_CODES.INVALID_ARGS, cause: sleepErr },
-              );
+              throw this.wrapRequestError(req, "aborted", sleepErr);
             }
             if (!isSignalAborted(req.signal) && Date.now() - startedAtMs < totalTimeoutMs) {
               continue;
             }
           }
         }
-        const msg = this.redact(err instanceof Error ? err.message : String(err));
-        throw new AppError(
-          "POE2-IMPORT-ERROR",
-          "ImportError",
-          `HTTP ${req.method} ${this.redact(req.url)} failed: ${msg}`,
-          { exitCode: EXIT_CODES.INVALID_ARGS, cause: err },
-        );
+        throw this.wrapRequestError(req, "failed", err);
       }
     }
     throw new AppError(
