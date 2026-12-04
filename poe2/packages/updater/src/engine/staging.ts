@@ -16,6 +16,7 @@ import {
 } from "../constants.js";
 import { createBootstrapPrecheckError, EngineLockError, UpdateAppError } from "../errors.js";
 import { resolveHttpFetcher } from "../net/http_fetch.js";
+import { probeHeadOrRangeGet } from "../net/raw_direct.js";
 import { channelJsonUrl, type HttpFetcher } from "../net/releases.js";
 import {
   BACKUP_DIRNAME,
@@ -26,12 +27,6 @@ import {
   STAGING_DIRNAME,
 } from "./engine_lock.js";
 import { buildUserHint, saveUpdateState, type UpdateStateSnapshot } from "./state.js";
-
-export {
-  type DownloadStagingOptions,
-  downloadManifestEntriesToStaging,
-  prepareResumableStagingDir,
-} from "./staging_download.js";
 
 export interface EngineProbeResult {
   readonly ok: boolean;
@@ -136,10 +131,7 @@ export async function runBootstrapPrecheck(
 
   try {
     let effectiveProbeUrl = probeUrl;
-    let resp = await fetcher(effectiveProbeUrl, { method: "HEAD", timeoutMs: effTimeout });
-    if (resp.status === 405 || resp.status === 501) {
-      resp = await fetcher(effectiveProbeUrl, { method: "GET", timeoutMs: effTimeout });
-    }
+    let resp = await probeHeadOrRangeGet(fetcher, effectiveProbeUrl, effTimeout);
     if (
       resp.status === 429 &&
       effMirror !== null &&
@@ -147,24 +139,19 @@ export async function runBootstrapPrecheck(
       options.probeUrl === undefined &&
       !isRawDirectDisabled(env)
     ) {
-      try {
-        let directResp = await fetcher(POB2_MANIFEST_URL, {
-          method: "HEAD",
-          timeoutMs: effTimeout,
-        });
-        if (directResp.status === 405 || directResp.status === 501) {
-          directResp = await fetcher(POB2_MANIFEST_URL, {
-            method: "GET",
-            headers: { Range: "bytes=0-0" },
-            timeoutMs: effTimeout,
+      const remaining = effTimeout - (Date.now() - started);
+      if (remaining > 0) {
+        try {
+          const directResp = await probeHeadOrRangeGet(fetcher, POB2_MANIFEST_URL, remaining, {
+            useRangeFallback: true,
           });
+          if (directResp.status >= 200 && directResp.status < 400) {
+            resp = directResp;
+            effectiveProbeUrl = POB2_MANIFEST_URL;
+          }
+        } catch {
+          // Keep the mirror 429 error below when direct fallback is unreachable.
         }
-        if (directResp.status >= 200 && directResp.status < 400) {
-          resp = directResp;
-          effectiveProbeUrl = POB2_MANIFEST_URL;
-        }
-      } catch {
-        // Keep the mirror 429 error below when direct fallback is unreachable.
       }
     }
     if (resp.status < 200 || resp.status >= 400) {

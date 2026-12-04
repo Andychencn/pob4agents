@@ -5,6 +5,7 @@ import path from "node:path";
 import { EXIT_CODES } from "@pob4agents/core";
 import { LARGE_DOWNLOAD_IDLE_TIMEOUT_MS, resolveDownloadConcurrency } from "../constants.js";
 import { UpdateAppError } from "../errors.js";
+import { atomicWriteFile } from "../json_io.js";
 import {
   AdaptiveConcurrencyLimiter,
   fetchWithRetry,
@@ -26,6 +27,7 @@ export interface DownloadStagingOptions {
   readonly platform?: NodeJS.Platform | undefined;
   readonly concurrency?: number | undefined;
   readonly limiter?: AdaptiveConcurrencyLimiter | undefined;
+  readonly signal?: AbortSignal | undefined;
   readonly idleTimeoutMs?: number | undefined;
   readonly maxAttempts?: number | undefined;
   readonly baseBackoffMs?: number | undefined;
@@ -38,6 +40,18 @@ export interface DownloadStagingOptions {
 
 function normalizePathKey(absPath: string, platform: NodeJS.Platform): string {
   return platform === "win32" ? absPath.toLowerCase() : absPath;
+}
+
+function removeIfNonDirectory(targetPath: string): void {
+  let stat: fs.Stats;
+  try {
+    stat = fs.lstatSync(targetPath);
+  } catch {
+    return;
+  }
+  if (stat.isSymbolicLink() || !stat.isDirectory()) {
+    fs.rmSync(targetPath, { recursive: true, force: true });
+  }
 }
 
 function resolveSafeStagingPath(rootDir: string, localRel: string): string {
@@ -65,15 +79,16 @@ function resolveSafeStagingPath(rootDir: string, localRel: string): string {
 }
 
 /**
- * Prepare `.staging` for resumable download: preserve `PoE2/` so SHA-1-valid
- * engine files are reused across retries, while removing stale `_extract/` and
- * any stray top-level orphan files/symlinks left by interrupted runs.
+ * Prepare `.staging` for resumable download: preserve real directory `PoE2/`
+ * so SHA-1-valid engine files are reused across retries, while removing symlinks,
+ * stale `_extract/`, and stray top-level orphans left by interrupted runs.
  */
 export function prepareResumableStagingDir(stagingDir: string): void {
   const resolved = path.resolve(stagingDir);
+  removeIfNonDirectory(resolved);
   fs.mkdirSync(resolved, { recursive: true });
   for (const entry of fs.readdirSync(resolved, { withFileTypes: true })) {
-    if (entry.name === "PoE2" && entry.isDirectory()) {
+    if (entry.name === "PoE2" && entry.isDirectory() && !entry.isSymbolicLink()) {
       continue;
     }
     fs.rmSync(path.join(resolved, entry.name), { recursive: true, force: true });
@@ -142,22 +157,6 @@ function tryReuseStagedFile(outPath: string, expectedSha1: string): boolean {
   return false;
 }
 
-function writeStagedFileAtomically(outPath: string, body: Uint8Array, nonce: number): void {
-  fs.mkdirSync(path.dirname(outPath), { recursive: true });
-  const tmpPath = `${outPath}.${process.pid}.${nonce}.part`;
-  try {
-    fs.writeFileSync(tmpPath, body);
-    fs.renameSync(tmpPath, outPath);
-  } catch (err) {
-    try {
-      fs.rmSync(tmpPath, { force: true });
-    } catch {
-      // Best-effort cleanup of temp file.
-    }
-    throw err;
-  }
-}
-
 export async function downloadManifestEntriesToStaging(
   manifest: PobManifest,
   entries: readonly ManifestFileEntry[],
@@ -166,7 +165,10 @@ export async function downloadManifestEntriesToStaging(
 ): Promise<Map<string, string>> {
   const staged = new Map<string, string>();
   const platform = options.platform ?? process.platform;
-  const poe2StagingDir = path.join(path.resolve(stagingDir), "PoE2");
+  const resolvedStaging = path.resolve(stagingDir);
+  removeIfNonDirectory(resolvedStaging);
+  const poe2StagingDir = path.join(resolvedStaging, "PoE2");
+  removeIfNonDirectory(poe2StagingDir);
   fs.mkdirSync(poe2StagingDir, { recursive: true });
 
   const resolvedTargets: Array<{
@@ -197,6 +199,18 @@ export async function downloadManifestEntriesToStaging(
     return staged;
   }
 
+  const batchController = new AbortController();
+  const parentSignal = options.signal;
+  const onParentAbort = (): void => {
+    batchController.abort(parentSignal?.reason);
+  };
+  if (parentSignal !== undefined) {
+    if (parentSignal.aborted) {
+      throw parentSignal.reason ?? new DOMException("Download aborted", "AbortError");
+    }
+    parentSignal.addEventListener("abort", onParentAbort, { once: true });
+  }
+
   const initialConcurrency = resolveDownloadConcurrency(options.concurrency, options.env);
   const limiter =
     options.limiter ??
@@ -207,11 +221,25 @@ export async function downloadManifestEntriesToStaging(
   const idleTimeoutMs = options.idleTimeoutMs ?? LARGE_DOWNLOAD_IDLE_TIMEOUT_MS;
   const maxWorkers = Math.max(1, Math.min(initialConcurrency, pending.length));
   let nextIdx = 0;
-  let writeNonce = 0;
+  let hasError = false;
+  let firstError: unknown = null;
+
+  const failBatch = (err: unknown): void => {
+    if (!hasError) {
+      hasError = true;
+      firstError = err;
+    }
+    if (!batchController.signal.aborted) {
+      batchController.abort(err);
+    }
+  };
 
   const downloadOne = async (
     item: (typeof pending)[number],
-  ): Promise<readonly [string, string]> => {
+  ): Promise<readonly [string, string] | null> => {
+    if (batchController.signal.aborted) {
+      return null;
+    }
     const url = buildManifestFileUrl(manifest, item.entry, {
       mirror: options.mirror,
       skipRawMirror: options.skipRawMirror,
@@ -219,11 +247,12 @@ export async function downloadManifestEntriesToStaging(
     });
     const resp = await fetchWithRetry(
       url,
-      { idleTimeoutMs },
+      { idleTimeoutMs, signal: batchController.signal },
       {
         fetcher: options.fetcher,
         label: item.entry.localRel,
         limiter,
+        signal: batchController.signal,
         maxAttempts: options.maxAttempts,
         baseBackoffMs: options.baseBackoffMs,
         maxBackoffMs: options.maxBackoffMs,
@@ -233,6 +262,9 @@ export async function downloadManifestEntriesToStaging(
         now: options.now,
       },
     );
+    if (batchController.signal.aborted) {
+      return null;
+    }
     if (!verifyPobSha1(resp.body, item.entry.sha1)) {
       const got = crypto.createHash("sha1").update(resp.body).digest("hex");
       throw new UpdateAppError(
@@ -241,28 +273,47 @@ export async function downloadManifestEntriesToStaging(
         { exitCode: EXIT_CODES.INVALID_ARGS },
       );
     }
-    writeNonce += 1;
-    writeStagedFileAtomically(item.outPath, resp.body, writeNonce);
+    if (batchController.signal.aborted) {
+      return null;
+    }
+    atomicWriteFile(item.outPath, resp.body);
     return [item.rel, item.outPath];
   };
 
-  const workers: Array<Promise<void>> = [];
-  for (let w = 0; w < maxWorkers; w += 1) {
-    workers.push(
-      (async () => {
-        while (true) {
-          const idx = nextIdx;
-          nextIdx += 1;
-          const item = pending[idx];
-          if (item === undefined) {
-            return;
+  try {
+    const workers: Array<Promise<void>> = [];
+    for (let w = 0; w < maxWorkers; w += 1) {
+      workers.push(
+        (async () => {
+          while (!batchController.signal.aborted) {
+            const idx = nextIdx;
+            nextIdx += 1;
+            const item = pending[idx];
+            if (item === undefined) {
+              return;
+            }
+            try {
+              const done = await downloadOne(item);
+              if (done !== null) {
+                staged.set(done[0], done[1]);
+              }
+            } catch (err) {
+              failBatch(err);
+              return;
+            }
           }
-          const [rel, outPath] = await downloadOne(item);
-          staged.set(rel, outPath);
-        }
-      })(),
-    );
+        })(),
+      );
+    }
+    await Promise.allSettled(workers);
+    if (hasError) {
+      throw firstError;
+    }
+    if (parentSignal?.aborted) {
+      throw parentSignal.reason ?? new DOMException("Download aborted", "AbortError");
+    }
+    return staged;
+  } finally {
+    parentSignal?.removeEventListener("abort", onParentAbort);
   }
-  await Promise.all(workers);
-  return staged;
 }

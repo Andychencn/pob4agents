@@ -20,7 +20,7 @@ import {
   POBTOOLS_META_FILENAME,
   rewriteGithubUrl,
 } from "../constants.js";
-import { toNetworkUpdateError, UpdateAppError } from "../errors.js";
+import { UpdateAppError } from "../errors.js";
 import { fetchWithRetry, type SleepFn } from "../net/download_throttle.js";
 import { decodeResponseText, type HttpFetcher, type HttpFetchInit } from "../net/releases.js";
 import { verifyPobToolsManifest } from "./trust.js";
@@ -31,6 +31,10 @@ export { type ExtractZipOptions, extractZipSafely };
 const SAFE_TAG_RE = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/;
 const SAFE_ASSET_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._+()[\]-]{0,199}$/;
 const WINDOWS_DEVICE_RE = /^(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\..*)?$/i;
+const REDIRECT_OR_OK_STATUSES: ReadonlySet<number> = new Set([200, 301, 302, 303, 307, 308]);
+const OK_OR_NOT_FOUND_STATUSES: ReadonlySet<number> = new Set([200, 404]);
+const METADATA_RETRY_ATTEMPTS = 3;
+const METADATA_BACKOFF_BASE_MS = 200;
 
 export interface PobToolsAssetDescriptor {
   readonly name: string;
@@ -180,12 +184,25 @@ async function fetchMetadata(
   url: string,
   label: string,
   init: HttpFetchInit,
+  options: {
+    readonly acceptStatuses?: ReadonlySet<number> | undefined;
+    readonly signal?: AbortSignal | undefined;
+    readonly maxAttempts?: number | undefined;
+    readonly baseBackoffMs?: number | undefined;
+    readonly maxRetryAfterMs?: number | undefined;
+    readonly sleep?: SleepFn | undefined;
+  } = {},
 ) {
-  try {
-    return await fetcher(url, init);
-  } catch (err) {
-    throw toNetworkUpdateError(err, { label, url, timeoutMs: init.timeoutMs });
-  }
+  return fetchWithRetry(url, init, {
+    fetcher,
+    label,
+    acceptStatuses: options.acceptStatuses,
+    signal: options.signal,
+    maxAttempts: options.maxAttempts ?? METADATA_RETRY_ATTEMPTS,
+    baseBackoffMs: options.baseBackoffMs ?? METADATA_BACKOFF_BASE_MS,
+    maxRetryAfterMs: options.maxRetryAfterMs,
+    sleep: options.sleep,
+  });
 }
 
 export async function fetchPobToolsLatestInfo(options: {
@@ -193,16 +210,29 @@ export async function fetchPobToolsLatestInfo(options: {
   readonly mirror?: string | null | undefined;
   readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
   readonly timeoutMs?: number | undefined;
+  readonly signal?: AbortSignal | undefined;
+  readonly maxAttempts?: number | undefined;
+  readonly baseBackoffMs?: number | undefined;
+  readonly maxRetryAfterMs?: number | undefined;
+  readonly sleep?: SleepFn | undefined;
   /** PobTools-zh ECDSA P-256 keys; defaults to its pinned release keys. */
   readonly pobToolsPublicKeys?: readonly string[] | undefined;
 }): Promise<PobToolsLatestInfo> {
   const timeoutMs = options.timeoutMs ?? METADATA_FETCH_TIMEOUT_MS;
   const via = (url: string): string => rewriteGithubUrl(url, options.mirror, options.env);
+  const retryOpts = {
+    signal: options.signal,
+    maxAttempts: options.maxAttempts,
+    baseBackoffMs: options.baseBackoffMs,
+    maxRetryAfterMs: options.maxRetryAfterMs,
+    sleep: options.sleep,
+  };
   const latestResp = await fetchMetadata(
     options.fetcher,
     via(POBTOOLS_LATEST_URL),
     "PobTools-zh releases/latest",
-    { redirect: "manual", timeoutMs },
+    { redirect: "manual", timeoutMs, signal: options.signal },
+    { ...retryOpts, acceptStatuses: REDIRECT_OR_OK_STATUSES },
   );
 
   let tag: string;
@@ -224,15 +254,13 @@ export async function fetchPobToolsLatestInfo(options: {
   }
 
   const manifestUrl = via(`${POBTOOLS_DOWNLOAD_BASE}/${tag}/PobTools-manifest-${tag}.json`);
-  const mResp = await fetchMetadata(options.fetcher, manifestUrl, `PobTools-manifest-${tag}.json`, {
-    timeoutMs,
-  });
-  if (mResp.status !== 200) {
-    throw new UpdateAppError(
-      "POE2-UPDATE-ERROR",
-      `Failed to fetch PobTools-zh manifest JSON (HTTP ${mResp.status}).`,
-    );
-  }
+  const mResp = await fetchMetadata(
+    options.fetcher,
+    manifestUrl,
+    "PobTools-zh manifest JSON",
+    { timeoutMs, signal: options.signal },
+    retryOpts,
+  );
   // The asset sha256 values below are trusted only because this manifest is
   // signed, so a missing signature fails like PobTools-zh's own client does.
   const sigOutcome = await verifyPobToolsManifest(manifestUrl, mResp, options.fetcher, {
@@ -254,21 +282,16 @@ export async function fetchPobToolsLatestInfo(options: {
     const dUrl = via(
       `${POBTOOLS_DOWNLOAD_BASE}/${safeDataTag}/PobTools-manifest-${safeDataTag}.json`,
     );
-    const dResp = await fetchMetadata(
-      options.fetcher,
-      dUrl,
-      `PobTools-manifest-${safeDataTag}.json`,
-      { timeoutMs },
-    );
     // 404: no data release for this tag, so install without zh data. Any
     // other failure must not install silently without it: update never
     // refreshes PobTools-zh, so that install would stay that way.
-    if (dResp.status !== 200 && dResp.status !== 404) {
-      throw new UpdateAppError(
-        "POE2-UPDATE-ERROR",
-        `Failed to fetch PobTools-zh data manifest JSON (HTTP ${dResp.status}).`,
-      );
-    }
+    const dResp = await fetchMetadata(
+      options.fetcher,
+      dUrl,
+      "PobTools-zh data manifest JSON",
+      { timeoutMs, signal: options.signal },
+      { ...retryOpts, acceptStatuses: OK_OR_NOT_FOUND_STATUSES },
+    );
     if (dResp.status === 200) {
       await verifyPobToolsManifest(dUrl, dResp, options.fetcher, {
         label: `PobTools-manifest-${safeDataTag}.json`,
@@ -301,21 +324,25 @@ async function downloadAndVerifyZip(
   assetName: string,
   fetcher: HttpFetcher,
   options: {
+    readonly signal?: AbortSignal | undefined;
     readonly idleTimeoutMs?: number | undefined;
     readonly maxAttempts?: number | undefined;
     readonly baseBackoffMs?: number | undefined;
+    readonly maxRetryAfterMs?: number | undefined;
     readonly sleep?: SleepFn | undefined;
   } = {},
 ): Promise<Uint8Array> {
   const idleTimeoutMs = options.idleTimeoutMs ?? LARGE_DOWNLOAD_IDLE_TIMEOUT_MS;
   const resp = await fetchWithRetry(
     url,
-    { idleTimeoutMs },
+    { idleTimeoutMs, signal: options.signal },
     {
       fetcher,
       label: assetName,
+      signal: options.signal,
       maxAttempts: options.maxAttempts,
       baseBackoffMs: options.baseBackoffMs,
+      maxRetryAfterMs: options.maxRetryAfterMs,
       sleep: options.sleep,
     },
   );
@@ -337,12 +364,17 @@ export async function stagePobToolsAssets(
     readonly includeZh?: boolean | undefined;
     readonly mirror?: string | null | undefined;
     readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
+    readonly signal?: AbortSignal | undefined;
     readonly idleTimeoutMs?: number | undefined;
     readonly maxAttempts?: number | undefined;
     readonly baseBackoffMs?: number | undefined;
+    readonly maxRetryAfterMs?: number | undefined;
     readonly sleep?: SleepFn | undefined;
   },
 ): Promise<StagePobToolsResult> {
+  if (options.signal?.aborted) {
+    throw options.signal.reason ?? new DOMException("Download aborted", "AbortError");
+  }
   const stagedFiles = new Map<string, string>();
   const via = (url: string): string => rewriteGithubUrl(url, options.mirror, options.env);
   const extractRoot = path.join(stagingDir, "_extract");
@@ -366,6 +398,9 @@ export async function stagePobToolsAssets(
     options.fetcher,
     options,
   );
+  if (options.signal?.aborted) {
+    throw options.signal.reason ?? new DOMException("Download aborted", "AbortError");
+  }
   const appExtracted = extractZipSafely(
     appBytes,
     path.join(extractRoot, path.parse(safeAppName).name),
@@ -401,6 +436,9 @@ export async function stagePobToolsAssets(
           options.fetcher,
           options,
         );
+        if (options.signal?.aborted) {
+          throw options.signal.reason ?? new DOMException("Download aborted", "AbortError");
+        }
         const dataExtracted = extractZipSafely(
           dataBytes,
           path.join(extractRoot, path.parse(safeDataName).name),
@@ -417,6 +455,9 @@ export async function stagePobToolsAssets(
     }
   }
 
+  if (options.signal?.aborted) {
+    throw options.signal.reason ?? new DOMException("Download aborted", "AbortError");
+  }
   const metaPath = path.join(stagingDir, POBTOOLS_META_FILENAME);
   fs.mkdirSync(path.dirname(metaPath), { recursive: true });
   fs.writeFileSync(

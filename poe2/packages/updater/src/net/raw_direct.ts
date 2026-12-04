@@ -5,7 +5,7 @@ import {
   POB2_MANIFEST_URL,
   RAW_DIRECT_PROBE_TIMEOUT_MS,
 } from "../constants.js";
-import type { HttpFetcher } from "./releases.js";
+import type { HttpFetcher, HttpFetchResponse } from "./releases.js";
 
 export interface RawDirectProbeOptions {
   readonly fetcher: HttpFetcher;
@@ -14,6 +14,30 @@ export interface RawDirectProbeOptions {
   readonly probeUrl?: string | undefined;
   readonly timeoutMs?: number | undefined;
   readonly enabled?: boolean | undefined;
+}
+
+/**
+ * Lightweight connectivity probe (`HEAD`, falling back to a 1-byte `GET` on
+ * HTTP 405/501) bounded by a single shared wall-clock budget `timeoutMs`.
+ */
+export async function probeHeadOrRangeGet(
+  fetcher: HttpFetcher,
+  url: string,
+  timeoutMs: number,
+  options: { readonly useRangeFallback?: boolean | undefined } = {},
+): Promise<HttpFetchResponse> {
+  const started = Date.now();
+  const budget = Math.max(1, timeoutMs);
+  const resp = await fetcher(url, { method: "HEAD", timeoutMs: budget });
+  if (resp.status !== 405 && resp.status !== 501) {
+    return resp;
+  }
+  const remaining = Math.max(1, budget - (Date.now() - started));
+  return fetcher(url, {
+    method: "GET",
+    ...(options.useRangeFallback === true ? { headers: { Range: "bytes=0-0" } } : {}),
+    timeoutMs: remaining,
+  });
 }
 
 /**
@@ -38,14 +62,9 @@ export async function probeRawDirectReachability(options: RawDirectProbeOptions)
     BOOTSTRAP_PRECHECK_TIMEOUT_MS,
   );
   try {
-    let resp = await options.fetcher(probeUrl, { method: "HEAD", timeoutMs });
-    if (resp.status === 405 || resp.status === 501) {
-      resp = await options.fetcher(probeUrl, {
-        method: "GET",
-        headers: { Range: "bytes=0-0" },
-        timeoutMs,
-      });
-    }
+    const resp = await probeHeadOrRangeGet(options.fetcher, probeUrl, timeoutMs, {
+      useRangeFallback: true,
+    });
     return resp.status >= 200 && resp.status < 400;
   } catch {
     return false;

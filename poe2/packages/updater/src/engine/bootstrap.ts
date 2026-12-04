@@ -19,14 +19,9 @@ import {
   STATE_UP_TO_DATE,
   STATE_UPDATED,
 } from "../constants.js";
-import {
-  EngineGateError,
-  EngineLockError,
-  toNetworkUpdateError,
-  UpdateAppError,
-} from "../errors.js";
+import { EngineGateError, EngineLockError, UpdateAppError } from "../errors.js";
 import { ensureWritableDir, type WritableDirFsOps } from "../json_io.js";
-import type { SleepFn } from "../net/download_throttle.js";
+import { fetchWithRetry, type SleepFn } from "../net/download_throttle.js";
 import { resolveHttpFetcher } from "../net/http_fetch.js";
 import { probeRawDirectReachability } from "../net/raw_direct.js";
 import {
@@ -43,12 +38,14 @@ import {
   applyStagedFilesWithGate,
   collectFilesMap,
   defaultEngineGateProbe,
-  downloadManifestEntriesToStaging,
   type EngineProbeFn,
   makeSnapshotRecord,
-  prepareResumableStagingDir,
   runBootstrapPrecheck,
 } from "./staging.js";
+import {
+  downloadManifestEntriesToStaging,
+  prepareResumableStagingDir,
+} from "./staging_download.js";
 import {
   detectLocalVersions,
   loadUpdateState,
@@ -61,12 +58,48 @@ export {
   applyStagedFilesWithGate,
   type BootstrapPrecheckOptions,
   type BootstrapPrecheckResult,
-  type DownloadStagingOptions,
-  downloadManifestEntriesToStaging,
   type EngineProbeFn,
   type EngineProbeResult,
   runBootstrapPrecheck,
 } from "./staging.js";
+
+/**
+ * Run two async branches concurrently under a shared `AbortController`: if
+ * either rejects, abort the sibling immediately and wait for BOTH to settle
+ * before rethrowing the first failure so no background I/O outlives the lock.
+ */
+async function runParallelAbortable<A, B>(
+  first: (signal: AbortSignal) => Promise<A>,
+  second: (signal: AbortSignal) => Promise<B>,
+): Promise<readonly [A, B]> {
+  const controller = new AbortController();
+  let hasError = false;
+  let firstError: unknown = null;
+  const recordFail = (err: unknown): never => {
+    if (!hasError) {
+      hasError = true;
+      firstError = err;
+    }
+    if (!controller.signal.aborted) {
+      controller.abort(err);
+    }
+    throw err;
+  };
+  const [resA, resB] = await Promise.allSettled([
+    first(controller.signal).catch(recordFail),
+    second(controller.signal).catch(recordFail),
+  ]);
+  if (hasError) {
+    throw firstError;
+  }
+  if (resA.status === "rejected") {
+    throw resA.reason;
+  }
+  if (resB.status === "rejected") {
+    throw resB.reason;
+  }
+  return [resA.value, resB.value] as const;
+}
 
 export interface BootstrapEngineOptions {
   readonly targetDir?: string | undefined;
@@ -201,33 +234,35 @@ export async function bootstrapEngine(
       enabled: options.rawDirectProbe,
     });
     const manifestUrl = rewriteGithubUrl(POB2_MANIFEST_URL, effMirror, env, { skipRawMirror });
-    const fetchManifest = async () => {
-      try {
-        return await fetcher(manifestUrl, { timeoutMs: METADATA_FETCH_TIMEOUT_MS });
-      } catch (err) {
-        throw toNetworkUpdateError(err, {
-          label: "PoB2 manifest.xml",
-          url: manifestUrl,
+    const [toolsInfo, mResp] = await runParallelAbortable(
+      (signal) =>
+        fetchPobToolsLatestInfo({
+          fetcher,
+          mirror: effMirror,
+          env,
           timeoutMs: METADATA_FETCH_TIMEOUT_MS,
-        });
-      }
-    };
-    const [toolsInfo, mResp] = await Promise.all([
-      fetchPobToolsLatestInfo({
-        fetcher,
-        mirror: effMirror,
-        env,
-        timeoutMs: METADATA_FETCH_TIMEOUT_MS,
-        pobToolsPublicKeys: options.pobToolsPublicKeys,
-      }),
-      fetchManifest(),
-    ]);
-    if (mResp.status !== 200) {
-      throw new UpdateAppError(
-        "POE2-UPDATE-ERROR",
-        `Failed to fetch PoB2 manifest.xml (HTTP ${mResp.status}).`,
-      );
-    }
+          signal,
+          maxAttempts: options.maxAttempts,
+          baseBackoffMs: options.baseBackoffMs,
+          maxRetryAfterMs: options.maxRetryAfterMs,
+          sleep: options.sleep,
+          pobToolsPublicKeys: options.pobToolsPublicKeys,
+        }),
+      (signal) =>
+        fetchWithRetry(
+          manifestUrl,
+          { timeoutMs: METADATA_FETCH_TIMEOUT_MS, signal },
+          {
+            fetcher,
+            label: "PoB2 manifest.xml",
+            signal,
+            maxAttempts: options.maxAttempts ?? 3,
+            baseBackoffMs: options.baseBackoffMs ?? 200,
+            maxRetryAfterMs: options.maxRetryAfterMs,
+            sleep: options.sleep,
+          },
+        ),
+    );
     const manifestSig = await verifyFetchedPayloadSignature(manifestUrl, mResp, fetcher, {
       label: "PoE2 manifest.xml",
       publicKeys: options.publicKeys,
@@ -247,31 +282,36 @@ export async function bootstrapEngine(
       slim: true,
       includeWin32Runtime: plat === "win32",
     });
-    const [pobToolsRes, staged] = await Promise.all([
-      stagePobToolsAssets(stagingDir, toolsInfo, {
-        fetcher,
-        includeZh: options.includeZh,
-        mirror: effMirror,
-        env,
-        idleTimeoutMs: options.idleTimeoutMs,
-        maxAttempts: options.maxAttempts,
-        baseBackoffMs: options.baseBackoffMs,
-        sleep: options.sleep,
-      }),
-      downloadManifestEntriesToStaging(manifest, diff.toDownload, stagingDir, {
-        fetcher,
-        mirror: effMirror,
-        skipRawMirror,
-        env,
-        platform: plat,
-        concurrency: options.concurrency,
-        idleTimeoutMs: options.idleTimeoutMs,
-        maxAttempts: options.maxAttempts,
-        baseBackoffMs: options.baseBackoffMs,
-        maxRetryAfterMs: options.maxRetryAfterMs,
-        sleep: options.sleep,
-      }),
-    ]);
+    const [pobToolsRes, staged] = await runParallelAbortable(
+      (signal) =>
+        stagePobToolsAssets(stagingDir, toolsInfo, {
+          fetcher,
+          includeZh: options.includeZh,
+          mirror: effMirror,
+          env,
+          signal,
+          idleTimeoutMs: options.idleTimeoutMs,
+          maxAttempts: options.maxAttempts,
+          baseBackoffMs: options.baseBackoffMs,
+          maxRetryAfterMs: options.maxRetryAfterMs,
+          sleep: options.sleep,
+        }),
+      (signal) =>
+        downloadManifestEntriesToStaging(manifest, diff.toDownload, stagingDir, {
+          fetcher,
+          mirror: effMirror,
+          skipRawMirror,
+          env,
+          platform: plat,
+          concurrency: options.concurrency,
+          signal,
+          idleTimeoutMs: options.idleTimeoutMs,
+          maxAttempts: options.maxAttempts,
+          baseBackoffMs: options.baseBackoffMs,
+          maxRetryAfterMs: options.maxRetryAfterMs,
+          sleep: options.sleep,
+        }),
+    );
     for (const [rel, full] of pobToolsRes.stagedFiles.entries()) {
       staged.set(rel, full);
     }

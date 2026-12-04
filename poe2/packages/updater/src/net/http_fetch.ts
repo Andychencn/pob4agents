@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import http from "node:http";
 import https from "node:https";
-import { boundLongTokens, EXIT_CODES, redactUrlCredentials } from "@pob4agents/core";
+import { EXIT_CODES, echoUrl, redactUrlCredentials } from "@pob4agents/core";
 import {
   METADATA_FETCH_TIMEOUT_MS,
   resolveProxy,
   USER_AGENT,
   validateProxyUrl,
 } from "../constants.js";
-import { toNetworkUpdateError, UpdateAppError } from "../errors.js";
+import { isProgrammingError, toNetworkUpdateError, UpdateAppError } from "../errors.js";
 import { createProxyAgents, PROXY_TUNNEL_SIGNAL, type ProxyAgents } from "./proxy_agents.js";
 import type { HttpFetcher, HttpFetchInit, HttpFetchResponse } from "./releases.js";
 
@@ -78,7 +78,7 @@ function headersOf(raw: http.IncomingHttpHeaders): Record<string, string> {
 }
 
 function safeDisplayUrl(rawUrl: string): string {
-  return boundLongTokens(redactUrlCredentials(rawUrl));
+  return echoUrl(redactUrlCredentials(rawUrl));
 }
 
 function makeTimeoutUpdateError(
@@ -106,7 +106,26 @@ function makeTimeoutUpdateError(
   });
 }
 
+function composeSignals(
+  signals: readonly (AbortSignal | null | undefined)[],
+): AbortSignal | undefined {
+  const active: AbortSignal[] = [];
+  for (const s of signals) {
+    if (s !== null && s !== undefined) {
+      active.push(s);
+    }
+  }
+  if (active.length === 0) {
+    return undefined;
+  }
+  if (active.length === 1) {
+    return active[0];
+  }
+  return AbortSignal.any(active);
+}
+
 interface RequestOnceTimeouts {
+  readonly externalSignal: AbortSignal | null;
   readonly totalSignal: AbortSignal | null;
   readonly idleTimeoutMs: number | null;
 }
@@ -131,10 +150,11 @@ function requestOnce(
   const method = init.method ?? "GET";
   const idleMs = timeouts.idleTimeoutMs;
   const idleController = idleMs !== null ? new AbortController() : null;
-  const signal =
-    idleController !== null && timeouts.totalSignal !== null
-      ? AbortSignal.any([timeouts.totalSignal, idleController.signal])
-      : (idleController?.signal ?? timeouts.totalSignal ?? undefined);
+  const signal = composeSignals([
+    timeouts.externalSignal,
+    timeouts.totalSignal,
+    idleController?.signal,
+  ]);
 
   return new Promise((resolve, reject) => {
     let idleTimer: NodeJS.Timeout | null = null;
@@ -269,6 +289,13 @@ export function createHttpFetcher(
   const proxied: ProxyAgents | null = proxy === null ? null : createProxyAgents(proxy);
 
   return async (rawUrl: string, init: HttpFetchInit = {}): Promise<HttpFetchResponse> => {
+    const externalSignal = init.signal ?? null;
+    if (externalSignal?.aborted) {
+      throw toNetworkUpdateError(
+        externalSignal.reason ?? new DOMException("Request aborted", "AbortError"),
+        { url: rawUrl, reason: "aborted" },
+      );
+    }
     const idleTimeoutMs =
       init.idleTimeoutMs !== undefined ? Math.max(1, Math.floor(init.idleTimeoutMs)) : null;
     const totalTimeoutMs =
@@ -277,6 +304,21 @@ export function createHttpFetcher(
         : idleTimeoutMs === null
           ? METADATA_FETCH_TIMEOUT_MS
           : null;
+
+    let url: URL;
+    try {
+      url = new URL(rawUrl);
+    } catch (err) {
+      throw new UpdateAppError(
+        "POE2-UPDATE-ERROR",
+        `Invalid request URL '${safeDisplayUrl(rawUrl)}'.`,
+        {
+          exitCode: EXIT_CODES.INVALID_ARGS,
+          cause: err,
+          details: { networkError: true, reason: "invalid_url" },
+        },
+      );
+    }
 
     const totalController = totalTimeoutMs !== null ? new AbortController() : null;
     let totalTimedOut = false;
@@ -288,26 +330,26 @@ export function createHttpFetcher(
           }, totalTimeoutMs)
         : null;
 
-    let url: URL;
-    try {
-      url = new URL(rawUrl);
-    } catch (err) {
-      if (totalTimer !== null) {
-        clearTimeout(totalTimer);
-      }
-      throw toNetworkUpdateError(err, { url: rawUrl, reason: "invalid_url" });
-    }
-
     try {
       for (let hop = 0; ; hop += 1) {
+        if (externalSignal?.aborted) {
+          throw toNetworkUpdateError(
+            externalSignal.reason ?? new DOMException("Request aborted", "AbortError"),
+            { url: url.href, reason: "aborted" },
+          );
+        }
         const agents = proxied !== null && !shouldBypassProxy(url.href, env) ? proxied : direct;
         let resp: HttpFetchResponse;
         try {
           resp = await requestOnce(url, init, agents, {
+            externalSignal,
             totalSignal: totalController?.signal ?? null,
             idleTimeoutMs,
           });
         } catch (err) {
+          if (isProgrammingError(err)) {
+            throw err;
+          }
           if (err instanceof UpdateAppError) {
             throw err;
           }
@@ -316,6 +358,7 @@ export function createHttpFetcher(
           }
           throw toNetworkUpdateError(err, {
             url: url.href,
+            ...(externalSignal?.aborted ? { reason: "aborted" } : {}),
             ...(totalTimeoutMs !== null ? { timeoutMs: totalTimeoutMs } : {}),
             ...(idleTimeoutMs !== null ? { idleTimeoutMs } : {}),
           });
@@ -335,7 +378,19 @@ export function createHttpFetcher(
             { exitCode: EXIT_CODES.INVALID_ARGS, details: { networkError: true } },
           );
         }
-        url = new URL(location, url);
+        try {
+          url = new URL(location, url);
+        } catch (err) {
+          throw new UpdateAppError(
+            "POE2-UPDATE-ERROR",
+            `Invalid redirect Location '${safeDisplayUrl(location)}' while fetching ${safeDisplayUrl(url.href)}.`,
+            {
+              exitCode: EXIT_CODES.INVALID_ARGS,
+              cause: err,
+              details: { networkError: true, reason: "invalid_redirect" },
+            },
+          );
+        }
       }
     } finally {
       if (totalTimer !== null) {

@@ -9,24 +9,23 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import zlib from "node:zlib";
 import {
-  AdaptiveConcurrencyLimiter,
   bootstrapEngine,
   createHttpFetcher,
-  downloadManifestEntriesToStaging,
   type HttpFetcher,
   POBTOOLS_DOWNLOAD_BASE,
   POBTOOLS_LATEST_URL,
-  parsePobManifest,
-  parseRetryAfterMs,
-  probeRawDirectReachability,
-  resolveDownloadConcurrency,
   rewriteGithubUrl,
-  STAGING_DIRNAME,
   STATE_UPDATED,
-  stagePobToolsAssets,
-  toNetworkUpdateError,
   UpdateAppError,
 } from "@pob4agents/updater";
+import { resolveDownloadConcurrency } from "../src/constants.js";
+import { STAGING_DIRNAME } from "../src/engine/engine_lock.js";
+import { parsePobManifest } from "../src/engine/manifest.js";
+import { downloadManifestEntriesToStaging } from "../src/engine/staging_download.js";
+import { toNetworkUpdateError } from "../src/errors.js";
+import { AdaptiveConcurrencyLimiter, parseRetryAfterMs } from "../src/net/download_throttle.js";
+import { probeRawDirectReachability } from "../src/net/raw_direct.js";
+import { stagePobToolsAssets } from "../src/zh_pack/zip.js";
 import { makePobToolsTestKeypair } from "./pobtools_test_keys.js";
 
 interface LocalHttpServer {

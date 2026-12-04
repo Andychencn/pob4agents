@@ -30,6 +30,8 @@ export interface HttpFetchInit {
    * resets whenever response body bytes arrive so slow active downloads finish.
    */
   readonly idleTimeoutMs?: number | undefined;
+  /** Optional external cancellation signal (e.g. sibling worker failure abort). */
+  readonly signal?: AbortSignal | undefined;
   readonly redirect?: "follow" | "manual" | undefined;
 }
 

@@ -6,6 +6,7 @@ import {
   EXIT_CODES,
   echoArg,
   echoText,
+  echoUrl,
   isRecord,
   redactSecrets,
   redactUrlCredentials,
@@ -33,6 +34,51 @@ const TIMEOUT_ERR_CODES: ReadonlySet<string> = new Set([
   "UND_ERR_BODY_TIMEOUT",
 ]);
 const TIMEOUT_MSG_RE = /\b(?:timed?\s*out|timeout|aborted|stalled)\b/i;
+const NETWORK_TYPE_ERROR_CODE_RE =
+  /^(?:ERR_INVALID_URL|UND_ERR_[A-Z0-9_]+|ERR_SOCKET_[A-Z0-9_]+|ERR_TLS_[A-Z0-9_]+|ERR_HTTP_[A-Z0-9_]+|E[A-Z0-9_]{2,})$/;
+const NETWORK_TYPE_ERROR_MSG_RE =
+  /\b(?:fetch failed|invalid url|network|socket|tls|dns|econn\w*|etimedout|enotfound|eai_again|epipe)\b/i;
+
+function hasNetworkTypeErrorHint(err: unknown): boolean {
+  const seen = new Set<unknown>();
+  let cur: unknown = err;
+  while (cur !== undefined && cur !== null && !seen.has(cur)) {
+    seen.add(cur);
+    if (
+      isRecord(cur) &&
+      typeof cur.code === "string" &&
+      NETWORK_TYPE_ERROR_CODE_RE.test(cur.code)
+    ) {
+      return true;
+    }
+    const msg = cur instanceof Error ? cur.message : typeof cur === "string" ? cur : "";
+    if (msg.length > 0 && NETWORK_TYPE_ERROR_MSG_RE.test(msg)) {
+      return true;
+    }
+    cur = cur instanceof Error ? cur.cause : isRecord(cur) ? cur.cause : undefined;
+  }
+  return false;
+}
+
+/**
+ * Identify genuine JS programming bugs that must NEVER be masked as retryable
+ * network errors (they propagate untouched so the CLI reports POE2-INTERNAL-ERROR).
+ */
+export function isProgrammingError(err: unknown): boolean {
+  if (
+    err instanceof ReferenceError ||
+    err instanceof SyntaxError ||
+    err instanceof RangeError ||
+    err instanceof EvalError ||
+    err instanceof URIError
+  ) {
+    return true;
+  }
+  if (err instanceof TypeError) {
+    return !hasNetworkTypeErrorHint(err);
+  }
+  return false;
+}
 
 export function isPermissionError(err: unknown): boolean {
   if (isRecord(err)) {
@@ -113,13 +159,16 @@ export function toNetworkUpdateError(
     readonly idleTimeoutMs?: number | undefined;
   } = {},
 ): AppError {
+  if (isProgrammingError(err)) {
+    throw err;
+  }
   if (err instanceof AppError) {
     return err;
   }
   const timeout = isTimeoutOrAbortError(err);
   const rawDetail = err instanceof Error ? err.message : String(err);
   const safeDetail = boundLongTokens(redactSecrets(rawDetail || "network request failed"));
-  const safeUrl = context.url ? boundLongTokens(redactUrlCredentials(context.url)) : undefined;
+  const safeUrl = context.url ? echoUrl(redactUrlCredentials(context.url)) : undefined;
   const target = context.label
     ? `'${echoArg(context.label)}'`
     : safeUrl !== undefined

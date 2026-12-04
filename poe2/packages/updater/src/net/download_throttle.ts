@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { AppError, EXIT_CODES } from "@pob4agents/core";
 import { MAX_DOWNLOAD_CONCURRENCY, MIN_DOWNLOAD_CONCURRENCY } from "../constants.js";
-import { toNetworkUpdateError, UpdateAppError } from "../errors.js";
+import { isProgrammingError, toNetworkUpdateError, UpdateAppError } from "../errors.js";
 import type { HttpFetcher, HttpFetchInit, HttpFetchResponse } from "./releases.js";
 import { isSignatureVerificationError } from "./signature.js";
 
@@ -12,15 +12,83 @@ export const DEFAULT_MAX_RETRY_AFTER_MS = 30_000;
 
 const RATE_LIMIT_STATUSES: ReadonlySet<number> = new Set([429, 503]);
 const TRANSIENT_SERVER_STATUSES: ReadonlySet<number> = new Set([500, 502, 504]);
+const DEFAULT_ACCEPT_STATUSES: ReadonlySet<number> = new Set([200]);
 
-export type SleepFn = (ms: number) => Promise<void>;
+export type SleepFn = (ms: number, signal?: AbortSignal) => Promise<void>;
 
-export function defaultSleep(ms: number): Promise<void> {
+function abortErrorOf(signal: AbortSignal): unknown {
+  return signal.reason ?? new DOMException("Download aborted", "AbortError");
+}
+
+function throwIfAborted(signal?: AbortSignal | undefined): void {
+  if (signal?.aborted) {
+    throw abortErrorOf(signal);
+  }
+}
+
+export function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) {
+    return Promise.reject(abortErrorOf(signal));
+  }
   if (ms <= 0) {
     return Promise.resolve();
   }
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms);
+  return new Promise((resolve, reject) => {
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      reject(
+        signal !== undefined ? abortErrorOf(signal) : new DOMException("Aborted", "AbortError"),
+      );
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+async function sleepWithAbort(sleep: SleepFn, ms: number, signal?: AbortSignal): Promise<void> {
+  throwIfAborted(signal);
+  if (ms <= 0) {
+    return;
+  }
+  if (signal === undefined) {
+    await sleep(ms);
+    return;
+  }
+  if (sleep === defaultSleep) {
+    await defaultSleep(ms, signal);
+    return;
+  }
+  await new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const onAbort = (): void => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      reject(abortErrorOf(signal));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    Promise.resolve(sleep(ms, signal)).then(
+      () => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        signal.removeEventListener("abort", onAbort);
+        resolve();
+      },
+      (err) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        signal.removeEventListener("abort", onAbort);
+        reject(err);
+      },
+    );
   });
 }
 
@@ -122,12 +190,18 @@ export class AdaptiveConcurrencyLimiter {
     return this.activeCount;
   }
 
-  async acquire(): Promise<ConcurrencyPermit> {
+  async acquire(signal?: AbortSignal): Promise<ConcurrencyPermit> {
+    let observedPauseTarget = 0;
     while (true) {
-      const waitPause = this.pauseUntilMs - this.now();
-      if (waitPause > 0) {
-        await this.sleep(waitPause);
-        continue;
+      throwIfAborted(signal);
+      const target = this.pauseUntilMs;
+      if (target > observedPauseTarget) {
+        observedPauseTarget = target;
+        const waitPause = target - this.now();
+        if (waitPause > 0) {
+          await sleepWithAbort(this.sleep, waitPause, signal);
+          continue;
+        }
       }
       if (this.activeCount < this.currentLimit) {
         this.activeCount += 1;
@@ -145,9 +219,7 @@ export class AdaptiveConcurrencyLimiter {
           },
         };
       }
-      await new Promise<void>((resolve) => {
-        this.waiters.push(resolve);
-      });
+      await this.waitForSlot(signal);
     }
   }
 
@@ -165,8 +237,32 @@ export class AdaptiveConcurrencyLimiter {
     }
   }
 
+  private waitForSlot(signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) {
+      return Promise.reject(abortErrorOf(signal));
+    }
+    return new Promise<void>((resolve, reject) => {
+      const wake = (): void => {
+        signal?.removeEventListener("abort", onAbort);
+        resolve();
+      };
+      const onAbort = (): void => {
+        const idx = this.waiters.indexOf(wake);
+        if (idx >= 0) {
+          this.waiters.splice(idx, 1);
+        }
+        reject(
+          signal !== undefined ? abortErrorOf(signal) : new DOMException("Aborted", "AbortError"),
+        );
+      };
+      this.waiters.push(wake);
+      signal?.addEventListener("abort", onAbort, { once: true });
+    });
+  }
+
   private drainWaiters(): void {
-    while (this.activeCount < this.currentLimit && this.waiters.length > 0) {
+    const slots = Math.max(0, this.currentLimit - this.activeCount);
+    for (let i = 0; i < slots && this.waiters.length > 0; i += 1) {
       const wake = this.waiters.shift();
       wake?.();
     }
@@ -177,6 +273,8 @@ export interface FetchWithRetryOptions {
   readonly fetcher: HttpFetcher;
   readonly label: string;
   readonly limiter?: AdaptiveConcurrencyLimiter | undefined;
+  readonly acceptStatuses?: ReadonlySet<number> | undefined;
+  readonly signal?: AbortSignal | undefined;
   readonly maxAttempts?: number | undefined;
   readonly baseBackoffMs?: number | undefined;
   readonly maxBackoffMs?: number | undefined;
@@ -186,8 +284,8 @@ export interface FetchWithRetryOptions {
   readonly now?: (() => number) | undefined;
 }
 
-function isNonRetryableAppError(err: unknown): boolean {
-  if (isSignatureVerificationError(err)) {
+function isNonRetryableError(err: unknown): boolean {
+  if (isProgrammingError(err) || isSignatureVerificationError(err)) {
     return true;
   }
   return err instanceof AppError && err.code === "POE2-INVALID-ARGS";
@@ -195,7 +293,8 @@ function isNonRetryableAppError(err: unknown): boolean {
 
 /**
  * Execute an HTTP download with bounded retries, HTTP 429/503 `Retry-After`
- * parsing, adaptive concurrency step-down, and unified network error mapping.
+ * parsing, adaptive concurrency step-down, cancellation propagation, and
+ * unified network error mapping (never swallowing programming bugs).
  */
 export async function fetchWithRetry(
   url: string,
@@ -203,19 +302,27 @@ export async function fetchWithRetry(
   options: FetchWithRetryOptions,
 ): Promise<HttpFetchResponse> {
   const maxAttempts = Math.max(1, options.maxAttempts ?? DEFAULT_MAX_DOWNLOAD_ATTEMPTS);
+  const acceptStatuses = options.acceptStatuses ?? DEFAULT_ACCEPT_STATUSES;
   const sleep = options.sleep ?? defaultSleep;
   const now = options.now ?? (() => Date.now());
+  const signal = options.signal ?? init.signal;
+  const effectiveInit: HttpFetchInit = signal !== undefined ? { ...init, signal } : init;
   let lastErr: unknown = null;
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-    const permit = options.limiter ? await options.limiter.acquire() : null;
+    throwIfAborted(signal);
+    const permit = options.limiter ? await options.limiter.acquire(signal) : null;
     let resp: HttpFetchResponse;
     try {
-      resp = await options.fetcher(url, init);
+      throwIfAborted(signal);
+      resp = await options.fetcher(url, effectiveInit);
     } catch (err) {
       permit?.release();
-      if (isNonRetryableAppError(err)) {
+      if (isNonRetryableError(err)) {
         throw err;
+      }
+      if (signal?.aborted) {
+        throw abortErrorOf(signal);
       }
       const wrapped = toNetworkUpdateError(err, {
         label: options.label,
@@ -232,13 +339,13 @@ export async function fetchWithRetry(
         maxMs: options.maxBackoffMs,
         random: options.random,
       });
-      await sleep(delayMs);
+      await sleepWithAbort(sleep, delayMs, signal);
       continue;
     }
 
     permit?.release();
 
-    if (resp.status === 200) {
+    if (acceptStatuses.has(resp.status)) {
       return resp;
     }
 
@@ -259,7 +366,7 @@ export async function fetchWithRetry(
       }
       const rateErr = new UpdateAppError(
         resp.status === 429 ? "POE2-RATE-LIMITED" : "POE2-UPDATE-ERROR",
-        `Failed to download '${options.label}' (HTTP ${resp.status}).`,
+        `Failed to fetch ${options.label} (HTTP ${resp.status}).`,
         {
           exitCode: EXIT_CODES.INVALID_ARGS,
           hint: "Upstream mirror or host is rate-limiting downloads. Retry to resume from .staging or lower POB2_DOWNLOAD_CONCURRENCY.",
@@ -274,14 +381,14 @@ export async function fetchWithRetry(
       if (attempt + 1 >= maxAttempts) {
         throw rateErr;
       }
-      await sleep(delayMs);
+      await sleepWithAbort(sleep, delayMs, signal);
       continue;
     }
 
     if (TRANSIENT_SERVER_STATUSES.has(resp.status)) {
       const transientErr = new UpdateAppError(
         "POE2-UPDATE-ERROR",
-        `Failed to download '${options.label}' (HTTP ${resp.status}).`,
+        `Failed to fetch ${options.label} (HTTP ${resp.status}).`,
         {
           exitCode: EXIT_CODES.INVALID_ARGS,
           details: { networkError: true, status: resp.status, attempts: attempt + 1 },
@@ -296,13 +403,13 @@ export async function fetchWithRetry(
         maxMs: options.maxBackoffMs,
         random: options.random,
       });
-      await sleep(delayMs);
+      await sleepWithAbort(sleep, delayMs, signal);
       continue;
     }
 
     throw new UpdateAppError(
       "POE2-UPDATE-ERROR",
-      `Failed to download '${options.label}' (HTTP ${resp.status}).`,
+      `Failed to fetch ${options.label} (HTTP ${resp.status}).`,
       {
         exitCode: EXIT_CODES.INVALID_ARGS,
         details: { networkError: true, status: resp.status },
@@ -310,7 +417,7 @@ export async function fetchWithRetry(
     );
   }
 
-  throw toNetworkUpdateError(lastErr ?? new Error(`Failed to download '${options.label}'.`), {
+  throw toNetworkUpdateError(lastErr ?? new Error(`Failed to fetch ${options.label}.`), {
     label: options.label,
     url,
   });
