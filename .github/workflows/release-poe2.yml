@@ -2,7 +2,7 @@ name: Release (PoE2 Pure SEA)
 
 # prepare -> gate (layout + lint + arch-lint + typecheck + test + data-pipeline + golden-parity all)
 #   + 5-platform SEA builds (windows-x64, macos-arm64, macos-x64, linux-x64, linux-arm64; zero Python/PyPI)
-#   -> assemble (SHA256SUMS.txt; dry runs sign with a throwaway key and verify all 16 assets)
+#   -> assemble (SHA256SUMS.txt; dry runs sign with a throwaway key and verify all 18 assets)
 #   -> sign (tag runs only, environment "release-poe2": sign with POE2_RELEASE_SIGNING_KEY and verify)
 #   -> publish (draft, attest, upload, verify uploaded, publish with --latest=false so PoE1 /releases/latest
 #      is never hijacked)
@@ -18,9 +18,6 @@ on:
       - ".github/workflows/release-poe2.yml"
       - "poe2/apps/cli/scripts/**"
       - "poe2/apps/cli/sea-assets.json"
-      - "poe2/apps/cli/package.json"
-      - "poe2/apps/cli/src/version.ts"
-      - "poe2/packages/updater/src/constants.ts"
       - "install-poe2.ps1"
       - "install-poe2.sh"
 
