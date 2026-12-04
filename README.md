@@ -1,4 +1,4 @@
-# pob4agents (`pob` / `pob2`)
+<img width="1885" height="127" alt="image" src="https://github.com/user-attachments/assets/ed1f484c-8397-4b91-9952-bd85339272f1" /># pob4agents (`pob` / `pob2`)
 
 **简体中文** | [English](README_EN.md)
 
@@ -7,7 +7,8 @@
 ![QQ群](https://img.shields.io/badge/QQ%E7%BE%A4-1062048472-12B7F5?style=flat-square&logo=qq&logoColor=white)
 
 > [!TIP]
-> **有问题随时来反馈！群内直接@mambot 就能第一时间收到** QQ 群：`1062048472` ｜ [加入 Discord 社群](https://discord.gg/tejgNrhjn)
+> **有问题随时来反馈！群内直接@mambot 就能第一时间收到**
+> QQ 群：`1062048472` ｜ [加入 Discord 社群](https://discord.gg/tejgNrhjn)
 > 
 `pob4agents` 是专为AI打造的 [**PathOfBuilding**](https://github.com/PathOfBuildingCommunity/PathOfBuilding) 工具
 
@@ -120,6 +121,8 @@
   ```bash
   curl -fsSL https://raw.githubusercontent.com/exilemoulei/pob4agents/main/install.sh | bash
   ```
+- **网络不佳时可以使用gitcode镜像**：
+> - https://gitcode.com/exilemoulei/pob4agents
 
 两个安装脚本都会自动校验发布的 Ed25519 签名与 SHA256。若直连 GitHub 失败，先询问用户本地代理地址并设置 `POB_PROXY`（如 `http://127.0.0.1:<端口>`）或 `POB_GITHUB_MIRROR` 后重试。后续升级直接运行 `pob self-update`，再运行 `pob setup --global` 同步 Skill。
 
