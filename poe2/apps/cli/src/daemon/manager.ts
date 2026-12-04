@@ -228,7 +228,11 @@ export class DaemonManager implements DaemonRpcHost {
   }
 
   async start(): Promise<void> {
-    if (this.warmMainWorker && this.bridgePool !== null) {
+    if (
+      this.warmMainWorker &&
+      this.bridgePool !== null &&
+      !isTruthyEnv(this.env[POB2_ENV_KEYS.NO_PREWARM])
+    ) {
       const mainClient = this.bridgePool.getSlot("main");
       const res = await mainClient.start();
       if (!res.ok) {

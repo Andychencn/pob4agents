@@ -66,16 +66,25 @@ export function slotSelectedItemId(slot: Readonly<Record<string, unknown>>): num
   );
 }
 
+const SLIM_OFFHAND_VALID_SLOTS = new Set<string>(["Weapon 2", "Weapon 2 Swap"]);
+
 export function slimItemSlot(
   slot: Readonly<Record<string, unknown>>,
 ): Readonly<Record<string, unknown>> {
   if (!Object.hasOwn(slot, "valid")) {
     return slot;
   }
+  const keepOffhandValid = SLIM_OFFHAND_VALID_SLOTS.has(readStringOr(slot, "name").trim());
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(slot)) {
     if (k !== "valid") {
       setOwnEntry(out, k, v);
+    } else if (keepOffhandValid) {
+      if (typeof v === "boolean") {
+        setOwnEntry(out, k, v);
+      } else if (Array.isArray(v)) {
+        setOwnEntry(out, k, v.length > 0);
+      }
     }
   }
   return out;

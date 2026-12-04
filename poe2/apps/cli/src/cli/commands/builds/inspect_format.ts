@@ -450,7 +450,8 @@ export function formatItemsMarkdown(
           : slotName === "Weapon 2 Swap"
             ? "Weapon 1 Swap"
             : null;
-      const engineAllowsOffhand = isUnknownArray(sl.valid) && sl.valid.length > 0;
+      const engineAllowsOffhand =
+        sl.valid === true || (isUnknownArray(sl.valid) && sl.valid.length > 0);
       if (
         pairedMain !== null &&
         !engineAllowsOffhand &&

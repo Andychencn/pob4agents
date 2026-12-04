@@ -167,14 +167,20 @@ function parseStarterCurrency(raw: string | undefined): StarterCurrency | undefi
   );
 }
 
-const IGNORED_TARGET_SLUG_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,47}$/;
+const IGNORED_TARGET_SLOT_RE = /^[a-zA-Z0-9._][a-zA-Z0-9._-]{0,47}$/;
 
 function validateIgnoredTargetFlag(raw: string | undefined): void {
   if (raw === undefined) {
     return;
   }
   const trimmed = raw.trim();
-  if (trimmed.length === 0 || trimmed.startsWith("-") || !IGNORED_TARGET_SLUG_RE.test(trimmed)) {
+  if (
+    trimmed.length === 0 ||
+    trimmed === "." ||
+    trimmed === ".." ||
+    trimmed.startsWith("-") ||
+    !IGNORED_TARGET_SLOT_RE.test(trimmed)
+  ) {
     throw new AppError(
       "POE2-INVALID-ARGS",
       "InvalidArgs",

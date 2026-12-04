@@ -462,6 +462,105 @@ describe("pob2 items default Markdown empty-slots summary", () => {
     }
   });
 
+  it("preserves offhand valid boolean through default slim captureCli(['items']) so Giant's Blood empty Weapon 2 is not misreported as occupied by 2H", async () => {
+    const { equipped, items: baseItems } = makeFullNonWeaponGear();
+    const runDefaultItemsCase = async (
+      weapon: Record<string, unknown>,
+      weapon2Valid: boolean | readonly number[],
+    ) => {
+      const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-items-slim-valid-"));
+      const slots = makeStandardSlots(equipped).map((sl) =>
+        sl.name === "Weapon 2"
+          ? { ...sl, valid: weapon2Valid }
+          : sl.name === "Weapon 1"
+            ? { ...sl, valid: [1] }
+            : sl,
+      );
+      const spawner = createItemsMockSpawner({
+        activeItemSetId: "1",
+        slots,
+        items: [weapon, ...baseItems],
+      });
+      const bridgeClientFactory: BridgeClientFactory = (slotName) =>
+        new BridgeClient({
+          slotName,
+          engineDir: runtimeDir,
+          runtimeDir,
+          spawnChild: spawner,
+          launchSpecOverride: {
+            exe: "mock",
+            args: [],
+            cwd: runtimeDir,
+            env: {},
+            gameDir: runtimeDir,
+            dataRoot: runtimeDir,
+            bridgeLua: path.join(runtimeDir, "bridge.lua"),
+            runnerLua: path.join(runtimeDir, "runner.lua"),
+            backend: "custom-cmd",
+          },
+          skipVersionProbe: true,
+        });
+      const server = await startDaemonServer({
+        runtimeDir,
+        engineDir: runtimeDir,
+        bridgeClientFactory,
+        disableGlobalIdle: true,
+        offline: true,
+        announceStderr: () => {},
+      });
+      try {
+        const env = {
+          POB2_RUNTIME_DIR: runtimeDir,
+          POB2_NO_CHANGELOG_NOTICE: "1",
+          POB2_NO_PREWARM: "1",
+        };
+        const loadRes = await captureCli(["load", xmlToShareCode(SAMPLE_BUILD_XML)], {
+          runtimeDir,
+          env,
+        });
+        assert.equal(loadRes.code, 0, loadRes.stdout + loadRes.stderr);
+
+        const mdRes = await captureCli(["items"], { runtimeDir, env });
+        assert.equal(mdRes.code, 0, mdRes.stdout + mdRes.stderr);
+        const jsonRes = await captureCli(["items", "--json"], { runtimeDir, env });
+        assert.equal(jsonRes.code, 0, jsonRes.stdout + jsonRes.stderr);
+        return {
+          mdLastLine: mdRes.stdout.trimEnd().split("\n").at(-1) ?? "",
+          json: jsonRes.stdout,
+        };
+      } finally {
+        await server.stop();
+        fs.rmSync(runtimeDir, { recursive: true, force: true });
+      }
+    };
+
+    // Giant's Blood with empty Weapon 2: engine valid=[1, 15] (or valid=true) survives slim as boolean true.
+    const gbArray = await runDefaultItemsCase(
+      { id: 1, name: "Earthshaker", baseName: "Cultist Greathammer", type: "Two Hand Mace" },
+      [1, 15],
+    );
+    assert.equal(gbArray.mdLastLine, "Empty slots: Weapon 2");
+    const gbParsed: unknown = JSON.parse(gbArray.json);
+    assert.ok(isRecord(gbParsed) && Array.isArray(gbParsed.slots));
+    const gbW1 = gbParsed.slots.find((s) => isRecord(s) && s.name === "Weapon 1");
+    const gbW2 = gbParsed.slots.find((s) => isRecord(s) && s.name === "Weapon 2");
+    assert.ok(isRecord(gbW1) && Object.hasOwn(gbW1, "valid") === false);
+    assert.ok(isRecord(gbW2) && gbW2.valid === true);
+
+    const gbBool = await runDefaultItemsCase(
+      { id: 1, name: "Earthshaker", baseName: "Cultist Greathammer", type: "Two Hand Mace" },
+      true,
+    );
+    assert.equal(gbBool.mdLastLine, "Empty slots: Weapon 2");
+
+    // Standard 2H weapon with valid=false (or valid=[]): still reports Weapon 2 occupied by 2H.
+    const std2h = await runDefaultItemsCase(
+      { id: 1, name: "Spirit Core", baseName: "Desolate Crossbow", type: "Crossbow" },
+      false,
+    );
+    assert.equal(std2h.mdLastLine, "Empty slots: none (Weapon 2 occupied by 2H)");
+  });
+
   const liveEngineDir = [process.env.POB2_ENGINE_DIR, process.env.POB2_ROOT]
     .map((v) => v?.trim() ?? "")
     .find((v) => v.length > 0 && isValidEngineDir(v));

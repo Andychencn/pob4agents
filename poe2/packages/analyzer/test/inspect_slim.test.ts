@@ -70,12 +70,14 @@ describe("@pob4agents/analyzer — default slim inspection and --full opt-in", (
     assert.ok(full.raw !== undefined && Array.isArray(full.raw.sections));
   });
 
-  it("slims items to occupied/shown slots without valid[] by default and restores all with full=true", async () => {
+  it("slims items to occupied/shown slots without valid[] by default (keeping boolean valid on offhand weapon slots) and restores all with full=true", async () => {
     const transport = withMethodOverrides({
       list_items: {
         activeItemSetId: "1",
         slots: [
           { name: "Weapon 1", selItemId: 1, shown: true, valid: [1, 2, 3, 4] },
+          { name: "Weapon 2", selItemId: 0, shown: true, valid: [1, 15] },
+          { name: "Weapon 2 Swap", selItemId: 0, shown: true, valid: [] },
           { name: "Helmet", selItemId: 0, shown: true, valid: [5, 6] },
           { name: "Jewel 999", selItemId: 0, shown: false, valid: [7, 8, 9] },
         ],
@@ -84,18 +86,22 @@ describe("@pob4agents/analyzer — default slim inspection and --full opt-in", (
     });
 
     const slim = await inspectEquippedItems(transport);
-    assert.equal(slim.slots.length, 2);
+    assert.equal(slim.slots.length, 4);
     assert.deepEqual(
       slim.slots.map((s) => s.name),
-      ["Weapon 1", "Helmet"],
+      ["Weapon 1", "Weapon 2", "Weapon 2 Swap", "Helmet"],
     );
     assert.equal(Object.hasOwn(slim.slots[0] ?? {}, "valid"), false);
-    assert.equal(Object.hasOwn(slim.slots[1] ?? {}, "valid"), false);
+    assert.equal(slim.slots[1]?.valid, true);
+    assert.equal(slim.slots[2]?.valid, false);
+    assert.equal(Object.hasOwn(slim.slots[3] ?? {}, "valid"), false);
 
     const full = await inspectEquippedItems(transport, { full: true });
-    assert.equal(full.slots.length, 3);
+    assert.equal(full.slots.length, 5);
     assert.deepEqual(full.slots[0]?.valid, [1, 2, 3, 4]);
-    assert.equal(full.slots[2]?.name, "Jewel 999");
+    assert.deepEqual(full.slots[1]?.valid, [1, 15]);
+    assert.deepEqual(full.slots[2]?.valid, []);
+    assert.equal(full.slots[4]?.name, "Jewel 999");
   });
 
   it("slims skills UI-only gem fields and identical nameZh by default while keeping localized nameZh", async () => {

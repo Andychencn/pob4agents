@@ -379,6 +379,52 @@ io.stdout:flush()
   assert.equal(ownValue(topoRo, "loadCalls"), 2);
   assert.equal(ownValue(topoRo, "boomFailed"), true);
   assert.deepEqual(ownValue(topoRo, "radiiLog"), ["0_4", "0_5", "boom", "0_5"]);
+
+  // 6. tree_topology_kernel.lua surfaces setJewelRadiiGlobally restore errors (both success & error paths).
+  const topoRestoreErrBody = `
+local fake_tree_05 = { nodes = { [1] = { dn = "N1", type = "Normal", x = 0, y = 0 } }, groups = {} }
+local fake_tree_04 = { nodes = { [2] = { dn = "N2", type = "Normal", x = 1, y = 1 } }, groups = {} }
+_G.data = {
+  setJewelRadiiGlobally = function(v)
+    if v == "0_5" then error("radii restore boom", 0) end
+  end,
+}
+_G.launch = {
+  main = {
+    tree = {},
+    LoadTree = function(_self, ver)
+      data.setJewelRadiiGlobally(ver)
+      if ver == "0_4" then return fake_tree_04 end
+      if ver == "boom" then error("load exploded", 0) end
+      return nil
+    end,
+  },
+}
+package.loaded.pob_host = {
+  get_build = function() return { spec = { treeVersion = "0_5", tree = fake_tree_05 } } end,
+}
+local ttk = dofile(${JSON.stringify(`${luaDir}/tree_topology_kernel.lua`)})
+local ok_load, err_load = pcall(ttk.rpc_handlers.get_tree_topology, { version = "0_4" })
+local ok_both, err_both = pcall(ttk.rpc_handlers.get_tree_topology, { version = "boom" })
+io.stdout:write(dkjson.encode({
+  loadOk = ok_load,
+  loadErr = tostring(err_load),
+  bothOk = ok_both,
+  bothErr = tostring(err_both),
+}), "\\n")
+io.stdout:flush()
+`;
+  const topoRestoreErr = runLuajitHarness(engineDir, runtimeDir, "topo-re-err", topoRestoreErrBody);
+  assert.equal(ownValue(topoRestoreErr, "loadOk"), false);
+  assert.match(
+    String(ownValue(topoRestoreErr, "loadErr") ?? ""),
+    /failed to restore jewel radii for 0_5.*radii restore boom/,
+  );
+  assert.equal(ownValue(topoRestoreErr, "bothOk"), false);
+  assert.match(
+    String(ownValue(topoRestoreErr, "bothErr") ?? ""),
+    /load exploded.*failed to restore jewel radii for 0_5.*radii restore boom/,
+  );
 }
 
 function verifySpiritBreakdownAndWs2EdgeCases(

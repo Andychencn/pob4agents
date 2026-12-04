@@ -9,8 +9,9 @@ local topology_cache = {}
 
 local function restore_jewel_radii(ver)
 	if type(ver) == "string" and ver ~= "" and type(data) == "table" and type(data.setJewelRadiiGlobally) == "function" then
-		pcall(data.setJewelRadiiGlobally, ver)
+		return pcall(data.setJewelRadiiGlobally, ver)
 	end
+	return true, nil
 end
 
 local function resolve_tree_and_version(params)
@@ -32,11 +33,33 @@ local function resolve_tree_and_version(params)
 	end
 	if type(m) == "table" and type(m.LoadTree) == "function" then
 		local ok, loaded = pcall(m.LoadTree, m, ver)
+		local restore_ok, restore_err = true, nil
 		if cur_ver ~= nil and cur_ver ~= ver then
-			restore_jewel_radii(cur_ver)
+			restore_ok, restore_err = restore_jewel_radii(cur_ver)
 		end
 		if not ok then
+			if not restore_ok then
+				error(
+					tostring(loaded)
+						.. "; failed to restore jewel radii for "
+						.. tostring(cur_ver)
+						.. ": "
+						.. tostring(restore_err),
+					0
+				)
+			end
 			error(loaded, 0)
+		end
+		if not restore_ok then
+			error(
+				"failed to restore jewel radii for "
+					.. tostring(cur_ver)
+					.. " after loading tree "
+					.. tostring(ver)
+					.. ": "
+					.. tostring(restore_err),
+				0
+			)
 		end
 		if type(loaded) == "table" and type(loaded.nodes) == "table" then
 			return loaded, tostring(ver)

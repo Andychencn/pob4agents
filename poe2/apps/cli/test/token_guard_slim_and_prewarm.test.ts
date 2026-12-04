@@ -477,7 +477,7 @@ describe("CLI/daemon slim inspection (--full), >16KB JSON stderr hint, load dedu
       await server.stop();
     }
 
-    // 3. POB2_NO_PREWARM=1 disables background prewarm even when prewarmMainWorker is true.
+    // 3. POB2_NO_PREWARM=1 disables both background prewarm and eager warmMainWorker startup.
     const noPrewarmDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-no-prewarm-"));
     const countBefore = spawnCount;
     const quietServer = await startDaemonServer({
@@ -487,11 +487,16 @@ describe("CLI/daemon slim inspection (--full), >16KB JSON stderr hint, load dedu
       disableGlobalIdle: true,
       offline: true,
       prewarmMainWorker: true,
+      warmMainWorker: true,
       env: { POB2_NO_PREWARM: "1" },
       announceStderr: () => {},
     });
     try {
-      assert.equal(spawnCount, countBefore, "POB2_NO_PREWARM=1 must suppress background prewarm");
+      assert.equal(
+        spawnCount,
+        countBefore,
+        "POB2_NO_PREWARM=1 must suppress both prewarmMainWorker and warmMainWorker",
+      );
     } finally {
       await quietServer.stop();
       fs.rmSync(noPrewarmDir, { recursive: true, force: true });

@@ -90,6 +90,7 @@ Only `POB2_*` names (and the standard proxy and OS variables); never `POB_*`.
 | `POB2_SOURCE` | Release channel: `github` (default) or `gitcode` |
 | `POB2_LANG` | Display language `zh-CN` (default), `zh-TW` or `en`; overrides `config.json` |
 | `POB2_NO_CHANGELOG_NOTICE` | No changelog notice after an upgrade |
+| `POB2_NO_PREWARM` | Disables daemon worker pre-warming (`warmMainWorker`, background startup prewarm, and overlap prewarm on `load`) |
 | `POB2_POESESSID` / `POB2_POE_COOKIE` / `POB2_CN_POESESSID` / `POB2_CN_TRADE_BASE_URL` | Trade2 sessions and the loopback cn test URL; read only by `auth_guard.ts` (the CLI also checks `POB2_CN_TRADE_BASE_URL` for the loopback test URL) and removed from the environment at once (see [guides/trade.md](guides/trade.md)) |
 | `POB2_TEST_PERF_SLACK` | Timing multiplier for performance-sensitive CLI tests (default `1`) |
 | `POB2_DEBUG` | Debug output from the bridge guards |
