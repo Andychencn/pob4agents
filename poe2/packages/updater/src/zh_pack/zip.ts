@@ -183,6 +183,7 @@ async function fetchMetadata(
   init: HttpFetchInit,
   options: {
     readonly acceptStatuses?: ReadonlySet<number> | undefined;
+    readonly rejectEmptyBody?: boolean | undefined;
     readonly signal?: AbortSignal | undefined;
     readonly maxAttempts?: number | undefined;
     readonly baseBackoffMs?: number | undefined;
@@ -194,6 +195,7 @@ async function fetchMetadata(
     fetcher,
     label,
     acceptStatuses: options.acceptStatuses,
+    rejectEmptyBody: options.rejectEmptyBody,
     signal: options.signal,
     maxAttempts: options.maxAttempts ?? METADATA_RETRY_ATTEMPTS,
     baseBackoffMs: options.baseBackoffMs ?? METADATA_BACKOFF_BASE_MS,
@@ -256,7 +258,7 @@ export async function fetchPobToolsLatestInfo(options: {
     manifestUrl,
     "PobTools-zh manifest JSON",
     { timeoutMs, signal: options.signal },
-    retryOpts,
+    { ...retryOpts, rejectEmptyBody: true },
   );
   // The asset sha256 values below are trusted only because this manifest is
   // signed, so a missing signature fails like PobTools-zh's own client does.
@@ -287,7 +289,7 @@ export async function fetchPobToolsLatestInfo(options: {
       dUrl,
       "PobTools-zh data manifest JSON",
       { timeoutMs, signal: options.signal },
-      { ...retryOpts, acceptStatuses: OK_OR_NOT_FOUND_STATUSES },
+      { ...retryOpts, acceptStatuses: OK_OR_NOT_FOUND_STATUSES, rejectEmptyBody: true },
     );
     if (dResp.status === 200) {
       await verifyPobToolsManifest(dUrl, dResp, options.fetcher, {

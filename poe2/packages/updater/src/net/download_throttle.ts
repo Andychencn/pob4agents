@@ -48,7 +48,11 @@ export function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
-async function sleepWithAbort(sleep: SleepFn, ms: number, signal?: AbortSignal): Promise<void> {
+export async function sleepWithAbort(
+  sleep: SleepFn,
+  ms: number,
+  signal?: AbortSignal,
+): Promise<void> {
   throwIfAborted(signal);
   if (ms <= 0) {
     return;
@@ -274,6 +278,8 @@ export interface FetchWithRetryOptions {
   readonly label: string;
   readonly limiter?: AdaptiveConcurrencyLimiter | undefined;
   readonly acceptStatuses?: ReadonlySet<number> | undefined;
+  /** Treat HTTP 200 with a 0-byte body as a retryable transient network/CDN error. */
+  readonly rejectEmptyBody?: boolean | undefined;
   readonly signal?: AbortSignal | undefined;
   readonly maxAttempts?: number | undefined;
   readonly baseBackoffMs?: number | undefined;
@@ -346,6 +352,34 @@ export async function fetchWithRetry(
     permit?.release();
 
     if (acceptStatuses.has(resp.status)) {
+      if (options.rejectEmptyBody === true && resp.status === 200 && resp.body.byteLength === 0) {
+        const emptyErr = new UpdateAppError(
+          "POE2-UPDATE-ERROR",
+          `Empty (0-byte) HTTP ${resp.status} response fetching ${options.label}.`,
+          {
+            exitCode: EXIT_CODES.INVALID_ARGS,
+            hint: "Upstream CDN returned an empty response (possible cold-cache glitch). Retry in a moment, or switch source/proxy.",
+            details: {
+              networkError: true,
+              emptyBody: true,
+              reason: "empty_response_body",
+              status: resp.status,
+              attempts: attempt + 1,
+            },
+          },
+        );
+        lastErr = emptyErr;
+        if (attempt + 1 >= maxAttempts) {
+          throw emptyErr;
+        }
+        const delayMs = computeBackoffMs(attempt, {
+          baseMs: options.baseBackoffMs,
+          maxMs: options.maxBackoffMs,
+          random: options.random,
+        });
+        await sleepWithAbort(sleep, delayMs, signal);
+        continue;
+      }
       return resp;
     }
 

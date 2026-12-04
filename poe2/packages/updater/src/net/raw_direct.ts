@@ -16,18 +16,44 @@ export interface RawDirectProbeOptions {
   readonly enabled?: boolean | undefined;
 }
 
+const HEAD_FORBIDDEN_HOSTS: ReadonlySet<string> = new Set(["raw.gitcode.com"]);
+
+/**
+ * Hosts whose edge CDN caches an HTTP 200 0-byte body for subsequent `GET`s
+ * when a cold URL receives `HEAD` first (e.g. `raw.gitcode.com`, max-age=300).
+ */
+export function isHeadForbiddenUrl(rawUrl: string): boolean {
+  try {
+    return HEAD_FORBIDDEN_HOSTS.has(new URL(rawUrl).hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Lightweight connectivity probe (`HEAD`, falling back to a 1-byte `GET` on
  * HTTP 405/501) bounded by a single shared wall-clock budget `timeoutMs`.
+ * Never issues `HEAD` when `avoidHead` is set or the target host is in
+ * `HEAD_FORBIDDEN_HOSTS`, sending a direct `GET` (or 1-byte Range `GET`) instead.
  */
 export async function probeHeadOrRangeGet(
   fetcher: HttpFetcher,
   url: string,
   timeoutMs: number,
-  options: { readonly useRangeFallback?: boolean | undefined } = {},
+  options: {
+    readonly useRangeFallback?: boolean | undefined;
+    readonly avoidHead?: boolean | undefined;
+  } = {},
 ): Promise<HttpFetchResponse> {
   const started = Date.now();
   const budget = Math.max(1, timeoutMs);
+  if (options.avoidHead === true || isHeadForbiddenUrl(url)) {
+    return fetcher(url, {
+      method: "GET",
+      ...(options.useRangeFallback === true ? { headers: { Range: "bytes=0-0" } } : {}),
+      timeoutMs: budget,
+    });
+  }
   const resp = await fetcher(url, { method: "HEAD", timeoutMs: budget });
   if (resp.status !== 405 && resp.status !== 501) {
     return resp;

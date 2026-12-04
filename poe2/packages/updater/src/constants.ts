@@ -28,8 +28,8 @@ export const POB2_CHANNEL_JSON_URL =
 export const POB2_DOWNLOAD_BASE = "https://github.com/exilemoulei/pob4agents/releases/download";
 export const POB2_GITCODE_CHANNEL_JSON_URL =
   "https://raw.gitcode.com/exilemoulei/pob4agents/raw/main/bucket/pob2.json";
-export const POB2_GITCODE_DOWNLOAD_BASE =
-  "https://gitcode.com/exilemoulei/pob4agents/releases/download";
+export const POB2_GITCODE_RELEASES_URL = "https://gitcode.com/exilemoulei/pob4agents/releases";
+export const POB2_GITCODE_DOWNLOAD_BASE = `${POB2_GITCODE_RELEASES_URL}/download`;
 export const POB2_ENGINE_BUNDLE_NAME = "pob2-engine.zip" as const;
 export const POB2_ZH_PACK_BUNDLE_NAME = "pob2-zh-pack.zip" as const;
 export const POB2_BUNDLE_MAX_BYTES = 50 * 1024 * 1024;

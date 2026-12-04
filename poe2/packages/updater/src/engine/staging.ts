@@ -142,7 +142,9 @@ export async function runBootstrapPrecheck(
 
   try {
     let effectiveProbeUrl = probeUrl;
-    let resp = await probeHeadOrRangeGet(fetcher, effectiveProbeUrl, effTimeout);
+    let resp = await probeHeadOrRangeGet(fetcher, effectiveProbeUrl, effTimeout, {
+      avoidHead: effSource === "gitcode",
+    });
     if (
       resp.status === 429 &&
       effMirror !== null &&

@@ -92,6 +92,7 @@ export async function bootstrapEngineFromGitHub(
         {
           fetcher,
           label: "PoB2 manifest.xml",
+          rejectEmptyBody: true,
           signal,
           maxAttempts: params.maxAttempts ?? 3,
           baseBackoffMs: params.baseBackoffMs ?? 200,

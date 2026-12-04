@@ -6,6 +6,7 @@ export {
   POB2_CHANNEL_JSON_URL,
   POB2_GITCODE_CHANNEL_JSON_URL,
   POB2_GITCODE_DOWNLOAD_BASE,
+  POB2_GITCODE_RELEASES_URL,
   POB2_MANIFEST_URL,
   POBTOOLS_DOWNLOAD_BASE,
   POBTOOLS_LATEST_URL,
@@ -65,6 +66,7 @@ export {
   latestReleaseTag,
   RELEASE_PLATFORMS,
   type ReleasePlatformTag,
+  releasesPageUrl,
   seaArchiveAliasName,
   seaArchiveName,
 } from "./net/releases.js";

@@ -6,7 +6,11 @@ import path from "node:path";
 import { after, describe, it } from "node:test";
 import { isRecord, RELEASES_URL } from "@pob4agents/core";
 import { CLI_VERSION, type CliRunOptions, runCli } from "@pob4agents/pob2-cli";
-import type { HttpFetcher } from "@pob4agents/updater";
+import {
+  type HttpFetcher,
+  POB2_GITCODE_CHANNEL_JSON_URL,
+  POB2_GITCODE_RELEASES_URL,
+} from "@pob4agents/updater";
 
 const CHANNEL_JSON_URL_RE = /\/bucket\/pob2\.json$/;
 
@@ -211,5 +215,98 @@ describe("pob2 update --check --cli", () => {
     });
     assert.equal(json.code, 0, json.stdout + json.stderr);
     assert.deepEqual(fs.readdirSync(runtimeDir), []);
+  });
+
+  it("points cli.releasesUrl to GitCode when --source gitcode or POB2_SOURCE=gitcode is active", async () => {
+    const current = "0.1.0";
+    const seenCalls: Array<{ readonly url: string; readonly method: string }> = [];
+    const gitcodeFetcher: HttpFetcher = async (url, init) => {
+      seenCalls.push({ url, method: init?.method ?? "GET" });
+      return {
+        status: 200,
+        url,
+        headers: {},
+        body: Buffer.from('{"version": "0.1.3"}', "utf8"),
+      };
+    };
+
+    const gcFlag = await capture(["update", "--check", "--cli", "--source", "gitcode", "--json"], {
+      fetcher: gitcodeFetcher,
+      version: current,
+    });
+    assert.equal(gcFlag.code, 0, gcFlag.stdout + gcFlag.stderr);
+    assert.deepEqual(cliSection(record(gcFlag.stdout)), {
+      current,
+      latest: "0.1.3",
+      upToDate: false,
+      releasesUrl: POB2_GITCODE_RELEASES_URL,
+    });
+
+    const gcHuman = await capture(["update", "--check", "--cli", "--source", "gitcode"], {
+      fetcher: gitcodeFetcher,
+      version: current,
+    });
+    assert.equal(gcHuman.code, 0, gcHuman.stdout + gcHuman.stderr);
+    assert.equal(
+      gcHuman.stdout.trim(),
+      `pob2 ${current}: newer release 0.1.3 available — ${POB2_GITCODE_RELEASES_URL}/tag/poe2-v0.1.3`,
+    );
+
+    const gcEnvOffline = await capture(["update", "--check", "--cli", "--offline", "--json"], {
+      fetcher: gitcodeFetcher,
+      env: { POB2_SOURCE: "gitcode" },
+      version: current,
+    });
+    assert.equal(gcEnvOffline.code, 0, gcEnvOffline.stdout + gcEnvOffline.stderr);
+    assert.deepEqual(cliSection(record(gcEnvOffline.stdout)), {
+      current,
+      latest: null,
+      upToDate: null,
+      releasesUrl: POB2_GITCODE_RELEASES_URL,
+    });
+
+    const ghExplicit = await capture(
+      ["update", "--check", "--cli", "--source", "github", "--json"],
+      {
+        fetcher: gitcodeFetcher,
+        env: { POB2_SOURCE: "gitcode" },
+        version: current,
+      },
+    );
+    assert.equal(ghExplicit.code, 0, ghExplicit.stdout + ghExplicit.stderr);
+    assert.equal(cliSection(record(ghExplicit.stdout)).releasesUrl, RELEASES_URL);
+
+    assert.equal(
+      seenCalls.filter((c) => c.url === POB2_GITCODE_CHANNEL_JSON_URL && c.method === "GET").length,
+      2,
+    );
+    assert.deepEqual(
+      seenCalls.filter((c) => c.method === "HEAD"),
+      [],
+    );
+  });
+
+  it("returns bootstrap_missing without downloading on update --check --source gitcode in an empty runtime dir", async () => {
+    const emptyRt = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-cli-checkonly-empty-"));
+    let fetchCalls = 0;
+    const forbidFetcher: HttpFetcher = async () => {
+      fetchCalls += 1;
+      throw new Error("must not download engine during update --check on empty runtime dir");
+    };
+    try {
+      const res = await capture(["update", "--check", "--source", "gitcode", "--json"], {
+        fetcher: forbidFetcher,
+        env: { POB2_RUNTIME_DIR: emptyRt, POB2_NO_CHANGELOG_NOTICE: "1" },
+      });
+      assert.equal(res.code, 0, res.stdout + res.stderr);
+      const envJson = record(res.stdout);
+      assert.equal(envJson.state, "bootstrap_missing");
+      assert.equal(envJson.source, "gitcode");
+      assert.equal(envJson.updateAvailable, true);
+      assert.equal(fetchCalls, 0);
+      assert.equal(fs.existsSync(path.join(emptyRt, "engine")), false);
+    } finally {
+      fs.rmSync(emptyRt, { recursive: true, force: true });
+    }
   });
 });

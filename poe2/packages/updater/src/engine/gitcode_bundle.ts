@@ -120,6 +120,7 @@ export async function resolveGitCodeReleaseTag(options: {
   readonly env: Readonly<NodeJS.ProcessEnv>;
   readonly releaseTag?: string | undefined;
   readonly gitcodeChannelUrl?: string | undefined;
+  readonly signal?: AbortSignal | undefined;
   readonly maxAttempts?: number | undefined;
   readonly baseBackoffMs?: number | undefined;
   readonly maxRetryAfterMs?: number | undefined;
@@ -136,10 +137,12 @@ export async function resolveGitCodeReleaseTag(options: {
   });
   const resp = await fetchWithRetry(
     url,
-    { timeoutMs: METADATA_FETCH_TIMEOUT_MS },
+    { timeoutMs: METADATA_FETCH_TIMEOUT_MS, signal: options.signal },
     {
       fetcher: options.fetcher,
       label: "GitCode bucket/pob2.json",
+      rejectEmptyBody: true,
+      signal: options.signal,
       maxAttempts: options.maxAttempts ?? METADATA_RETRY_ATTEMPTS,
       baseBackoffMs: options.baseBackoffMs ?? METADATA_BACKOFF_BASE_MS,
       maxRetryAfterMs: options.maxRetryAfterMs,
@@ -189,6 +192,7 @@ async function fetchVerifiedGitCodeSums(
   });
   const retryCommon = {
     fetcher: options.fetcher,
+    rejectEmptyBody: true,
     maxAttempts: options.maxAttempts ?? METADATA_RETRY_ATTEMPTS,
     baseBackoffMs: options.baseBackoffMs ?? METADATA_BACKOFF_BASE_MS,
     maxRetryAfterMs: options.maxRetryAfterMs,
@@ -233,6 +237,7 @@ async function downloadAndVerifyGitCodeBundle(
     {
       fetcher: options.fetcher,
       label: bundleName,
+      rejectEmptyBody: true,
       signal,
       maxAttempts: options.maxAttempts,
       baseBackoffMs: options.baseBackoffMs,

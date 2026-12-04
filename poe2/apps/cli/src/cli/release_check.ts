@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { CLI_NAME, compareSemver, RELEASES_URL } from "@pob4agents/core";
-import { type HttpFetcher, latestReleaseTag } from "@pob4agents/updater";
+import { CLI_NAME, compareSemver } from "@pob4agents/core";
+import { type HttpFetcher, latestReleaseTag, releasesPageUrl } from "@pob4agents/updater";
 
 /** What `pob2 update --check --cli` reports: the CLI's own release, never the engine's. */
 export interface CliReleaseCheck {
@@ -29,11 +29,12 @@ const RELEASE_TAG_PREFIX_RE = /^poe2-v/i;
  * a check that could not read the channel is not evidence of being up to date.
  */
 export async function checkCliRelease(options: CliReleaseCheckOptions): Promise<CliReleaseCheck> {
+  const releasesUrl = releasesPageUrl({ source: options.source, env: options.env });
   const unresolved: CliReleaseCheck = {
     current: options.current,
     latest: null,
     upToDate: null,
-    releasesUrl: RELEASES_URL,
+    releasesUrl,
   };
   if (options.offline) {
     return unresolved;
@@ -53,7 +54,7 @@ export async function checkCliRelease(options: CliReleaseCheckOptions): Promise<
     current: options.current,
     latest,
     upToDate: compareSemver(latest, options.current) <= 0,
-    releasesUrl: RELEASES_URL,
+    releasesUrl,
   };
 }
 

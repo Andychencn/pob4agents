@@ -379,7 +379,7 @@ describe("@pob4agents/updater GitCode dual-archive bootstrap and update (zero Gi
         0,
         "must make ZERO GitHub requests in gitcode mode",
       );
-      assert.ok(seenPaths.length > 0);
+      assert.ok(seenPaths.length > 0 && seenPaths.every((p) => !p.startsWith("HEAD ")));
     } finally {
       await server.close();
       fs.rmSync(tmpRoot, { recursive: true, force: true });

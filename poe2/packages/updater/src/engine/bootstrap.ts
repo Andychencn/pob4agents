@@ -21,7 +21,7 @@ import {
 } from "../constants.js";
 import { EngineGateError, EngineLockError, isProgrammingError, UpdateAppError } from "../errors.js";
 import { ensureWritableDir, type WritableDirFsOps } from "../json_io.js";
-import type { SleepFn } from "../net/download_throttle.js";
+import { fetchWithRetry, type SleepFn } from "../net/download_throttle.js";
 import { resolveHttpFetcher } from "../net/http_fetch.js";
 import { probeRawDirectReachability } from "../net/raw_direct.js";
 import {
@@ -320,6 +320,8 @@ async function applyIncrementalManifestUpdate(params: {
   });
 }
 
+const MANIFEST_CHECK_ACCEPT_STATUSES: ReadonlySet<number> = new Set([200, 304]);
+
 async function fetchRemoteManifestForCheck(params: {
   readonly fetcher: HttpFetcher;
   readonly manifestUrl: string;
@@ -334,10 +336,23 @@ async function fetchRemoteManifestForCheck(params: {
   const headers: Record<string, string> = params.prevEtag
     ? { "If-None-Match": params.prevEtag }
     : {};
-  const resp = await params.fetcher(params.manifestUrl, {
-    headers,
-    timeoutMs: params.options.force ? METADATA_FETCH_TIMEOUT_MS : 10_000,
-  });
+  const resp = await fetchWithRetry(
+    params.manifestUrl,
+    {
+      headers,
+      timeoutMs: params.options.force ? METADATA_FETCH_TIMEOUT_MS : 10_000,
+    },
+    {
+      fetcher: params.fetcher,
+      label: "PoB2 manifest.xml",
+      acceptStatuses: MANIFEST_CHECK_ACCEPT_STATUSES,
+      rejectEmptyBody: true,
+      maxAttempts: params.options.maxAttempts ?? 3,
+      baseBackoffMs: params.options.baseBackoffMs ?? 200,
+      maxRetryAfterMs: params.options.maxRetryAfterMs,
+      sleep: params.options.sleep,
+    },
+  );
   if (resp.status === 304) {
     return {
       remoteManifest: null,
@@ -383,6 +398,13 @@ export async function checkAndApplyUpdates(
       return makeSnapshotRecord(STATE_BOOTSTRAP_MISSING, activeDir, rtDir, env, {
         networkError: "offline mode enabled and no valid PoB2 engine found",
         offline: true,
+      });
+    }
+    if (options.checkOnly) {
+      const effSource = resolveReleaseSource(options.source, env);
+      return makeSnapshotRecord(STATE_BOOTSTRAP_MISSING, activeDir, rtDir, env, {
+        source: effSource,
+        updateAvailable: true,
       });
     }
     return bootstrapEngine({

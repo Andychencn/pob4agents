@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { compareSemver, isRecord, parseSemverTuple, readOptionalString } from "@pob4agents/core";
+import {
+  compareSemver,
+  isRecord,
+  parseSemverTuple,
+  RELEASES_URL,
+  readOptionalString,
+} from "@pob4agents/core";
 
 import {
   METADATA_FETCH_TIMEOUT_MS,
@@ -7,10 +13,17 @@ import {
   POB2_DOWNLOAD_BASE,
   POB2_GITCODE_CHANNEL_JSON_URL,
   POB2_GITCODE_DOWNLOAD_BASE,
+  POB2_GITCODE_RELEASES_URL,
   resolveReleaseSource,
   rewriteGithubUrl,
   trimTrailingSlashes,
 } from "../constants.js";
+import {
+  computeBackoffMs,
+  defaultSleep,
+  type SleepFn,
+  sleepWithAbort,
+} from "./download_throttle.js";
 import { resolveHttpFetcher } from "./http_fetch.js";
 import {
   extractHeaderSignature,
@@ -45,6 +58,9 @@ export interface HttpFetchResponse {
 
 export type HttpFetcher = (url: string, init?: HttpFetchInit) => Promise<HttpFetchResponse>;
 
+const METADATA_RETRY_ATTEMPTS = 3;
+const METADATA_BACKOFF_BASE_MS = 200;
+
 export interface ReleaseFetchOptions {
   readonly fetcher?: HttpFetcher | undefined;
   readonly mirror?: string | null | undefined;
@@ -53,6 +69,10 @@ export interface ReleaseFetchOptions {
   readonly proxy?: string | null | undefined;
   readonly timeoutMs?: number | undefined;
   readonly publicKeys?: readonly string[] | undefined;
+  readonly signal?: AbortSignal | undefined;
+  readonly maxAttempts?: number | undefined;
+  readonly baseBackoffMs?: number | undefined;
+  readonly sleep?: SleepFn | undefined;
 }
 
 export function decodeResponseText(resp: HttpFetchResponse): string {
@@ -106,6 +126,17 @@ export function isNewerReleaseVersion(candidate: string, current: string): boole
   return compareSemver(candidate, current) > 0;
 }
 
+export function releasesPageUrl(
+  options: {
+    readonly source?: string | null | undefined;
+    readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
+  } = {},
+): string {
+  return resolveReleaseSource(options.source, options.env) === "gitcode"
+    ? POB2_GITCODE_RELEASES_URL
+    : RELEASES_URL;
+}
+
 export function channelJsonUrl(
   options: {
     readonly source?: string | null | undefined;
@@ -144,6 +175,37 @@ export function assetUrl(
   return rewriteGithubUrl(`${POB2_DOWNLOAD_BASE}/${tag}/${name}`, options.mirror, options.env);
 }
 
+async function fetchNonEmptyOk(
+  fetcher: HttpFetcher,
+  url: string,
+  options: ReleaseFetchOptions,
+): Promise<HttpFetchResponse | null> {
+  const timeoutMs = options.timeoutMs ?? METADATA_FETCH_TIMEOUT_MS;
+  const maxAttempts = Math.max(1, options.maxAttempts ?? METADATA_RETRY_ATTEMPTS);
+  const baseBackoffMs = options.baseBackoffMs ?? METADATA_BACKOFF_BASE_MS;
+  const sleep = options.sleep ?? defaultSleep;
+  const signal = options.signal;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    if (signal?.aborted) {
+      return null;
+    }
+    const resp = await fetcher(url, { timeoutMs, signal });
+    if (resp.status !== 200) {
+      return null;
+    }
+    if (resp.body.byteLength > 0) {
+      return resp;
+    }
+    if (attempt + 1 >= maxAttempts) {
+      return null;
+    }
+    const delayMs = computeBackoffMs(attempt, { baseMs: baseBackoffMs });
+    await sleepWithAbort(sleep, delayMs, signal);
+  }
+  return null;
+}
+
 /**
  * Resolve latest stable `poe2-vX.Y.Z` tag via static `bucket/pob2.json`
  * (GitHub or GitCode; never `/releases/latest` so PoE1 releases remain isolated).
@@ -156,8 +218,8 @@ export async function latestReleaseTag(options: ReleaseFetchOptions = {}): Promi
     env: options.env,
   });
   try {
-    const resp = await fetcher(url, { timeoutMs: options.timeoutMs ?? METADATA_FETCH_TIMEOUT_MS });
-    if (resp.status !== 200) {
+    const resp = await fetchNonEmptyOk(fetcher, url, options);
+    if (resp === null) {
       return null;
     }
     const parsed: unknown = JSON.parse(decodeResponseText(resp));
@@ -185,14 +247,13 @@ export async function fetchSignedSums(
   const fetcher = resolveHttpFetcher(options);
   const sumsUrl = assetUrl(tag, SUMS_NAME, options);
   const sigUrl = assetUrl(tag, SIG_NAME, options);
-  const timeoutMs = options.timeoutMs ?? METADATA_FETCH_TIMEOUT_MS;
 
   try {
     const [sumsResp, sigResp] = await Promise.all([
-      fetcher(sumsUrl, { timeoutMs }),
-      fetcher(sigUrl, { timeoutMs }),
+      fetchNonEmptyOk(fetcher, sumsUrl, options),
+      fetchNonEmptyOk(fetcher, sigUrl, options),
     ]);
-    if (sumsResp.status !== 200 || sigResp.status !== 200) {
+    if (sumsResp === null || sigResp === null) {
       return null;
     }
     const sigText = decodeResponseText(sigResp);
