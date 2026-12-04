@@ -165,10 +165,13 @@ async function flushDerivedStatsAfterCowRestore(
   const caps = worker.getCaps();
   if (caps.clearDerivedCache === true) {
     try {
-      await worker.call("clear_derived_cache", {
+      const clearRes = await worker.call("clear_derived_cache", {
         stats: [...derivedKeys],
         baseline: snap.capturedDerivedStats,
       });
+      if (clearRes.matchesBaseline === true && derivedKeys.length > 0) {
+        return;
+      }
     } catch {
       // Optional engine capability; proceed with level + pump resync.
     }

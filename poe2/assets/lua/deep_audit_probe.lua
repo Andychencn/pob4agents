@@ -156,7 +156,10 @@ end
 local function scan_bonded_runes(build, mod_db)
 	local spec = build and build.spec
 	local asc_name = tostring((spec and spec.curAscendClassName) or "")
-	local can_use = (mod_db and mod_db:Flag(nil, "Condition:CanUseBondedModifiers")) and true or false
+	local can_use = nil
+	if type(mod_db) == "table" and type(mod_db.Flag) == "function" then
+		can_use = mod_db:Flag(nil, "Condition:CanUseBondedModifiers") and true or false
+	end
 	local affected, seen_ids, all_ba_idol, has_fox_idol = {}, {}, {}, false
 	local itab = build and build.itemsTab
 	local rune_db = data and data.itemMods and data.itemMods.Runes or {}

@@ -15,11 +15,23 @@ export function hasEngineDiagnosticIssues(diag: Readonly<Record<string, unknown>
     return true;
   }
   const shield = readOptionalRecord(diag, "mainOutputShield");
-  if (shield !== undefined && shield.triggered === true) {
-    return true;
+  if (shield !== undefined) {
+    if (shield.triggered === true || shield.installed === false) {
+      return true;
+    }
+    if (
+      typeof shield.status === "string" &&
+      shield.status.length > 0 &&
+      shield.status !== "healthy"
+    ) {
+      return true;
+    }
   }
   const detector = readOptionalRecord(diag, "missingBaseDetector");
-  return detector !== undefined && readInteger(detector, "droppedCount", 0) > 0;
+  return (
+    detector !== undefined &&
+    (detector.installed === false || readInteger(detector, "droppedCount", 0) > 0)
+  );
 }
 
 function setOwnEntry(out: Record<string, unknown>, key: string, value: unknown): void {
@@ -54,16 +66,25 @@ export function slotSelectedItemId(slot: Readonly<Record<string, unknown>>): num
   );
 }
 
+const SLIM_OFFHAND_VALID_SLOTS = new Set<string>(["Weapon 2", "Weapon 2 Swap"]);
+
 export function slimItemSlot(
   slot: Readonly<Record<string, unknown>>,
 ): Readonly<Record<string, unknown>> {
   if (!Object.hasOwn(slot, "valid")) {
     return slot;
   }
+  const keepOffhandValid = SLIM_OFFHAND_VALID_SLOTS.has(readStringOr(slot, "name").trim());
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(slot)) {
     if (k !== "valid") {
       setOwnEntry(out, k, v);
+    } else if (keepOffhandValid) {
+      if (typeof v === "boolean") {
+        setOwnEntry(out, k, v);
+      } else if (Array.isArray(v)) {
+        setOwnEntry(out, k, v.length > 0);
+      }
     }
   }
   return out;

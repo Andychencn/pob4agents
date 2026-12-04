@@ -260,7 +260,11 @@ describe("CLI/daemon slim inspection (--full), >16KB JSON stderr hint, load dedu
       assert.ok(isRecord(parsed) && parsed.bigBlob === bigBlob);
       const stderrLines = unproj.stderr.trim().split(/\r?\n/).filter(Boolean);
       assert.equal(stderrLines.length, 1);
-      assert.match(stderrLines[0] ?? "", /^\[pob2-hint\] Unprojected JSON output is \d+KB;/);
+      assert.match(
+        stderrLines[0] ?? "",
+        /^\[pob2-hint\] Unprojected JSON output is \d+KB; use --fields <paths> or --section <names> to reduce tokens\.$/,
+      );
+      assert.equal((stderrLines[0] ?? "").includes("--compact"), false);
 
       const projected = await run(["_test-big-json", "--json", "--fields", "bigBlob"]);
       assert.equal(projected.code, 0);
@@ -471,6 +475,31 @@ describe("CLI/daemon slim inspection (--full), >16KB JSON stderr hint, load dedu
       assert.equal(spawnCount, 2, "main prewarm should have started in background");
     } finally {
       await server.stop();
+    }
+
+    // 3. POB2_NO_PREWARM=1 disables both background prewarm and eager warmMainWorker startup.
+    const noPrewarmDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-no-prewarm-"));
+    const countBefore = spawnCount;
+    const quietServer = await startDaemonServer({
+      runtimeDir: noPrewarmDir,
+      engineDir: noPrewarmDir,
+      bridgeClientFactory: factory,
+      disableGlobalIdle: true,
+      offline: true,
+      prewarmMainWorker: true,
+      warmMainWorker: true,
+      env: { POB2_NO_PREWARM: "1" },
+      announceStderr: () => {},
+    });
+    try {
+      assert.equal(
+        spawnCount,
+        countBefore,
+        "POB2_NO_PREWARM=1 must suppress both prewarmMainWorker and warmMainWorker",
+      );
+    } finally {
+      await quietServer.stop();
+      fs.rmSync(noPrewarmDir, { recursive: true, force: true });
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });

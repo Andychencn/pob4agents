@@ -186,7 +186,11 @@ function dispatchMockRpc(
   params: Readonly<Record<string, unknown>>,
 ): Record<string, unknown> {
   if (method === "version") {
-    return { pobVersion: "0.23.1", bridge: "2.0.0", caps: { cowSnapshot: true } };
+    return {
+      pobVersion: "0.23.1",
+      bridge: "2.0.0",
+      caps: { cowSnapshot: true, treeTopology: true },
+    };
   }
   if (method === "import_code") {
     const code = typeof params.code === "string" ? params.code : "";

@@ -250,6 +250,37 @@ describe("Stage-1 CLI command contracts (tablet, regex, relic, craft, fix-gaps, 
     assert.equal(wsTargetMissingVal.code, 1);
     assert.match(wsTargetMissingVal.stdout, /POE2-INVALID-ARGS/);
 
+    // Valid normalizeSlotName targets (including leading '_' or '.') remain accepted and ignored.
+    for (const validSlot of ["_slot", ".slot"]) {
+      const okTarget = await captureCli([
+        "regex",
+        "waystone",
+        "--target",
+        validSlot,
+        "--list",
+        "--json",
+      ]);
+      assert.equal(
+        okTarget.code,
+        0,
+        `expected exit 0 for --target ${validSlot}: ${okTarget.stdout}`,
+      );
+    }
+
+    // Adjacent flag or invalid slot name after --target must not be silently swallowed.
+    for (const badArgv of [
+      ["regex", "waystone", "--target", "--list", "--json"],
+      ["regex", "waystone", "--target", "--list", "--avoid", "no_regen", "--json"],
+      ["regex", "waystone", "--target", ".", "--list", "--json"],
+      ["regex", "waystone", "--target", "..", "--list", "--json"],
+      ["regex", "waystone", "--target", "bad/slot", "--list", "--json"],
+      ["regex", "waystone", "--target=-flag", "--list", "--json"],
+    ]) {
+      const badTarget = await captureCli(badArgv);
+      assert.equal(badTarget.code, 1, `expected exit 1 for ${badArgv.join(" ")}`);
+      assert.match(badTarget.stdout, /POE2-INVALID-ARGS/);
+    }
+
     const starterRe = await captureCli([
       "regex",
       "starter",

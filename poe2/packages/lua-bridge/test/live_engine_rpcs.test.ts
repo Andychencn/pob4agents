@@ -195,12 +195,26 @@ package.loaded.pob_host = {
   get_build = function() return fake_build end,
 }
 local cow_mod = dofile(${JSON.stringify(`${luaDir}/fast_calc_cow.lua`)})
+local res_no_base = cow_mod.rpc_handlers.clear_derived_cache({ stats = { "Tribute" }, rebuild = false })
+main_out.Tribute = 15
+local res_stale = cow_mod.rpc_handlers.clear_derived_cache({ stats = { "Tribute" }, baseline = {}, rebuild = false })
+main_out.Tribute = 15
+local res_mismatch = cow_mod.rpc_handlers.clear_derived_cache({
+  stats = { "Tribute" },
+  baseline = { Tribute = 0 },
+  rebuild = false,
+})
+-- Re-seed Tribute and clear once more without modifying main_out afterward so mainOutCleared reflects wipe.
+main_out.Tribute = 77
 cow_mod.rpc_handlers.clear_derived_cache({ stats = { "Tribute" }, rebuild = false })
 io.stdout:write(dkjson.encode({
   mainOutCleared = main_out.Tribute == nil,
   mainEnvOutCleared = main_env_out.Tribute == nil,
   calcsEnvOutCleared = calcs_env_out.Tribute == nil,
   lifePreserved = main_env_out.Life == 1200 and calcs_env_out.Life == 1200,
+  noBaseHasMatches = res_no_base.matchesBaseline ~= nil,
+  staleMatched = res_stale.matchesBaseline,
+  mismatchMatched = res_mismatch.matchesBaseline,
 }), "\\n")
 io.stdout:flush()
 `;
@@ -209,8 +223,11 @@ io.stdout:flush()
   assert.equal(ownValue(nilHole, "mainEnvOutCleared"), true);
   assert.equal(ownValue(nilHole, "calcsEnvOutCleared"), true);
   assert.equal(ownValue(nilHole, "lifePreserved"), true);
+  assert.equal(ownValue(nilHole, "noBaseHasMatches"), false);
+  assert.equal(ownValue(nilHole, "staleMatched"), true);
+  assert.equal(ownValue(nilHole, "mismatchMatched"), false);
 
-  // 3. direct_calc_kernel.lua restores spec.nodes[*].finalModList and wipes GlobalCache when buildOutput throws.
+  // 3. direct_calc_kernel.lua restores spec.nodes[*].finalModList, wipes GlobalCache, and records mainOutputShield faults.
   const rollbackBody = `
 local orig_final = { tag = "original_final" }
 local base_mod = { tag = "base_mod" }
@@ -218,34 +235,196 @@ local node_a = { modList = base_mod, finalModList = orig_final }
 local node_b = { modList = base_mod, finalModList = nil }
 local wipe_count = 0
 _G.wipeGlobalCache = function() wipe_count = wipe_count + 1 end
+local mode = os.getenv("POB2_TEST_DC_MODE") or "throw"
 local fake_build = {
-  calcsTab = { calcs = { buildOutput = function() error("simulated #2529 crash", 0) end } },
+  calcsTab = {
+    calcs = {
+      buildOutput = function()
+        if mode == "nil_out" then return { player = { output = nil } } end
+        error("simulated #2529 crash", 0)
+      end,
+    },
+  },
   spec = { nodes = { [1] = node_a, [2] = node_b } },
 }
 package.loaded.pob_host = {
+  now_ms = function() return 1 end,
   json_obj = function(t) return t or {} end,
   frame = function() end,
   get_build = function() return fake_build end,
 }
+local shields = dofile(${JSON.stringify(`${luaDir}/poe2_shields.lua`)})
+package.loaded.poe2_shields = shields
 local dc_mod = dofile(${JSON.stringify(`${luaDir}/direct_calc_kernel.lua`)})
 local ok, err = pcall(dc_mod.rpc_handlers.direct_calc, {})
+local diag = shields.get_diagnostics()
 io.stdout:write(dkjson.encode({
   failed = not ok,
   errMsg = tostring(err),
   restoredNodeA = node_a.finalModList == orig_final,
   restoredNodeB = node_b.finalModList == nil,
   wipeCount = wipe_count,
+  shieldTriggered = diag.mainOutputShield.triggered,
+  shieldCount = diag.mainOutputShield.triggerCount,
+  mainOutputIsTable = type(fake_build.calcsTab.mainOutput) == "table",
 }), "\\n")
 io.stdout:flush()
 `;
-  const dcRollback = runLuajitHarness(engineDir, runtimeDir, "dc-rollback", rollbackBody);
+  const dcRollback = runLuajitHarness(engineDir, runtimeDir, "dc-rollback", rollbackBody, {
+    POB2_TEST_DC_MODE: "throw",
+  });
   assert.equal(ownValue(dcRollback, "failed"), true);
   assert.match(String(ownValue(dcRollback, "errMsg") ?? ""), /simulated #2529 crash/);
   assert.equal(ownValue(dcRollback, "restoredNodeA"), true);
   assert.equal(ownValue(dcRollback, "restoredNodeB"), true);
   assert.equal(ownValue(dcRollback, "wipeCount"), 2);
+  assert.equal(ownValue(dcRollback, "shieldTriggered"), true);
+  assert.equal(ownValue(dcRollback, "mainOutputIsTable"), true);
 
+  const dcNilOut = runLuajitHarness(engineDir, runtimeDir, "dc-nil-out", rollbackBody, {
+    POB2_TEST_DC_MODE: "nil_out",
+  });
+  assert.equal(ownValue(dcNilOut, "failed"), false);
+  assert.equal(ownValue(dcNilOut, "shieldTriggered"), true);
+  assert.equal(ownValue(dcNilOut, "mainOutputIsTable"), true);
+
+  verifyDeepAuditAndTopologyEdgeCases(engineDir, runtimeDir, luaDir);
   verifySpiritBreakdownAndWs2EdgeCases(engineDir, runtimeDir, luaDir);
+}
+
+function verifyDeepAuditAndTopologyEdgeCases(
+  engineDir: string,
+  runtimeDir: string,
+  luaDir: string,
+): void {
+  // 4. deep_audit_probe.lua omits canUseBonded when mod_db == nil, emits bool when present.
+  const deepAuditBondedBody = `
+local mode = os.getenv("POB2_TEST_MODDB_MODE") or "nil"
+package.loaded["Modules.Calcs"] = { buildOutput = function() return { player = { output = {} } } end }
+package.loaded.pob_host = {
+  now_ms = function() return 0 end,
+  json_obj = function(t) return t or {} end,
+  get_build = function()
+    local mod_db = nil
+    if mode == "true" then
+      mod_db = { Flag = function() return true end, Override = function() return nil end, Sum = function() return 0 end }
+    elseif mode == "false" then
+      mod_db = { Flag = function() return false end, Override = function() return nil end, Sum = function() return 0 end }
+    end
+    return {
+      calcsTab = { mainEnv = { player = { output = {}, modDB = mod_db } }, BuildOutput = function() end },
+      itemsTab = { items = {}, slots = {}, activeItemSet = nil },
+      spec = { allocNodes = {}, curAscendClassName = "Shaman", treeVersion = "0_5" },
+      configTab = {},
+      skillsTab = { socketGroupList = {} },
+    }
+  end,
+}
+local da_mod = dofile(${JSON.stringify(`${luaDir}/deep_audit_probe.lua`)})
+local res = da_mod.rpc_handlers.deep_audit_probe({})
+io.stdout:write(dkjson.encode(res.bondedRunes), "\\n")
+io.stdout:flush()
+`;
+  const daNil = runLuajitHarness(engineDir, runtimeDir, "da-nil", deepAuditBondedBody, {
+    POB2_TEST_MODDB_MODE: "nil",
+  });
+  const daFalse = runLuajitHarness(engineDir, runtimeDir, "da-false", deepAuditBondedBody, {
+    POB2_TEST_MODDB_MODE: "false",
+  });
+  const daTrue = runLuajitHarness(engineDir, runtimeDir, "da-true", deepAuditBondedBody, {
+    POB2_TEST_MODDB_MODE: "true",
+  });
+  assert.equal(Object.hasOwn(daNil, "canUseBonded"), false);
+  assert.equal(ownValue(daFalse, "canUseBonded"), false);
+  assert.equal(ownValue(daTrue, "canUseBonded"), true);
+
+  // 5. tree_topology_kernel.lua restores global jewel radii on cross-version LoadTree (success & error).
+  const topoReadonlyBody = `
+local radii_log = {}
+local load_calls = 0
+_G.data = { setJewelRadiiGlobally = function(v) radii_log[#radii_log + 1] = v end }
+local fake_tree_05 = { nodes = { [1] = { dn = "N1", type = "Normal", x = 0, y = 0 } }, groups = {} }
+local fake_tree_04 = { nodes = { [2] = { dn = "N2", type = "Normal", x = 1, y = 1 } }, groups = {} }
+_G.launch = {
+  main = {
+    tree = {},
+    LoadTree = function(self, ver)
+      load_calls = load_calls + 1
+      data.setJewelRadiiGlobally(ver)
+      if ver == "0_4" then self.tree[ver] = fake_tree_04; return fake_tree_04 end
+      if ver == "boom" then error("load exploded", 0) end
+      return nil
+    end,
+  },
+}
+package.loaded.pob_host = {
+  get_build = function() return { spec = { treeVersion = "0_5", tree = fake_tree_05 } } end,
+}
+local ttk = dofile(${JSON.stringify(`${luaDir}/tree_topology_kernel.lua`)})
+local r1 = ttk.rpc_handlers.get_tree_topology({ version = "0_4" })
+local r2 = ttk.rpc_handlers.get_tree_topology({ version = "0_4" })
+local ok_err = pcall(ttk.rpc_handlers.get_tree_topology, { version = "boom" })
+io.stdout:write(dkjson.encode({
+  ver1 = r1.treeVersion,
+  ver2 = r2.treeVersion,
+  loadCalls = load_calls,
+  boomFailed = not ok_err,
+  radiiLog = radii_log,
+}), "\\n")
+io.stdout:flush()
+`;
+  const topoRo = runLuajitHarness(engineDir, runtimeDir, "topo-ro", topoReadonlyBody);
+  assert.equal(ownValue(topoRo, "ver1"), "0_4");
+  assert.equal(ownValue(topoRo, "ver2"), "0_4");
+  assert.equal(ownValue(topoRo, "loadCalls"), 2);
+  assert.equal(ownValue(topoRo, "boomFailed"), true);
+  assert.deepEqual(ownValue(topoRo, "radiiLog"), ["0_4", "0_5", "boom", "0_5"]);
+
+  // 6. tree_topology_kernel.lua surfaces setJewelRadiiGlobally restore errors (both success & error paths).
+  const topoRestoreErrBody = `
+local fake_tree_05 = { nodes = { [1] = { dn = "N1", type = "Normal", x = 0, y = 0 } }, groups = {} }
+local fake_tree_04 = { nodes = { [2] = { dn = "N2", type = "Normal", x = 1, y = 1 } }, groups = {} }
+_G.data = {
+  setJewelRadiiGlobally = function(v)
+    if v == "0_5" then error("radii restore boom", 0) end
+  end,
+}
+_G.launch = {
+  main = {
+    tree = {},
+    LoadTree = function(_self, ver)
+      data.setJewelRadiiGlobally(ver)
+      if ver == "0_4" then return fake_tree_04 end
+      if ver == "boom" then error("load exploded", 0) end
+      return nil
+    end,
+  },
+}
+package.loaded.pob_host = {
+  get_build = function() return { spec = { treeVersion = "0_5", tree = fake_tree_05 } } end,
+}
+local ttk = dofile(${JSON.stringify(`${luaDir}/tree_topology_kernel.lua`)})
+local ok_load, err_load = pcall(ttk.rpc_handlers.get_tree_topology, { version = "0_4" })
+local ok_both, err_both = pcall(ttk.rpc_handlers.get_tree_topology, { version = "boom" })
+io.stdout:write(dkjson.encode({
+  loadOk = ok_load,
+  loadErr = tostring(err_load),
+  bothOk = ok_both,
+  bothErr = tostring(err_both),
+}), "\\n")
+io.stdout:flush()
+`;
+  const topoRestoreErr = runLuajitHarness(engineDir, runtimeDir, "topo-re-err", topoRestoreErrBody);
+  assert.equal(ownValue(topoRestoreErr, "loadOk"), false);
+  assert.match(
+    String(ownValue(topoRestoreErr, "loadErr") ?? ""),
+    /failed to restore jewel radii for 0_5.*radii restore boom/,
+  );
+  assert.equal(ownValue(topoRestoreErr, "bothOk"), false);
+  assert.match(
+    String(ownValue(topoRestoreErr, "bothErr") ?? ""),
+    /load exploded.*failed to restore jewel radii for 0_5.*radii restore boom/,
+  );
 }
 
 function verifySpiritBreakdownAndWs2EdgeCases(
@@ -518,7 +697,7 @@ async function verifyRuntimeTreeTopology(
 
   // Explicit nonexistent tree version must reject rather than silently falling back to spec.tree.
   await assert.rejects(
-    () => client.callRaw("get_tree_topology", { version: "nonexistent_99_9" }, 20_000),
+    () => client.call("get_tree_topology", { version: "nonexistent_99_9" }, 20_000),
     /PoB2 passive tree unavailable for version nonexistent_99_9/,
   );
 }
@@ -563,6 +742,68 @@ describe("@pob4agents/lua-bridge Live LuaJIT Engine RPCs", () => {
       verifyIsolatedLuaEdgeCases(liveEngineDir, runtimeDir);
     } finally {
       await client.close();
+      fs.rmSync(runtimeDir, { recursive: true, force: true });
+    }
+  });
+
+  it("verifies zh_translate.lua lazy dictionary and TW-fallback loading on real LuaJIT", {
+    skip: !hasRealEngine,
+  }, () => {
+    const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-zh-lazy-"));
+    try {
+      const dataRoot = path.join(runtimeDir, "data");
+      const cnDir = path.join(dataRoot, "poe2", "zh-rCN");
+      const twDir = path.join(dataRoot, "poe2", "zh-rTW");
+      fs.mkdirSync(cnDir, { recursive: true });
+      fs.mkdirSync(twDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(cnDir, "ui.json"),
+        JSON.stringify({ entries: { "CN Direct": "简中直出" } }),
+        "utf8",
+      );
+      fs.writeFileSync(
+        path.join(twDir, "pob_manual.json"),
+        JSON.stringify({ entries: { "TW Fallback Entry": "繁體後備詞條" } }),
+        "utf8",
+      );
+
+      const assets = locatePoe2Assets();
+      const luaDir = assets.luaDir.replaceAll("\\", "/");
+      const posixDataRoot = dataRoot.replaceAll("\\", "/");
+      const body = `
+package.loaded.pob_host = dofile(${JSON.stringify(`${luaDir}/pob_host.lua`)})
+local zt = dofile(${JSON.stringify(`${luaDir}/zh_translate.lua`)})
+zt.install_pre_bridge(${JSON.stringify(posixDataRoot)}, { lang = "zh-CN" })
+local after_install = zt.get_locale()
+local cn_hit = zt.translate_display("CN Direct")
+local after_cn = zt.set_locale("zh-CN")
+local tw_hit = zt.translate_display("TW Fallback Entry")
+local after_tw = zt.set_locale("zh-CN")
+local en_state = zt.set_locale("en")
+local en_pass = zt.translate_display("CN Direct")
+io.stdout:write(dkjson.encode({
+  loadedAfterInstall = after_install.dictLoaded,
+  cnHit = cn_hit,
+  loadedAfterCn = after_cn.dictLoaded,
+  twFallbackAfterCn = after_cn.twFallback == true,
+  twHit = tw_hit,
+  twFallbackAfterTw = after_tw.twFallback == true,
+  enTranslate = en_state.translate,
+  enPass = en_pass,
+}), "\\n")
+io.stdout:flush()
+`;
+      const res = runLuajitHarness(liveEngineDir, runtimeDir, "zh-lazy", body);
+      assert.equal(ownValue(res, "loadedAfterInstall"), false);
+      assert.equal(ownValue(res, "cnHit"), "简中直出");
+      assert.equal(ownValue(res, "loadedAfterCn"), true);
+      assert.equal(ownValue(res, "twFallbackAfterCn"), false);
+      assert.equal(typeof ownValue(res, "twHit"), "string");
+      assert.notEqual(ownValue(res, "twHit"), "TW Fallback Entry");
+      assert.equal(ownValue(res, "twFallbackAfterTw"), true);
+      assert.equal(ownValue(res, "enTranslate"), false);
+      assert.equal(ownValue(res, "enPass"), "CN Direct");
+    } finally {
       fs.rmSync(runtimeDir, { recursive: true, force: true });
     }
   });

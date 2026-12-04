@@ -103,7 +103,7 @@ export type EngineMethodParams = {
   // Passive tree
   get_tree_state: NoParams;
   // Provided by tree_topology_kernel.lua (advertised via `caps.treeTopology`); callers fall back to tree.lua.
-  get_tree_topology: NoParams;
+  get_tree_topology: { readonly version?: string };
   tree_data: NoParams;
   tree_click: { readonly id: number };
   tree_attribute: { readonly id: number; readonly attribute: number };

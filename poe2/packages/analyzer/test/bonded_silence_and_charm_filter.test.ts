@@ -403,4 +403,48 @@ describe("3-state Bonded silence matrix and Charm 1..3 red-text noise filtering"
     assert.ok(finding !== undefined);
     assert.match(finding.message, /1 item\(s\) \(Gloves\)/);
   });
+
+  it("omits inactive_bonded_runes when bondedRunes.canUseBonded is omitted (nil modDB)", async () => {
+    const base = createStatefulMockBridge();
+    const transport: BridgeTransport = {
+      start: base.transport.start,
+      health: base.transport.health,
+      close: base.transport.close,
+      async request(req) {
+        if (req.method === "deep_audit_probe") {
+          return ok({
+            id: req.id,
+            ok: true,
+            durationMs: 0,
+            result: {
+              pob2Version: "0.23.1",
+              treeVersion: "0_5",
+              resists: { Fire: { final: 75, cap: 75, total: 95 } },
+              bondedRunes: {
+                ascendClassName: "Shaman",
+                isShaman: true,
+                hasFoxIdol: true,
+                affectedItemCount: 1,
+                affectedItems: [{ slot: "Gloves", itemName: "Plague Grip" }],
+              },
+            },
+          });
+        }
+        if (req.method === "eval_honest_dehydration") {
+          return ok({
+            id: req.id,
+            ok: true,
+            durationMs: 0,
+            result: { dpsInflationRatio: 1.0, ehpInflationRatio: 1.0, scenarios: {} },
+          });
+        }
+        return base.transport.request(req);
+      },
+    };
+    const diag = await diagnoseBuild(transport);
+    assert.equal(
+      diag.findings.some((f) => f.category === "inactive_bonded_runes"),
+      false,
+    );
+  });
 });

@@ -389,6 +389,7 @@ do
 	local sh = load_ext("poe2_shields.lua")
 	if type(sh) == "table" then
 		shields_mod = sh
+		package.loaded.poe2_shields = sh
 		sh.ensure_hooks()
 		register_handlers(sh.rpc_handlers)
 		CAPS.mainOutputShield = true
