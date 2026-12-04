@@ -617,6 +617,7 @@ def test_search_fast_aborts_blocked_workers_on_error_and_sigint(
 
     # Also verify SIGINT fast-aborts blocked workers in milliseconds
     aborted_sig: list[int] = []
+    blocked = threading.Event()
 
     class SigBlockingEngine(FakeEngine):
         def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -632,20 +633,32 @@ def test_search_fast_aborts_blocked_workers_on_error_and_sigint(
             if self is self.made[0] and not self._first_probe_done:
                 self._first_probe_done = True
                 return dict.fromkeys(timeless.STAT_KEYS, 1.0)
+            blocked.set()
             self._unblock.wait(timeout=30.0)
             raise RuntimeError("aborted by sigint")
 
     SigBlockingEngine.made = []
     monkeypatch.setattr(timeless, "Engine", SigBlockingEngine)
-    t1 = time.monotonic()
-    timer = threading.Timer(0.15, lambda: signal.raise_signal(signal.SIGINT))
-    timer.start()
+    stop_interrupter = threading.Event()
+    t1: list[float] = []
+
+    def interrupt_once_blocked() -> None:
+        # A fixed delay races slow runners: SIGINT before any worker blocks never reaches the abort path.
+        while not blocked.wait(0.01):
+            if stop_interrupter.is_set():
+                return
+        t1.append(time.monotonic())
+        signal.raise_signal(signal.SIGINT)
+
+    interrupter = threading.Thread(target=interrupt_once_blocked, daemon=True)
+    interrupter.start()
     try:
         with pytest.raises(KeyboardInterrupt):
             timeless.search("code", "", 9, "Festering Vengeance", workers=2)
     finally:
-        timer.cancel()
-    elapsed_sig = time.monotonic() - t1
+        stop_interrupter.set()
+        interrupter.join(timeout=5.0)
+    elapsed_sig = time.monotonic() - t1[0]
     assert elapsed_sig < 2.0, f"SIGINT abort() should unblock immediately, took {elapsed_sig:.2f}s"
     assert aborted_sig, "expected abort() on SIGINT"
 

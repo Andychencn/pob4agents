@@ -8,7 +8,7 @@ import threading
 import time
 from collections import defaultdict
 from collections.abc import Callable, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -191,9 +191,11 @@ class TimelessSearchEngine:
                     raise
 
         with ThreadPoolExecutor(n) as pool:
-            futs = [pool.submit(work, i) for i in range(n)]
+            futs: list[Future[None]] = []
             aborted = False
             try:
+                # Submit inside the try: Ctrl-C between submits must still abort the workers already blocked.
+                futs.extend(pool.submit(work, i) for i in range(n))
                 while not all(f.done() for f in futs):
                     if self.stop.is_set() and not aborted:
                         aborted = True
