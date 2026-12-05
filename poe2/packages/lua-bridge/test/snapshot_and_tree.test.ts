@@ -15,6 +15,7 @@ import {
   loadJewelSlotsFromTree,
   loadJewelSocketsFromTree,
   loadQuestKeysFromLua,
+  loadTreeGrantedSkillsFromTree,
   loadTreeNodeCatalog,
   parseGoldRespecPricesFromLua,
   parseTreeGraphFromLua,
@@ -23,6 +24,7 @@ import {
   statDrift,
   withCowSnapshot,
 } from "@pob4agents/lua-bridge";
+import { parseTreeGrantedSkillsFromLua } from "../src/tree/runtime.js";
 
 interface MockBuildState {
   level: number;
@@ -480,5 +482,37 @@ ${jewelLines}
     assert.match(own, /options=\{\}/);
     assert.match(own, /isNotable=true/);
     assert.doesNotMatch(own, /orbit=9|isAscendancyStart/);
+  });
+
+  it("extracts Grants Skill entries from tree.lua nodes cleanly", () => {
+    const treeLua = [
+      "return {",
+      "  nodes={",
+      '    [11641]={ ascendancyName="Gemling Legionnaire", name="Essence of Virtue", stats={ [1]="Grants Skill: Virtuous Barrier" } },',
+      '    [99999]={ name="Synthetic Node", stats={ [1]="+10 to Strength", [2]="Grants Skill: Level 12 Elemental Storm" } },',
+      '    [12345]={ name="Plain Node", stats={ [1]="+5 to Dexterity" } },',
+      "  },",
+      "}",
+    ].join("\n");
+    const parsed = parseTreeGrantedSkillsFromLua(treeLua);
+    assert.deepEqual(parsed, [
+      { nodeId: 11641, skillName: "Virtuous Barrier", level: 1 },
+      { nodeId: 99999, skillName: "Elemental Storm", level: 12 },
+    ]);
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pob2-tree-grants-"));
+    try {
+      const td = path.join(tmpDir, "TreeData", "0_5");
+      fs.mkdirSync(td, { recursive: true });
+      fs.writeFileSync(path.join(tmpDir, "Launch.lua"), "", "utf8");
+      fs.writeFileSync(path.join(tmpDir, "GameVersions.lua"), "", "utf8");
+      fs.writeFileSync(path.join(td, "tree.lua"), treeLua, "utf8");
+      assert.deepEqual(loadTreeGrantedSkillsFromTree(tmpDir, "0_5"), parsed);
+      // Must not cross-version fallback when an explicit older treeVersion is missing
+      assert.equal(loadTreeGrantedSkillsFromTree(tmpDir, "0_4"), null);
+      assert.deepEqual(loadTreeGrantedSkillsFromTree(tmpDir), parsed);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

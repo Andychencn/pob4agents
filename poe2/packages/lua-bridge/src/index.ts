@@ -81,6 +81,7 @@ export {
   loadJewelSlotsFromTree,
   loadJewelSocketsFromTree,
   loadQuestKeysFromLua,
+  loadTreeGrantedSkillsFromTree,
   loadTreeNodeCatalog,
   parseGoldRespecPricesFromLua,
   parseJewelSlotsFromLua,

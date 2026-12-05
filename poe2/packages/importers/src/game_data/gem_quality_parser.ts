@@ -2,6 +2,7 @@
 import { matchingBraceEnd } from "@pob4agents/core";
 export interface ParsedGemLuaEntry {
   readonly gemId: string;
+  readonly gameId?: string | undefined;
   readonly name: string;
   readonly grantedEffectId: string;
   readonly secondaryGrantedEffectId?: string | undefined;
@@ -22,6 +23,8 @@ export interface GemQualityStatEntry {
 export interface ParsedSkillQualityEntry {
   readonly skillId: string;
   readonly name: string;
+  readonly baseTypeName?: string | undefined;
+  readonly fromItem?: boolean | undefined;
   readonly support: boolean;
   readonly hidden: boolean;
   readonly qualityStats: readonly GemQualityStatEntry[];
@@ -167,6 +170,7 @@ export function parseGemsLuaText(source: string): ParsedGemLuaEntry[] {
     }
     const block = rootBody.slice(openIdx + 1, closeIdx);
     const name = matchStringField(block, "name") ?? "";
+    const gameId = matchStringField(block, "gameId");
     const grantedEffectId = matchStringField(block, "grantedEffectId") ?? "";
     if (name.length > 0 && grantedEffectId.length > 0) {
       const secondaryGrantedEffectId = matchStringField(block, "secondaryGrantedEffectId");
@@ -197,6 +201,7 @@ export function parseGemsLuaText(source: string): ParsedGemLuaEntry[] {
 
       out.push({
         gemId,
+        ...(gameId !== undefined && gameId.length > 0 ? { gameId } : {}),
         name,
         grantedEffectId,
         ...(secondaryGrantedEffectId !== undefined ? { secondaryGrantedEffectId } : {}),
@@ -269,15 +274,20 @@ export function parseSkillQualityStatsLuaText(source: string): ParsedSkillQualit
         csm = csRe.exec(csBody);
       }
     }
+    const baseTypeName = matchStringField(block, "baseTypeName");
+    const fromItem = matchBoolField(block, "fromItem") === true;
     if (
       combined.length > 0 ||
       description !== undefined ||
       spiritReservation !== undefined ||
-      skillTypes.length > 0
+      skillTypes.length > 0 ||
+      fromItem
     ) {
       out.push({
         skillId,
         name: matchStringField(block, "name") ?? skillId,
+        ...(baseTypeName !== undefined && baseTypeName.length > 0 ? { baseTypeName } : {}),
+        ...(fromItem ? { fromItem: true } : {}),
         support: matchBoolField(block, "support") === true,
         hidden: matchBoolField(block, "hidden") === true,
         qualityStats: combined,

@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { escapeRegExp, readStringOr } from "@pob4agents/core";
+import { escapeRegExp } from "@pob4agents/core";
 import { getGameDataStore } from "@pob4agents/importers";
+import { matchQuestRewardsFromStats, type QuestRewardSpecInput } from "@pob4agents/importers/pure";
 import { loadQuestKeysFromLua, type QuestRewardKeys } from "@pob4agents/lua-bridge";
+import { extractActiveCustomModLines, isCustomModCommentLine } from "../custom_mods.js";
 import { readRecord } from "../worker_adapter.js";
 import { extractConfigValuesFromSections } from "../xml_utils.js";
 
 export type PermanentQuestCategory = "spirit" | "resistance" | "skill_points" | "life" | "choice";
 
-export interface StructuredQuestRewardMetadata {
+export interface StructuredQuestRewardMetadata extends Omit<QuestRewardSpecInput, "configKey"> {
   readonly key?: string | undefined;
   readonly configKey?: string | null | undefined;
   readonly act: string;
@@ -16,13 +18,7 @@ export interface StructuredQuestRewardMetadata {
   readonly area: string;
   readonly info?: string | undefined;
   readonly type?: string | undefined;
-  readonly stat?: string | undefined;
-  readonly reward?: string | undefined;
   readonly questPoints?: number | undefined;
-  readonly options?: readonly string[] | undefined;
-  readonly hasOptions?: boolean | undefined;
-  readonly useConfig?: boolean | undefined;
-  readonly isPermanent?: boolean | undefined;
 }
 
 export interface CampaignQuestRewardSpec {
@@ -32,6 +28,8 @@ export interface CampaignQuestRewardSpec {
   readonly label: string;
   readonly kind: "boolean" | "option";
   readonly category: PermanentQuestCategory;
+  readonly stat?: string | undefined;
+  readonly options?: readonly string[] | undefined;
   readonly spiritBonus?: number | undefined;
   readonly skillPointsBonus?: number | undefined;
   readonly resistBonus?: Readonly<Record<string, number>> | undefined;
@@ -73,6 +71,10 @@ export interface AuditQuestRewardsOptions {
 
 const CATALYST_JEWEL_GUARD =
   "Breach Catalysts apply to jewellery (Rings/Amulets) only; never recommend Breach Catalysts on normal jewels.";
+
+function exactLineRegex(text: string): RegExp {
+  return new RegExp(`^\\s*${escapeRegExp(text.trim())}\\s*$`, "i");
+}
 
 function parseStructuredQuestSpec(meta: StructuredQuestRewardMetadata): CampaignQuestRewardSpec {
   const actLabel = (meta.description?.trim() || meta.act.trim() || "Campaign").trim();
@@ -125,22 +127,13 @@ function parseStructuredQuestSpec(meta: StructuredQuestRewardMetadata): Campaign
     }
   }
 
+  // Anchored identity hints only: numeric stat/option lines are accounted for exclusively by
+  // matchQuestRewardsFromStats() to avoid double-counting or substring collisions (e.g. 125% vs 25%).
   const statHintPatterns: RegExp[] = [];
   if (info.length > 0) {
-    statHintPatterns.push(new RegExp(escapeRegExp(info), "i"));
+    statHintPatterns.push(exactLineRegex(info));
   }
-  if (statText.length > 0) {
-    statHintPatterns.push(new RegExp(escapeRegExp(statText), "i"));
-  }
-  for (const opt of options) {
-    const firstLine = (opt.split(/\r?\n/)[0] ?? "").trim();
-    if (firstLine.length > 0) {
-      statHintPatterns.push(new RegExp(escapeRegExp(firstLine), "i"));
-    }
-  }
-  if (statHintPatterns.length === 0) {
-    statHintPatterns.push(new RegExp(escapeRegExp(key), "i"));
-  }
+  statHintPatterns.push(exactLineRegex(key));
 
   const detailSuffix =
     statText.length > 0
@@ -157,6 +150,8 @@ function parseStructuredQuestSpec(meta: StructuredQuestRewardMetadata): Campaign
     label,
     kind,
     category,
+    ...(statText.length > 0 ? { stat: statText } : {}),
+    ...(options.length > 0 ? { options } : {}),
     ...(spiritBonus !== undefined ? { spiritBonus } : {}),
     ...(skillPointsBonus !== undefined ? { skillPointsBonus } : {}),
     ...(resistBonus !== undefined ? { resistBonus } : {}),
@@ -175,7 +170,7 @@ function classifyLegacyQuestKey(key: string, kind: "boolean" | "option"): Campai
     label: `${act}: ${key.replace(/^quest/, "")}`,
     kind,
     category,
-    statHintPatterns: [new RegExp(escapeRegExp(key), "i")],
+    statHintPatterns: [exactLineRegex(key)],
   };
 }
 
@@ -278,28 +273,92 @@ export function auditCampaignQuestRewards(
   for (const [k, v] of Object.entries(readRecord(configPayload, "inputs"))) {
     inputsMap.set(k, v);
   }
-  const customMods = readStringOr(configPayload, "customMods");
-  const importedLines = [
-    ...(options.importedQuestStats ?? []),
-    ...customMods.split(/\r?\n/).filter((ln) => ln.trim().length > 0),
-  ];
 
-  const missedRewards: MissedQuestReward[] = [];
-  let missingSpiritTotal = 0;
-  let missingSkillPointsTotal = 0;
-  const missingResists: Record<string, number> = {};
+  const importedQuestLines = (options.importedQuestStats ?? [])
+    .flatMap((raw) => raw.split(/\r?\n/))
+    .map((ln) => ln.trim())
+    .filter((ln) => ln.length > 0 && !isCustomModCommentLine(ln));
+  const customModLines = extractActiveCustomModLines(configPayload, { inputsMap });
 
+  const unsatisfiedSpecs: CampaignQuestRewardSpec[] = [];
   for (const spec of resolved.specs) {
     const val = inputsMap.get(spec.key);
     const satisfiedInConfig =
       spec.kind === "boolean"
         ? val === true
         : typeof val === "string" && val.trim().length > 0 && val.trim().toLowerCase() !== "none";
-    const satisfiedInImported =
-      importedLines.length > 0 &&
-      spec.statHintPatterns.some((pat) => importedLines.some((ln) => pat.test(ln)));
+    if (!satisfiedInConfig) {
+      unsatisfiedSpecs.push(spec);
+    }
+  }
 
-    if (!satisfiedInConfig && !satisfiedInImported) {
+  const toSpecInput = (spec: CampaignQuestRewardSpec) => {
+    const fallbackStat = spec.stat?.trim() ?? "";
+    const effectiveOptions =
+      spec.options !== undefined && spec.options.length > 0
+        ? spec.options
+        : spec.kind === "option" && fallbackStat.length > 0
+          ? [fallbackStat]
+          : spec.options;
+    return {
+      configKey: spec.key,
+      useConfig: true,
+      isPermanent: true,
+      stat: spec.stat,
+      options: effectiveOptions,
+      hasOptions: spec.kind === "option",
+    };
+  };
+  const structuredSpecs = unsatisfiedSpecs.filter(
+    (spec) => spec.stat !== undefined || (spec.options !== undefined && spec.options.length > 0),
+  );
+
+  // Layered attribution: solve importedQuestStats first so external customMods cannot cancel
+  // negative tradeoffs (e.g. Qimah Option 7) to zero; then solve remaining quests via customMods.
+  const aggregatedMatches = new Set<string>();
+  const remainingLines: string[] = [];
+
+  if (importedQuestLines.length > 0 && structuredSpecs.length > 0) {
+    const pass1 = matchQuestRewardsFromStats(importedQuestLines, structuredSpecs.map(toSpecInput));
+    for (const k of pass1.matchedKeys) aggregatedMatches.add(k);
+    remainingLines.push(...pass1.remainingCustomMods);
+  } else {
+    remainingLines.push(...importedQuestLines);
+  }
+
+  const stillUnsatisfiedStructured = structuredSpecs.filter(
+    (spec) => !aggregatedMatches.has(spec.key),
+  );
+  if (customModLines.length > 0 && stillUnsatisfiedStructured.length > 0) {
+    const pass2 = matchQuestRewardsFromStats([], stillUnsatisfiedStructured.map(toSpecInput), {
+      filteredCustomModLines: customModLines,
+    });
+    for (const k of pass2.matchedKeys) aggregatedMatches.add(k);
+    remainingLines.push(...pass2.remainingCustomMods);
+  } else {
+    remainingLines.push(...customModLines);
+  }
+  const consumedRemaining = new Set<number>();
+
+  const missedRewards: MissedQuestReward[] = [];
+  let missingSpiritTotal = 0;
+  let missingSkillPointsTotal = 0;
+  const missingResists: Record<string, number> = {};
+
+  for (const spec of unsatisfiedSpecs) {
+    let satisfiedInImported = aggregatedMatches.has(spec.key);
+    if (!satisfiedInImported && remainingLines.length > 0) {
+      const hitIdx = remainingLines.findIndex(
+        (ln, idx) =>
+          !consumedRemaining.has(idx) && spec.statHintPatterns.some((pat) => pat.test(ln)),
+      );
+      if (hitIdx >= 0) {
+        consumedRemaining.add(hitIdx);
+        satisfiedInImported = true;
+      }
+    }
+
+    if (!satisfiedInImported) {
       missedRewards.push({
         key: spec.key,
         act: spec.act,

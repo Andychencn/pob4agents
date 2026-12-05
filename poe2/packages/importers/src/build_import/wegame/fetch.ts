@@ -7,6 +7,7 @@ import {
   loadClassSpecsFromTree,
   loadJewelSlotsFromTree,
   loadQuestKeysFromLua,
+  loadTreeGrantedSkillsFromTree,
 } from "@pob4agents/lua-bridge";
 import { type GameDataStore, getGameDataStore } from "../../game_data/store.js";
 import { assertNotOffline, createNetHttpClient, type NetHttpClient } from "../../http/net_http.js";
@@ -227,10 +228,48 @@ export function createWeGameTranslatorFromStore(
   engineDir?: string | undefined,
   env: Readonly<NodeJS.ProcessEnv> = process.env,
 ): WeGameTranslator {
-  const s = store ?? getGameDataStore();
+  const s =
+    store ??
+    (engineDir !== undefined && engineDir.trim().length > 0
+      ? getGameDataStore({ engineDir })
+      : getGameDataStore());
   const l10n = s.getCraftL10n();
   const runes = s.getRuneInstillData().runes;
-  const gems = s.getGems();
+  const rawGems = s.getGems();
+  const baseTypeBySkillId = new Map<string, string>();
+  const gameIdByGemId = new Map<string, string>();
+  const gameIdBySkillId = new Map<string, string>();
+  if (s.engineDir !== undefined && s.engineDir.trim().length > 0) {
+    const luaSource = s.getGemLuaSource();
+    for (const sk of luaSource.skills) {
+      if (sk.fromItem === true && sk.baseTypeName !== undefined && sk.baseTypeName.length > 0) {
+        baseTypeBySkillId.set(sk.skillId, sk.baseTypeName);
+      }
+    }
+    for (const lg of luaSource.gems) {
+      if (lg.gameId !== undefined && lg.gameId.length > 0) {
+        gameIdByGemId.set(lg.gemId, lg.gameId);
+        if (!gameIdBySkillId.has(lg.grantedEffectId)) {
+          gameIdBySkillId.set(lg.grantedEffectId, lg.gameId);
+        }
+      }
+    }
+  }
+  const gems =
+    baseTypeBySkillId.size > 0 || gameIdByGemId.size > 0
+      ? rawGems.map((g) => {
+          const baseTypeName = baseTypeBySkillId.get(g.skillId);
+          const gameId = gameIdByGemId.get(g.gemId) ?? gameIdBySkillId.get(g.skillId);
+          if (baseTypeName === undefined && gameId === undefined) {
+            return g;
+          }
+          return {
+            ...g,
+            ...(baseTypeName !== undefined ? { baseTypeName } : {}),
+            ...(gameId !== undefined ? { gameId } : {}),
+          };
+        })
+      : rawGems;
 
   const validBases = Object.keys(l10n.baseToSlug);
   const validSet = new Set(validBases);
@@ -296,13 +335,26 @@ export function buildWeGameConvertOptionsFromEngine(
     readonly env?: Readonly<NodeJS.ProcessEnv> | undefined;
   } = {},
 ): WeGameConvertOptions {
-  const translator = createWeGameTranslatorFromStore(options.store, options.engineDir, options.env);
   if (options.engineDir === undefined || options.engineDir.trim().length === 0) {
+    const translator = createWeGameTranslatorFromStore(
+      options.store,
+      options.engineDir,
+      options.env,
+    );
     return {
       translator,
       ...(options.treeVersion !== undefined ? { treeVersion: options.treeVersion } : {}),
     };
   }
+  const storeForEngine =
+    options.store !== undefined && options.store.engineDir === options.engineDir
+      ? options.store
+      : getGameDataStore({ engineDir: options.engineDir });
+  const translator = createWeGameTranslatorFromStore(
+    storeForEngine,
+    options.engineDir,
+    options.env,
+  );
   const treeVersion = options.treeVersion ?? discoverLatestTreeVersion(options.engineDir);
   const dynClasses = loadClassSpecsFromTree(options.engineDir, treeVersion);
   const extraClassSpecs: ClassSpec[] | undefined = dynClasses
@@ -325,6 +377,8 @@ export function buildWeGameConvertOptionsFromEngine(
   }
 
   const dynQuests = loadQuestKeysFromLua(options.engineDir);
+  const questRewards = storeForEngine.getQuestRewards();
+  const treeGrantedSkills = loadTreeGrantedSkillsFromTree(options.engineDir, treeVersion);
   return {
     translator,
     treeVersion,
@@ -332,6 +386,10 @@ export function buildWeGameConvertOptionsFromEngine(
     ...(jewelSlots !== undefined ? { jewelSlots } : {}),
     ...(dynQuests !== null
       ? { questBooleanKeys: dynQuests.booleanKeys, questOptionKeys: dynQuests.optionKeys }
+      : {}),
+    ...(questRewards.length > 0 ? { questRewards } : {}),
+    ...(treeGrantedSkills !== null
+      ? { treeGrantedSkills, treeGrantedSkillsVersion: treeVersion }
       : {}),
   };
 }

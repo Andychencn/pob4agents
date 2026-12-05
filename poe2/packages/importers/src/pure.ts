@@ -39,6 +39,10 @@ export {
   SPECIAL_MOD_FIELDS,
 } from "./build_import/wegame/item_render.js";
 export {
+  matchQuestRewardsFromStats,
+  type QuestRewardSpecInput,
+} from "./build_import/wegame/quest_config.js";
+export {
   type SanitizedWeGameBundle,
   sanitizeWeGameItemFields,
   sanitizeWeGameResponses,
