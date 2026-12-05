@@ -5,8 +5,8 @@
   "assetRoot": "assets",
   "counts": {
     "lua": 19,
-    "data": 9,
-    "total": 28
+    "data": 10,
+    "total": 29
   },
   "requiredRuntimeEntries": {
     "lua": [
@@ -123,6 +123,11 @@
       "file": "data/CHANGELOG.md",
       "bytes": 10196,
       "sha256": "57b95d14cf0c590f26a45e7d4554d5232e0db523d140648d9cb6331f0869882e"
+    },
+    {
+      "file": "data/craft_jackpot_whitelist.json",
+      "bytes": 4090,
+      "sha256": "eae49a0ec9102f9210444c69ee1561333ff7337117ee981516185cd917cdea19"
     },
     {
       "file": "data/han_fold.json",

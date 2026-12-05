@@ -82,6 +82,7 @@ PRODUCT_FILES = {
         "assets/lua/headless_runner.lua",
         "assets/data/mechanics_facts.json",
         "assets/data/modsview_weights.json.gz",
+        "assets/data/craft_jackpot_whitelist.json",
         "assets/data/CHANGELOG.md",
         "docs/unverified-mechanics.md",
     ),

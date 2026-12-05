@@ -228,3 +228,29 @@ export {
   selectBoneTierForIlvl,
   TRANSMUTE_ORB_FLOORS,
 } from "./rules/version_rules.js";
+
+// ============================================================================
+// Standalone Alternative Engine: CraftSolver v2 (`ssp_v2`, zero `mdp/*` coupling)
+// Minimal public surface consumed by `@pob4agents/analyzer` & `@pob4agents/pob2-cli`.
+// ============================================================================
+
+export {
+  type ParseJackpotWhitelistOptions,
+  parseJackpotWhitelistDoc,
+} from "./ssp_v2/jackpot_whitelist.js";
+export { CraftSspV2Solver } from "./ssp_v2/ssp_solver.js";
+export { resolveGoalSet } from "./ssp_v2/state_codec.js";
+export {
+  DEFAULT_V2_GATE_CONFIG,
+  type FinisherSpec,
+  type FlexibleGoalGroupInput,
+  type FracturedComparisonInfo,
+  type GoalSetInput,
+  type HumanGateConfig,
+  type JackpotWhitelistDoc,
+  type SspV2PlanReport,
+  type SspV2ProfileId,
+  type SspV2RoutePlan,
+  type SspV2SolveOptions,
+  type StockDepthEntry,
+} from "./ssp_v2/types.js";

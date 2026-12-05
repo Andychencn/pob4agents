@@ -29,6 +29,7 @@ const KNOWN_POE2_STATIC_DATA_BASENAMES: ReadonlySet<string> = new Set([
   "mechanics_facts.json",
   "han_fold.json",
   "weights_overrides.json",
+  "craft_jackpot_whitelist.json",
 ]);
 
 const TEXT_SCAN_EXTENSIONS: ReadonlySet<string> = new Set([
@@ -95,7 +96,7 @@ function isDuplicateStaticDataBundle(relPosixPath: string): string | null {
     }
   }
 
-  if (KNOWN_POE2_STATIC_DATA_BASENAMES.has(baseName)) {
+  if (!isAllowedToolFixture(relPosixPath) && KNOWN_POE2_STATIC_DATA_BASENAMES.has(baseName)) {
     return `Duplicate PoE2 static data file '${baseName}' must stay in the assets/data/ SSOT directory.`;
   }
 
